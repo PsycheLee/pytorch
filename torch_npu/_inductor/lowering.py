@@ -1,5 +1,7 @@
+import os
 import sympy
 import torch._ops
+from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 from torch._inductor import ir
 from torch._inductor import lowering
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
@@ -75,6 +77,17 @@ def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=Fal
 
 make_fallback = npu_make_fallback
 
+_FORCE_FALLBACK_ALL_INSTALLED = False
+_FORCE_FALLBACK_ALL_NAMESPACES = ("aten::", "npu::", "tr_c10d::", "_c10d_functional::")
+_FORCE_FALLBACK_ALL_EXCLUDE = {
+    triton_kernel_wrapper_mutation,
+    torch.ops.higher_order.cond,
+    torch.ops.higher_order.while_loop,
+    torch.ops.higher_order.invoke_subgraph,
+    torch.ops.higher_order.with_effects,
+    torch.ops._inductor_test.realize,
+}
+
 if npu_config.dump_fx_graph:
     from .lowering_fx import (
         _make_reduction_inner,
@@ -146,31 +159,7 @@ def _init_set(input_list, output_set):
                 output_set.add(other_fn)
 
 
-def _register_npu_inductor_fallbacks():
-    gen_set = set()
-    _init_set(GENERATE_LIST, gen_set)
-    overload_op_set = set()
-    _init_set(LOWERING_OVERLOAD_OP, overload_op_set)
-
-    # 把不在白名单的op fallback
-    for op in lowerings:
-        if op not in decompositions and op not in gen_set:
-            if isinstance(op, torch._ops.OpOverloadPacket) or \
-                    isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
-                flag = False
-                for gens in GENERATE_LIST2:
-                    if str(op).find(gens) != -1:
-                        flag = True
-                if flag:
-                    continue
-                else:
-                    make_fallback(op)
-                    FALLBACK_LIST.append(op)
-    # 把需要overload的op在lowering里删除
-    for op in overload_op_set:
-        if op in lowerings:
-            del lowerings[op]
-
+def _register_npu_custom_lowerings():
     if npu_config.dump_fx_graph:
         from .lowering_fx import _register_npu_inductor_fallbacks_fx
         (squeeze, _validate_dim, div, square, sub, sum_) = _register_npu_inductor_fallbacks_fx(make_reduction)
@@ -318,3 +307,73 @@ def _register_npu_inductor_fallbacks():
     make_fallback(aten._log_softmax)
     make_fallback(aten.gather)
     make_fallback(aten.nll_loss_forward)
+
+
+def _force_fallback_all_enabled():
+    return os.environ.get("NPU_INDUCTOR_FALLBACK_ALL", "0") == "1"
+
+
+def _should_force_fallback_all(op, lowering_fn):
+    if op in _FORCE_FALLBACK_ALL_EXCLUDE:
+        return False
+    if not isinstance(op, torch._ops.OpOverload):
+        return False
+    if op in decompositions:
+        return False
+    if getattr(lowering_fn, "_is_fallback_handler", False):
+        return False
+
+    op_name = op.name()
+    if not op_name.startswith(_FORCE_FALLBACK_ALL_NAMESPACES):
+        return False
+
+    # Compiler intrinsics stay on their dedicated lowering path.
+    if op_name.startswith("aten::sym_"):
+        return False
+
+    return True
+
+
+def _apply_npu_inductor_fallback_all():
+    global _FORCE_FALLBACK_ALL_INSTALLED
+
+    if _FORCE_FALLBACK_ALL_INSTALLED or not _force_fallback_all_enabled():
+        return
+
+    for op, lowering_fn in list(lowerings.items()):
+        if not _should_force_fallback_all(op, lowering_fn):
+            continue
+        make_fallback(op)
+        if op not in FALLBACK_LIST:
+            FALLBACK_LIST.append(op)
+
+    _FORCE_FALLBACK_ALL_INSTALLED = True
+
+
+def _register_npu_inductor_fallbacks():
+    gen_set = set()
+    _init_set(GENERATE_LIST, gen_set)
+    overload_op_set = set()
+    _init_set(LOWERING_OVERLOAD_OP, overload_op_set)
+
+    # 把不在白名单的op fallback
+    for op in lowerings:
+        if op not in decompositions and op not in gen_set:
+            if isinstance(op, torch._ops.OpOverloadPacket) or \
+                    isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+                flag = False
+                for gens in GENERATE_LIST2:
+                    if str(op).find(gens) != -1:
+                        flag = True
+                if flag:
+                    continue
+                else:
+                    make_fallback(op)
+                    FALLBACK_LIST.append(op)
+    # 把需要overload的op在lowering里删除
+    for op in overload_op_set:
+        if op in lowerings:
+            del lowerings[op]
+
+    _register_npu_custom_lowerings()
+        

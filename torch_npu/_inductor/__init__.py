@@ -84,11 +84,11 @@ else:
 
         _patch_npu_inductor_ir()
 
-    from .lowering import _register_npu_inductor_fallbacks
+    from .lowering import _register_npu_inductor_fallbacks, _apply_npu_inductor_fallback_all
 
     _register_npu_inductor_fallbacks()
     _register_npu_inductor_decompositons()
-
+    _apply_npu_inductor_fallback_all()
 
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
     def _replace_benchmark_all_configs():
