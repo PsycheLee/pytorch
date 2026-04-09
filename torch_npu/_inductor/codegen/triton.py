@@ -101,22 +101,14 @@ origin_gen_common_triton_imports = torch._inductor.codegen.triton.gen_common_tri
 def gen_common_triton_imports():
     imports = IndentedBuffer()
     imports.splice(origin_gen_common_triton_imports())
-    if inductor_npu_config.inductor_ascend_linear:
-        imports.splice(
-            """
-            import torch
-            import torch_npu
-            from torch_npu._inductor import npu_triton_heuristics as triton_heuristics
-            from torch_npu._inductor.npu_triton_helpers import libdevice, extension, math as tl_math
-            """
-        )
-    else:
-        imports.splice(
-            """
-            import torch
-            import torch_npu
-            """
-        )
+    imports.splice(
+        """
+        import torch
+        import torch_npu
+        from torch_npu._inductor import npu_triton_heuristics as triton_heuristics
+        from torch_npu._inductor.npu_triton_helpers import libdevice, extension, math as tl_math
+        """
+    )
     return imports.getvalue()
 
 
