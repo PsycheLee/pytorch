@@ -131,7 +131,9 @@ class NPUTritonScheduling(TritonScheduling):
                 if traced_graph is None:
                     log.warning(f"For nodes {nodes}, could not gen fx graph while dump-graph.")
                 else:
-                    traced_graph_hash = code_hash(traced_graph.print_readable(print_output=False) + torch.__version__)
+                    traced_graph_hash = code_hash(
+                        traced_graph.print_readable(print_output=False) + torch.__version__ + str(fx_call_args) + str(fx_args)
+                    )
 
             kernel_name, src_code = self.define_kernel(src_code, node_schedule, kernel, traced_graph_hash)
 
@@ -160,7 +162,6 @@ class NPUTritonScheduling(TritonScheduling):
                 os.makedirs(fx_dump_path, exist_ok=True)
                 fx_code = generate_fx_graph_code(traced_graph.code, src_code, kernel_name, compile_kwargs)
                 dump_fx_graph_code(fx_code, fx_dump_path, traced_graph_hash)
-
         if config.nan_asserts:
             final_kernel.codegen_nan_check()
         if config.warn_mix_layout:
