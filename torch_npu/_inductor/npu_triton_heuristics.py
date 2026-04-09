@@ -146,7 +146,7 @@ def read_device_time(torch_path, triton_only=True, return_list=True):
                     durations.append(float(row_read['Duration(us)']))
             if return_list:
                 return durations
-            ret = sum(durations)
+            ret = sum(durations) / len(durations)
             return ret
     raise RuntimeError(f"Could not find kernel_details.csv from dir {torch_path}")
 
@@ -177,7 +177,7 @@ def do_bench_using_profiling_npu(fn, warmup=2, rep=10, grad_to_none=None, quanti
     random_uuid = uuid.uuid4().hex
     md5_hash = hashlib.md5(random_uuid.encode()).hexdigest()
     torch_path = os.path.join(os.getcwd(), "profile_result", f"triton_{md5_hash}")
-    with create_profiler(torch_path) as prof:
+    with create_profiler(torch_path, active=8) as prof:
         stream.synchronize()
         for _ in range(rep + 10):
             fn()
@@ -1495,12 +1495,17 @@ def _benchmark_all_configs(self, *args, **kwargs):
                     continue
                 target_file = os.path.join(root, file)
                 df = pd.read_csv(target_file)
+                used_active_nums = ACTIVE // 2
                 triton_rows = df[df['Name'].str.startswith('triton', na=False)]
+
+                end_idx = len(triton_rows)
+                start_idx = end_idx - (tiling_length * used_active_nums)
+                used_triton_data = triton_rows.iloc[start_idx:end_idx]
                 time_cost = [0] * tiling_length
                 for tiling_index in range(tiling_length):
-                    for active_index in range(ACTIVE):
-                        time_cost[tiling_index] += triton_rows.iloc[tiling_index + tiling_length * active_index]['Duration(us)']
-                time_cost = list(map(lambda x: x / ACTIVE, time_cost))
+                    for active_index in range(used_active_nums):
+                        time_cost[tiling_index] += used_triton_data.iloc[tiling_index + tiling_length * active_index]['Duration(us)']
+                time_cost = list(map(lambda x: x / used_active_nums, time_cost))
                 delete_file(autotune_path)
                 return time_cost
 
