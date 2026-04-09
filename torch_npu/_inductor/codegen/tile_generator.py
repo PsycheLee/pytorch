@@ -15,7 +15,7 @@ class TileGenerator:
 
     def __init__(self, numels, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims, persistent_reduction,
                   dtype, npu_kernel_type=NPUKernelType.SIMD, input_ptr_num=0, dual_reduction=False):
-        self.numels = numels
+        self.numels = copy.deepcopy(numels)
 
         self.blocks = [x for x in self.numels]
         self.candidate_blocks = []
@@ -136,13 +136,14 @@ class TileGenerator:
             # Ensure all block_size are 32Byte aligned
             block_size = self.aligned_numel(block_size)
             cfg[self.block_name[axis]] = block_size
+            
         for axis in self.tiling_axis:
             if self.npu_kernel_type == NPUKernelType.SIMT_ONLY:
                 tiling_numel = next_power_of_2(self.sub_blocks[axis])
                 while tiling_numel > blocks[axis]:
                     tiling_numel = tiling_numel // 2
             else:
-                tiling_numel = min(self.aligned_numel(self.sub_blocks[axis]), blocks[axis])
+                tiling_numel = min(self.sub_blocks[axis], cfg[self.block_name[axis]])
             # Ensure all sub_block_size are 32Byte aligned
             tiling_numel = self.aligned_numel(tiling_numel)    
             cfg[self.sub_block_name[axis]] = tiling_numel
@@ -250,17 +251,11 @@ class TileGenerator:
                 if self.add_to_configs(self.blocks):
                     self.desecnd_all_low_dims_with_all_blocks()
                 break
-
-            if numel >= 32:
+            elif numel < 32:
+                self.sub_blocks[axis] -= 1
+            else: # numel >= 32:
                 self.sub_blocks[axis] = next_power_of_2(numel // 2)
 
-            else:  # numel < 32 :
-                numel = self.sub_blocks[axis]
-                # Ensure alignment even when reducing sub-block size
-                new_numel = max(1, numel - 1)
-                # Align to 32-byte boundary
-                aligned_numel = self.aligned_numel(new_numel)
-                self.sub_blocks[axis] = aligned_numel
         return reached_stop_numel
 
     def descend_split_axis_inner(self, axis_index):
