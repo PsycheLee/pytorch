@@ -1,0 +1,3 @@
+AlbertForMaskedLM,8
+BertForMaskedLM,32
+DistilBertForMaskedLM,256
