@@ -126,7 +126,14 @@ __all__ = [
     "obfuscation_initialize",
     "obfuscation_finalize",
     "obfuscation_calculate",
-    "set_op_timeout_ms"
+    "set_op_timeout_ms",
+    "creat_quotactx_aic",
+    "destroy_quotactx",
+    "change_quotactx_aic",
+    "set_current_quotactx",
+    "get_dev_aic_resource",
+    "get_quotactx_dev_resource",
+    "set_device_resLimit"
 ]
 
 from typing import Tuple, Union, List, cast, Optional
@@ -146,7 +153,8 @@ from .utils import (obfuscation_initialize, obfuscation_calculate, obfuscation_f
                     device, device_of, StreamContext, stream, set_stream, current_stream, default_stream, set_sync_debug_mode,
                     get_sync_debug_mode, init_dump, current_blas_handle, is_bf16_supported,
                     finalize_dump, set_dump, get_npu_overflow_flag, clear_npu_overflow_flag,
-                    check_uce_in_memory, stress_detect, _get_uce_addr, ipc_collect, set_op_timeout_ms)
+                    check_uce_in_memory, stress_detect, _get_uce_addr, ipc_collect, set_op_timeout_ms, creat_quotactx_aic, destroy_quotactx,
+                    change_quotactx_aic, set_current_quotactx, get_dev_aic_resource, get_quotactx_dev_resource, set_device_resLimit)
 from ._recovery import restart_device, stop_device
 from .streams import Stream, Event, SyncLaunchStream, ExternalEvent
 from .mstx import mstx

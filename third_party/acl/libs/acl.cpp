@@ -38,6 +38,18 @@ aclError aclrtDestroyStreamForce(aclrtStream stream){return 0;}
 aclError aclrtSynchronizeStream(aclrtStream stream){return 0;}
 aclError aclrtSynchronizeStreamWithTimeout(aclrtStream stream, int32_t timeout){return 0;}
 
+//QuotaCtx
+aclError aclrtCreateQuotaCtxStream(aclrtStream *stream, aclrtQuotaCtx ctx){return 0;}
+aclError aclrtCreateQuotaCtx(aclrtQuotaCtx *ctx, const aclrtDevResource *resource, uint32_t nrRes){return 0;}
+aclError aclrtSetCurrentQuotaCtx(aclrtQuotaCtx ctx){return 0;}
+aclError aclrtChangeQuotaCtx(aclrtQuotaCtx ctx, const aclrtDevResource *resource, uint32_t nrRes){return 0;}
+aclError aclrtDestroyQuotaCtx(aclrtQuotaCtx ctx){return 0;}
+aclError aclrtStreamGetQuotaCtx(aclrtStream stream, aclrtQuotaCtx *ctx){return 0;}
+aclError aclrtAicoreResGetCoreNr(const aclrtDevResource *coreRes, uint32_t *coreNr){return 0;}
+aclError aclrtAicoreResCut(aclrtDevResource *input, aclrtDevResource *output, uint32_t coreNr){return 0;}
+aclError aclrtGetDevResource(aclrtDevResource *resource, uint32_t deviceId, aclrtDevResourceType type){return 0;}
+aclError aclrtQuotaCtxGetDevResource(aclrtQuotaCtx ctx, aclrtDevResource *resource, aclrtDevResourceType type){return 0;}
+
 // Event
 aclError aclrtQueryEvent(aclrtEvent event, aclrtEventStatus *status){return 0;}
 aclError aclrtQueryEventStatus(aclrtEvent event, aclrtEventRecordedStatus *status){return 0;}

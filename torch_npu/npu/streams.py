@@ -21,9 +21,9 @@ class Stream(torch_npu._C._NPUStreamBase):
                                  represent higher priorities.
     """
 
-    def __new__(cls, device=None, priority=0, **kwargs):
+    def __new__(cls, device=None, priority=0, ctx=0, **kwargs):
         with torch_npu.npu.device(device):
-            return super(Stream, cls).__new__(cls, priority=priority, **kwargs)
+            return super(Stream, cls).__new__(cls, priority=priority, ctx=ctx, **kwargs)
 
     def wait_event(self, event):
         r"""Makes all future work submitted to the stream wait for an event.

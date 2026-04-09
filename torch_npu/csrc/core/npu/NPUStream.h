@@ -116,6 +116,10 @@ private:
 };
 NPUStream getStreamFromPool(const int priority, c10::DeviceIndex device = -1);
 
+C10_NPU_API NPUStream getNPUStreamForCtx(c10::DeviceIndex device = -1);
+ 
+C10_NPU_API NPUStream getNPUStreamForCtxDecode(c10::DeviceIndex device = -1);
+
 C10_NPU_API NPUStream getNPUStreamFromPool(c10::DeviceIndex device = -1);
 
 C10_NPU_API NPUStream getDefaultNPUStream(c10::DeviceIndex device_index = -1);

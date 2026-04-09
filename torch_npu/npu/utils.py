@@ -18,8 +18,73 @@ __all__ = ["obfuscation_initialize", "obfuscation_finalize", "obfuscation_calcul
            "stream", "set_stream", "current_stream", "default_stream", "set_sync_debug_mode", "get_sync_debug_mode",
            "init_dump", "set_dump", "finalize_dump", "is_support_inf_nan", "is_bf16_supported",
            "get_npu_overflow_flag", "npu_check_overflow", "clear_npu_overflow_flag", "current_blas_handle",
-           "check_uce_in_memory", "stress_detect", "get_cann_version", "ipc_collect", "set_op_timeout_ms"]
+           "check_uce_in_memory", "stress_detect", "get_cann_version", "ipc_collect", "set_op_timeout_ms", "creat_quotactx_aic", "destroy_quotactx",
+           "change_quotactx_aic", "set_current_quotactx", "get_dev_aic_resource", "get_quotactx_dev_resource", "set_device_resLimit"]
 
+def creat_quotactx_aic(first_corenum, second_corenum):
+    r"""
+    Args:
+        first_corenum: The amount of resources the first quotactx needs
+        second_corenum: The amount of resources the second quotactx needs
+        The sum of first_corenum and second_corenum must be less than the total corenum of devices.
+ 
+    Returns: if succese return quotactxid1, quotactxid2.
+ 
+    """
+    return torch_npu._C._creat_quotactx(first_corenum, second_corenum)
+ 
+def destroy_quotactx(ctxid):
+    r"""
+    Args:
+        ctxid: Created quotactxid
+ 
+    """
+    torch_npu._C._destroy_quotactx(ctxid)
+ 
+def change_quotactx_aic(ctxid, corenum):
+    r"""
+    Args:
+        ctxid: Created quotactxid
+        corenum: corenum of desired changes
+ 
+    """
+    torch_npu._C._change_quotactx(ctxid, corenum)
+ 
+def set_current_quotactx(ctxid):
+    r"""
+    Args:
+        ctxid: Created quotactxid
+ 
+    """
+    torch_npu._C._set_current_quotactx(ctxid)
+ 
+def get_dev_aic_resource():
+    r"""
+    Args:
+        None
+    Returns: if succese return dev corenum.
+ 
+    """
+    return torch_npu._C._get_dev_resource()
+ 
+def get_quotactx_dev_resource(ctx):
+    r"""
+    Args:
+        ctx: Created quotactxid
+ 
+    Returns: if succese return corenum of quotactx.
+ 
+    """
+    return torch_npu._C._get_quotactx_dev_resource(ctx)
+ 
+def set_device_resLimit(coretype, value):
+    r"""
+    Args:
+        coretype: resource type
+        value: resource limit value
+ 
+    """
+    torch_npu._C._set_device_resLimit(coretype, value)
 
 def obfuscation_initialize(hidden_size, tp_rank, cmd, *, data_type=None, model_obf_seed_id=0, data_obf_seed_id=0, thread_num=4, obf_coefficient=1.0):
     return torch_npu.obfuscation_initialize(hidden_size, tp_rank, cmd, data_type=data_type, model_obf_seed_id=model_obf_seed_id, 

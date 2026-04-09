@@ -31,6 +31,52 @@ bool is_lazy_set_device()
     return is_lazy_set;
 }
 
+aclError CreateQuotaCtxStream(aclrtStream *stream, aclrtQuotaCtx ctx)
+{
+    return aclrtCreateQuotaCtxStream(stream, ctx);
+}
+ 
+aclError CreateQuotaCtx(aclrtQuotaCtx *ctx, const aclrtDevResource *resource, uint32_t nrRes)
+{
+    return aclrtCreateQuotaCtx(ctx, resource, nrRes);
+}
+aclError SetCurrentQuotaCtx(aclrtQuotaCtx ctx)
+{
+    return aclrtSetCurrentQuotaCtx(ctx);
+}
+aclError ChangeQuotaCtx(aclrtQuotaCtx ctx, const aclrtDevResource *resource, uint32_t nrRes)
+{
+    return aclrtChangeQuotaCtx(ctx, resource, nrRes);
+}
+aclError DestroyQuotaCtx(aclrtQuotaCtx ctx)
+{
+    return aclrtDestroyQuotaCtx(ctx);
+}
+aclError StreamGetQuotaCtx(aclrtStream stream, aclrtQuotaCtx *ctx)
+{
+    return aclrtStreamGetQuotaCtx(stream, ctx);
+}
+aclError AicoreResGetCoreNr(const aclrtDevResource *coreRes, uint32_t *coreNr)
+{
+    return aclrtAicoreResGetCoreNr(coreRes, coreNr);
+}
+aclError AicoreResCut(aclrtDevResource *input, aclrtDevResource *output, uint32_t coreNr)
+{
+    return aclrtAicoreResCut(input, output, coreNr);
+}
+aclError GetDevResource(aclrtDevResource *resource, uint32_t deviceId, aclrtDevResourceType type)
+{
+    return aclrtGetDevResource(resource, deviceId, type);
+}
+aclError QuotaCtxGetDevResource(aclrtQuotaCtx ctx, aclrtDevResource *resource, aclrtDevResourceType type)
+{
+    return aclrtQuotaCtxGetDevResource(ctx, resource, type);
+}
+aclError rtSetDeviceResLimit(int32_t deviceId, aclrtDevResLimitType type, uint32_t value)
+{
+    return aclrtSetDeviceResLimit(deviceId, type, value);
+}
+
 c10::DeviceIndex device_count() noexcept
 {
     // initialize number of devices only once

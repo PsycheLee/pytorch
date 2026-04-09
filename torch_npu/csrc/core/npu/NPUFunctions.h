@@ -70,6 +70,19 @@ aclError SynchronizeUsedDevices();
 
 aclrtContext GetDeviceContext(int32_t device);
 
+aclError CreateQuotaCtxStream(aclrtStream *stream, aclrtQuotaCtx ctx);
+aclError CreateQuotaCtx(aclrtQuotaCtx *ctx, const aclrtDevResource *resource, uint32_t nrRes);
+aclError SetCurrentQuotaCtx(aclrtQuotaCtx ctx);
+aclError ChangeQuotaCtx(aclrtQuotaCtx ctx, const aclrtDevResource *resource, uint32_t nrRes);
+aclError DestroyQuotaCtx(aclrtQuotaCtx ctx);
+aclError StreamGetQuotaCtx(aclrtStream stream, aclrtQuotaCtx *ctx);
+aclError AicoreResGetCoreNr(const aclrtDevResource *coreRes, uint32_t *coreNr);
+aclError AicoreResCut(aclrtDevResource *input, aclrtDevResource *output, uint32_t coreNr);
+aclError GetDevResource(aclrtDevResource *resource, uint32_t deviceId, aclrtDevResourceType type);
+aclError QuotaCtxGetDevResource(aclrtQuotaCtx ctx, aclrtDevResource *resource, aclrtDevResourceType type);
+ 
+aclError rtSetDeviceResLimit(int32_t deviceId, aclrtDevResLimitType type, uint32_t value);
+
 bool isDeviceCtxActive(int32_t device);
 
 C10_NPU_API c10::DeviceIndex current_device();

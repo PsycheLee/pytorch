@@ -98,6 +98,22 @@ void initNPUContextVectors()
 }
 } // anonymous namespace
 
+#define MAX_CTX 8
+// struct QuataCtx {
+//     uint32_t id;
+//     aclrtQuotaCtx ctx;
+// };
+int ctxcount = 0;
+static aclrtQuotaCtx quata_ctx[MAX_CTX];
+//quata_ctx_bool[0].store(true);
+//quata_ctx_bool[0].load()
+static std::atomic<bool> quata_ctx_bool[MAX_CTX] = {};
+ 
+aclrtDevResource_t remaining_res = {};   //释放时用  |  
+static std::atomic<bool> remaining_res_bool = {};
+ 
+aclrtDevResource_t dev_res = {};
+
 std::string uuid_to_string(const char* uuid_bytes)
 {
     // UUIDs store as char[16].
@@ -2124,6 +2140,186 @@ PyObject* THNPModule_setOpTimeoutMs(PyObject* self, PyObject* arg)
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_creat_quotactx(PyObject* self, PyObject *args, PyObject* kwargs)
+{
+    HANDLE_TH_ERRORS
+    uint32_t first_corenum = 0;
+    uint32_t second_corenum = 0;
+ 
+    constexpr const char* kwlist[] = {
+        "first_corenum", "second_corenum", nullptr
+    };
+    if (!PyArg_ParseTupleAndKeywords(
+        args,
+        kwargs,
+        "II",
+        const_cast<char**>(kwlist),
+        &first_corenum,
+        &second_corenum)) {
+        throw torch::TypeError("Pybind failed to parse parameters." +
+                               PTA_ERROR(ErrCode::TYPE));
+    }
+    TORCH_CHECK(ctxcount < MAX_CTX - 2, "can not creat more ctx", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(first_corenum + second_corenum <= dev_res.aicoreRes.coreNr, "invalid value of corenum,", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(first_corenum > 0 && second_corenum > 0, "invalid value of corenum,", PTA_ERROR(ErrCode::PARAM));
+    int ctxid1 = 0;
+    int ctxid2 = 0;
+    int count = 0;
+ 
+    for (int i = 1; i < MAX_CTX && count < 2; i++) {
+        if (!quata_ctx_bool[i].load()) {
+            if (count == 0) {
+                ctxid1 = i;
+            } else {
+                ctxid2 = i;
+            }
+            count++;
+        }
+    }
+    aclrtDevResource_t res = {};
+    aclrtDevResource_t res_cut = {};
+    int32_t device;
+    torch_npu::utils::npu_lazy_init();
+    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::GetDevice(&device));
+    aclError ret = c10_npu::GetDevResource(&res, device, ACL_DEV_RESOURCE_TYPE_AICORE);
+    TORCH_CHECK(ret == 0, "Get DevResource failed", PTA_ERROR(ErrCode::PARAM));
+    ret = c10_npu::AicoreResCut(&res, &res_cut, first_corenum);
+    TORCH_CHECK(ret == 0, "cut AicoreRes failed", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(c10_npu::CreateQuotaCtx(&quata_ctx[ctxid1], &res_cut, 1) == 0, "first QuotaCtx creat failed,", PTA_ERROR(ErrCode::PARAM));
+    ctxcount++;
+    quata_ctx_bool[ctxid1].store(true);
+ 
+    ret = c10_npu::AicoreResCut(&res, &res_cut, second_corenum);
+    TORCH_CHECK(ret == 0, "cut AicoreRes failed", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(c10_npu::CreateQuotaCtx(&quata_ctx[ctxid2], &res_cut, 1) == 0, "secend QuotaCtx creat failed,", PTA_ERROR(ErrCode::PARAM));
+    quata_ctx_bool[ctxid2].store(true);
+    ctxcount++;
+    return Py_BuildValue("(ii)", ctxid1, ctxid2);
+    END_HANDLE_TH_ERRORS
+}
+ 
+PyObject* THNPModule_destroy_quotactx(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    int ctxid = 0;
+ 
+    if (!PyArg_Parse(args, "i", &ctxid)) {
+        throw torch::TypeError("Pybind failed to parse parameters." + PTA_ERROR(ErrCode::TYPE));
+    }
+ 
+    TORCH_CHECK(ctxid < MAX_CTX && ctxid > 0, "invalid value of ctxid, ctxid must in MAX_CTX,", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(quata_ctx_bool[ctxid].load(), "ctx not created! ", PTA_ERROR(ErrCode::PARAM));
+    aclError ret = c10_npu::DestroyQuotaCtx(quata_ctx[ctxid]);
+    TORCH_CHECK(ret == 0, "Destroy QuotaCtx failed", PTA_ERROR(ErrCode::PARAM));
+    quata_ctx_bool[ctxid].store(false);
+    ctxcount--;
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+ 
+PyObject* THNPModule_change_quotactx(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    int ctxid = 0;
+    int corenum = 0;
+    if (!PyArg_ParseTuple(args, "ii", &ctxid, &corenum)) {
+        throw torch::TypeError("Pybind failed to parse parameters." + PTA_ERROR(ErrCode::TYPE));
+    }
+ 
+    TORCH_CHECK(ctxid < MAX_CTX && ctxid > 0, "invalid value of ctxid, ctxid must in MAX_CTX,", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(quata_ctx_bool[ctxid].load(), "ctx not created! ", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(corenum <= dev_res.aicoreRes.coreNr, "invalid value of corenum,", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(corenum > 0, "invalid value of corenum,", PTA_ERROR(ErrCode::PARAM));
+    aclrtDevResource_t res_cut = {};
+    aclrtDevResource_t res = {};
+    res = dev_res;
+    aclError ret = c10_npu::AicoreResCut(&res, &res_cut, corenum);
+    TORCH_CHECK(ret == 0, "cut Aicore failed", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(c10_npu::ChangeQuotaCtx(quata_ctx[ctxid], &res_cut, 1) == 0, "Change QuotaCtx failed", PTA_ERROR(ErrCode::PARAM));
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+ 
+PyObject* THNPModule_set_current_quotactx(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    int ctxid = 0;
+ 
+    if (!PyArg_Parse(args, "i", &ctxid)) {
+        throw torch::TypeError("Pybind failed to parse parameters." + PTA_ERROR(ErrCode::TYPE));
+    }
+ 
+    TORCH_CHECK(ctxid < MAX_CTX && ctxid > 0, "invalid value of ctxid, ctxid must in MAX_CTX,", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(quata_ctx_bool[ctxid].load(), "ctx not created! ", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(c10_npu::SetCurrentQuotaCtx(quata_ctx[ctxid]) == 0, "Set Current QuotaCtx failed", PTA_ERROR(ErrCode::PARAM));
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+ 
+PyObject* THNPModule_get_dev_resource(PyObject* self, PyObject *args, PyObject* kwargs)
+{
+    HANDLE_TH_ERRORS
+    uint32_t corenum  = 0;
+    int32_t device;
+    torch_npu::utils::npu_lazy_init();
+    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::GetDevice(&device));
+    aclrtDevResource_t res = {};
+    aclError ret = c10_npu::GetDevResource(&res, device, ACL_DEV_RESOURCE_TYPE_AICORE);
+    TORCH_CHECK(ret == 0, "Get Aicore failed", PTA_ERROR(ErrCode::PARAM));
+    dev_res = res;
+    if (remaining_res_bool.load() == false) {
+        remaining_res = res;
+        remaining_res_bool.store(true);
+    }
+    corenum = dev_res.aicoreRes.coreNr;
+    return Py_BuildValue("I", corenum);
+    END_HANDLE_TH_ERRORS
+}
+ 
+PyObject* THNPModule_get_quotactx_dev_resource(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    int ctxid = 0;
+ 
+    if (!PyArg_Parse(args, "i", &ctxid)) {
+        throw torch::TypeError("Pybind failed to parse parameters." + PTA_ERROR(ErrCode::TYPE));
+    }
+ 
+    TORCH_CHECK(ctxid < MAX_CTX && ctxid > 0, "invalid value of ctxid, ctxid must in MAX_CTX,", PTA_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(quata_ctx_bool[ctxid].load(), "ctx not created! ", PTA_ERROR(ErrCode::PARAM));
+    aclrtDevResource_t res = {};
+    TORCH_CHECK(c10_npu::QuotaCtxGetDevResource(quata_ctx[ctxid], &res, ACL_DEV_RESOURCE_TYPE_AICORE) == 0, "QuotaCtx GetDevResource failed", PTA_ERROR(ErrCode::PARAM));
+    int corenum = res.aicoreRes.coreNr;
+    return Py_BuildValue("I", corenum);
+    END_HANDLE_TH_ERRORS
+}
+ 
+PyObject* THNPModule_set_device_resLimit(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    int coretype = 0;
+    int value = 0;
+    if (!PyArg_ParseTuple(args, "ii", &coretype, &value)) {
+        throw torch::TypeError("Pybind failed to parse parameters." + PTA_ERROR(ErrCode::TYPE));
+    }
+    aclrtDevResLimitType type;
+    if (coretype == 1) {
+        type = ACL_RT_DEV_RES_CUBE_CORE;
+         TORCH_CHECK(value <= dev_res.aicoreRes.coreNr && value > 0, "invalid value of value", PTA_ERROR(ErrCode::PARAM));
+    } else if (coretype == 2) {
+        type = ACL_RT_DEV_RES_VECTOR_CORE;
+         TORCH_CHECK(value <= (dev_res.aicoreRes.coreNr * 2) && value > 0, "invalid value of value", PTA_ERROR(ErrCode::PARAM));
+    } else {
+        TORCH_CHECK(false, "invalid value of coretype, must in [1, 2]", PTA_ERROR(ErrCode::PARAM));
+    }
+    int32_t device;
+    torch_npu::utils::npu_lazy_init();
+    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::GetDevice(&device));
+    TORCH_CHECK(c10_npu::rtSetDeviceResLimit(device, type, value)== 0, "SetDeviceResLimit failed", PTA_ERROR(ErrCode::PARAM));
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
@@ -2199,6 +2395,13 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_get_stream_res_limit", (PyCFunction)THNPModule_get_stream_res_limit, METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_to_dlpack", (PyCFunction)THPModule_toDLPack, METH_O, nullptr},
     {"_npu_from_dlpack", (PyCFunction)THPModule_fromDLPack, METH_O, nullptr},
+    {"_creat_quotactx", (PyCFunction)THNPModule_creat_quotactx, METH_VARARGS, nullptr},
+    {"_destroy_quotactx", (PyCFunction)THNPModule_destroy_quotactx, METH_O, nullptr},
+    {"_change_quotactx", (PyCFunction)THNPModule_change_quotactx, METH_VARARGS, nullptr},
+    {"_get_dev_resource", (PyCFunction)THNPModule_get_dev_resource, METH_VARARGS, nullptr},
+    {"_get_quotactx_dev_resource", (PyCFunction)THNPModule_get_quotactx_dev_resource, METH_O, nullptr},
+    {"_set_current_quotactx", (PyCFunction)THNPModule_set_current_quotactx, METH_O, nullptr},
+    {"_set_device_resLimit", (PyCFunction)THNPModule_set_device_resLimit, METH_VARARGS, nullptr},
     {nullptr}};
 
 TORCH_NPU_API PyMethodDef* THNPModule_get_methods()

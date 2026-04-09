@@ -90,6 +90,19 @@ static thread_local std::unique_ptr<LeakyStreamInternals* []> current_streams = 
 
 static std::array<LeakyStreamInternals, kSyncLaunchStreamsPerPool> sync_launch_streams[C10_COMPILE_TIME_MAX_NPUS];
 
+static constexpr int kCtxStreamsPerPool = 3;
+int prefillStreamCount = 0;
+static std::once_flag device_ctx_launch_flags[C10_COMPILE_TIME_MAX_NPUS];
+static std::atomic<uint32_t> ctx_stream_counters[C10_COMPILE_TIME_MAX_NPUS];
+static std::array<LeakyStreamInternals, kCtxStreamsPerPool> ctx_launch_streams[C10_COMPILE_TIME_MAX_NPUS];
+ 
+ 
+static constexpr int kCtxDeceodeStreamsPerPool = 3;
+int decodeStreamCount = 0;
+static std::once_flag device_ctx_devode_launch_flags[C10_COMPILE_TIME_MAX_NPUS];
+static std::atomic<uint32_t> ctx_decode_stream_counters[C10_COMPILE_TIME_MAX_NPUS];
+static std::array<LeakyStreamInternals, kCtxStreamsPerPool> ctx_decode_launch_streams[C10_COMPILE_TIME_MAX_NPUS];
+
 thread_local aclrtStream tls_prev_stream = nullptr;
 
 enum class StreamIdType : uint8_t {
@@ -98,6 +111,8 @@ enum class StreamIdType : uint8_t {
     SYNCLAUNCH = 0x2,
     NORMAL = 0x3,
     HIGH = 0x4,
+    CTX = 0x5,
+    CTXD = 0x6,
 };
 
 std::ostream& operator<<(std::ostream& stream, StreamIdType s)
@@ -117,6 +132,12 @@ std::ostream& operator<<(std::ostream& stream, StreamIdType s)
             break;
         case StreamIdType::SYNCLAUNCH:
             stream << "SYNCLAUNCH";
+            break;
+        case StreamIdType::CTX:
+            stream << "CTX";
+            break;
+        case StreamIdType::CTXD:
+            stream << "CTXD";
             break;
         default:
             stream << static_cast<uint8_t>(s);
@@ -190,6 +211,14 @@ static c10::StreamId NPUStream_getStreamId(const LeakyStreamInternals* ptr)
     }
     if (ptr == &secondary_streams[device_index]) {
         return makeStreamId(StreamIdType::SECONDARY, 0);
+    }
+    if (pointer_within<LeakyStreamInternals>(ptr, ctx_launch_streams[device_index])) {
+        return makeStreamId(
+            StreamIdType::CTX, ptr - ctx_launch_streams[device_index].data());
+    }
+    if (pointer_within<LeakyStreamInternals>(ptr, ctx_decode_launch_streams[device_index])) {
+        return makeStreamId(
+            StreamIdType::CTXD, ptr - ctx_decode_launch_streams[device_index].data());
     }
     AT_ASSERTM(
         0,
@@ -298,6 +327,18 @@ static uint32_t get_sync_launch_stream_idx(std::atomic<uint32_t>& counter)
     return raw_idx % kSyncLaunchStreamsPerPool;
 }
 
+static uint32_t get_ctx_launch_stream_idx(std::atomic<uint32_t>& counter)
+{
+    auto raw_idx = counter++;
+    return raw_idx % kCtxStreamsPerPool;
+}
+ 
+static uint32_t get_ctx_decode_launch_stream_idx(std::atomic<uint32_t>& counter)
+{
+    auto raw_idx = counter++;
+    return raw_idx % kCtxDeceodeStreamsPerPool;
+}
+
 LeakyStreamInternals* NPUStream_internals(NPUStream s)
 {
     c10::DeviceIndex device_index = s.device_index();
@@ -322,6 +363,10 @@ LeakyStreamInternals* NPUStream_internals(NPUStream s)
             return &secondary_streams[device_index];
         case StreamIdType::SYNCLAUNCH:
             return &sync_launch_streams[device_index][si];
+        case StreamIdType::CTX:
+            return &ctx_launch_streams[device_index][si];
+        case StreamIdType::CTXD:
+            return &ctx_decode_launch_streams[device_index][si];
         default:
             AT_ASSERTM(
                 0,
@@ -813,4 +858,71 @@ bool IsTaskQueueEmpty()
     TORCH_CHECK(ptr, PTA_ERROR(ErrCode::PTR));
     return ptr->repo->IsEmptyRepo();
 }
+
+static void initDeviceCtxStream(c10::DeviceIndex device_index)
+{
+    NPUGuard device_guard{device_index};
+    for (int i = prefillStreamCount; i < kCtxStreamsPerPool; ++i) {
+        auto& ctx_streami = ctx_launch_streams[device_index][i];
+ 
+        ctx_streami.device_index = device_index;
+ 
+        NPU_CHECK_ERROR(
+            acl::AclrtCreateStreamWithConfig(&ctx_streami.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
+        prefillStreamCount++;
+        break;
+    }
+}
+ 
+NPUStream getNPUStreamForCtx(c10::DeviceIndex device_index)
+{
+    initNPUStreamsOnce();
+    if (device_index == -1) {
+        device_index = current_device();
+    }
+    check_npu(device_index);
+ 
+    // std::call_once(
+    //     device_ctx_launch_flags[device_index], initDeviceCtxStream, device_index);
+    if (prefillStreamCount < kCtxStreamsPerPool) {
+        initDeviceCtxStream(device_index);
+    }
+ 
+    const auto idx = get_ctx_launch_stream_idx(ctx_stream_counters[device_index]);
+    return NPUStream_fromInternals(&ctx_launch_streams[device_index][idx]);
+}
+ 
+static void initDeviceCtxDecodeStream(c10::DeviceIndex device_index)
+{
+    NPUGuard device_guard{device_index};
+    for (int i = decodeStreamCount; i < kCtxDeceodeStreamsPerPool; ++i) {
+        auto& ctx_streami = ctx_decode_launch_streams[device_index][i];
+ 
+        ctx_streami.device_index = device_index;
+ 
+        NPU_CHECK_ERROR(
+            acl::AclrtCreateStreamWithConfig(&ctx_streami.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
+        decodeStreamCount++;
+        break;
+    }
+}
+ 
+NPUStream getNPUStreamForCtxDecode(c10::DeviceIndex device_index)
+{
+    initNPUStreamsOnce();
+    if (device_index == -1) {
+        device_index = current_device();
+    }
+    check_npu(device_index);
+ 
+    // std::call_once(
+    //     device_ctx_devode_launch_flags[device_index], initDeviceCtxDecodeStream, device_index);
+    if (decodeStreamCount < kCtxDeceodeStreamsPerPool) {
+        initDeviceCtxDecodeStream(device_index);
+    }
+ 
+    const auto idx = get_ctx_decode_launch_stream_idx(ctx_decode_stream_counters[device_index]);
+    return NPUStream_fromInternals(&ctx_decode_launch_streams[device_index][idx]);
+}
+
 } // namespace c10_npu
