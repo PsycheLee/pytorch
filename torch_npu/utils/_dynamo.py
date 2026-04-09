@@ -1,6 +1,11 @@
 import sys
+<<<<<<< HEAD
 import inspect
 from typing import Dict, List, Optional, Any
+=======
+import os	 
+from typing import Dict, List
+>>>>>>> 6b79e384d (DVM: integrate inductor backend and dynamo plugin loading)
 
 import torch
 from torch._dynamo.utils import tensortype_to_dtype
@@ -193,6 +198,13 @@ def patch_inductor_wrapper():
                 npu_inductor_plugin,
             )
 
+            os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
+            device_id = torch_npu.npu.current_device()
+            torch_npu._C._recovery_all_npu_stream(device_id)
+        elif self.config.get("npu_backend") == "dvm" or torch._inductor.config.npu_backend == "dvm":
+            os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'dvm'
+            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
+            from torch_npu._inductor.dvm import mlir_fusion
     _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.__init__ = new_init
     ConfigModule.get_config_copy = new_get_config_copy
