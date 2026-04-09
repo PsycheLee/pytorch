@@ -2141,25 +2141,6 @@ public:
             // NOLINTNEXTLINE(clang-analyzer-deadcode.DeadStores)
             bool inserted = graph_pools_freeable.insert({ mempool_id, it->second.get() }).second;
             TORCH_INTERNAL_ASSERT(inserted);
-            // When PYTORCH_NO_NPU_MEMORY_CACHING=1, align graph semantics with eager "no cache"
-            // as much as graph replay allows: keep addresses stable for the graph lifetime,
-            // but release physical memory promptly when the graph (pool) is destroyed.
-            //
-            // NOTE: We must not call aclrtFree while any capture is underway, because
-            // allocator event processing and/or runtime restrictions can make this unsafe.
-            // In that case, we fall back to the existing behavior (defer to later cache flush).
-            if (c10_npu::option::OptionsManager::CheckForceUncached() && captures_underway.empty()) {
-                const std::shared_ptr<c10::GatheredContext> no_ctx = nullptr;
-                release_blocks(it->second->small_blocks, no_ctx, true);
-                release_blocks(it->second->large_blocks, no_ctx, true);
-
-                if (it->second->npuMalloc_count == 0) {
-                    // Pool is fully released; remove bookkeeping immediately.
-                    auto erase_count = graph_pools.erase(mempool_id);
-                    TORCH_INTERNAL_ASSERT(erase_count == 1);
-                    auto freeable_erase = graph_pools_freeable.erase(mempool_id);
-                }
-            }
         }
     }
 
