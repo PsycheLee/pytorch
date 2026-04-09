@@ -11,7 +11,7 @@
 </tr>
 <tr id="row11547114203412"><th class="firstcol" valign="top" width="26.25%" id="mcps1.1.3.2.1"><p id="p17547142103418">产品版本</p>
 </th>
-<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.2.1 "><p id="p2547184216342"><span id="ph1414342615376">7.3.0</span></p>
+<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.2.1 "><p id="p2547184216342"><span id="ph1414342615376">26.0.0</span></p>
 </td>
 </tr>
 <tr id="row854711422349"><th class="firstcol" valign="top" width="26.25%" id="mcps1.1.3.3.1"><p id="p354754216341">版本类型</p>
@@ -21,19 +21,21 @@
 </tr>
 <tr id="row754461214611"><th class="firstcol" valign="top" width="26.25%" id="mcps1.1.3.4.1"><p id="p155445122062">发布时间</p>
 </th>
-<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.4.1 "><p id="p135443128613">2026年1月</p>
+<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.4.1 "><p id="p135443128613">2026年4月</p>
 </td>
 </tr>
 <tr id="row954744243418"><th class="firstcol" valign="top" width="26.25%" id="mcps1.1.3.5.1"><p id="p15471742193419">维护周期</p>
 </th>
-<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.5.1 "><p id="p1154734212344">1年</p>
+<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.5.1 "><p id="p1154734212344">有关Ascend Extension for PyTorch的版本维护，具体请参见[分支维护策略](https://gitcode.com/Ascend/pytorch/blob/v2.7.1-26.0.0/README.zh.md#%E5%88%86%E6%94%AF%E7%BB%B4%E6%8A%A4%E7%AD%96%E7%95%A5)。
+</p>
 </td>
 </tr>
 </tbody>
 </table>
 
-> [!NOTE]  
-> 有关Ascend Extension for PyTorch的版本维护，具体请参见[分支维护策略](https://gitcode.com/Ascend/pytorch/blob/v2.7.1-7.3.0/README.zh.md#%E5%88%86%E6%94%AF%E7%BB%B4%E6%8A%A4%E7%AD%96%E7%95%A5)。
+> [!NOTE]
+>
+> 有关Ascend Extension for PyTorch的版本维护，具体请参见[分支维护策略](https://gitcode.com/Ascend/pytorch/blob/v2.7.1-26.0.0/README.zh.md#%E5%88%86%E6%94%AF%E7%BB%B4%E6%8A%A4%E7%AD%96%E7%95%A5)。
 
 ### 相关产品版本配套说明
 
@@ -43,19 +45,20 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 
 |CANN版本|PyTorch版本|Ascend Extension for PyTorch版本|Ascend Extension for PyTorch代码分支名称|Ascend Extension for PyTorch安装包版本|Python版本|
 |--|--|--|--|--|--|
-|商用版：8.5.0<br>社区版：8.5.0|2.6.0|7.3.0|v2.6.0-7.3.0|2.6.0.post5|Python3.9.*x*、Python3.10.*x*、Python3.11.*x*、Python3.12.*x*|
-|商用版：8.5.0<br>社区版：8.5.0|2.7.1|7.3.0|v2.7.1-7.3.0|2.7.1.post2|Python3.9.*x*、Python3.10.*x*、Python3.11.*x*、Python3.12.*x*|
-|商用版：8.5.0<br>社区版：8.5.0|2.8.0|7.3.0|v2.8.0-7.3.0|2.8.0.post2|Python3.9.*x*、Python3.10.*x*、Python3.11.*x*、Python3.12.*x*|
-|商用版：8.5.0<br>社区版：8.5.0|2.9.0|7.3.0|v2.9.0-7.3.0|2.9.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*|
+|商用版：9.0.0<br>社区版：9.0.0|2.7.1|26.0.0|v2.7.1-26.0.0|2.7.1.post4|Python3.9.*x*、Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
+|商用版：9.0.0<br>社区版：9.0.0|2.8.0|26.0.0|v2.8.0-26.0.0|2.8.0.post4|Python3.9.*x*、Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
+|商用版：9.0.0<br>社区版：9.0.0|2.9.0|26.0.0|v2.9.0-26.0.0|2.9.0.post2|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
+|商用版：9.0.0<br>社区版：9.0.0|2.10.0|26.0.0|v2.10.0-26.0.0|2.10.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
 
 **表 2**  组件间配套表
+<!-- 这个表删除 -->
 
-|Ascend Extension for PyTorch版本|Ascend Extension for PyTorch代码分支名称|Ascend Extension for PyTorch安装包版本|openMind|DrivingSDK|
-|--|--|--|--|--|
-|7.3.0|v2.6.0-7.3.0|2.6.0.post5|1.2.0|7.3.0|
-|7.3.0|v2.7.1-7.3.0|2.7.1.post2|1.2.0|7.3.0|
-|7.3.0|v2.8.0-7.3.0|2.8.0.post2|1.2.0|7.3.0|
-|7.3.0|v2.9.0-7.3.0|2.9.0|1.2.0|7.3.0|
+|Ascend Extension for PyTorch版本|Ascend Extension for PyTorch代码分支名称|Ascend Extension for PyTorch安装包版本|DrivingSDK|
+|--|--|--|--|
+|26.0.0|v2.7.1-26.0.0|2.7.1.post2|7.3.0|
+|26.0.0|v2.8.0-26.0.0|2.8.0.post2|7.3.0|
+|26.0.0|v2.9.0-26.0.0|2.9.0|7.3.0|
+|26.0.0|v2.10.0-26.0.0|2.10.0|7.3.0|
 
 ## 版本兼容性说明
 
@@ -137,7 +140,7 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 - 废弃：表示该接口自作出废弃声明的版本起停止演进，且在声明一年后可能被移除。
 - 删除：表示该接口在此次版本被移除。
 
-**表 1** Ascend Extension for PyTorch接口变更汇总
+**表 3** Ascend Extension for PyTorch接口变更汇总
 
 <table>
   <thead align="left">
@@ -223,10 +226,14 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">v2.8.0</td>
-      <td class="cellrowborder" colspan="4" valign="top" headers="mcps1.2.6.1.2 mcps1.2.6.1.3 mcps1.2.6.1.4 mcps1.2.6.1.5"><a></a>变更同v2.7.1版本</td>
+      <td class="cellrowborder" colspan="4" valign="top" headers="mcps1.2.6.1.2 mcps1.2.6.1.3 mcps1.2.6.1.4 mcps1.2.6.1.5">变更同v2.7.1版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">v2.9.0</td>
+      <td class="cellrowborder" colspan="4" valign="top" headers="mcps1.2.6.1.2 mcps1.2.6.1.3 mcps1.2.6.1.4 mcps1.2.6.1.5">变更同v2.7.1版本</td>
+    </tr>
+    <tr>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">v2.10.0</td>
       <td class="cellrowborder" colspan="4" valign="top" headers="mcps1.2.6.1.2 mcps1.2.6.1.3 mcps1.2.6.1.4 mcps1.2.6.1.5">变更同v2.7.1版本</td>
     </tr>
   </tbody>
@@ -332,9 +339,9 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 
 |防病毒软件名称|防病毒软件版本|病毒库版本|扫描时间|扫描结果|
 |---|---|---|---|---|
-|QiAnXin|8.0.5.5260|2026-01-03 08:00:00.0|2025-12-06|无病毒，无恶意|
-|Kasperaky|12.0.0.6672|2026-01-05 10:03:00.0|2025-12-06|无病毒，无恶意|
-|Bitdefender|7.5.1.200224|7.100087|2025-12-06|无病毒，无恶意|
+|QiAnXin|8.0.5.5260|2026-04-01 08:00:00.0|2026-04-02|无病毒，无恶意|
+|Kaspersky|12.0.0.6672|2026-04-02 10:05:00.0|2026-04-02|无病毒，无恶意|
+|Bitdefender|7.5.1.200224|7.100588|2026-04-02|无病毒，无恶意|
 
 ### 漏洞修补列表
 
