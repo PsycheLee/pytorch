@@ -910,7 +910,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 raw_hint = V.graph.sizevars.shape_env.size_hint(numel_expr)
                 hint_val = int(raw_hint)
             except Exception:
-                hint_val = 1 
+                hint_val = 32
 
             size_hints.append(hint_val)
         return size_hints
