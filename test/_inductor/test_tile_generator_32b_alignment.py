@@ -108,5 +108,5 @@ class TestTileGenerator32ByteAlignment:
 if __name__ == "__main__":
     test = TestTileGenerator32ByteAlignment()
     test.test_32byte_alignment()
-    test.test_aligned_numel_32byte_method()
+    test.test_aligned_numel_method()
     print("[TestTileGenerator32ByteAlignment] All tests completed successfully!")
