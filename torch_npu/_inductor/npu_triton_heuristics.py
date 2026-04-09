@@ -1363,7 +1363,38 @@ def triton_config_npu_index(
     # if fast run, we prune the configs to the last max_num configs
     configs = brutal_prune_tiling_configs_if_fast_run(configs, inductor_meta)
     return configs
-    
+
+
+def triton_config_npu_index_no_linear(
+        size_hints,
+        inductor_meta,
+        triton_meta=None,
+        is_reduction=False,
+        is_persistent_reduction=False,
+
+) -> List[Config]:
+    init_configs = []
+    prev_axis_configs = [size_hints]
+    for x, numel in size_hints.items():
+        init_configs = []
+        while numel >= 1:
+            for current_cfg in prev_axis_configs:
+                current_cfg[x] = next_power_of_2(numel)
+                init_configs.append(current_cfg.copy())
+            numel = numel // 2
+        prev_axis_configs = init_configs
+    candidate_num_warps = [16, 32, 64]
+    configs = []
+    for cfg in init_configs:
+        for num_warps in candidate_num_warps:
+            init_cfg = Config(cfg, num_warps=num_warps, num_stages=1)
+            configs.append(init_cfg)
+    logging.debug("[%s], generate candidate tiling count: [%s]",
+                inductor_meta["kernel_name"],
+                len(configs))
+
+    return configs
+
 
 def pointwise(
         size_hints,
@@ -1374,10 +1405,17 @@ def pointwise(
         inductor_meta=None,
 ):
     inductor_meta = {} if inductor_meta is None else inductor_meta
-    triton_config_with_settings = functools.partial(
-        triton_config_npu_index,
-        triton_meta=triton_meta
-    )
+    if inductor_ascend_linear:
+        triton_config_with_settings = functools.partial(
+            triton_config_npu_index,
+            triton_meta=triton_meta
+        )
+    else:
+        triton_config_with_settings = functools.partial(
+            triton_config_npu_index_no_linear,
+            triton_meta=triton_meta
+        )
+
     return cached_autotune(
         size_hints,
         triton_config_with_settings(size_hints, inductor_meta=inductor_meta),
@@ -1401,8 +1439,13 @@ def reduction(
     if triton_meta is None:
         raise RuntimeError("assert triton_meta is not None")
 
-    contiguous_config = triton_config_npu_index(size_hints, inductor_meta=inductor_meta,
+    if inductor_ascend_linear:
+        contiguous_config = triton_config_npu_index(size_hints, inductor_meta=inductor_meta,
                                                 triton_meta=triton_meta, is_reduction=True)
+    else:
+        contiguous_config = triton_config_npu_index_no_linear(size_hints, inductor_meta=inductor_meta,
+                                                              triton_meta=triton_meta, is_reduction=True)
+
     return cached_autotune(
         size_hints,
         [
@@ -1424,8 +1467,12 @@ def persistent_reduction(
 ):
     inductor_meta = {} if inductor_meta is None else inductor_meta
     inductor_meta["reduction_hint"] = reduction_hint
-    configs = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, is_reduction=True,
-                                      triton_meta=triton_meta, is_persistent_reduction=True)
+    if inductor_ascend_linear:
+        configs = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, is_reduction=True,
+                                          triton_meta=triton_meta, is_persistent_reduction=True)
+    else:
+        configs = triton_config_npu_index_no_linear(size_hints, inductor_meta=inductor_meta, is_reduction=True,
+                                                   triton_meta=triton_meta, is_persistent_reduction=True)
 
     return cached_autotune(
         size_hints,
