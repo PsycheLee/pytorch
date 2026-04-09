@@ -131,15 +131,15 @@ class TileGenerator:
 
     def fill_config(self, cfg, blocks):
         for axis in self.split_axis:
-            cfg[self.block_name[axis]] = blocks[axis]
+            cfg[self.block_name[axis]] = self.aligned_numel(blocks[axis])
         for axis in self.tiling_axis:
             if self.npu_kernel_type == NPUKernelType.SIMT_ONLY:
                 tiling_numel = next_power_of_2(self.sub_blocks[axis])
                 while tiling_numel > blocks[axis]:
                     tiling_numel = tiling_numel // 2
             else:
-                tiling_numel = min(self.aligned_numel(self.sub_blocks[axis]), blocks[axis])
-            cfg[self.sub_block_name[axis]] = tiling_numel
+                tiling_numel = min(self.sub_blocks[axis], blocks[axis])
+            cfg[self.sub_block_name[axis]] = self.aligned_numel(tiling_numel)
         cfg["compile_mode"] = self.npu_kernel_type.compile_mode()
         cfg["remain_programs"] = self.cal_cfg_remain_programs(cfg)
         cfg["using_programs"] = self.calc_cfg_programs(cfg)
