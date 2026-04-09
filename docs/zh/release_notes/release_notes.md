@@ -26,7 +26,7 @@
 </tr>
 <tr id="row954744243418"><th class="firstcol" valign="top" width="26.25%" id="mcps1.1.3.5.1"><p id="p15471742193419">维护周期</p>
 </th>
-<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.5.1 "><p id="p1154734212344">有关Ascend Extension for PyTorch的版本维护，具体请参见[分支维护策略](https://gitcode.com/Ascend/pytorch/blob/v2.7.1-26.0.0/README.zh.md#%E5%88%86%E6%94%AF%E7%BB%B4%E6%8A%A4%E7%AD%96%E7%95%A5)。
+<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.5.1 "><p id="p1154734212344">1年。
 </p>
 </td>
 </tr>
@@ -51,7 +51,6 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 |商用版：9.0.0<br>社区版：9.0.0|2.10.0|26.0.0|v2.10.0-26.0.0|2.10.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*|
 
 **表 2**  组件间配套表
-<!-- 这个表删除 -->
 
 |Ascend Extension for PyTorch版本|Ascend Extension for PyTorch代码分支名称|Ascend Extension for PyTorch安装包版本|DrivingSDK|
 |--|--|--|--|
