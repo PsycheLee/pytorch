@@ -1,10 +1,12 @@
 import torch
-import torch._inductor.config as config
+from torch.testing._internal.common_utils import run_tests
+from testutils import TestUtils
+
 from torch_npu._inductor.codegen.tile_generator import TileGenerator
 from torch_npu._inductor.codegen.triton_utils import NPUKernelType
 
 
-class TestTileGenerator32ByteAlignment:
+class TestTileGenerator32ByteAlignment(TestUtils):
     """
     Test class for TileGenerator 32Byte alignment functionality
     """
@@ -52,8 +54,9 @@ class TestTileGenerator32ByteAlignment:
                         if block_name in kwargs:
                             block_size = kwargs[block_name]
                             if block_size > min_numel:
-                                assert block_size % min_numel == 0, \
-                                    f"Block size {block_size} for {block_name} with dtype {dtype} is not 32Byte aligned"
+                                self.assertEqual(block_size % min_numel, 0, 
+                                                 msg=f"Block size {block_size} for {block_name} "
+                                                 f"with dtype {dtype} is not 32Byte aligned")
 
                     # Check tiling axis sub-block sizes
                     for axis in tiling_axis:
@@ -61,10 +64,9 @@ class TestTileGenerator32ByteAlignment:
                         if sub_block_name in kwargs:
                             sub_block_size = kwargs[sub_block_name]
                             if sub_block_size > min_numel:
-                                assert sub_block_size % min_numel == 0, \
-                                    f"Sub-block size {sub_block_size} for {sub_block_name} with dtype {dtype} is not 32Byte aligned"
-
-        print("All 32Byte alignment tests passed!")
+                                self.assertEqual(sub_block_size % min_numel, 0, 
+                                                 msg=f"Sub-block size {sub_block_size} for {sub_block_name} "
+                                                 f"with dtype {dtype} is not 32Byte aligned")
 
     def test_aligned_numel_method(self):
         """
@@ -99,14 +101,10 @@ class TestTileGenerator32ByteAlignment:
             # Update dtype_bytes for the test
             tile_gen.dtype_bytes = torch.tensor([], dtype=dtype).element_size()
             result = tile_gen.aligned_numel(input_numel)
-            assert result == expected_numel, \
-                f"aligned_numel_32byte({input_numel}) for {dtype} returned {result}, expected {expected_numel}"
-
-        print("All aligned_numel method tests passed!")
-
-
+            self.assertEqual(result, expected_numel, 
+                             msg=f"aligned_numel_32byte({input_numel}) for {dtype} "
+                             f"returned {result}, expected {expected_numel}")
+            
+            
 if __name__ == "__main__":
-    test = TestTileGenerator32ByteAlignment()
-    test.test_32byte_alignment()
-    test.test_aligned_numel_method()
-    print("[TestTileGenerator32ByteAlignment] All tests completed successfully!")
+    run_tests()
