@@ -1,5 +1,6 @@
 import os
 import logging
+import traceback
 from contextlib import nullcontext
 
 import torch
@@ -27,6 +28,12 @@ from torch_npu._inductor.mfusion.fx_mlir_converter.fx_exporter import (
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
+
+_MFUSION_MM_LOG_DEBUG = os.environ.get("TORCH_NPU_MFUSION_DEBUG", "").strip() in (
+    "1",
+    "true",
+    "True",
+)
 
 
 def _mfusion_gm_num_outputs(gm: GraphModule) -> int:
@@ -200,6 +207,7 @@ def _propagate_subgraph_meta_from_main(gm: GraphModule) -> None:
             continue
         payload = _get_mfusion_payload_from_node(node)
         sub_gm = payload.fx_gm
+        subgraph_name = _get_subgraph_name_from_node(node)
 
         fake_inputs: list[Any] = []
         for arg in node.args[:-1]:
@@ -209,7 +217,27 @@ def _propagate_subgraph_meta_from_main(gm: GraphModule) -> None:
                 fake_inputs.append(arg)
         # fake_inputs = _build_fake_inputs_from_meta(fake_inputs)
         assert fake_inputs is not None, "invalid fake_inputs"
-        fake_tensor_propagate_mfusion_subgraph(sub_gm, fake_inputs)
+        logger.info(
+            "[mfusion][propagate_subgraph_meta] main_node=%s subgraph=%s fake_inputs=%d",
+            node.name,
+            subgraph_name,
+            len(fake_inputs),
+        )
+        if _MFUSION_MM_LOG_DEBUG:
+            logger.debug(
+                "[mfusion][propagate_subgraph_meta] input_meta=%s",
+                [_mfusion_meta_summary(v) for v in fake_inputs],
+            )
+        try:
+            fake_tensor_propagate_mfusion_subgraph(sub_gm, fake_inputs)
+        except Exception:
+            logger.error(
+                "[mfusion][propagate_subgraph_meta] failed node=%s subgraph=%s:\n%s",
+                node.name,
+                subgraph_name,
+                traceback.format_exc(),
+            )
+            raise
 
 
 class _MFusionMetaSnapshot(NamedTuple):
@@ -593,18 +621,53 @@ def mfusion_graph_fusion(graph: Graph) -> None:
             except ImportError:
                 pass
 
-        fake_tensor_propagate_mfusion_subgraph(gm, example_inputs, fake_mode=mode)
+        logger.info(
+            "[mfusion][mlir_roundtrip] fake_tensor_propagate (example_inputs=%d, fake_mode=%s)",
+            len(example_inputs),
+            mode is not None,
+        )
+        if _MFUSION_MM_LOG_DEBUG:
+            logger.debug(
+                "[mfusion][mlir_roundtrip] example_input_meta=%s",
+                [_mfusion_meta_summary(x) for x in example_inputs],
+            )
+        try:
+            fake_tensor_propagate_mfusion_subgraph(gm, example_inputs, fake_mode=mode)
+        except Exception:
+            logger.error(
+                "[mfusion][mlir_roundtrip] fake_tensor_propagate_mfusion_subgraph failed:\n%s",
+                traceback.format_exc(),
+            )
+            raise
         # dvm_trans_* keeps storage shapes for fused aclnn semantics; Inductor mm lowering needs
         # explicit transpose + mm so mm_args inner dims match. Re-propagate FakeTensor after expand.
-        if expand_dvm_mm_to_explicit_transpose_for_inductor(gm):
+        try:
+            expanded = expand_dvm_mm_to_explicit_transpose_for_inductor(gm)
+        except Exception:
+            logger.error(
+                "[mfusion][mlir_roundtrip] expand_dvm_mm_to_explicit_transpose_for_inductor failed:\n%s",
+                traceback.format_exc(),
+            )
+            raise
+        if expanded:
+            logger.info(
+                "[mfusion][mlir_roundtrip] expand_dvm_mm changed graph; second FakeTensorProp"
+            )
             from torch.fx.passes.fake_tensor_prop import FakeTensorProp
 
             if example_inputs and all(x is not None for x in example_inputs):
-                if mode is not None:
-                    with mode:
-                        FakeTensorProp(gm, mode=mode).propagate(*example_inputs)
-                else:
-                    FakeTensorProp(gm).propagate(*example_inputs)
+                try:
+                    if mode is not None:
+                        with mode:
+                            FakeTensorProp(gm, mode=mode).propagate(*example_inputs)
+                    else:
+                        FakeTensorProp(gm).propagate(*example_inputs)
+                except Exception:
+                    logger.error(
+                        "[mfusion][mlir_roundtrip] second FakeTensorProp failed:\n%s",
+                        traceback.format_exc(),
+                    )
+                    raise
     _propagate_subgraph_meta_from_main(gm)
     gm.recompile()
     _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")

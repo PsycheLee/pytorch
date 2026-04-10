@@ -18,8 +18,10 @@ torch.fx.GraphModule.
 """
 
 import logging
+import os
 import operator
 import re
+import traceback
 from typing import Dict, Any, Optional, Tuple, List
 
 import torch
@@ -40,6 +42,12 @@ __all__ = [
 ]
 
 logger = logging.getLogger(__name__)
+
+_MFUSION_MM_LOG_DEBUG = os.environ.get("TORCH_NPU_MFUSION_DEBUG", "").strip() in (
+    "1",
+    "true",
+    "True",
+)
 
 aten = torch.ops.aten
 
@@ -85,8 +93,24 @@ def patch_dvm_mm_targets_for_fake_eval(gm: torch.fx.GraphModule) -> List[Tuple[t
         tb = bool(node.meta.get("dvm_trans_b", False))
         patches.append((node, node.target))
         node.target = _make_dvm_mm_fake_forward(ta, tb)
+        logger.info(
+            "[mfusion][patch_dvm_mm] node=%s dvm_trans_a=%s dvm_trans_b=%s (stub target for FakeTensor)",
+            node.name,
+            ta,
+            tb,
+        )
+        if _MFUSION_MM_LOG_DEBUG:
+            logger.debug(
+                "[mfusion][patch_dvm_mm] node=%s meta_keys=%s",
+                node.name,
+                sorted(node.meta.keys()),
+            )
     if patches:
         gm.recompile()
+        logger.info(
+            "[mfusion][patch_dvm_mm] patched %d aten.mm node(s); recompiled",
+            len(patches),
+        )
     return patches
 
 
@@ -97,6 +121,10 @@ def restore_dvm_mm_patches(
         node.target = target
     if patches:
         gm.recompile()
+        logger.info(
+            "[mfusion][patch_dvm_mm] restored %d mm node(s) to aten.mm.default; recompiled",
+            len(patches),
+        )
 
 
 def fake_tensor_propagate_mfusion_subgraph(
@@ -113,6 +141,11 @@ def fake_tensor_propagate_mfusion_subgraph(
     """
     from torch.fx.passes.fake_tensor_prop import FakeTensorProp
 
+    logger.info(
+        "[mfusion][fake_tensor_propagate] start (inputs=%d, fake_mode=%s)",
+        len(fake_inputs),
+        fake_mode is not None,
+    )
     patches = patch_dvm_mm_targets_for_fake_eval(sub_gm)
     try:
         if fake_mode is not None:
@@ -120,6 +153,13 @@ def fake_tensor_propagate_mfusion_subgraph(
                 FakeTensorProp(sub_gm, mode=fake_mode).propagate(*fake_inputs)
         else:
             FakeTensorProp(sub_gm).propagate(*fake_inputs)
+        logger.info("[mfusion][fake_tensor_propagate] FakeTensorProp finished OK")
+    except Exception:
+        logger.error(
+            "[mfusion][fake_tensor_propagate] FakeTensorProp failed:\n%s",
+            traceback.format_exc(),
+        )
+        raise
     finally:
         restore_dvm_mm_patches(sub_gm, patches)
 
@@ -588,7 +628,19 @@ class FxExporter:
             gm = payload.fx_gm
             patches = patch_dvm_mm_targets_for_fake_eval(gm)
             try:
+                logger.debug(
+                    "[mfusion][register_fake] subgraph=%s forward (patched_mm=%d)",
+                    subgraph_name,
+                    len(patches),
+                )
                 return gm(*args[:-1])
+            except Exception:
+                logger.error(
+                    "[mfusion][register_fake] subgraph=%s forward failed:\n%s",
+                    subgraph_name,
+                    traceback.format_exc(),
+                )
+                raise
             finally:
                 restore_dvm_mm_patches(gm, patches)
 

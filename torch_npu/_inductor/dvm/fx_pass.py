@@ -1,3 +1,5 @@
+import logging
+import os
 from dataclasses import dataclass
 
 import torch
@@ -9,6 +11,13 @@ from .op_emitter import _is_last2_transpose_tensor
 
 aten = torch.ops.aten
 prims = torch.ops.prims
+
+logger = logging.getLogger(__name__)
+_MFUSION_MM_LOG_DEBUG = os.environ.get("TORCH_NPU_MFUSION_DEBUG", "").strip() in (
+    "1",
+    "true",
+    "True",
+)
 
 
 def need_fallback_gm(gm: torch.fx.GraphModule) -> bool:
@@ -66,10 +75,27 @@ def expand_dvm_mm_to_explicit_transpose_for_inductor(gm: torch.fx.GraphModule) -
         n.meta.pop("dvm_trans_a", None)
         n.meta.pop("dvm_trans_b", None)
         changed = True
+        logger.info(
+            "[mfusion][expand_dvm_mm] mm node=%s: inserted permute(s) ta=%s tb=%s "
+            "(lhs_shape=%s rhs_shape=%s)",
+            n.name,
+            ta,
+            tb,
+            tuple(lv.shape),
+            tuple(rv.shape),
+        )
+        if _MFUSION_MM_LOG_DEBUG:
+            logger.debug(
+                "[mfusion][expand_dvm_mm] detail node=%s new_lhs=%s new_rhs=%s",
+                n.name,
+                getattr(new_lhs, "name", new_lhs),
+                getattr(new_rhs, "name", new_rhs),
+            )
 
     if changed:
         g.lint()
         gm.recompile()
+        logger.info("[mfusion][expand_dvm_mm] graph rewritten; recompiled")
     return changed
 
 
