@@ -9,7 +9,7 @@ class TestAtenDigamma(TestUtils):
     def test_aten_digamma_default(self, shape, dtype):
         def op_calc(first_element):
             result = torch.ops.aten.digamma.default(first_element)
-            res =result +1
+            res = result + 1
             return res        
         first_element = self._generate_tensor(shape, dtype) 
         std_sum = op_calc(first_element)
@@ -22,7 +22,7 @@ class TestAtenDigamma(TestUtils):
     def test_prims_digamma_default(self, shape, dtype):
         def op_calc(first_element):
             result = torch.ops.prims.digamma.default(first_element)
-            res =result +1
+            res = result + 1
             return res 
         first_element = self._generate_tensor(shape, dtype)
         std_sum = op_calc(first_element)

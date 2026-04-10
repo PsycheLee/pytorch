@@ -54,6 +54,8 @@ def patch_fallback_kernel_codegen():
         origin_fallback_codegen(self, wrapper)
 
     FallbackKernel.codegen = codegen_npu
+
+
 def patch_is_triton():
     def is_triton_npu(x: Union[IRNode, torch.device, None, str]) -> bool:
         device = get_device_type(x)
