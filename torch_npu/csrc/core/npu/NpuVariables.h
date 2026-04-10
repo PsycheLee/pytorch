@@ -31,6 +31,8 @@ enum class SocVersion {
   Ascend910_9382,
   Ascend910_9372,
   Ascend910_9362,
+  /// Ascend 910_95 (e.g. arch 3.5); used as capability threshold in op-plugin (e.g. FlashAttention).
+  Ascend910_95,
   Ascend950 = 260
 };
 
