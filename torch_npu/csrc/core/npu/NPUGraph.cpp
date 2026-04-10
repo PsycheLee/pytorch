@@ -62,7 +62,26 @@ NPUTaskGroupHandle graph_task_group_end(c10_npu::NPUStream stream)
 
 void graph_task_update_begin(c10_npu::NPUStream stream, NPUTaskGroupHandle handle)
 {
-    NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskUpdateBegin(stream, handle.task_group));
+    auto start = std::chrono::high_resolution_clock::now();
+
+    // 记录流转换耗时
+    auto stream_start = std::chrono::high_resolution_clock::now();
+    aclrtStream acl_stream = stream;  // 隐式转换，调用 stream() 方法
+    auto stream_end = std::chrono::high_resolution_clock::now();
+
+    // 记录 ACL 接口调用耗时
+    auto acl_start = std::chrono::high_resolution_clock::now();
+    NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskUpdateBegin(acl_stream, handle.task_group));
+    auto acl_end = std::chrono::high_resolution_clock::now();
+
+    auto end = std::chrono::high_resolution_clock::now();
+
+    auto total_duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start).count();
+    auto stream_duration = std::chrono::duration_cast<std::chrono::microseconds>(stream_end - stream_start).count();
+    auto acl_duration = std::chrono::duration_cast<std::chrono::microseconds>(acl_end - acl_start).count();
+
+    ASCEND_LOGI("graph_task_update_begin total: %lld us, stream conversion: %lld us, ACL call: %lld us",
+                total_duration, stream_duration, acl_duration);
 }
 
 void graph_task_update_end(c10_npu::NPUStream stream)
