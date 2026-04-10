@@ -624,7 +624,9 @@ def mfusion_graph_fusion(graph: Graph) -> None:
         if out_node:
             current = out_node.args[0]
             current = list(current) if isinstance(current, (list, tuple)) else [current]
-            if len(current) == len(valid_positions) and len(original_output_args) > len(valid_positions):
+            if len(current) == len(valid_positions) and len(original_output_args) > len(
+                valid_positions
+            ):
                 new_output_list = [None] * len(original_output_args)
                 for j, i in enumerate(valid_positions):
                     new_output_list[i] = current[j]
