@@ -1,4 +1,5 @@
 import glob
+import hashlib
 import multiprocessing
 import multiprocessing.pool
 import os
@@ -195,7 +196,62 @@ def get_pytorch_dir():
         return os.path.dirname(frame_summary.filename)
 
 
+def _compute_codegen_hash(base_dir, version):
+    """Compute a combined SHA-256 hash of all codegen input files.
+
+    Used to skip codegen when none of the inputs have changed since the
+    last successful generation.
+    """
+    h = hashlib.sha256()
+    ver_parts = version.split('.')
+    ver_dir = f"v{ver_parts[0]}r{ver_parts[1]}"
+
+    input_patterns = [
+        "torchnpugen/**/*.py",
+        "torchnpugen/templates/*",
+        "torch_npu/csrc/aten/npu_native_functions.yaml",
+        f"third_party/op-plugin/op_plugin/config/{ver_dir}/op_plugin_functions.yaml",
+        f"third_party/op-plugin/op_plugin/config/{ver_dir}/derivatives.yaml",
+        f"third_party/op-plugin/op_plugin/config/{ver_dir}/npu_native_functions.yaml",
+        f"third_party/op-plugin/test/test_{ver_dir}_ops/unsupported_ops_info.yaml",
+        "test/unsupported_ops_info.yaml",
+        "test/ops_unsupport_list.yaml",
+        "third_party/op-plugin/codegen/templates/_op_plugin_docs.py",
+        "third_party/op-plugin/gencode.sh",
+        "generate_code.sh",
+        "version.txt",
+    ]
+
+    base = Path(base_dir)
+    for pattern in input_patterns:
+        for f in sorted(base.glob(pattern)):
+            h.update(str(f.relative_to(base)).encode())
+            try:
+                h.update(f.read_bytes())
+            except OSError:
+                pass
+
+    try:
+        import torchgen
+        h.update(f"torchgen={torchgen.__version__}".encode())
+    except (ImportError, AttributeError):
+        pass
+
+    return h.hexdigest()
+
+
 def generate_bindings_code(base_dir):
+    hash_file = os.path.join(base_dir, ".codegen_hash")
+    current_hash = _compute_codegen_hash(base_dir, VERSION)
+    if os.path.exists(hash_file):
+        try:
+            with open(hash_file, 'r') as f:
+                if f.read().strip() == current_hash:
+                    print("Codegen inputs unchanged, skipping code generation.")
+                    return
+        except OSError:
+            pass
+
     python_execute = sys.executable
     generate_code_cmd = ["bash", os.path.join(base_dir, 'generate_code.sh'), python_execute, VERSION]
     if subprocess.call(generate_code_cmd) != 0:  # Compliant
@@ -203,6 +259,11 @@ def generate_bindings_code(base_dir):
             'Failed to generate ATEN bindings: {}'.format(generate_code_cmd),
             file=sys.stderr)
         sys.exit(1)
+
+    with os.fdopen(os.open(hash_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+                           stat.S_IRUSR | stat.S_IWUSR), 'w') as f:
+        f.write(current_hash)
+    print("Codegen hash saved.")
 
 
 def build_stub(base_dir):
@@ -309,6 +370,7 @@ class Clean(distutils.command.clean.clean):
             'torch_npu/csrc/aten/ForeachRegister.cpp',
             'torch_npu/utils/custom_ops.py',
             'torch_npu/version.py',
+            '.codegen_hash',
         ]
         for remove_file in remove_files:
             file_path = os.path.join(BASE_DIR, remove_file)
