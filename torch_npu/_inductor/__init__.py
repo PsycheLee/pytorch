@@ -16,6 +16,12 @@ from .codegen.common import register_device_op_overrides_npu
 
 register_device_op_overrides_npu()
 
+# Prevent RecursionError when formatting LoweringException for huge output tuples (e.g. many permute nodes).
+from .mfusion.safe_inductor_exc import apply_safe_operator_str_patch_if_enabled
+
+
+apply_safe_operator_str_patch_if_enabled()
+
 if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
     try:
         import torch_mlir
