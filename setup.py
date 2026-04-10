@@ -1,4 +1,5 @@
 import glob
+import hashlib
 import multiprocessing
 import multiprocessing.pool
 import os
@@ -194,7 +195,49 @@ def get_pytorch_dir():
         return os.path.dirname(frame_summary.filename)
 
 
+def _compute_codegen_hash(base_dir, version):
+    h = hashlib.sha256()
+    version_parts = version.split('.')
+    major, minor = version_parts[0], version_parts[1]
+    input_patterns = [
+        "torchnpugen/**/*.py",
+        "torchnpugen/templates/*",
+        "torch_npu/csrc/aten/npu_native_functions.yaml",
+        f"third_party/op-plugin/op_plugin/config/v{major}r{minor}/**/*.yaml",
+        f"third_party/op-plugin/test/test_v{major}r{minor}_ops/unsupported_ops_info.yaml",
+        "third_party/op-plugin/gencode.sh",
+        "third_party/op-plugin/codegen/**/*",
+        "test/unsupported_ops_info.yaml",
+        "test/ops_unsupport_list.yaml",
+        "version.txt",
+        "generate_code.sh",
+    ]
+    base = Path(base_dir)
+    for pattern in input_patterns:
+        for f in sorted(base.glob(pattern)):
+            if f.is_file():
+                h.update(str(f.relative_to(base)).encode())
+                h.update(f.read_bytes())
+    try:
+        import torchgen
+        h.update(f"torchgen=={torchgen.__version__}".encode())
+    except (ImportError, AttributeError):
+        pass
+    return h.hexdigest()
+
+
 def generate_bindings_code(base_dir):
+    hash_file = os.path.join(base_dir, ".codegen_hash")
+    current_hash = _compute_codegen_hash(base_dir, VERSION)
+    if os.path.exists(hash_file):
+        try:
+            with open(hash_file, 'r') as f:
+                if f.read().strip() == current_hash:
+                    print("Codegen inputs unchanged, skipping code generation.")
+                    return
+        except IOError:
+            pass
+
     python_execute = sys.executable
     generate_code_cmd = ["bash", os.path.join(base_dir, 'generate_code.sh'), python_execute, VERSION]
     if subprocess.call(generate_code_cmd) != 0:  # Compliant
@@ -202,6 +245,9 @@ def generate_bindings_code(base_dir):
             'Failed to generate ATEN bindings: {}'.format(generate_code_cmd),
             file=sys.stderr)
         sys.exit(1)
+
+    with open(hash_file, 'w') as f:
+        f.write(current_hash)
 
 
 def build_stub(base_dir):
@@ -308,6 +354,7 @@ class Clean(distutils.command.clean.clean):
             'torch_npu/csrc/aten/ForeachRegister.cpp',
             'torch_npu/utils/custom_ops.py',
             'torch_npu/version.py',
+            '.codegen_hash',
         ]
         for remove_file in remove_files:
             file_path = os.path.join(BASE_DIR, remove_file)
