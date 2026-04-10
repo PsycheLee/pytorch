@@ -125,22 +125,8 @@ ParsedYaml = namedtuple('ParsedYaml', ['native_functions', 'backend_indices'])
 
 def modify_func_in_native_yaml(func: str) -> str:
     # func_to_modify: {old_value: new_value}
-    func_to_modify = {
-        "matmul_backward(Tensor grad, Tensor self, Tensor other, bool[2] mask) -> (Tensor, Tensor)":
-            "matmul_backward(Tensor grad_out, Tensor self, Tensor other, bool[2] mask) -> (Tensor, Tensor)",
-        "bmm(Tensor self, Tensor mat2) -> Tensor":
-            "bmm(Tensor self, Tensor mat2, ScalarType? output_dtype=None) -> Tensor",
-        "bmm.out(Tensor self, Tensor mat2, *, Tensor(a!) out) -> Tensor(a!)":
-            "bmm.out(Tensor self, Tensor mat2, ScalarType? output_dtype=None, *, Tensor(a!) out) -> Tensor(a!)",
-        "mm(Tensor self, Tensor mat2) -> Tensor":
-            "mm(Tensor self, Tensor mat2, ScalarType? output_dtype=None) -> Tensor",
-        "mm.out(Tensor self, Tensor mat2, *, Tensor(a!) out) -> Tensor(a!)":
-            "mm.out(Tensor self, Tensor mat2, ScalarType? output_dtype=None, *, Tensor(a!) out) -> Tensor(a!)",
-        "addmm(Tensor self, Tensor mat1, Tensor mat2, *, Scalar beta=1, Scalar alpha=1) -> Tensor":
-            "addmm(Tensor self, Tensor mat1, Tensor mat2, ScalarType? output_dtype=None, *, Scalar beta=1, Scalar alpha=1) -> Tensor",
-        "addmm.out(Tensor self, Tensor mat1, Tensor mat2, *, Scalar beta=1, Scalar alpha=1, Tensor(a!) out) -> Tensor(a!)":
-            "addmm.out(Tensor self, Tensor mat1, Tensor mat2, ScalarType? output_dtype=None, *, Scalar beta=1, Scalar alpha=1, Tensor(a!) out) -> Tensor(a!)",
-    }
+    func_to_modify = {"matmul_backward(Tensor grad, Tensor self, Tensor other, bool[2] mask) -> (Tensor, Tensor)":
+                      "matmul_backward(Tensor grad_out, Tensor self, Tensor other, bool[2] mask) -> (Tensor, Tensor)"}
     if func in func_to_modify:
         return func_to_modify[func]
     return func
