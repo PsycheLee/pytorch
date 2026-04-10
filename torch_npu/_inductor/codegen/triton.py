@@ -2120,7 +2120,7 @@ class NPUIndexTritonKernel(TritonKernel):
             expr = sv.simplify(expr)
             if sv.statically_known_equals(remaining[i], expr):
                 pass
-            if not sv.statically_known_multiple_of(remaining[i], expr):
+            elif not sv.statically_known_multiple_of(remaining[i], expr):
                 raise CantSplit
             # guard on the last item out
             remaining[i] = FloorDiv(remaining[i], expr)
