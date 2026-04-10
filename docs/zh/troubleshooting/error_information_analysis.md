@@ -34,7 +34,7 @@
 
 3. 查看torch\_npu错误码。
 
-    ```ColdFusion
+    ```plaintext
     ERR00100 PTA call acl api failed
     ```
 

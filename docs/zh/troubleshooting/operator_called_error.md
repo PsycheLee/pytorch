@@ -4,7 +4,7 @@
 
 关键词"**Cannot find bin of op ...**"
 
-```ColdFusion
+```python
 Traceback (most recent call last):
   File "/home/HwHiAiUser/workspace/qwen2.5-Math-deepseek-R1.py", line 38, in <module>
     generated_ids = model.generate(
@@ -15,7 +15,7 @@ Traceback (most recent call last):
   File "/home/HwHiAiUser/.local/lib/python3.10/site-packages/transformers/generation/utils.py", line 2690, in _sample
     model_kwargs["cache_position"] = torch.arange(cur_len, device=input_ids.device)
 RuntimeError: call aclnnArange failed, detail:EZ9999: Inner Error!
-EZ9999: [PID: 775] 2025-02-16-12:18:25.258.321 Cannot find bin of op Range, integral key 0/1/|int64/ND/int64/ND/int64/ND/int64/ND/.
+EZ9999: [PID: 775] 2025-02-16-12:18:25.258.321 Cannot find bin of op Range, integer key 0/1/|int64/ND/int64/ND/int64/ND/int64/ND/.
         TraceBack (most recent call last):
        Cannot find binary for op Range.
        Kernel GetWorkspace failed. opType: 9

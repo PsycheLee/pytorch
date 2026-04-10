@@ -53,8 +53,8 @@
 >     pip3 install protobuf==3.20
 >     ```
 >
-> - 更多PyTorch版本可单击[Links for torch](https://download.pytorch.org/whl/torch/)进行查询。
-> - 更多torch\_npu插件版本可单击[PyTorch Release](https://gitcode.com/Ascend/pytorch/releases)查询。
+> - 更多PyTorch版本请参考[Links for torch](https://download.pytorch.org/whl/torch/)。
+> - 更多torch\_npu插件版本请参考[PyTorch Release](https://gitcode.com/Ascend/pytorch/releases)。
 
 ## 安装后验证
 
@@ -68,7 +68,7 @@
 
     输出如下类似信息说明安装成功。
 
-    ```ColdFusion
+    ```python
     tensor([[-0.6066,  6.3385,  0.0379,  3.3356],
             [ 2.9243,  3.3134, -1.5465,  0.1916],
             [-2.1807,  0.2008, -1.1431,  2.1523]], device='npu:0')
@@ -89,7 +89,7 @@
 
     输出如下类似信息说明安装成功。
 
-    ```ColdFusion
+    ```python
     tensor([[-0.0515,  0.3664],
             [-0.1258, -0.5425]], device='npu:0')
     ```
