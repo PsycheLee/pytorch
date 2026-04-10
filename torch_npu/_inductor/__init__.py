@@ -40,6 +40,12 @@ if _get_backend() == "mlir":
 if os.getenv('TORCHINDUCTOR_ENABLE_MFUSION', '0') == '1':
     from .mfusion import graph_fusion as _mfusion_graph_fusion
 
+# Prevent RecursionError when formatting LoweringException for huge output tuples (e.g. many permute nodes).
+from .mfusion.safe_inductor_exc import apply_safe_operator_str_patch_if_enabled
+
+
+apply_safe_operator_str_patch_if_enabled()
+
 if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
     try:
         import torch_mlir
@@ -57,8 +63,10 @@ elif _get_backend() == "dvm":
 
 else:
     import os
+
     import logging
     log = logging.getLogger(__name__)
+
     import torch
     from torch._dynamo.device_interface import get_interface_for_device
     from torch._inductor import lowering as inductor_lowering
