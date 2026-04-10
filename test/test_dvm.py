@@ -401,6 +401,234 @@ result = x.cpu()
 
 
 # =============================================================================
+# Alias / view / inplace hazard scenarios
+# =============================================================================
+
+class TestDvmAliasAndViewScenarios(_DvmTestBase):
+    """Scenarios around storage aliasing, hidden views, and inplace updates."""
+
+    def test_direct_fusion_value_reuse(self):
+        """Producer-consumer chain should remain numerically stable."""
+        r_off, r_on = compare_dvm_on_off("""
+x = (torch.rand(128, dtype=torch.float32) + 0.1).npu()
+y0 = torch.abs(x)
+y1 = torch.sqrt(y0)
+result = {
+    "y0": y0.cpu(),
+    "y1": y1.cpu(),
+    "tail": (y1 * 2.0 + 1.0).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_external_sibling_views(self):
+        """Two contiguous sibling views of one external tensor stay correct."""
+        r_off, r_on = compare_dvm_on_off("""
+base = (torch.rand(128, dtype=torch.float32) + 0.1).npu()
+left = base[:64]
+right = base[64:]
+left_out = torch.sqrt(left)
+right_out = torch.reciprocal(right)
+result = {
+    "left": left_out.cpu(),
+    "right": right_out.cpu(),
+    "sum": (left_out + right_out).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_hidden_view_of_fusion_value_read(self):
+        """A hidden view of a fusion value should flush before the next read op."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(96, dtype=torch.float32).npu()
+base = torch.abs(x)
+view = base[16:80]
+out = torch.sqrt(view)
+result = {
+    "view": view.cpu(),
+    "out": out.cpu(),
+    "tail": (out * 2.0 + 1.0).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_hidden_slice_broadcast_of_fusion_value_read(self):
+        """A sliced fusion value reused by a broadcast add should stay correct."""
+        r_off, r_on = compare_dvm_on_off("""
+x0 = torch.linspace(-400, 399, steps=800, dtype=torch.float16).reshape(4, 200).npu()
+y0 = torch.abs(x0)
+y1 = y0[0, :]
+y2 = torch.add(y0, y1)
+result = {
+    "y0": y0.cpu(),
+    "y1": y1.cpu(),
+    "y2": y2.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_hidden_reshape_of_fusion_value_read(self):
+        """A reshape-only view of a fusion value should stay correct."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(8, 12, dtype=torch.float32).npu()
+base = torch.abs(x)
+view = base.reshape(4, 24)
+out = torch.sqrt(view)
+result = {
+    "view": view.cpu(),
+    "out": out.cpu(),
+    "tail": (out + 1.0).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_hidden_transpose_of_fusion_value_read(self):
+        """A transpose view of a fusion value should stay correct."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(8, 12, dtype=torch.float32).npu()
+base = torch.abs(x)
+view = base.transpose(0, 1)
+out = torch.relu(view)
+result = {
+    "view": view.cpu(),
+    "out": out.cpu(),
+    "tail": (out + 1.0).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_hidden_as_strided_of_fusion_value_read(self):
+        """An as_strided view of a fusion value should stay correct."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(16, 16, dtype=torch.float32).npu()
+base = torch.abs(x)
+view = torch.as_strided(base, (8, 8), (16, 1), 4)
+out = torch.sqrt(view)
+result = {
+    "view": view.cpu(),
+    "out": out.cpu(),
+    "tail": (out + 1.0).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_hidden_as_strided_inplace_metadata_change(self):
+        """A contiguous-layout as_strided_ metadata change after a fusion value should stay correct."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(16, dtype=torch.float32).npu()
+base = torch.abs(x)
+base.as_strided_((3, 4), (4, 1), 1)
+out = torch.sqrt(base)
+result = {
+    "base": base.cpu(),
+    "out": out.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_hidden_as_strided_inplace_metadata_change_noncontiguous(self):
+        """A non-contiguous as_strided_ metadata change should stay correct."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 4, dtype=torch.float32).npu()
+rhs = torch.randn(4, 4, dtype=torch.float32).npu()
+base = torch.abs(x)
+base.as_strided_((4, 4), (1, 4), 0)
+out = torch.mm(base, rhs)
+result = {
+    "base": base.cpu(),
+    "out": out.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_hidden_set_metadata_change(self):
+        """A set_ metadata change after a fusion value should stay correct."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(16, dtype=torch.float32).npu()
+base = torch.abs(x)
+base.set_(base.storage(), 1, (3, 4), (4, 1))
+out = torch.sqrt(base)
+result = {
+    "base": base.cpu(),
+    "out": out.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_hidden_view_of_fusion_value_write(self):
+        """A writable view of a fusion value should flush before the inplace write."""
+        r_off, r_on = compare_dvm_on_off("""
+x0 = torch.randn(96, dtype=torch.float32)
+x1 = torch.randn(96, dtype=torch.float32)
+update = torch.randn(64, dtype=torch.float32)
+
+base = x0.npu() * x1.npu()
+view = base[16:80]
+view.add_(update.npu())
+result = {
+    "base": base.cpu(),
+    "view": view.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_hidden_view_then_inplace_base(self):
+        """Creating a hidden view must not break a later inplace update on the base tensor."""
+        r_off, r_on = compare_dvm_on_off("""
+x0 = torch.randn(96, dtype=torch.float32)
+x1 = torch.randn(96, dtype=torch.float32)
+update = torch.randn(96, dtype=torch.float32)
+
+base = x0.npu() * x1.npu()
+alias = base[16:80]
+base.add_(update.npu())
+result = {
+    "base": base.cpu(),
+    "alias": alias.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_exact_inplace_on_fusion_output(self):
+        """Exact inplace chains on one tensor stay correct."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(128, dtype=torch.float32).npu()
+y = torch.randn(128, dtype=torch.float32).npu()
+z = torch.randn(128, dtype=torch.float32).npu()
+
+out = x * y
+out.add_(z)
+out.relu_()
+result = out.cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_batch_norm_elemt_shape_switch(self):
+        """One tensor reused with different logical DVM shapes must stay correct."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(2, 8, 4, 4, dtype=torch.float32)
+mean = torch.randn(8, dtype=torch.float32)
+invstd = torch.rand(8, dtype=torch.float32) + 0.1
+weight = torch.randn(8, dtype=torch.float32)
+bias = torch.randn(8, dtype=torch.float32)
+other = torch.randn(8, dtype=torch.float32)
+
+x_npu = x.npu()
+mean_npu = mean.npu()
+other_npu = other.npu()
+bn = torch.batch_norm_elemt(x_npu, weight.npu(), bias.npu(), mean_npu, invstd.npu(), 1e-5)
+add = torch.add(mean_npu, other_npu)
+sub = torch.sub(mean_npu, other_npu)
+result = {
+    "bn": bn.cpu(),
+    "add": add.cpu(),
+    "sub": sub.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on, atol=5e-7)
+
+
+# =============================================================================
 # Fusion patterns
 # =============================================================================
 
