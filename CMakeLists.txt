@@ -224,6 +224,11 @@ else()
   message(FATAL_ERROR "Cannot find installed Python head file directory")
 endif()
 
+# ---------------------------------------------------------------------------
+# Code generation (must run before source collection via FILE(GLOB))
+# ---------------------------------------------------------------------------
+include(cmake/Codegen.cmake)
+
 # sources
 set(ATEN_SRCS)
 set(CORE_SRCS)
@@ -295,6 +300,7 @@ else()
 endif()
 
 add_library(${PLUGIN_NAME} SHARED ${CPP_SRCS})
+add_dependencies(${PLUGIN_NAME} npu_codegen)
 include(CheckCXXCompilerFlag)
 check_cxx_compiler_flag("-fvisibility=hidden" COMPILER_SUPPORTS_HIDDEN_VISIBILITY)
 if(${COMPILER_SUPPORTS_HIDDEN_VISIBILITY})

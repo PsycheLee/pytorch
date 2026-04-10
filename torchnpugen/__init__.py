@@ -1,5 +1,6 @@
 import os
 import stat
+from typing import Optional
 
 import torchgen.gen
 from torchnpugen.utils import PathManager
