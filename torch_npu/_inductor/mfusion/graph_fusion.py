@@ -17,6 +17,12 @@ from torch_npu._inductor.dvm.graph_build import DvmCodegenInterpreter
 from torch_npu._inductor.mfusion.decomp import patch_decomp
 
 from torch_npu._inductor.mfusion import subgraph_registry
+from torch_npu._inductor.dvm.fx_pass import (
+    expand_dvm_mm_to_explicit_transpose_for_inductor,
+)
+from torch_npu._inductor.mfusion.fx_mlir_converter.fx_exporter import (
+    fake_tensor_propagate_mfusion_subgraph,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -208,8 +214,6 @@ def _get_mfusion_payload_from_node(node: Node) -> subgraph_registry.Payload:
 
 
 def _propagate_subgraph_meta_from_main(gm: GraphModule) -> None:
-    from torch.fx.passes.fake_tensor_prop import FakeTensorProp
-
     for node in gm.graph.nodes:
         if node.op != "call_function":
             continue
@@ -228,7 +232,7 @@ def _propagate_subgraph_meta_from_main(gm: GraphModule) -> None:
                 fake_inputs.append(arg)
         # fake_inputs = _build_fake_inputs_from_meta(fake_inputs)
         assert fake_inputs is not None, "invalid fake_inputs"
-        FakeTensorProp(sub_gm).propagate(*fake_inputs)
+        fake_tensor_propagate_mfusion_subgraph(sub_gm, fake_inputs)
 
 
 class _MFusionMetaSnapshot(NamedTuple):
@@ -593,17 +597,16 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     # _mfusion_restore_metas_after_roundtrip(gm, snapshot=snapshot, debug_meta=debug_meta)
     # _mfusion_refresh_faketensor_metas(gm)
     # v2:
-    # Restore metadata using FakeTensorProp
+    # Restore metadata using FakeTensorProp. MLIR roundtrip can emit aten.mm + dvm_trans_* (fused
+    # transpose semantics with storage shapes); use fake_tensor_propagate_mfusion_subgraph so mm is
+    # patched during propagation (see fx_exporter.patch_dvm_mm_targets_for_fake_eval).
     if example_inputs and all(x is not None for x in example_inputs):
-        from torch.fx.passes.fake_tensor_prop import FakeTensorProp
-
         mode = None
         for x in example_inputs:
             if hasattr(x, "fake_mode"):
                 mode = x.fake_mode
                 break
 
-        # Use the provided mode or try to get the active one
         if mode is None:
             try:
                 from torch._subclasses.fake_tensor import get_fake_mode
@@ -612,11 +615,18 @@ def mfusion_graph_fusion(graph: Graph) -> None:
             except ImportError:
                 pass
 
-        if mode:
-            with mode:
-                FakeTensorProp(gm, mode=mode).propagate(*example_inputs)
-        else:
-            FakeTensorProp(gm).propagate(*example_inputs)
+        fake_tensor_propagate_mfusion_subgraph(gm, example_inputs, fake_mode=mode)
+        # dvm_trans_* keeps storage shapes for fused aclnn semantics; Inductor mm lowering needs
+        # explicit transpose + mm so mm_args inner dims match. Re-propagate FakeTensor after expand.
+        if expand_dvm_mm_to_explicit_transpose_for_inductor(gm):
+            from torch.fx.passes.fake_tensor_prop import FakeTensorProp
+
+            if example_inputs and all(x is not None for x in example_inputs):
+                if mode is not None:
+                    with mode:
+                        FakeTensorProp(gm, mode=mode).propagate(*example_inputs)
+                else:
+                    FakeTensorProp(gm).propagate(*example_inputs)
     _propagate_subgraph_meta_from_main(gm)
     gm.recompile()
     _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")
