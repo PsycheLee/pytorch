@@ -90,5 +90,10 @@
 |torch.fx.Transformer.placeholder|是|支持fp32|
 |torch.fx.Transformer.transform|是|-|
 |torch.fx.replace_pattern|是|-|
+|torch.fx.experimental.symbolic_shapes.is_accessor_node|是|-|
+|torch.fx.experimental.symbolic_shapes.is_concrete_bool|是|-|
+|torch.fx.experimental.symbolic_shapes.is_concrete_float|是|-|
+|torch.fx.experimental.symbolic_shapes.is_concrete_int|是|-|
+|torch.fx.experimental.symbolic_shapes.is_symbolic|是|-|
 
 
