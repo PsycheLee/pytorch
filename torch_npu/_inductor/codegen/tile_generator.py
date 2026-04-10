@@ -96,7 +96,7 @@ class TileGenerator:
         min_numel = 32 // self.dtype_bytes
         if numel <= min_numel:
             return numel
-        aligned = ((numel + min_numel - 1) // min_numel) * min_numel
+        aligned = (numel // min_numel) * min_numel
         return aligned
 
     def valid_tile_numel(self, total_numel):

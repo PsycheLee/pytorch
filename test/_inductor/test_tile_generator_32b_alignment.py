@@ -53,7 +53,7 @@ class TestTileGenerator32ByteAlignment(TestUtils):
                         block_name = f"{axis_names[axis].upper()}BLOCK"
                         if block_name in kwargs:
                             block_size = kwargs[block_name]
-                            if block_size > min_numel:
+                            if block_size >= min_numel:
                                 self.assertEqual(block_size % min_numel, 0, 
                                                  msg=f"Block size {block_size} for {block_name} "
                                                  f"with dtype {dtype} is not 32Byte aligned")
@@ -63,7 +63,7 @@ class TestTileGenerator32ByteAlignment(TestUtils):
                         sub_block_name = f"{axis_names[axis].upper()}BLOCK_SUB"
                         if sub_block_name in kwargs:
                             sub_block_size = kwargs[sub_block_name]
-                            if sub_block_size > min_numel:
+                            if sub_block_size >= min_numel:
                                 self.assertEqual(sub_block_size % min_numel, 0, 
                                                  msg=f"Sub-block size {sub_block_size} for {sub_block_name} "
                                                  f"with dtype {dtype} is not 32Byte aligned")
@@ -75,13 +75,13 @@ class TestTileGenerator32ByteAlignment(TestUtils):
         # Test with different data types
         test_cases = [
             (torch.float32, 32, 32),      # 32 elements = 128 bytes, already aligned
-            (torch.float32, 33, 40),      # 33 elements = 132 bytes, should align to 40 elements (160 bytes)
+            (torch.float32, 33, 32),      # 33 elements = 132 bytes, should align to 32 elements (128 bytes)
             (torch.float16, 32, 32),      # 32 elements = 64 bytes, already aligned
-            (torch.float16, 33, 48),      # 33 elements = 66 bytes, should align to 48 elements (96 bytes)
+            (torch.float16, 33, 32),      # 33 elements = 66 bytes, should align to 32 elements (64 bytes)
             (torch.bfloat16, 32, 32),     # 32 elements = 64 bytes, already aligned
-            (torch.bfloat16, 33, 48),     # 33 elements = 66 bytes, should align to 48 elements (96 bytes)
+            (torch.bfloat16, 33, 32),     # 33 elements = 66 bytes, should align to 32 elements (64 bytes)
             (torch.int32, 32, 32),        # 32 elements = 128 bytes, already aligned
-            (torch.int32, 33, 40),        # 33 elements = 132 bytes, should align to 40 elements (160 bytes)
+            (torch.int32, 33, 32),        # 33 elements = 132 bytes, should align to 32 elements (128 bytes)
         ]
 
         # Create a dummy TileGenerator instance
@@ -105,6 +105,6 @@ class TestTileGenerator32ByteAlignment(TestUtils):
                              msg=f"aligned_numel_32byte({input_numel}) for {dtype} "
                              f"returned {result}, expected {expected_numel}")
             
-            
+
 if __name__ == "__main__":
     run_tests()
