@@ -1160,6 +1160,7 @@ class NPUDebugAutotuner(NPUCachingAutotuner):
         )
 
 
+
 def cached_autotune(
         size_hints: Optional[List[int]],
         configs: List[Config],
@@ -1178,6 +1179,10 @@ def cached_autotune(
         raise RuntimeError("assert len(configs) == 1 or filename")
 
     inductor_meta = {} if inductor_meta is None else inductor_meta
+    inductor_configs_limit = inductor_meta.get("configs_limit", None)
+    if inductor_configs_limit:
+        # Use last N configs if configs_limit is set.
+        configs = configs[-inductor_configs_limit:]
 
     disabled = inductor_meta.get("force_disable_caches", False)
 
