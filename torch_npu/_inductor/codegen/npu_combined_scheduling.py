@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from torch.utils._ordered_set import OrderedSet
 
 
-class NPUCombinedScheduling(NPUTritonScheduling):
+class NPUCombinedScheduling(BaseScheduling):
     """
     Scheduler for NPU Kernels, which delegates calls as appropriate
     to the CATLASS and Triton Schedulers, which both work for NPU devices
