@@ -20,7 +20,7 @@ torch.fx.GraphModule.
 import logging
 import operator
 import re
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Tuple, List
 
 import torch
 import torch.fx
@@ -33,9 +33,96 @@ from torch_mlir.extras.fx_importer import (
 )
 from torch_npu._inductor.mfusion import subgraph_registry
 
-__all__ = ["FxExporter", "export_mlir_module_to_fx"]
+__all__ = [
+    "FxExporter",
+    "export_mlir_module_to_fx",
+    "fake_tensor_propagate_mfusion_subgraph",
+]
 
 logger = logging.getLogger(__name__)
+
+aten = torch.ops.aten
+
+
+def _infer_aten_mm_2d_output_shape(
+    lhs_shape: Tuple[Any, ...], rhs_shape: Tuple[Any, ...], trans_a: bool, trans_b: bool
+) -> Tuple[Any, Any]:
+    """2D matmul output shape matching mfuse.aclnn.mm trans_x1/trans_x2 (last-two-dim transpose)."""
+    if len(lhs_shape) != 2 or len(rhs_shape) != 2:
+        raise NotImplementedError(
+            "dvm mm fake shape inference only supports 2D operands; "
+            f"got lhs {lhs_shape}, rhs {rhs_shape}"
+        )
+    l0, l1 = lhs_shape
+    r0, r1 = rhs_shape
+    el0, el1 = (l1, l0) if trans_a else (l0, l1)
+    er0, er1 = (r1, r0) if trans_b else (r0, r1)
+    # (el0, el1) @ (er0, er1) with el1 == er0
+    return (el0, er1)
+
+
+def _make_dvm_mm_fake_forward(trans_a: bool, trans_b: bool):
+    """Returns a 2-arg callable that allocates the correct FakeTensor output for aclnn-style mm."""
+
+    def _fn(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        shape = _infer_aten_mm_2d_output_shape(
+            tuple(a.shape), tuple(b.shape), trans_a, trans_b
+        )
+        return a.new_empty(shape)
+
+    return _fn
+
+
+def patch_dvm_mm_targets_for_fake_eval(gm: torch.fx.GraphModule) -> List[Tuple[torch.fx.Node, Any]]:
+    """Temporarily replace aten.mm with a shape-only stub where dvm_trans_* is set (storage layout != torch.mm)."""
+    patches: List[Tuple[torch.fx.Node, Any]] = []
+    for node in gm.graph.nodes:
+        if node.op != "call_function" or node.target is not aten.mm.default:
+            continue
+        if not (node.meta.get("dvm_trans_a") or node.meta.get("dvm_trans_b")):
+            continue
+        ta = bool(node.meta.get("dvm_trans_a", False))
+        tb = bool(node.meta.get("dvm_trans_b", False))
+        patches.append((node, node.target))
+        node.target = _make_dvm_mm_fake_forward(ta, tb)
+    if patches:
+        gm.recompile()
+    return patches
+
+
+def restore_dvm_mm_patches(
+    gm: torch.fx.GraphModule, patches: List[Tuple[torch.fx.Node, Any]]
+) -> None:
+    for node, target in patches:
+        node.target = target
+    if patches:
+        gm.recompile()
+
+
+def fake_tensor_propagate_mfusion_subgraph(
+    sub_gm: torch.fx.GraphModule,
+    fake_inputs: list,
+    fake_mode: Optional[FakeTensorMode] = None,
+) -> None:
+    """FakeTensorProp on an MFusion-exported subgraph; fixes mm when dvm_trans_* disagrees with torch.mm.
+
+    MFusion convert-mfuse-to-torch attaches ``dvm_trans_a`` / ``dvm_trans_b`` on ``torch.aten.mm`` for
+    fused transpose+matmul; storage shapes of operands still match the *untransposed* layout, so plain
+    ``aten.mm`` FakeTensor meta is inconsistent. We temporarily replace ``mm`` with a shape-only stub
+    during propagation (see ``patch_dvm_mm_targets_for_fake_eval``).
+    """
+    from torch.fx.passes.fake_tensor_prop import FakeTensorProp
+
+    patches = patch_dvm_mm_targets_for_fake_eval(sub_gm)
+    try:
+        if fake_mode is not None:
+            with fake_mode:
+                FakeTensorProp(sub_gm, mode=fake_mode).propagate(*fake_inputs)
+        else:
+            FakeTensorProp(sub_gm).propagate(*fake_inputs)
+    finally:
+        restore_dvm_mm_patches(sub_gm, patches)
+
 
 # Reverse mappings for enums for converting integer flags back to torch types.
 INT_TO_TORCH_DTYPE = {v: k for k, v in TORCH_DTYPE_TO_INT.items()}
@@ -500,7 +587,12 @@ class FxExporter:
             if not isinstance(subgraph_name, str) or not subgraph_name.strip():
                 raise RuntimeError("mfusion custom_op has invalid subgraph_name")
             payload = subgraph_registry.get(subgraph_name)
-            return payload.fx_gm(*args[:-1])
+            gm = payload.fx_gm
+            patches = patch_dvm_mm_targets_for_fake_eval(gm)
+            try:
+                return gm(*args[:-1])
+            finally:
+                restore_dvm_mm_patches(gm, patches)
 
     def _process_aten_op(self, op: ir.Operation):
         op_name = op.operation.name if hasattr(op, "operation") else op.name
@@ -585,6 +677,14 @@ class FxExporter:
                 )
 
         node = self.graph.call_function(target, args, kwargs)
+
+        # Transpose flags from convert-mfuse-to-torch (mfuse.aclnn.mm trans_x1/trans_x2 -> discardable attrs).
+        if target is torch.ops.aten.mm.default:
+            for name in ("dvm_trans_a", "dvm_trans_b"):
+                if name in op.attributes:
+                    node.meta[name] = bool(
+                        _get_python_value_from_attr(op.attributes[name])
+                    )
 
         if len(op.results) == 1:
             self.value_map[op.results[0]] = node
