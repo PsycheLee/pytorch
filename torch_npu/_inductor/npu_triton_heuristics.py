@@ -807,7 +807,17 @@ class NPUCachingAutotuner(CachingAutotuner):
         fx_graph_call, kernel_name, dump_path, fx_module = self.get_fx_graph_call()
         if not fx_graph_call:
             return None
-        call_outputs_indices = fx_module.call_args_mapping[fx_module.num_inputs:]
+        
+        try:
+            arg_names = self.fn.fn.arg_names
+            mutated_indices = [arg_names.index(n) for n in self.mutated_arg_names
+                               if n in arg_names]
+        except (AttributeError, ValueError):
+            mutated_indices = []
+        if mutated_indices:
+            call_outputs_indices = mutated_indices
+        else:
+            call_outputs_indices = fx_module.call_args_mapping[fx_module.num_inputs:]
 
         fx_args = []
         for idx in fx_module.call_args_mapping:
@@ -853,7 +863,8 @@ class NPUCachingAutotuner(CachingAutotuner):
                     rel_diff.masked_fill_(matches, 0)
                     log.warning(f"CHECK ACCURACY FAILED! Greatest Relative Difference: {rel_diff.max().item()}, "
                                 f"Kernel Name: {kernel_name}, Dump Path: {dump_path}")
-                    actual.copy_(expected)
+                    if not self.mutated_arg_names:
+                        actual.copy_(expected)
                 del matches
         for arg in fx_args:
             del arg
