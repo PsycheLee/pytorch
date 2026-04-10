@@ -6,9 +6,6 @@ from torch._inductor.async_compile import AsyncCompile
 AsyncCompile.warm_pool()
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
 
-from .ir import patch_is_triton
-patch_is_triton()
-
 if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
     try:
         import torch_mlir
@@ -251,3 +248,7 @@ else:
 
 
     add_additional_op()
+
+
+    from .ir import patch_is_triton
+    patch_is_triton()
