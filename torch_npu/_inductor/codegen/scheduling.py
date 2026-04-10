@@ -132,6 +132,20 @@ class NPUTritonScheduling(TritonScheduling):
             kernel_kwargs["override_cooperative_reduction"] = False
 
         return [self.kernel_type(*kernel_args, **kernel_kwargs)]
+    
+    def check_src_code(self, src_code):
+        # replace origin autotuner decorator to checker operator
+        import copy
+        checker_src_code = copy.deepcopy(src_code)
+        checker_src_code = checker_src_code.replace(str(Placeholder.KERNEL_NAME), "triton_")
+        mod = PyCodeCache.load(checker_src_code)
+        mod.triton_._precompile_worker()
+        # remove tmp compile cache
+        try:
+            assert mod.__file__
+            os.remove(mod.__file__)
+        except FileNotFoundError:
+            pass
 
     # transform indexing before call codegen_node_schedule_with_kernel
     def codegen_node_schedule(self, kernel_features: SIMDKernelFeatures, nodes):
@@ -154,6 +168,7 @@ class NPUTritonScheduling(TritonScheduling):
         for kernel in kernels:
             with V.set_kernel_handler(kernel):
                 src_code = kernel.codegen_kernel()
+                self.check_src_code(src_code)
 
             V.graph.removed_buffers |= kernel.removed_buffers
             V.graph.inplaced_to_remove |= kernel.inplaced_to_remove

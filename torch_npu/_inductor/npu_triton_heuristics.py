@@ -1160,6 +1160,7 @@ class NPUDebugAutotuner(NPUCachingAutotuner):
         )
 
 
+
 def cached_autotune(
         size_hints: Optional[List[int]],
         configs: List[Config],
@@ -1265,6 +1266,27 @@ def cached_autotune(
             filename=filename,
         )
 
+    return decorator
+
+
+def dsl_compile_checker(size_hints: Optional[List[int]],
+        configs: List[Config],
+        triton_meta,
+        heuristic_type,
+        filename=None,
+        inductor_meta=None,
+        custom_kernel=False):
+    def decorator(fn):
+        return NPUCachingAutotuner(
+                fn,
+                triton_meta=triton_meta,
+                inductor_meta=inductor_meta,
+                configs=configs,
+                heuristic_type=heuristic_type,
+                size_hints=size_hints,
+                custom_kernel=custom_kernel,
+                filename=filename,
+        )
     return decorator
 
 
@@ -1462,6 +1484,28 @@ def persistent_reduction(
                                                    triton_meta=triton_meta, is_persistent_reduction=True)
 
     return cached_autotune(
+        size_hints,
+        configs,
+        triton_meta=triton_meta,
+        inductor_meta=inductor_meta,
+        filename=filename,
+        heuristic_type=HeuristicType.PERSISTENT_REDUCTION,
+    )
+
+def npu_dsl_checker(
+        size_hints,
+        reduction_hint=False,
+        triton_meta=None,
+        filename=None,
+        inductor_meta=None,
+):
+    inductor_meta = {} if inductor_meta is None else inductor_meta
+    inductor_meta["reduction_hint"] = reduction_hint
+
+    configs = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, is_reduction=True,
+                                        triton_meta=triton_meta, is_persistent_reduction=True)
+    configs = configs[-5:] # take last 5 configs which are more likely to be persistent reduction configs
+    return dsl_compile_checker(
         size_hints,
         configs,
         triton_meta=triton_meta,
