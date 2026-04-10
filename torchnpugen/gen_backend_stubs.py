@@ -757,10 +757,18 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
 
         filt_exposed_list = filt_exposed_api(source_yaml)
         exposed_path = pathlib.Path(__file__).parents[1].joinpath('torch_npu/utils/exposed_api.py')
-        PathManager.remove_path_safety(exposed_path)
-        with os.fdopen(os.open(exposed_path, os.O_RDWR | os.O_CREAT, stat.S_IWUSR | stat.S_IRUSR), 'w') as f:
-            f.write(f'public_npu_functions = {filt_exposed_list}')
-        os.chmod(exposed_path, stat.S_IRUSR | stat.S_IEXEC | stat.S_IRGRP | stat.S_IXGRP)
+        new_content = f'public_npu_functions = {filt_exposed_list}'
+        old_content = None
+        try:
+            with open(exposed_path, 'r') as f:
+                old_content = f.read()
+        except IOError:
+            pass
+        if new_content != old_content:
+            PathManager.remove_path_safety(exposed_path)
+            with os.fdopen(os.open(exposed_path, os.O_RDWR | os.O_CREAT, stat.S_IWUSR | stat.S_IRUSR), 'w') as f:
+                f.write(new_content)
+            os.chmod(exposed_path, stat.S_IRUSR | stat.S_IEXEC | stat.S_IRGRP | stat.S_IXGRP)
         fm = make_file_manager(output_dir)
         gen_target_registration(
             "sparse",

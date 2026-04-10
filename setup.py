@@ -1,4 +1,5 @@
 import glob
+import hashlib
 import multiprocessing
 import multiprocessing.pool
 import os
@@ -195,7 +196,64 @@ def get_pytorch_dir():
         return os.path.dirname(frame_summary.filename)
 
 
+def _compute_codegen_input_hash(base_dir, version):
+    """Compute SHA-256 over all codegen input files to detect changes."""
+    h = hashlib.sha256()
+    version_parts = version.split('.')
+    pytorch_dir = "v{}r{}".format(version_parts[0], version_parts[1])
+
+    input_globs = [
+        "torchnpugen/**/*.py",
+        "torchnpugen/templates/*",
+        "torch_npu/csrc/aten/npu_native_functions.yaml",
+        "third_party/op-plugin/op_plugin/config/{}/op_plugin_functions.yaml".format(pytorch_dir),
+        "third_party/op-plugin/op_plugin/config/{}/derivatives.yaml".format(pytorch_dir),
+        "third_party/op-plugin/op_plugin/config/{}/npu_native_functions.yaml".format(pytorch_dir),
+        "test/unsupported_ops_info.yaml",
+        "third_party/op-plugin/test/test_{}r{}_ops/unsupported_ops_info.yaml".format(
+            version_parts[0], version_parts[1]),
+        "version.txt",
+    ]
+
+    base = Path(base_dir)
+    for pattern in input_globs:
+        for f in sorted(base.glob(pattern)):
+            try:
+                h.update(str(f.relative_to(base)).encode())
+                h.update(f.read_bytes())
+            except OSError:
+                pass
+
+    try:
+        import torchgen
+        torchgen_dir = Path(os.path.dirname(os.path.realpath(torchgen.__file__)))
+        for f in sorted(torchgen_dir.rglob("*.py")):
+            h.update(str(f.relative_to(torchgen_dir)).encode())
+            h.update(f.read_bytes())
+        for f in sorted(torchgen_dir.rglob("*.yaml")):
+            h.update(str(f.relative_to(torchgen_dir)).encode())
+            h.update(f.read_bytes())
+    except Exception:
+        h.update(b"torchgen-unavailable")
+
+    return h.hexdigest()
+
+
 def generate_bindings_code(base_dir):
+    hash_file = os.path.join(base_dir, "build", ".codegen_hash")
+    force_codegen = os.getenv("FORCE_CODEGEN", "").upper() in ("1", "ON", "YES", "TRUE")
+
+    if not force_codegen:
+        current_hash = _compute_codegen_input_hash(base_dir, VERSION)
+        try:
+            with open(hash_file, "r") as f:
+                saved_hash = f.read().strip()
+            if saved_hash == current_hash:
+                print("Codegen inputs unchanged (hash match), skipping code generation.")
+                return
+        except OSError:
+            pass
+
     python_execute = sys.executable
     generate_code_cmd = ["bash", os.path.join(base_dir, 'generate_code.sh'), python_execute, VERSION]
     if subprocess.call(generate_code_cmd) != 0:  # Compliant
@@ -203,6 +261,11 @@ def generate_bindings_code(base_dir):
             'Failed to generate ATEN bindings: {}'.format(generate_code_cmd),
             file=sys.stderr)
         sys.exit(1)
+
+    if not force_codegen:
+        os.makedirs(os.path.dirname(hash_file), exist_ok=True)
+        with open(hash_file, "w") as f:
+            f.write(current_hash)
 
 
 def build_stub(base_dir):
