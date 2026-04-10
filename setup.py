@@ -204,6 +204,31 @@ def generate_bindings_code(base_dir):
         sys.exit(1)
 
 
+def _run_op_plugin_preprocessing(base_dir):
+    """Run op-plugin gencode.sh and copy _op_plugin_docs.py.
+
+    The three core codegen steps (gen_backend_stubs, gen_autograd,
+    codegen_ops_info) are now managed by CMake via cmake/Codegen.cmake.
+    This function only handles the op-plugin third-party preprocessing
+    that must happen before CMake configure.
+    """
+    gencode_sh = os.path.join(base_dir, 'third_party/op-plugin/gencode.sh')
+    if os.path.exists(gencode_sh):
+        cmd = ['bash', gencode_sh, VERSION, sys.executable]
+        if subprocess.call(cmd) != 0:
+            print(
+                'Failed to run op-plugin gencode: {}'.format(cmd),
+                file=sys.stderr)
+            sys.exit(1)
+
+    src = os.path.join(base_dir, 'third_party/op-plugin/codegen/templates/_op_plugin_docs.py')
+    dst = os.path.join(base_dir, 'torch_npu/_op_plugin_docs.py')
+    if os.path.exists(src):
+        if os.path.exists(dst):
+            os.remove(dst)
+        shutil.copy2(src, dst)
+
+
 def build_stub(base_dir):
     build_stub_cmd = ["sh", os.path.join(base_dir, 'third_party/acl/libs/build_stub.sh')]
     if subprocess.call(build_stub_cmd) != 0:
@@ -341,6 +366,7 @@ class CPPLibBuild(build_clib, object):
             '-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=' + os.path.realpath(output_lib_path),
             '-DTORCHNPU_INSTALL_LIBDIR=' + os.path.realpath(output_lib_path),
             '-DPYTHON_INCLUDE_DIR=' + get_paths().get('include'),
+            '-DPYTHON_EXECUTABLE=' + sys.executable,
             '-DTORCH_VERSION=' + VERSION,
             '-DPYTORCH_INSTALL_DIR=' + get_pytorch_dir()]
 
@@ -618,8 +644,12 @@ class BdistWheelBuild(bdist_wheel):
 
 build_mode = _get_build_mode()
 if build_mode not in ['clean']:
-    # Generate bindings code, including RegisterNPU.cpp & NPUNativeFunctions.h.
-    generate_bindings_code(BASE_DIR)
+    # Op-plugin preprocessing (may update YAML inputs consumed by codegen).
+    _run_op_plugin_preprocessing(BASE_DIR)
+    # NOTE: The three core codegen steps (gen_backend_stubs, gen_autograd,
+    # codegen_ops_info) are now managed by CMake (cmake/Codegen.cmake) with
+    # timestamp-based dependency tracking.  They run at cmake configure time
+    # only when input files have changed.
     if Path(BASE_DIR).joinpath("third_party/Tensorpipe/third_party/acl/libs").exists():
         build_stub(Path(BASE_DIR).joinpath("third_party/Tensorpipe"))
     build_stub(BASE_DIR)

@@ -155,10 +155,24 @@ def merge_custom_yaml(pta_path, op_plugin_path):
 
     merged_yaml = merge_yaml(pta_es, op_es)
     merged_yaml_path = gen_custom_yaml_path(pta_path)
-    PathManager.remove_path_safety(merged_yaml_path)
-    with os.fdopen(os.open(merged_yaml_path, os.O_RDWR | os.O_CREAT, stat.S_IWUSR | stat.S_IRUSR), "w") as outfile:
-        yaml.dump(merged_yaml, outfile, default_flow_style=False, width=float("inf"))
-    os.chmod(merged_yaml_path, stat.S_IRUSR | stat.S_IEXEC | stat.S_IRGRP | stat.S_IXGRP)
+
+    import io
+    buf = io.StringIO()
+    yaml.dump(merged_yaml, buf, default_flow_style=False, width=float("inf"))
+    new_content = buf.getvalue()
+
+    old_content = None
+    try:
+        with open(merged_yaml_path, 'r') as f:
+            old_content = f.read()
+    except IOError:
+        pass
+
+    if new_content != old_content:
+        PathManager.remove_path_safety(merged_yaml_path)
+        with os.fdopen(os.open(merged_yaml_path, os.O_RDWR | os.O_CREAT, stat.S_IWUSR | stat.S_IRUSR), "w") as outfile:
+            outfile.write(new_content)
+        os.chmod(merged_yaml_path, stat.S_IRUSR | stat.S_IEXEC | stat.S_IRGRP | stat.S_IXGRP)
     return merged_yaml
 
 
