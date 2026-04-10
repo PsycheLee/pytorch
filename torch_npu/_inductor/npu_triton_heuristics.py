@@ -79,7 +79,6 @@ from torch_npu.utils._error_code import ErrCode, pta_error
 
 from .codegen.tile_generator import TileGenerator
 from .codegen.triton_utils import get_byte_per_numel, NPUKernelType
-from .config import log, inductor_ascend_linear
 from . import config as npu_config
 from .profiler import simple_trace_handler, mspti_batch_benchmark
 
@@ -379,7 +378,7 @@ class TritonCompileResultNpu(TritonCompileResult):
             for arg in fn.arg_names
             if "_numel" in arg
         ]
-        if inductor_ascend_linear:
+        if self.inductor_meta.get('inductor_ascend_linear', False):
             grid = GridExprNpu.from_meta_and_set_numel(self.inductor_meta, cfg, numels)
         else:
             grid = GridExpr.from_meta(self.inductor_meta, cfg)
@@ -550,10 +549,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             and not self.inductor_meta.get("is_hip", False)
         )
 
-        if inductor_ascend_linear:
-            compile_meta['compile_mode'] = cfg_kwargs.get('compile_mode')
-        else:
-            compile_meta['compile_mode'] = 'simt_only'
+        compile_meta['compile_mode'] = cfg_kwargs.get('compile_mode')
 
         # device type will be "hip" rather than "cuda" here
         compile_meta["device_type"] = self.device_props.type
@@ -1160,6 +1156,7 @@ class NPUDebugAutotuner(NPUCachingAutotuner):
         )
 
 
+
 def cached_autotune(
         size_hints: Optional[List[int]],
         configs: List[Config],
@@ -1178,6 +1175,10 @@ def cached_autotune(
         raise RuntimeError("assert len(configs) == 1 or filename")
 
     inductor_meta = {} if inductor_meta is None else inductor_meta
+    inductor_configs_limit = inductor_meta.get("configs_limit", None)
+    if inductor_configs_limit:
+        # Use last N configs if configs_limit is set.
+        configs = configs[-inductor_configs_limit:]
 
     disabled = inductor_meta.get("force_disable_caches", False)
 
@@ -1356,6 +1357,7 @@ def triton_config_npu_index_no_linear(
 ) -> List[Config]:
     init_configs = []
     init_cfg = {k.upper() + "BLOCK": v for k, v in size_hints.items()}
+    init_cfg['compile_mode'] = 'simt_only'
     if is_persistent_reduction:
         for prefix in size_hints:
             if prefix_is_reduction(prefix):
@@ -1392,6 +1394,7 @@ def pointwise(
         inductor_meta=None,
 ):
     inductor_meta = {} if inductor_meta is None else inductor_meta
+    inductor_ascend_linear = inductor_meta.get('inductor_ascend_linear', False)
     if inductor_ascend_linear:
         triton_config_with_settings = functools.partial(
             triton_config_npu_index,
@@ -1425,7 +1428,8 @@ def reduction(
     inductor_meta["reduction_hint"] = reduction_hint
     if triton_meta is None:
         raise RuntimeError("assert triton_meta is not None")
-
+    
+    inductor_ascend_linear = inductor_meta.get('inductor_ascend_linear', False)
     if inductor_ascend_linear:
         contiguous_config = triton_config_npu_index(size_hints, inductor_meta=inductor_meta,
                                                 triton_meta=triton_meta, is_reduction=True)
@@ -1454,6 +1458,7 @@ def persistent_reduction(
 ):
     inductor_meta = {} if inductor_meta is None else inductor_meta
     inductor_meta["reduction_hint"] = reduction_hint
+    inductor_ascend_linear = inductor_meta.get('inductor_ascend_linear', False)
     if inductor_ascend_linear:
         configs = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, is_reduction=True,
                                           triton_meta=triton_meta, is_persistent_reduction=True)

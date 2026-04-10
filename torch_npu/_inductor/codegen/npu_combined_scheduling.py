@@ -14,7 +14,7 @@ from torch._inductor.scheduler import (
 from ..autotune_process import FusedCATLASSBenchmarkRequest
 from .catlass.catlass_scheduling import CATLASSScheduling
 from .scheduling import NPUTritonScheduling, NPUTritonSchedulingNoLinear
-from ..config import inductor_ascend_linear
+from ..config import log, inductor_ascend_linear
 
 if TYPE_CHECKING:
     from torch._inductor.common import BackendFeature
@@ -34,10 +34,8 @@ class NPUCombinedScheduling(BaseScheduling):
     def __init__(self, scheduler: Scheduler) -> None:
         super().__init__(scheduler)
         self._scheduler = scheduler
-        if inductor_ascend_linear:
-            self._triton_scheduling = NPUTritonScheduling(scheduler)
-        else:
-            self._triton_scheduling = NPUTritonSchedulingNoLinear(scheduler)
+        self._nolinear_triton_scheduling = NPUTritonSchedulingNoLinear(scheduler)
+        self._triton_scheduling = NPUTritonScheduling(scheduler)
         self._catlass_scheduling = CATLASSScheduling(scheduler)
 
     def get_backend_features(self, device: torch.device) -> OrderedSet[BackendFeature]:
@@ -85,9 +83,24 @@ class NPUCombinedScheduling(BaseScheduling):
             return self._triton_scheduling.codegen_template(
                 template_node, epilogue_nodes, prologue_nodes
             )
+    def node_can_linear(self, node: Union[FusedSchedulerNode, SchedulerNode]):
+        # user config use linear scheduling for ascend.
+        nodes = node.get_nodes()
+        if not inductor_ascend_linear:
+            return False
+        
+        for n in nodes:
+            if 'indirect' in n._body():
+                return False
+        return True
 
     def codegen_node(self, node: Union[FusedSchedulerNode, SchedulerNode]):
-        return self._triton_scheduling.codegen_node(node)
+        if self.node_can_linear(node):
+            try:
+                return self._triton_scheduling.codegen_node(node)
+            except Exception as e:
+                log.info(f"linear codegen for node {node} raise error: {e}, fallback to origin codegen")
+        return self._nolinear_triton_scheduling.codegen_node(node)
 
     def codegen_sync(self):
         return self._triton_scheduling.codegen_sync()
