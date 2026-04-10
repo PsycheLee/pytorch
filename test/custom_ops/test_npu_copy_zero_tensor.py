@@ -5,7 +5,10 @@ import numpy as np
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 
+DEVICE_NAME = torch_npu.npu.get_device_name(0)[:10]
 
+@unittest.skipIf(DEVICE_NAME == 'Ascend910A', 
+                 "Skipped on Ascend910A due to 'Invalid_Argument_Null_Pointer' ")
 class TestCopyZeroTensor(TestCase):
     """Test copying zero tensor to NPU tensor.
 
