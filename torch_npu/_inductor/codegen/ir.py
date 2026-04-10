@@ -188,16 +188,16 @@ def rebuild_flattened_dims(indexing):
         return any([index.find(key) for key in kernel.expr_substituted.keys()])
 
     kernel = V.kernel
-    
+
     for key, index in indexing.items():
         # Store indices should remain as single axis form, not be processed by rebuild_flattened_dims
         # This prevents creating new axes (like x7) for Store indices
         if hasattr(kernel, 'store_index_keys') and key in kernel.store_index_keys:
             continue
-        
+
         # 1. try to find out flattened axis from indexing
         flatten_dims = detect_flattened_dims(kernel, index)
-        
+
         # 2. try to rebuild these flattened dims
         for var, flatten_dim in flatten_dims.items():
             if (var in kernel.range_tree_nodes):
@@ -245,7 +245,7 @@ def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substi
 
 def generate_body_indexing(body, indices):
     index = list(itertools.chain.from_iterable(indices))
-    
+
     if not (len(index) == len(body.var_ranges)):
         raise RuntimeError("assert len(index) == len(body.var_ranges), (index, body.var_ranges)")
     if not (all(v not in body.var_ranges for v in index)):
@@ -258,7 +258,7 @@ def generate_body_indexing(body, indices):
         name: sympy_subs(expr, replacements)
         for name, expr in body.indexing_exprs.items()
     }
-    
+
     setattr(body, 'indirect_replacements', {})
     body.generate_indirect_replacements()
 
@@ -925,13 +925,13 @@ def has_dynamic_shape(var_ranges):
             # Check 1: If length is a pure Symbol, it's dynamic
             if isinstance(length, sympy.Symbol):
                 return True
-            
+
             # Check 2: If length has free symbols (expression with unknowns), it's dynamic
             if hasattr(length, 'free_symbols'):
                 free_syms = length.free_symbols
                 if free_syms:
                     return True
-            
+
             # Check 3: If length is not a concrete number, it's dynamic
             if not isinstance(length, (int, sympy.Integer)):
                 return True
@@ -946,13 +946,13 @@ def has_dynamic_shape(var_ranges):
 def check_subexpr_for_dynamic_symbols(expr):
     """
     Recursively check if expression contains symbolic variables in problematic contexts.
-    
+
     Checks ModularIndexing.upper and FloorDiv.divisor for symbolic variables.
     These parameters cause issues in linearization when they are symbolic.
-    
+
     Args:
         expr: sympy expression to check
-        
+
     Returns:
         bool: True if expression contains symbolic bounds, False otherwise
     """
@@ -965,7 +965,7 @@ def check_subexpr_for_dynamic_symbols(expr):
                 return True
             if hasattr(upper, 'free_symbols') and upper.free_symbols:
                 return True
-    
+
     elif isinstance(expr, FloorDiv):
         args = expr.args
         if len(args) >= 1:
@@ -975,44 +975,44 @@ def check_subexpr_for_dynamic_symbols(expr):
                 return True
             if hasattr(divisor, 'free_symbols') and divisor.free_symbols:
                 return True
-    
+
     # Recursively check args
     if hasattr(expr, 'args'):
         for arg in expr.args:
             if check_subexpr_for_dynamic_symbols(arg):
                 return True
-    
+
     return False
 
 
 def should_skip_linearization_on_a5(var_ranges, indexing):
     """
     Determine if memory access linearization should be skipped on A5 platform.
-    
+
     On A5 platform, skip linearization when:
     1. var_ranges contain dynamic shapes (symbolic lengths)
     2. indexing expressions contain symbolic bounds in ModularIndexing/FloorDiv
-    
+
     Args:
         var_ranges: Dict mapping symbols to their range lengths
         indexing: Dict mapping buffer names to index expressions
-        
+
     Returns:
         bool: True if should skip linearization on A5, False otherwise
     """
     if not is_ascend950:
         return False
-    
+
     # Check var_ranges for dynamic shapes
     if has_dynamic_shape(var_ranges):
         return True
-    
+
     # Check indexing expressions for symbolic bounds
     if indexing:
         for key, index_expr in indexing.items():
             if check_subexpr_for_dynamic_symbols(index_expr):
                 return True
-    
+
     return False
 
 
@@ -1031,14 +1031,14 @@ def transform_dims_in_indexing(self, indices):
         # Set SIMT_ONLY compile option for dynamic shapes on A5
         V.kernel.npu_kernel_type = NPUKernelType.SIMT_ONLY
         return  # Early return, skip linearization on A5 with dynamic shapes
-    
+
     # Step 3: Perform memory access linearization
     log.debug(f"[Linear] ori indexing:{self.indexing}\nV.kernel.range_tree_nodes:{V.kernel.range_tree_nodes}")
-    
+
     for key, index_expr in self.indexing.items():
         analyse_res = analyze_expression(index_expr, V.kernel.range_tree_nodes)
         log.debug(f"[Linear] linear analyse res:{analyse_res}")
-        
+
         if not analyse_res["can_split_all"]:
             raise ValueError(f"Can not split expression:{self.indexing}"\
                              f"\nrange_tree_nodes:{V.kernel.range_tree_nodes}"\
@@ -1309,15 +1309,3 @@ def loop_body_block_scatter_template(self, name, index, value, indirect_var, bou
 
 def simplify_indexing_scatter_template(self, name, index, value, indirect_var, boundary):
     return self._inner.scatter_template(name, self._simplify(index), value, str(indirect_var), boundary)
-
-
-def loop_body_block_cat_store(self, dst, src, size, store_offset_index, output_buffer_index):
-    store_offset_index = self._simplify(store_offset_index)
-    store_offset_index = self._add_index(store_offset_index, MemoryUsageType.STORE, buffer_name=dst)
-    output_buffer_index = self._simplify(output_buffer_index)
-    output_buffer_index = self._add_index(output_buffer_index, MemoryUsageType.STORE, buffer_name=dst)
-    return self._inner.cat_store(dst, src, size, store_offset_index, output_buffer_index)
-
-
-def simplify_indexing_cat_store(self, dst, src, size, store_offset_index, output_buffer_index):
-    return self._inner.cat_store(dst, src, size, self._simplify(store_offset_index), self._simplify(output_buffer_index))
