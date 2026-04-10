@@ -1,7 +1,7 @@
 import logging
 import os  # noqa: C101
 import re
-from typing import Any, Callable, Dict, Optional, TYPE_CHECKING
+from typing import Any, Callable, Literal, Dict, Optional, TYPE_CHECKING
 
 import torch
 from torch._inductor import config
@@ -277,3 +277,6 @@ def set_compile_threads():
 
 def disable_comprehensive_padding():
     torch._inductor.config.comprehensive_padding = False
+
+
+npu_backend: Literal["triton",] = "triton"
