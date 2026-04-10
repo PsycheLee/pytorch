@@ -20,12 +20,18 @@ patch_device_to_aten()
 def _get_backend() -> str:
     return os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default")
 
-if os.getenv("TORCHINDUCTOR_ENABLE_MFUSION", "0") == "1":
-    from .mfusion import graph_fusion as _mfusion_graph_fusion
 
 if _get_backend() == "mlir":
     import torch
     import torch_npu
+
+# Prevent RecursionError when formatting LoweringException for huge output tuples (e.g. many permute nodes).
+from .mfusion.safe_inductor_exc import apply_safe_operator_str_patch_if_enabled
+
+
+apply_safe_operator_str_patch_if_enabled()
+
+if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
     try:
         import torch_mlir
         from torch_mlir import ir
