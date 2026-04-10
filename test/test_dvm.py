@@ -467,6 +467,22 @@ result = {
 """)
         self._assert_match(r_off, r_on)
 
+    def test_hidden_dtype_reinterpret_of_fusion_value_read(self):
+        """A dtype reinterpret view of a fusion value should stay correct."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.linspace(-8, 7, steps=16, dtype=torch.float32).reshape(4, 4).npu()
+other = torch.arange(16, dtype=torch.int32).reshape(4, 4).npu()
+base = torch.abs(x)
+view = base.view(torch.int32)
+out = torch.add(view, other)
+result = {
+    "base": base.cpu(),
+    "view": view.cpu(),
+    "out": out.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
     def test_hidden_reshape_of_fusion_value_read(self):
         """A reshape-only view of a fusion value should stay correct."""
         r_off, r_on = compare_dvm_on_off("""
