@@ -321,6 +321,38 @@ def _convert_arg_by_schema(arg_value: Any, schema_arg_type: Any, arg_name: str) 
     return arg_value
 
 
+def _try_rewrite_npu_dtype_cast_scalar(
+    graph: torch.fx.Graph,
+    mapped_operands: list[Any],
+    result: ir.Value,
+) -> Optional[tuple[ir.Value, torch.fx.Node]]:
+    if len(mapped_operands) < 2:
+        return None
+
+    scalar_node = mapped_operands[0]
+    if not (
+        isinstance(scalar_node, torch.fx.Node)
+        and scalar_node.op == "call_function"
+        and scalar_node.target is torch.as_tensor
+        and len(scalar_node.args) == 1
+        and not isinstance(scalar_node.args[0], torch.fx.Node)
+    ):
+        return None
+
+    dtype = mapped_operands[1]
+    if isinstance(dtype, int):
+        dtype = INT_TO_TORCH_DTYPE.get(dtype, dtype)
+    if not isinstance(dtype, torch.dtype):
+        return None
+
+    node = graph.call_function(
+        torch.full,
+        ((), scalar_node.args[0]),
+        {"dtype": dtype, "device": "npu"},
+    )
+    return result, node
+
+
 class FxExporter:
     """Exports an MLIR module (torch dialect) to a torch.fx.GraphModule."""
 
@@ -624,6 +656,20 @@ class FxExporter:
         schema_args = schema.arguments if schema else []
 
         mapped_operands = [self.value_map[arg] for arg in op.operands]
+
+        if len(op.results) == 1 and target in (
+            torch.ops.npu.npu_dtype_cast.default,
+            torch.ops.npu._npu_dtype_cast.default,
+        ):
+            rewritten = _try_rewrite_npu_dtype_cast_scalar(
+                self.graph,
+                mapped_operands,
+                op.results[0],
+            )
+            if rewritten is not None:
+                result, node = rewritten
+                self.value_map[result] = node
+                return
 
         if schema:
             # Temporary list to hold positional args and their defaults
