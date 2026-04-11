@@ -90,27 +90,6 @@ def are_long_distant_nodes(
     return proximity_score > 20
 
 
-@classmethod
-def create_tiling(
-        cls, pw_tiling: Sequence[sympy.Expr], reduction_tiling: Sequence[sympy.Expr]
-) -> Dict[str, sympy.Expr]:
-    """
-    Create a tiling dict from pointwise and reduction splits.
-    """
-
-    pw_tiling = flatten_groups(pw_tiling)
-    pw_prefixes = ["w", "v", "t", "z", "y", "x"][-len(pw_tiling):]
-    if len(reduction_tiling) == 0:
-        reduction_prefixes = []
-    else:
-        reduction_tiling = flatten_groups(reduction_tiling)
-        reduction_tiling = [NumelList(reduction_tiling).numels()]
-        reduction_prefixes = ["r"][: len(reduction_tiling)]
-    tiling = immutable_dict(
-        list(zip(pw_prefixes, pw_tiling))
-        + list(zip(reduction_prefixes, reduction_tiling)))
-    return tiling
-
 
 class NPUTritonSchedulingNoLinear(TritonScheduling):
     def __init__(self, input_scheduler):
@@ -134,6 +113,27 @@ class NPUTritonScheduling(TritonScheduling):
             else:
                 groups.append(s)
         return tuple(groups)
+
+    @classmethod
+    def create_tiling(
+            cls, pw_tiling: Sequence[sympy.Expr], reduction_tiling: Sequence[sympy.Expr]
+    ) -> Dict[str, sympy.Expr]:
+        """
+        Create a tiling dict from pointwise and reduction splits.
+        """
+
+        pw_tiling = flatten_groups(pw_tiling)
+        pw_prefixes = ["w", "v", "t", "z", "y", "x"][-len(pw_tiling):]
+        if len(reduction_tiling) == 0:
+            reduction_prefixes = []
+        else:
+            reduction_tiling = flatten_groups(reduction_tiling)
+            reduction_tiling = [NumelList(reduction_tiling).numels()]
+            reduction_prefixes = ["r"][: len(reduction_tiling)]
+        tiling = immutable_dict(
+            list(zip(pw_prefixes, pw_tiling))
+            + list(zip(reduction_prefixes, reduction_tiling)))
+        return tiling
 
     def create_kernel_choices(
             self, kernel_features: SIMDKernelFeatures, kernel_args, kernel_kwargs

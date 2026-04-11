@@ -499,29 +499,7 @@ class IterationRangesRootNPUIndex(IterationRangesRoot):
         return self.nodes[expr]
 
 
-@classmethod
-def is_compatible(
-    cls,
-    groups: Iterable[sympy.Expr],
-    lengths: Sequence[Sequence[sympy.Expr]],
-    reduction_numel: sympy.Expr = sympy.S.One
-):
-    # Fill in the reduction numel, in case the node is missing it.
-    sizevars = V.graph.sizevars
-    if len(lengths[1]) == 0 and (
-        sizevars.statically_known_equals(
-            sympy_product(groups),
-            sympy_product(lengths[0]) * reduction_numel,
-        )
-    ):
-        lengths = (lengths[0], [reduction_numel])
 
-    try:
-        groups = flatten(groups)
-        NPUIndexTritonKernel._split_iteration_ranges(groups, lengths)
-        return True
-    except CantSplit:
-        return False
 
 
 class NPUIndexTritonKernelNoLinear(TritonKernel):
@@ -576,6 +554,29 @@ class NPUIndexTritonKernel(TritonKernel):
     def _get_grid_type(self) -> type[triton_heuristics.GridExpr]:
         return npu_triton_heuristics.GridNpu
 
+    @classmethod
+    def is_compatible(
+        cls,
+        groups: Iterable[sympy.Expr],
+        lengths: Sequence[Sequence[sympy.Expr]],
+        reduction_numel: sympy.Expr = sympy.S.One
+    ):
+        # Fill in the reduction numel, in case the node is missing it.
+        sizevars = V.graph.sizevars
+        if len(lengths[1]) == 0 and (
+            sizevars.statically_known_equals(
+                sympy_product(groups),
+                sympy_product(lengths[0]) * reduction_numel,
+            )
+        ):
+            lengths = (lengths[0], [reduction_numel])
+
+        try:
+            groups = flatten(groups)
+            NPUIndexTritonKernel._split_iteration_ranges(groups, lengths)
+            return True
+        except CantSplit:
+            return False
 
     def scan(
         self,
