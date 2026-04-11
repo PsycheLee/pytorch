@@ -69,9 +69,11 @@ else:
         _register_npu_inductor_flex_attention,
         _validate_device,
     )
+    from .ir import patch_lowering_ir
     from torch.nn.attention import flex_attention
     flex_attention._validate_device = _validate_device
 
+    patch_lowering_ir()
     set_compile_threads()
     disable_comprehensive_padding()
 
