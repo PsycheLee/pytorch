@@ -123,6 +123,18 @@ class NPUTritonScheduling(TritonScheduling):
         super().__init__(input_scheduler)
         self.kernel_type = NPUIndexTritonKernel
 
+    def group_fn(self, sizes):
+        groups = list()
+        for s in sizes:
+            if not s:
+                groups.append(1)
+            elif isinstance(s, list):
+                group = flatten(s)
+                groups.append(NumelList(tuple(group)) if isinstance(group, list) else group)
+            else:
+                groups.append(s)
+        return tuple(groups)
+
     def create_kernel_choices(
             self, kernel_features: SIMDKernelFeatures, kernel_args, kernel_kwargs
     ) -> List[SIMDKernel]:

@@ -38,7 +38,6 @@ if inductor_ascend_linear:
     LoopBody.__call__ = loopbody__call__
     # need to enable this to speedup attn_cp_test
     # triton scheduling
-    TritonScheduling.group_fn = group_fn
     TritonScheduling.select_index_dtype = select_index_dtype
     TritonScheduling.create_tiling = create_tiling
     if get_soc_version() >= Ascend910_9391:
