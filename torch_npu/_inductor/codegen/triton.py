@@ -2102,7 +2102,6 @@ class NPUIndexTritonKernel(TritonKernel):
         self.golden_var_list = None
         self._log_select_golden_varlist_inputs()
 
-        # Step 1: Detect different expansion patterns
         different_expansions = self._detect_different_expansions()
         guarded_expansions = self._build_guarded_expansions(different_expansions)
 
@@ -2121,12 +2120,11 @@ class NPUIndexTritonKernel(TritonKernel):
             raise RuntimeError("assert self.golden_var_list is None")
 
         log.info(
-            "Selected golden vars: golden=%s, tiling_axis=%s",
+            "Selected golden vars: golden=%s, tiling_axis=%s, different_expansions=%s",
             self.golden_var_list,
             [x.name for x in self.tiling_axis] if self.tiling_axis else [],
+            different_expansions,
         )
-
-        # to generate shape of the tile
 
     def dense_size_list(self) -> List[str]:
         if self.find_reduction_node() is not None:
