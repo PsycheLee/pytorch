@@ -768,7 +768,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 for future in as_completed(tasks):
                     compiled_kernel = future.result()
                     if compiled_kernel is None:
-                        continue            
+                        continue
                     compile_results.append(compiled_kernel)
 
         if len(compile_results) == 0:
