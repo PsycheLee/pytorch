@@ -122,13 +122,9 @@ LOAD_FUNCTION(aclrtSetStreamAttribute)
 LOAD_FUNCTION(aclrtDeviceGetUuid)
 LOAD_FUNCTION(aclrtGetPrimaryCtxState)
 LOAD_FUNCTION(aclrtMallocHostWithCfg)
-LOAD_FUNCTION(aclrtValueWait)
-LOAD_FUNCTION(aclrtValueWrite)
 LOAD_FUNCTION(aclrtGetErrorVerbose)
 LOAD_FUNCTION(aclrtRepairError)
 LOAD_FUNCTION(aclrtGetDeviceInfo)
-LOAD_FUNCTION(aclrtMemset)
-LOAD_FUNCTION(aclmdlRICaptureThreadExchangeMode)
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -254,40 +250,6 @@ bool IsExistCreateEventExWithFlag()
     return func != nullptr;
 }
 
-bool IsExistValueWaitAndWrite()
-{
-    typedef aclError(*AclrtValueWaitFunc)(void*, uint64_t, uint32_t, aclrtStream);
-    static AclrtValueWaitFunc funcWait = (AclrtValueWaitFunc)GET_FUNC(aclrtValueWait);
-    typedef aclError(*AclrtValueWriteFunc)(void*, uint64_t, uint32_t, aclrtStream);
-    static AclrtValueWriteFunc funcwrite = (AclrtValueWriteFunc)GET_FUNC(aclrtValueWrite);
-    return funcWait != nullptr && funcwrite != nullptr;
-}
-
-aclError AclrtValueWait(void* event, aclrtStream stream)
-{
-    ACL_CALL_LOG("aclrtValueWait", "event=" << event << ", stream=" << stream);
-    typedef aclError(*AclrtValueWaitFunc)(void*, uint64_t, uint32_t, aclrtStream);
-    static AclrtValueWaitFunc func = nullptr;
-    if (func == nullptr) {
-        func = (AclrtValueWaitFunc)GET_FUNC(aclrtValueWait);
-    }
-    TORCH_CHECK(func, "Failed to find function aclrtValueWait", PTA_ERROR(ErrCode::NOT_FOUND));
-    return func(event, 1, ACL_VALUE_WAIT_EQ, stream);
-}
-
-aclError AclrtValueWrite(void* event, uint64_t value, aclrtStream stream)
-{
-    ACL_CALL_LOG("aclrtValueWrite", "event=" << event << ", value=" << value
-             << ", stream=" << stream);
-    typedef aclError(*AclrtValueWriteFunc)(void*, uint64_t, uint32_t, aclrtStream);
-    static AclrtValueWriteFunc func = nullptr;
-    if (func == nullptr) {
-        func = (AclrtValueWriteFunc)GET_FUNC(aclrtValueWrite);
-    }
-    TORCH_CHECK(func, "Failed to find function aclrtValueWrite", PTA_ERROR(ErrCode::NOT_FOUND));
-    return func(event, value, 0, stream);
-}
-
 aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
 {
     ACL_CALL_LOG("aclrtCreateEventWithFlag", "event=" << event << ", flag=" << flag);
@@ -304,16 +266,7 @@ aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
     }
     static AclrtCreateEventWithFlagFunc func = (AclrtCreateEventWithFlagFunc)GET_FUNC(aclrtCreateEventWithFlag);
     TORCH_CHECK(func, "Failed to find function ", "aclrtCreateEventWithFlag", PROF_ERROR(ErrCode::NOT_FOUND));
-    if (flag == ACL_EVENT_EXTERNAL && IsExistValueWaitAndWrite()) {
-        ASCEND_LOGI("External Event: Create the external event via AclrtMallocAlign32");
-        const uint32_t eventMemSize = 32;
-        NPU_CHECK_ERROR(AclrtMallocAlign32(event, eventMemSize, ACL_MEM_MALLOC_NORMAL_ONLY));
-        aclmdlRICaptureMode capture_mode = aclmdlRICaptureMode::ACL_MODEL_RI_CAPTURE_MODE_RELAXED;
-        NPU_CHECK_ERROR(AclmdlRICaptureThreadExchangeMode(&capture_mode));
-        NPU_CHECK_ERROR(AclrtMemSet(*event, eventMemSize, 0, eventMemSize));
-        return AclmdlRICaptureThreadExchangeMode(&capture_mode);
-    }
-    if (func_ex == nullptr) {
+    if ((flag == ACL_EVENT_EXTERNAL) || (func_ex == nullptr)) {
         return func(event, flag);
     }
     return func_ex(event, flag);
@@ -1801,29 +1754,6 @@ aclError AclrtGetDeviceInfo(uint32_t deviceId, aclrtDevAttr attr, int64_t *value
     }
     TORCH_CHECK(func, "Failed to find function aclrtGetDeviceInfo", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(deviceId, attr, value);
-}
-
-aclError AclrtMemSet(void *devPtr, size_t maxCount, int32_t value, size_t count)
-{
-    typedef aclError (*AclrtMemSet)(void *, size_t, int32_t, size_t);
-    static AclrtMemSet func = nullptr;
-    if (func == nullptr) {
-        func = (AclrtMemSet) GET_FUNC(aclrtMemset);
-    }
-    TORCH_CHECK(func, "Failed to find function aclrtMemset", PTA_ERROR(ErrCode::NOT_FOUND));
-    return func(devPtr, maxCount, value, count);
-}
-
-aclError AclmdlRICaptureThreadExchangeMode(aclmdlRICaptureMode* mode)
-{
-    typedef aclError (*AclmdlRICaptureThreadExchangeMode)(aclmdlRICaptureMode*);
-    static AclmdlRICaptureThreadExchangeMode func = nullptr;
-    if (func == nullptr) {
-        func = (AclmdlRICaptureThreadExchangeMode) GET_FUNC(aclmdlRICaptureThreadExchangeMode);
-    }
-
-    TORCH_CHECK(func, "Failed to find function aclmdlRICaptureThreadExchangeMode", PTA_ERROR(ErrCode::NOT_FOUND));
-    return func(mode);
 }
 
 } // namespace acl

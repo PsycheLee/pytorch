@@ -23,7 +23,7 @@ struct C10_NPU_API NPUEvent {
     // Constructors
     // Default value for `flags` is specified below
     NPUEvent();
-    NPUEvent(unsigned int flags);
+    NPUEvent(unsigned int flags) : flags_(flags) {}
     NPUEvent(c10::DeviceIndex device_index, const aclrtIpcEventHandle* handle);
 
     ~NPUEvent();
@@ -68,7 +68,6 @@ private:
     bool was_recorded_ = false;
     c10::DeviceIndex device_index_ = -1;
     aclrtEvent event_ = nullptr;
-    bool is_waited_ = false;
 
     void createEvent(c10::DeviceIndex device_index);
     void moveHelper(NPUEvent&& other);
