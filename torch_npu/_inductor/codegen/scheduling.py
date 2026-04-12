@@ -712,6 +712,7 @@ class NPUTritonScheduling(TritonScheduling):
         kernel.store_unified_indexing = []
         for key, index in self._iter_store_indices(node_schedule, kernel):
             kernel.store_unified_indexing.append(index)
+            log.debug("Recorded Store unified indexing: key=%s, index=%s", key, index)
 
     def _should_preserve_substituted_var(self, node_schedule, kernel, var, candidates):
         """
