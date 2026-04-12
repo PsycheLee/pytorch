@@ -26,8 +26,8 @@ class TestUnifiedAxis(TestUtils):
         Returns:
             Result tensor with shape (256, 80, 640)
         """
-        view_1 = permute.view(256, 80, 640)
-        view_3 = permute_1.view(256, 80, 640)
+        view_1 = permute.reshape(256, 80, 640)
+        view_3 = permute_1.reshape(256, 80, 640)
         add = view_1 + view_3
         return add
 
