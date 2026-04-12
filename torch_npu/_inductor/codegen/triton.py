@@ -1679,7 +1679,24 @@ class NPUIndexTritonKernel(TritonKernel):
                 
                 if len(strides) >= 2:
                     # Sort by stride (ascending) to get correct dimension order
-                    sorted_strides = sorted(strides, key=lambda x: x[1] if x[1] else 0)
+                    # Handle symbolic strides in dynamic shape mode
+                    def get_sort_key(item):
+                        sym, stride = item
+                        # If stride contains symbolic variables (dynamic shape)
+                        if hasattr(stride, 'free_symbols') and stride.free_symbols:
+                            # Use sorted_order from range_tree_nodes for consistent ordering
+                            if sym in V.kernel.range_tree_nodes:
+                                return V.kernel.range_tree_nodes[sym].sorted_order or 0
+                            elif sym in V.kernel.range_tree_nodes_removed:
+                                return V.kernel.range_tree_nodes_removed[sym].sorted_order or 0
+                            else:
+                                # Fallback to string representation
+                                return str(sym)
+                        else:
+                            # For concrete values, use the stride value
+                            return stride if stride else 0
+                    
+                    sorted_strides = sorted(strides, key=get_sort_key)
                     
                     # Direct query from V.kernel.range_tree_nodes
                     # Each axis (x3, x4, etc.) was registered during scan() phase
