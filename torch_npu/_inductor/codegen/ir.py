@@ -218,7 +218,6 @@ def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substi
         if not (len(candidates) > 0):
             raise RuntimeError("assert len(candidates) > 0, candidates")
         exprs = sorted(candidates, reverse=True, key=lambda x: x[0])
-        # the best candidate is with the longest numel
         numel = exprs[0][0]
         expr = exprs[0][1]
         node = kernel.range_tree_nodes[var]
@@ -226,10 +225,9 @@ def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substi
             log.debug("sub nodes (expr%s, numel:%d) can not substitute parent node(%s:%d)",
                       expr, numel, node.symbol(), node.length)
             continue
-        
-        # Use len(candidates) > 1 to check if the axis has multiple different expansions
+
         has_multiple_expansions = len(candidates) > 1
-        
+
         for key, index in indexing.items():
             if _should_skip_store_substitution(key, index, var, has_multiple_expansions, kernel):
                 log.info(
