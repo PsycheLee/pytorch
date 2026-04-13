@@ -42,7 +42,7 @@ else:
     from .decomposition import _register_npu_inductor_decompositons
     from .graph import patch_count_bytes, patch_codegen_with_cpp_wrapper
     from .ir import patch_fallback_kernel_codegen
-    from .lowering import make_reduction
+    from .lowering import make_reduction, register_lowering_npu
     from .runtime import (
         patch_load_cached_autotuning,
         patch_create_device_properties,
@@ -93,6 +93,8 @@ else:
     device = get_interface_for_device("npu")
 
     inductor_lowering.make_reduction = make_reduction
+
+    inductor_lowering.register_lowering = register_lowering_npu
 
     patch_codegen_with_cpp_wrapper()
     patch_get_cpp_torch_device_options()
