@@ -27,3 +27,10 @@ def tensor_summary(t: torch.Tensor) -> str:
         )
     except Exception:
         return f"shape={list(t.shape)}, dtype={t.dtype}, device={t.device}"
+
+
+def env_flag(name: str, default: bool = False) -> bool:
+    val = os.environ.get(name)
+    if val is None:
+        return default
+    return val in ("1", "true", "True", "yes", "on", "ON")

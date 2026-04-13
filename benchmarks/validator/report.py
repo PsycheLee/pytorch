@@ -7,7 +7,7 @@ from collections import defaultdict
 from typing import TYPE_CHECKING
 
 from .schema import (
-    ValidationReport, ComparisonResult, GraphReport,
+    ValidationReport, ComparisonResult, GraphReport, InvocationReport,
     GraphComparisonResult, KernelReport, InputComparisonResult,
 )
 
@@ -60,11 +60,7 @@ _NODE_ASSIGN_RE = re.compile(
 
 
 def build_annotated_gm_source(g_ctx: GraphContext) -> str:
-    """Build a readable GraphModule source with buffer names annotated.
-
-    For each FX node that produces one or more Inductor buffers, a
-    ``# buf_name`` comment is appended to the corresponding line.
-    """
+    """Build a readable GraphModule source with buffer names annotated."""
     gm = g_ctx.graph_module
     if gm is None:
         return "(graph module not available)"
@@ -108,8 +104,7 @@ def build_annotated_gm_source(g_ctx: GraphContext) -> str:
 # ------------------------------------------------------------------
 
 class ConsoleReporter(Reporter):
-    """Terminal reporter with graph metadata, annotated GM, and
-    structured kernel-level results."""
+    """Terminal reporter with per-invocation kernel-level results."""
 
     def report(self, vr: ValidationReport) -> None:
         sep = "=" * 80
@@ -120,14 +115,17 @@ class ConsoleReporter(Reporter):
         print(sep)
 
         has_graph_cmp = any(
-            gr.graph_comparison is not None and gr.graph_comparison.status != "SKIP"
+            inv_r.graph_comparison is not None
+            and inv_r.graph_comparison.status != "SKIP"
             for gr in vr.graph_reports
+            for inv_r in gr.invocation_reports
         )
         if has_graph_cmp:
             print(f"\n  {_c('── Graph-Level Results ──', '1')}")
             for gr in vr.graph_reports:
-                if gr.graph_comparison is not None:
-                    self._print_graph_comparison(gr)
+                for inv_r in gr.invocation_reports:
+                    if inv_r.graph_comparison is not None:
+                        self._print_graph_comparison(gr, inv_r)
 
         if vr.graph_reports:
             print(f"\n  {_c('── Kernel-Level Results ──', '1')}")
@@ -154,18 +152,22 @@ class ConsoleReporter(Reporter):
                 print(f"    {line}")
             print()
 
-        for kr in gr.kernel_reports:
-            self._print_kernel_report(kr)
+        for inv_r in gr.invocation_reports:
+            if len(gr.invocation_reports) > 1:
+                print(f"    --- Invocation {inv_r.invocation_idx} ---")
+            for kr in inv_r.kernel_reports:
+                self._print_kernel_report(kr)
 
     # -- graph comparison --
 
-    def _print_graph_comparison(self, gr: GraphReport) -> None:
-        gc = gr.graph_comparison
+    def _print_graph_comparison(self, gr: GraphReport, inv_r: InvocationReport) -> None:
+        gc = inv_r.graph_comparison
         if gc is None:
             return
         status = _status_str(gc.status)
         name_part = f" ({gr.graph_name})" if gr.graph_name else ""
-        print(f"\n    {status} Graph {gc.graph_id}{name_part} [{gc.graph_type}]:")
+        inv_part = f" inv {inv_r.invocation_idx}" if len(gr.invocation_reports) > 1 else ""
+        print(f"\n    {status} Graph {gc.graph_id}{name_part}{inv_part} [{gr.graph_type}]:")
 
         if gc.status == "SKIP":
             print(f"        {gc.error or 'skipped'}")
@@ -174,11 +176,37 @@ class ConsoleReporter(Reporter):
             print(f"        {gc.error or 'unknown error'}")
             return
 
+        if gc.input_comparisons:
+            print(f"        inputs:")
+            for r in gc.input_comparisons:
+                in_status = _status_str_lower(r.status)
+                stride_part = f", stride={r.stride}" if r.stride else ""
+                if r.status in ("PASS", "FAIL"):
+                    print(
+                        f"        {in_status} input[{r.output_idx}] ({r.dtype}, {r.shape}{stride_part}): "
+                        f"max_abs={r.max_abs_diff:.6e}, "
+                        f"mean_abs={r.mean_abs_diff:.6e}, "
+                        f"max_rel={r.max_rel_diff:.6e}"
+                    )
+                    if r.status == "FAIL":
+                        print(
+                            f"                mismatched = {r.num_mismatched}/{r.total_elements} "
+                            f"({r.mismatch_ratio:.2%})"
+                        )
+                elif r.status == "SKIP":
+                    print(f"        {in_status} input[{r.output_idx}]: {r.reason or ''}")
+                elif r.status == "ERROR":
+                    print(f"        {in_status} input[{r.output_idx}]: {r.error or 'unknown error'}")
+
+        if gc.output_comparisons:
+            print(f"        outputs:")
+
         for r in gc.output_comparisons:
             out_status = _status_str_lower(r.status)
+            stride_part = f", stride={r.stride}" if r.stride else ""
             if r.status in ("PASS", "FAIL"):
                 print(
-                    f"        {out_status} output[{r.output_idx}] ({r.dtype}, {r.shape}): "
+                    f"        {out_status} output[{r.output_idx}] ({r.dtype}, {r.shape}{stride_part}): "
                     f"max_abs={r.max_abs_diff:.6e}, "
                     f"mean_abs={r.mean_abs_diff:.6e}, "
                     f"max_rel={r.max_rel_diff:.6e}"
@@ -220,18 +248,28 @@ class ConsoleReporter(Reporter):
 
     @staticmethod
     def _print_input_comparison(ic: InputComparisonResult) -> None:
-        buf_part = f" ({ic.buf_name})" if ic.buf_name else ""
-        dtype_shape = f'"{ic.dtype}, {ic.shape}"' if ic.dtype else ""
+        id_parts = [p for p in [ic.buf_name, ic.fx_node_name] if p]
+        id_str = f" ({', '.join(id_parts)})" if id_parts else ""
+
+        stride_part = f", stride={ic.stride}" if ic.stride else ""
+        runtime_info = f'runtime="{ic.dtype}, {ic.shape}{stride_part}"' if ic.dtype else ""
+
+        eager_info = ""
+        if ic.eager_shape:
+            eager_stride_part = f", stride={ic.eager_stride}" if ic.eager_stride else ""
+            eager_info = f' eager="{ic.eager_shape}{eager_stride_part}"'
+            if ic.shape != ic.eager_shape or ic.stride != ic.eager_stride:
+                eager_info += " [SHAPE/STRIDE MISMATCH]"
 
         if ic.status == "kept_runtime":
             print(
-                f"            {ic.arg_name}{buf_part}: "
-                f"{dtype_shape} [kept runtime]"
+                f"            {ic.arg_name}{id_str}: "
+                f"{runtime_info}{eager_info} [kept runtime]"
             )
         else:
             print(
-                f"            {ic.arg_name}{buf_part}: "
-                f"{dtype_shape} "
+                f"            {ic.arg_name}{id_str}: "
+                f"{runtime_info}{eager_info} "
                 f"max_abs={ic.max_abs_diff:.6e}, "
                 f"mean_abs={ic.mean_abs_diff:.6e}, "
                 f"max_rel={ic.max_rel_diff:.6e}"
@@ -248,8 +286,9 @@ class ConsoleReporter(Reporter):
         elif r.status == "SKIP":
             print(f"            {status} output[{r.output_idx}]: {r.reason or ''}")
         else:
+            stride_part = f", stride={r.stride}" if r.stride else ""
             print(
-                f"            {status} output[{r.output_idx}] ({r.dtype}, {r.shape}): "
+                f"            {status} output[{r.output_idx}] ({r.dtype}, {r.shape}{stride_part}): "
                 f"max_abs={r.max_abs_diff:.6e}, "
                 f"mean_abs={r.mean_abs_diff:.6e}, "
                 f"max_rel={r.max_rel_diff:.6e}"
@@ -268,8 +307,10 @@ class ConsoleReporter(Reporter):
         print(f"\n  {_c('── Summary ──', '1')}")
 
         graph_cmps = [
-            gr.graph_comparison for gr in vr.graph_reports
-            if gr.graph_comparison is not None
+            inv_r.graph_comparison
+            for gr in vr.graph_reports
+            for inv_r in gr.invocation_reports
+            if inv_r.graph_comparison is not None
         ]
         if graph_cmps:
             g_total = len(graph_cmps)
@@ -281,7 +322,13 @@ class ConsoleReporter(Reporter):
                 f"  Graphs:  {g_total} total | {g_pass} pass | "
                 f"{g_fail} fail | {g_skip} skip | {g_err} error"
             )
-            
+
+        n_invocations = sum(
+            len(gr.invocation_reports) for gr in vr.graph_reports
+        )
+        if n_invocations > 1:
+            print(f"  Invocations: {n_invocations}")
+
         all_outputs = vr.kernel_results
         k_total = len(all_outputs)
         k_pass = sum(1 for r in all_outputs if r.status == "PASS")
@@ -289,18 +336,26 @@ class ConsoleReporter(Reporter):
         k_err = sum(1 for r in all_outputs if r.status == "ERROR")
         k_skip = sum(1 for r in all_outputs if r.status == "SKIP")
 
-        n_kernels = sum(len(gr.kernel_reports) for gr in vr.graph_reports)
+        n_kernels = sum(
+            len(kr_list)
+            for gr in vr.graph_reports
+            for inv_r in gr.invocation_reports
+            for kr_list in [inv_r.kernel_reports]
+        )
         n_kernels_pass = sum(
             1 for gr in vr.graph_reports
-            for kr in gr.kernel_reports if kr.status == "PASS"
+            for inv_r in gr.invocation_reports
+            for kr in inv_r.kernel_reports if kr.status == "PASS"
         )
         n_kernels_fail = sum(
             1 for gr in vr.graph_reports
-            for kr in gr.kernel_reports if kr.status == "FAIL"
+            for inv_r in gr.invocation_reports
+            for kr in inv_r.kernel_reports if kr.status == "FAIL"
         )
         n_kernels_skip = sum(
             1 for gr in vr.graph_reports
-            for kr in gr.kernel_reports if kr.status == "SKIP"
+            for inv_r in gr.invocation_reports
+            for kr in inv_r.kernel_reports if kr.status == "SKIP"
         )
 
         print(
@@ -311,4 +366,4 @@ class ConsoleReporter(Reporter):
             f"  Outputs: {k_total} total | {k_pass} pass | {k_fail} fail "
             f"| {k_err} error | {k_skip} skip"
         )
-        print(f"  Tolerance: atol={vr.atol}, rtol={vr.rtol}")
+        print(f"  Tolerance: {vr.tolerance_policy}")

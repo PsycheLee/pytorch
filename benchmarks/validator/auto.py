@@ -2,7 +2,7 @@
 
 Provides a minimal-intrusion interface that separates **hook installation**
 (compile-time) from **I/O capture** (runtime), giving full control over
-what to validate — forward only, forward + backward, or a specific
+what to validate  forward only, forward + backward, or a specific
 training step.
 
 Usage::
@@ -23,7 +23,7 @@ Usage::
 
 All compile-time hooks (aot_module_simplified, GraphLowering, run_node,
 define_kernel) and validation logic (match, re-execute, compare) are
-delegated to ``PrecisionSession`` — this module contains zero duplicated
+delegated to ``PrecisionSession``  this module contains zero duplicated
 logic.
 """
 
@@ -71,8 +71,6 @@ _STATE = _State()
 def enable(
     accelerator: str | Any | None = None,
     *,
-    atol: float = 1e-5,
-    rtol: float = 1e-5,
     reporters: list[Reporter] | None = None,
     verbose: bool = False,
     cpu_offload: bool = False,
@@ -85,14 +83,12 @@ def enable(
     mappings, kernel metadata).  Eager reference values are computed lazily
     at validation time to reduce peak GPU memory usage.
 
-    I/O capture is **not** activated by this call — use ``capture()`` or
+    I/O capture is **not** activated by this call  use ``capture()`` or
     ``start_capture()`` to control when runtime kernel I/O is recorded.
 
     Args:
         accelerator: Backend name (``"gpu_triton"``, ``"npu_triton"``, ...),
             a ``BackendAdapter`` instance, or ``None`` for auto-detection.
-        atol: Absolute tolerance for ``torch.allclose``.
-        rtol: Relative tolerance for ``torch.allclose``.
         reporters: Reporter instances.  Default: ``[ConsoleReporter()]``.
         verbose: Enable detailed debug output (same as ``VALIDATOR_DEBUG=1``).
         cpu_offload: If True, captured tensors and saved graph inputs are
@@ -102,15 +98,13 @@ def enable(
     """
     state = _STATE
     if state.enabled:
-        print("[VALIDATOR] Already enabled — call validator.disable() first.")
+        print("[VALIDATOR] Already enabled  call validator.disable() first.")
         return
 
     from validator.session import PrecisionSession
 
     session = PrecisionSession(
         accelerator=accelerator,
-        atol=atol,
-        rtol=rtol,
         reporters=reporters,
         verbose=verbose,
         cpu_offload=cpu_offload,
@@ -129,8 +123,8 @@ def enable(
     state.enabled = True
 
     print(
-        f"[Validator] Enabled — accelerator={session._accelerator.name}, "
-        f"atol={atol}, rtol={rtol}"
+        f"[Validator] Enabled  accelerator={session._accelerator.name}, "
+        f"tolerance_policy=dtype-aware"
         f"{', cpu_offload=True' if cpu_offload else ''}"
     )
 
@@ -150,7 +144,7 @@ def disable() -> None:
         state.session.__exit__(None, None, None)
 
     state.reset()
-    print("[Validator] Disabled — all hooks removed.")
+    print("[Validator] Disabled  all hooks removed.")
 
 
 @contextmanager
@@ -174,9 +168,11 @@ def capture():
     state = _STATE
     if not state.enabled or state.captor is None:
         raise RuntimeError(
-            "Validator is not enabled — call Validator.enable() first."
+            "Validator is not enabled  call Validator.enable() first."
         )
     state.captor.reset()
+    if _GLOBAL_CTX.session is not None:
+        _GLOBAL_CTX.session.reset_invocations()
     state.captor.active = True
     _GLOBAL_CTX.capture_active = True
     state.last_report = None
@@ -199,9 +195,11 @@ def start_capture() -> None:
     state = _STATE
     if not state.enabled or state.captor is None:
         raise RuntimeError(
-            "Validator is not enabled — call validator.enable() first."
+            "Validator is not enabled  call validator.enable() first."
         )
     state.captor.reset()
+    if _GLOBAL_CTX.session is not None:
+        _GLOBAL_CTX.session.reset_invocations()
     state.captor.active = True
     _GLOBAL_CTX.capture_active = True
     state.last_report = None
@@ -225,7 +223,7 @@ def report() -> ValidationReport | None:
     """
     state = _STATE
     if not state.enabled or state.session is None:
-        print("[Validator] Not enabled — call validator.enable() first.")
+        print("[Validator] Not enabled  call validator.enable() first.")
         return None
 
     if state.last_report is not None:
@@ -233,7 +231,7 @@ def report() -> ValidationReport | None:
 
     if state.captor is None or not state.captor.captures:
         print(
-            "[Validator] No captures available — use validator.capture() "
+            "[Validator] No captures available  use validator.capture() "
             "or validator.start_capture() around your model execution."
         )
         return None

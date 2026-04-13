@@ -5,7 +5,7 @@ import torch
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
-from .schema import CaptureRecord
+from .schema import CaptureRecord, _GLOBAL_CTX
 
 if TYPE_CHECKING:
     from .schema import Patcher
@@ -103,6 +103,11 @@ class IOCaptor(ABC):
             input_arg_names=input_arg_names,
         )
         self.captures.append(record)
+
+        invocation = _GLOBAL_CTX.current_invocation
+        if invocation is not None:
+            invocation.captures.append(record)
+
         self._call_idx += 1
     
     @staticmethod

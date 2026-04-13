@@ -25,7 +25,7 @@ class Patcher:
 
 @dataclass
 class KernelInfo:
-    """Metadata for a single fused kernel."""
+    """Metadata for a single fused kernel (compile-time)."""
 
     kernel_id: str
     kernel_name: str | None = None
@@ -39,23 +39,10 @@ class KernelInfo:
     _arg_to_buffer: dict[str, str] = field(default_factory=dict, repr=False)
     _inplace_input_map: dict[str, str] = field(default_factory=dict, repr=False)
 
-    def __repr__(self) -> str:
-        return (
-            f"<KernelInfo id={self.kernel_id} name={self.kernel_name} \n"
-            f"source code: \n{self.source_code}\n"
-            f"input names: {self.input_names} \n"
-            f"output names: {self.output_names} \n"
-            f"input buffer names: {self._input_buffer_names} \n"
-            f"output buffer names: {self._output_buffer_names} \n"
-            f"arg to buffer: {self._arg_to_buffer} \n"
-            f"inplace input map: {self._inplace_input_map} \n"
-            f">"
-        )
-
 
 @dataclass
 class CaptureRecord:
-    """Runtime I/O capture for a single kernel invocation."""
+    """Runtime I/O capture for a single kernel call."""
 
     call_idx: int
     kernel_name: str
@@ -70,22 +57,6 @@ class CaptureRecord:
     _raw_args: tuple | None = None
     _raw_kwargs: dict | None = None
     input_arg_names: list[str] | None = None
-
-    def __repr__(self) -> str:
-        return (
-            f"<CaptureRecord call_idx={self.call_idx} kernel_name={self.kernel_name} \n"
-            f"input tensors: {self.input_tensors} \n"
-            f"output tensors: {self.output_tensors} \n"
-            f"input shapes: {self.input_shapes} \n"
-            f"output shapes: {self.output_shapes} \n"
-            f"autotuner ref: {self.autotuner_ref} \n"
-            f"input indices: {self.input_indices} \n"
-            f"output indices: {self.output_indices} \n"
-            f"raw args: {self._raw_args} \n"
-            f"raw kwargs: {self._raw_kwargs} \n"
-            f"input arg names: {self.input_arg_names} \n"
-            f">"
-        )
 
 
 @dataclass
@@ -105,6 +76,7 @@ class ComparisonResult:
     mismatch_ratio: float = 0.0
 
     shape: list[int] = field(default_factory=list)
+    stride: list[int] = field(default_factory=list)
     dtype: str = ""
     atol: float = 0.0
     rtol: float = 0.0
@@ -122,12 +94,43 @@ class InputComparisonResult:
 
     arg_name: str
     buf_name: str | None = None
+    fx_node_name: str | None = None
     shape: list[int] = field(default_factory=list)
+    stride: list[int] = field(default_factory=list)
     dtype: str = ""
+    eager_shape: list[int] = field(default_factory=list)
+    eager_stride: list[int] = field(default_factory=list)
     max_abs_diff: float = 0.0
     mean_abs_diff: float = 0.0
     max_rel_diff: float = 0.0
     status: str = "replaced"  # "replaced" | "kept_runtime"
+
+
+@dataclass
+class InvocationRecord:
+    """Runtime data for a single invocation of a compiled graph.
+
+    Each time a compiled graph's ``mod.call`` is executed during the capture
+    window, one ``InvocationRecord`` is created.  It holds:
+
+    * **call_args / compiled_outputs** -- cloned I/O at graph boundaries.
+    * **captures** -- the ``CaptureRecord`` list for kernels fired inside
+      this invocation (populated by the captor via ``_GLOBAL_CTX``).
+    * **buffer_values / _primals_input_values** -- per-invocation eager
+      reference values, populated by ``run_invocation_eager``.
+    """
+
+    graph_id: int
+    invocation_idx: int
+    call_args: list | None = None
+    compiled_outputs: list | None = None
+    captures: list[CaptureRecord] = field(default_factory=list)
+
+    buffer_values: dict[str, torch.Tensor] = field(default_factory=dict)
+    _primals_input_values: dict[str, torch.Tensor] = field(default_factory=dict)
+    _buffer_orig_strides: dict[str, tuple[int, ...]] = field(default_factory=dict)
+    _eager_inputs: list | None = None
+    _eager_outputs: list | None = None
 
 
 @dataclass
@@ -146,6 +149,7 @@ class KernelReport:
 
     _capture: CaptureRecord | None = field(default=None, repr=False)
     _kernel_info: KernelInfo | None = field(default=None, repr=False)
+    _invocation: InvocationRecord | None = field(default=None, repr=False)
 
 
 @dataclass
@@ -155,21 +159,30 @@ class GraphComparisonResult:
     graph_id: int
     graph_type: str
     status: str = "SKIP"  # PASS / FAIL / SKIP / ERROR
+    input_comparisons: list[ComparisonResult] = field(default_factory=list)
     output_comparisons: list[ComparisonResult] = field(default_factory=list)
     error: str | None = None
 
 
 @dataclass
+class InvocationReport:
+    """Report for a single runtime invocation of a compiled graph."""
+
+    invocation_idx: int
+    kernel_reports: list[KernelReport] = field(default_factory=list)
+    graph_comparison: GraphComparisonResult | None = None
+
+
+@dataclass
 class GraphReport:
-    """Report for a single computation graph (metadata + kernel reports)."""
+    """Report for a single computation graph (compile-time metadata + per-invocation results)."""
 
     graph_id: int
     graph_name: str | None
     graph_type: str
     kernel_count: int
     annotated_gm_source: str
-    kernel_reports: list[KernelReport] = field(default_factory=list)
-    graph_comparison: GraphComparisonResult | None = None
+    invocation_reports: list[InvocationReport] = field(default_factory=list)
 
 
 @dataclass
@@ -178,8 +191,7 @@ class ValidationReport:
 
     accelerator: str
     timestamp: str
-    atol: float
-    rtol: float
+    tolerance_policy: str = "dtype_aware"
 
     kernel_results: list[ComparisonResult] = field(default_factory=list)
     graph_reports: list[GraphReport] = field(default_factory=list)
@@ -199,7 +211,12 @@ class ValidationReport:
 
 
 class GraphContext:
-    """Context for a single computation graph partition."""
+    """Compile-time context for a single computation graph partition.
+
+    Holds compile-time metadata (kernels, buffer mappings, graph module).
+    Runtime per-call data lives in ``InvocationRecord`` instances stored
+    in ``self.invocations``.
+    """
 
     def __init__(self, graph_id: int):
         self.graph_id = graph_id
@@ -207,51 +224,30 @@ class GraphContext:
         self.kernels: list[KernelInfo] = []
         self.kernel_count: int = 0
         self.graph_module: Any | None = None
-        self.example_inputs: list | None = None
         self.real_flat_args: list | None = None
         self.buffer_to_fx_node: dict[str, Any] = {}
         self.buffer_to_value_spec: dict[str, tuple[Any, tuple[int, ...] | None]] = {}
         self._buffer_mapper: Any | None = None
-
-        self.buffer_values: dict[str, torch.Tensor] = {}
-        self._primals_input_values: dict[str, torch.Tensor] = {}
-        self._buffer_orig_strides: dict[str, tuple[int, ...]] = {}
-        self._eager_env: dict | None = None
         self.is_backward: bool = False
         self.is_inference: bool = False
         self.is_dynamic: bool = False
-        self.graph_type: str = "forward"  # "forward" | "backward" | "inference"
-        self._saved_call_args: list | None = None
-        self._compiled_outputs: list[torch.Tensor] | None = None
-        self._eager_outputs: list[torch.Tensor] | None = None
+        self.graph_type: str = "forward"
 
-    def _reset_eager_state(self):
-        """Clear all eager-related state for re-computation (e.g. dynamic shapes)."""
-        self.buffer_values.clear()
-        self._primals_input_values.clear()
-        self._buffer_orig_strides.clear()
-        self._eager_env = None
+        self.invocations: list[InvocationRecord] = []
+        self._invocation_count: int = 0
 
     def add_kernel(self, kernel: KernelInfo):
         self.kernels.append(kernel)
         self.kernel_count += 1
 
-    def __repr__(self) -> str:
-        return (
-            f"<GraphContext graph_id={self.graph_id} \n"
-            # f"kernels: {self.kernels} \n"
-            f"kernel_count: {self.kernel_count} \n"
-            f"graph_module: {self.graph_module} \n"
-            # f"example_inputs: {self.example_inputs} \n"
-            # f"real_flat_args: {self.real_flat_args} \n"
-            f"buffer_to_fx_node: {self.buffer_to_fx_node} \n"
-            f"buffer_to_value_spec: {self.buffer_to_value_spec} \n"
-            f"buffer_values: {self.buffer_values} \n"
-            f"eager_env: {self._eager_env.keys()} \n"
-            f"is_backward: {self.is_backward} \n"
-            f"is_inference: {self.is_inference} \n"
-            f"graph_type: {self.graph_type} \n"
+    def create_invocation(self) -> InvocationRecord:
+        inv = InvocationRecord(
+            graph_id=self.graph_id,
+            invocation_idx=self._invocation_count,
         )
+        self.invocations.append(inv)
+        self._invocation_count += 1
+        return inv
 
 
 class CompileSession:
@@ -268,19 +264,19 @@ class CompileSession:
         self.graph_count += 1
         return ctx
 
-    @property
-    def all_kernels(self) -> list[KernelInfo]:
-        kernels = []
+    def reset_invocations(self):
+        """Clear all runtime invocation data across all graphs."""
         for g in self.graphs:
-            kernels.extend(g.kernels)
-        return kernels
+            g.invocations.clear()
+            g._invocation_count = 0
 
 
 class GlobalContext:
-    """Singleton holding mutable state during compilation."""
+    """Singleton holding mutable state shared across compilation and runtime."""
 
     session: CompileSession | None = None
     current_graph: GraphContext | None = None
+    current_invocation: InvocationRecord | None = None
     capture_active: bool = False
 
 
