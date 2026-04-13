@@ -76,6 +76,7 @@ from ..runtime import triton_heuristics as npu_triton_heuristics
 from .kernel_analysis import IndexAnalysis, ReductionAnalysis
 from .npu_kernel_features import NumelList
 from .triton_utils import NPUKernelType
+from .common import aligned_numel_32byte
 
 
 def flatten(nums):
@@ -1060,6 +1061,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 continue
 
             node = self.range_tree_nodes[symbol]
+            dtype_bytes = torch.tensor([], dtype=node.dtype).element_size()
             simplified_tree_numel = V.graph.sizevars.simplify(node.length)
             if isinstance(simplified_tree_numel, (sympy.Integer, int)):
                 val = int(simplified_tree_numel)
@@ -1067,20 +1069,21 @@ class NPUIndexTritonKernel(TritonKernel):
                 continue
             if self.is_unified_simt_kernel():
                 val = next_power_of_2(val)
-            code.writeline(f"{node.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
+            code.writeline(f"{node.name.upper()}BLOCK_SUB: tl.constexpr = {aligned_numel_32byte(val, dtype_bytes)}")
         
         for axis in self.sorted_axis:
+            dtype_bytes = torch.tensor([], dtype=axis.dtype).element_size()
             if axis.is_no_loop_axis:
                 simplified_tree_numel = V.graph.sizevars.simplify(axis.length)
                 if isinstance(simplified_tree_numel, (sympy.Integer, int)):
                     val = int(simplified_tree_numel)
                 else:
                     continue
-                code.writeline(f"{axis.name}_numel = {val}")
+                code.writeline(f"{axis.name}_numel = {aligned_numel_32byte(val, dtype_bytes)}")
                 if self.is_unified_simt_kernel():
-                    code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {next_power_of_2(val)}")
+                    code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {aligned_numel_32byte(next_power_of_2(val), dtype_bytes)}")
                 else:
-                    code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
+                    code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {aligned_numel_32byte(val, dtype_bytes)}")
 
     def lowest_axis_variable(self):
         if len(self.tiling_axis) == 0:
