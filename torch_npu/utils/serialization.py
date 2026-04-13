@@ -252,7 +252,7 @@ def load(
                     try:
                         return _load(opened_zipfile, map_location, _weights_only_unpickler,
                                      overall_storage=overall_storage, **pickle_load_args)
-                    except RuntimeError as e:
+                    except pickle.UnpicklingError as e:
                         raise pickle.UnpicklingError(_get_wo_message(str(e)) + pta_error(ErrCode.SYSCALL)) from None
                 return _load(opened_zipfile, map_location, pickle_module,
                              overall_storage=overall_storage, **pickle_load_args)
@@ -265,7 +265,7 @@ def load(
             if weights_only:
                 try:
                     return _legacy_load(opened_file, map_location, _weights_only_unpickler, **pickle_load_args)
-                except RuntimeError as e:
+                except pickle.UnpicklingError as e:
                     raise pickle.UnpicklingError(_get_wo_message(str(e)) + pta_error(ErrCode.SYSCALL)) from None
 
             warn_massage = (
@@ -284,7 +284,7 @@ def load(
                     return cpu_result
                 return _remap_result(cpu_result, map_location)
             else:
-                return _legacy_load(opened_file, "cpu", pickle_module, **pickle_load_args)
+                return _legacy_load(opened_file, map_location, pickle_module, **pickle_load_args)
 
 
 def _npu_save(
