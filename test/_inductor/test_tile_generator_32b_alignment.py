@@ -100,7 +100,7 @@ class TestTileGenerator32ByteAlignment(TestUtils):
         for dtype, input_numel, expected_numel in test_cases:
             # Update dtype_bytes for the test
             tile_gen.dtype_bytes = torch.tensor([], dtype=dtype).element_size()
-            result = tile_gen.aligned_numel(input_numel)
+            result = tile_gen.aligned_numel_32byte(input_numel)
             self.assertEqual(result, expected_numel, 
                              msg=f"aligned_numel_32byte({input_numel}) for {dtype} "
                              f"returned {result}, expected {expected_numel}")
