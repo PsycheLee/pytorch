@@ -75,7 +75,6 @@ from torch._inductor.bounds import ValueRangeAnalysis
 from torch._inductor.runtime import triton_heuristics
 
 from .. import config as npu_config
-from ..runtime import triton_heuristics as npu_triton_heuristics
 from .kernel_analysis import (
     IndexAnalysis,
     ReductionAnalysis,
