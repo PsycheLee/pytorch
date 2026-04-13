@@ -853,7 +853,6 @@ class NPUCachingAutotuner(CachingAutotuner):
                     rel_diff.masked_fill_(matches, 0)
                     log.warning(f"CHECK ACCURACY FAILED! Greatest Relative Difference: {rel_diff.max().item()}, "
                                 f"Kernel Name: {kernel_name}, Dump Path: {dump_path}")
-                    actual.copy_(expected)
                 del matches
         for arg in fx_args:
             del arg
@@ -884,6 +883,10 @@ class NPUCachingAutotuner(CachingAutotuner):
         kernel_name = self.get_fn_name()
         log.info(f"Try to run debug mode for kernel {kernel_name}.")
         if npu_config.dump_fx_graph:
+            if config.triton.cudagraphs:
+                raise RuntimeError(
+                    "使用精度工具 INDUCTOR_ASCEND_CHECK_ACCURACY=1 时，请不要使用aclgraph."
+                )
             _ = self.data_dump(*args)
 
         if npu_config.check_accuracy:
