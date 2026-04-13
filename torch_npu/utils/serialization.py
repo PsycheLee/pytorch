@@ -284,7 +284,7 @@ def load(
                     return cpu_result
                 return _remap_result(cpu_result, map_location)
             else:
-                return _legacy_load(opened_file, "cpu", pickle_module, **pickle_load_args)
+                return _legacy_load(opened_file, map_location, pickle_module, **pickle_load_args)
 
 
 def _npu_save(
