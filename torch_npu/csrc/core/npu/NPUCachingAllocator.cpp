@@ -880,8 +880,7 @@ void setAllocatorSettings(const std::string& settings)
     // Empty NPU task queue before changing the allocator settings.
     NPUStatus ret = c10_npu::emptyAllNPUStream();
     TORCH_CHECK(ret == NPU_STATUS_SUCCESS, "Failed to empty NPU task queue, ret:", ret, PTA_ERROR(ErrCode::INTERNAL));
-    // Only support expandable_segments setting.
-    CachingAllocatorConfig::instance().parseArgs(settings.c_str(), {"expandable_segments"});
+    CachingAllocatorConfig::instance().parseArgs(settings);
 }
 
 bool saveDevMemUsageInfo(const int& device)

@@ -348,9 +348,9 @@ private:
     at::PinnedReserveSegment& get_reserve_segment()
     {
         static auto reserve_segment = [&]() {
-            if (c10_npu::NPUCachingAllocator::NPUAllocatorConfig::pinned_reserve_segment_size_mb() > 0) {
+            if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_reserve_segment_size_mb() > 0) {
                 void *ptr;
-                size_t temp = c10_npu::NPUCachingAllocator::NPUAllocatorConfig::pinned_reserve_segment_size_mb();
+                size_t temp = c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_reserve_segment_size_mb();
                 size_t sz = temp * 1024 * 1024; // temp MB
                 allocate_host_memory_slowpath(sz, &ptr);
                 return at::PinnedReserveSegment(ptr, sz);

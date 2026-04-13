@@ -25,67 +25,12 @@ bool isDigit(std::string str)
     });
 }
 
-void NPUAllocatorConfig::parseArgs(const std::string& env)
-{
-    c10::CachingAllocator::ConfigTokenizer tokenizer(env);
-    for (size_t i = 0; i < tokenizer.size(); ++i) {
-        const auto& key = tokenizer[i];
-        if (key == "pinned_reserve_segment_size_mb") {
-            i = parsePinnedReserveSegmentSize(tokenizer, i);
-        } else {
-            // unrecognized token, we currently do not warn here until all NPUCachingAllocaotr config move here
-            i = tokenizer.skipKey(i);
-        }
-
-        if (i+1 < tokenizer.size()) {
-            tokenizer.checkToken(++i, ",");
-        }
-    }
-}
-
-size_t NPUAllocatorConfig::parsePinnedReserveSegmentSize(
-    const c10::CachingAllocator::ConfigTokenizer& tokenizer,
-    size_t i)
+size_t CachingAllocatorConfig::parseMaxSplitSize(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
     tokenizer.checkToken(++i, ":");
-    size_t val = tokenizer.toSizeT(++i);
-    m_pinned_reserve_segment_size_mb = val;
-    return i;
-}
-
-void CachingAllocatorConfig::lexArgs(const char *env, std::vector<std::string> &config)
-{
-    std::vector<char> buf;
-
-    size_t env_length = strlen(env);
-    for (size_t i = 0; i < env_length; i++) {
-        if (env[i] == ',' || env[i] == ':' || env[i] == '[' || env[i] == ']') {
-            if (!buf.empty()) {
-                config.emplace_back(buf.begin(), buf.end());
-                buf.clear();
-            }
-            config.emplace_back(1, env[i]);
-        } else if (env[i] != ' ') {
-            buf.emplace_back(static_cast<char>(env[i]));
-        }
-    }
-    if (!buf.empty()) {
-        config.emplace_back(buf.begin(), buf.end());
-    }
-}
-
-void CachingAllocatorConfig::consumeToken(const std::vector<std::string> &config, size_t i, const char c)
-{
-    TORCH_CHECK(i < config.size() && config[i].compare(std::string(1, c)) == 0,
-        "Error parsing CachingAllocator settings, expected ", c, PTA_ERROR(ErrCode::PARAM));
-}
-
-size_t CachingAllocatorConfig::parseMaxSplitSize(const std::vector<std::string> &config, size_t i)
-{
-    consumeToken(config, ++i, ':');
-    if (++i < config.size()) {
-        TORCH_CHECK(isDigit(config[i]), "CachingAllocator option max_split_size_mb is invalid.");
-        size_t val1 = static_cast<size_t>(stoi(config[i]));
+    if (++i < tokenizer.size()) {
+        TORCH_CHECK(isDigit(tokenizer[i]), "CachingAllocator option max_split_size_mb is invalid.");
+        size_t val1 = static_cast<size_t>(stoi(tokenizer[i]));
         TORCH_CHECK(val1 > kLargeBuffer / (1024 * 1024),
             "CachingAllocator option max_split_size_mb too small, must be > ", kLargeBuffer / (1024 * 1024),
             PTA_ERROR(ErrCode::VALUE));
@@ -98,11 +43,11 @@ size_t CachingAllocatorConfig::parseMaxSplitSize(const std::vector<std::string> 
     return i;
 }
 
-size_t CachingAllocatorConfig::parseGarbageCollectionThreshold(const std::vector<std::string> &config, size_t i)
+size_t CachingAllocatorConfig::parseGarbageCollectionThreshold(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
-    consumeToken(config, ++i, ':');
-    if (++i < config.size()) {
-        double val1 = stod(config[i]);
+    tokenizer.checkToken(++i, ":");
+    if (++i < tokenizer.size()) {
+        double val1 = stod(tokenizer[i]);
         TORCH_CHECK(val1 > 0, "garbage_collect_threshold too small, set it 0.0~1.0", PTA_ERROR(ErrCode::VALUE));
         TORCH_CHECK(val1 < 1.0, "garbage_collect_threshold too big, set it 0.0~1.0", PTA_ERROR(ErrCode::VALUE));
         m_garbage_collection_threshold = val1;
@@ -112,13 +57,13 @@ size_t CachingAllocatorConfig::parseGarbageCollectionThreshold(const std::vector
     return i;
 }
 
-size_t CachingAllocatorConfig::parseExpandableSegments(const std::vector<std::string> &config, size_t i)
+size_t CachingAllocatorConfig::parseExpandableSegments(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
-    consumeToken(config, ++i, ':');
-    if (++i < config.size()) {
-        TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+    tokenizer.checkToken(++i, ":");
+    if (++i < tokenizer.size()) {
+        TORCH_CHECK(i < tokenizer.size() && (tokenizer[i] == "True" || tokenizer[i] == "False"),
             "Expected a single True/False argument for expandable_segments", PTA_ERROR(ErrCode::PARAM));
-        m_expandable_segments = (config[i] == "True");
+        m_expandable_segments = (tokenizer[i] == "True");
         if (m_expandable_segments) {
             void *ptr = nullptr;
             auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, nullptr, 1);
@@ -136,13 +81,13 @@ size_t CachingAllocatorConfig::parseExpandableSegments(const std::vector<std::st
     return i;
 }
 
-size_t CachingAllocatorConfig::parsePinMemoryExpandableSegments(const std::vector<std::string> &config, size_t i)
+size_t CachingAllocatorConfig::parsePinMemoryExpandableSegments(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
-    consumeToken(config, ++i, ':');
-    if (++i < config.size()) {
-        TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+    tokenizer.checkToken(++i, ":");
+    if (++i < tokenizer.size()) {
+        TORCH_CHECK(i < tokenizer.size() && (tokenizer[i] == "True" || tokenizer[i] == "False"),
             "Expected a single True/False argument for pin_memory_expandable_segments", OPS_ERROR(ErrCode::PARAM));
-        m_pin_memory_expandable_segments = (config[i] == "True");
+        m_pin_memory_expandable_segments = (tokenizer[i] == "True");
         if (m_pin_memory_expandable_segments) {
             if (!IsGteCANNVersion(pinMemoryExpandableMinCannVersion, cannModule)) {
                 TORCH_NPU_WARN_ONCE("m_pin_memory_expandable_segments setting failure, the current cann version does not support this feature, now change to `False`."
@@ -163,26 +108,26 @@ size_t CachingAllocatorConfig::parsePinMemoryExpandableSegments(const std::vecto
     return i;
 }
 
-size_t CachingAllocatorConfig::parsePinnedMemRegister(const std::vector<std::string> &config, size_t i)
+size_t CachingAllocatorConfig::parsePinnedMemRegister(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
-    consumeToken(config, ++i, ':');
-    if (++i < config.size()) {
-        TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+    tokenizer.checkToken(++i, ":");
+    if (++i < tokenizer.size()) {
+        TORCH_CHECK(i < tokenizer.size() && (tokenizer[i] == "True" || tokenizer[i] == "False"),
                     "Expected a single True/False argument for pinned_mem_register", OPS_ERROR(ErrCode::PARAM));
-        m_pinned_mem_register = (config[i] == "True");
+        m_pinned_mem_register = (tokenizer[i] == "True");
     } else {
         TORCH_CHECK(false, "Error, expecting m_pinned_mem_register value", OPS_ERROR(ErrCode::VALUE));
     }
     return i;
 }
 
-size_t CachingAllocatorConfig::parseAddrAlignSize(const std::vector<std::string> &config, size_t i)
+size_t CachingAllocatorConfig::parseAddrAlignSize(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
-    consumeToken(config, ++i, ':');
-    if (++i < config.size()) {
-        TORCH_CHECK(isDigit(config[i]), "CachingAllocator option base_addr_aligned_kb is invalid.");
-        size_t val = static_cast<size_t>(stoi(config[i]));
-        TORCH_CHECK(config[i].length() == std::to_string(val).length(),
+    tokenizer.checkToken(++i, ":");
+    if (++i < tokenizer.size()) {
+        TORCH_CHECK(isDigit(tokenizer[i]), "CachingAllocator option base_addr_aligned_kb is invalid.");
+        size_t val = static_cast<size_t>(stoi(tokenizer[i]));
+        TORCH_CHECK(tokenizer[i].length() == std::to_string(val).length(),
             "CachingAllocator option base_addr_aligned_kb error, must be [0~16], dtype is int",
             OPS_ERROR(ErrCode::VALUE));
         TORCH_CHECK(val >= 0, "CachingAllocator option base_addr_aligned_kb error, must be [0~16], dtype is int",
@@ -197,38 +142,38 @@ size_t CachingAllocatorConfig::parseAddrAlignSize(const std::vector<std::string>
     return i;
 }
 
-size_t CachingAllocatorConfig::parseMultiStreamLazyReclaim(const std::vector<std::string> &config, size_t i)
+size_t CachingAllocatorConfig::parseMultiStreamLazyReclaim(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
-    consumeToken(config, ++i, ':');
-    if (++i < config.size()) {
-        TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+    tokenizer.checkToken(++i, ":");
+    if (++i < tokenizer.size()) {
+        TORCH_CHECK(i < tokenizer.size() && (tokenizer[i] == "True" || tokenizer[i] == "False"),
             "Expected a single True/False argument for multi_stream_lazy_reclaim", PTA_ERROR(ErrCode::PARAM));
-        m_multi_stream_lazy_reclaim = (config[i] == "True");
+        m_multi_stream_lazy_reclaim = (tokenizer[i] == "True");
     } else {
         TORCH_CHECK(false, "Error, expecting multi_stream_lazy_reclaim value", PTA_ERROR(ErrCode::PARAM));
     }
     return i;
 }
 
-size_t CachingAllocatorConfig::parsePageSize(const std::vector<std::string> &config, size_t i)
+size_t CachingAllocatorConfig::parsePageSize(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
-    TORCH_CHECK(i + 2 < config.size(), "page_size requires format 'page_size:1g'", OPS_ERROR(ErrCode::VALUE));
-    TORCH_CHECK(config[i + 1] == ":", "Expected ':' after page_size", OPS_ERROR(ErrCode::VALUE));
+    TORCH_CHECK(i + 2 < tokenizer.size(), "page_size requires format 'page_size:1g'", OPS_ERROR(ErrCode::VALUE));
+    tokenizer.checkToken(++i, ":");
 
-    if (config[i + 2] == "1g") {
+    if (tokenizer[++i] == "1g") {
         m_page_size_1g = true;
     } else {
-        TORCH_CHECK(false, "Unsupported page_size value: ", config[i + 2], OPS_ERROR(ErrCode::VALUE));
+        TORCH_CHECK(false, "Unsupported page_size value: ", tokenizer[i], OPS_ERROR(ErrCode::VALUE));
     }
-    return i + 2; // 返回最后处理的索引位置
+    return i;
 }
 
-size_t CachingAllocatorConfig::parseSegmentSizeMb(const std::vector<std::string> &config, size_t i)
+size_t CachingAllocatorConfig::parseSegmentSizeMb(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
-    consumeToken(config, ++i, ':');
-    if (++i < config.size()) {
-        TORCH_CHECK(isDigit(config[i]), "CachingAllocator option segment_size_mb is invalid.");
-        size_t val = static_cast<size_t>(stoi(config[i]));
+    tokenizer.checkToken(++i, ":");
+    if (++i < tokenizer.size()) {
+        TORCH_CHECK(isDigit(tokenizer[i]), "CachingAllocator option segment_size_mb is invalid.");
+        size_t val = static_cast<size_t>(stoi(tokenizer[i]));
         TORCH_CHECK(val >= k20MB && val <= k512MB,
                     "CachingAllocator option segment_size_mb error, must be [20, 512], dtype is int",
                     OPS_ERROR(ErrCode::VALUE));
@@ -239,36 +184,36 @@ size_t CachingAllocatorConfig::parseSegmentSizeMb(const std::vector<std::string>
     return i;
 }
 
-size_t CachingAllocatorConfig::parseRoundUpPower2Divisions(const std::vector<std::string> &config, size_t i)
+size_t CachingAllocatorConfig::parseRoundUpPower2Divisions(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
-    consumeToken(config, ++i, ':');
-    TORCH_CHECK(i + 1 < config.size(), "Error, expecting roundup_power2_divisions value",
+    tokenizer.checkToken(++i, ":");
+    TORCH_CHECK(i + 1 < tokenizer.size(), "Error, expecting roundup_power2_divisions value",
         OPS_ERROR(ErrCode::VALUE));
-    if (config[++i] == "[") {
+    if (tokenizer[++i] == "[") {
         bool first_value = true;
         size_t last_index = 0;
         // NOLINTNEXTLINE(bugprone-inc-dec-in-conditions)
-        while (++i < config.size()) {
-            if (config[i] == "]") {
+        while (++i < tokenizer.size()) {
+            if (tokenizer[i] == "]") {
                 break;
             }
 
             size_t value_index = i;
-            consumeToken(config, ++i, ':');
-            TORCH_CHECK(++i < config.size(), "Expected a value for roundup_power2_divisions entry",
+            tokenizer.checkToken(++i, ":");
+            TORCH_CHECK(++i < tokenizer.size(), "Expected a value for roundup_power2_divisions entry",
                 OPS_ERROR(ErrCode::VALUE));
-            size_t value = static_cast<size_t>(stoull(config[i]));
+            size_t value = static_cast<size_t>(stoull(tokenizer[i]));
             TORCH_CHECK(value == 0 || c10::llvm::isPowerOf2_64(value),
                 "For roundups, the divisions has to be power of 2 or 0 to disable roundup ",
                 OPS_ERROR(ErrCode::VALUE));
-            if (config[value_index] == ">") {
+            if (tokenizer[value_index] == ">") {
                 std::fill(
                     m_roundup_power2_divisions.begin() +
                         static_cast<std::vector<size_t>::difference_type>(last_index + 1),
                     m_roundup_power2_divisions.end(),
                     value);
             } else {
-                size_t boundary = static_cast<size_t>(stoull(config[value_index]));
+                size_t boundary = static_cast<size_t>(stoull(tokenizer[value_index]));
                 TORCH_CHECK(c10::llvm::isPowerOf2_64(boundary),
                     "For roundups, the intervals have to be power of 2 ",
                     OPS_ERROR(ErrCode::VALUE));
@@ -287,15 +232,15 @@ size_t CachingAllocatorConfig::parseRoundUpPower2Divisions(const std::vector<std
                 last_index = index;
             }
 
-            if (i + 1 < config.size() && config[i + 1] != "]") {
-                consumeToken(config, ++i, ',');
+            if (i + 1 < tokenizer.size() && tokenizer[i + 1] != "]") {
+                tokenizer.checkToken(++i, ",");
             }
         }
         TORCH_INTERNAL_ASSERT(
-            i < config.size(),
+            i < tokenizer.size(),
             "Expected closing bracket ']' while parsing roundup_power2_divisions");
     } else {
-        size_t value = static_cast<size_t>(stoull(config[i]));
+        size_t value = static_cast<size_t>(stoull(tokenizer[i]));
         TORCH_CHECK(value == 0 || c10::llvm::isPowerOf2_64(value),
             "For roundups, the divisions has to be power of 2 or 0 to disable roundup ",
             OPS_ERROR(ErrCode::VALUE));
@@ -328,78 +273,61 @@ size_t CachingAllocatorConfig::roundup_power2_divisions(size_t size)
     return instance().m_roundup_power2_divisions[index];
 }
 
-size_t CachingAllocatorConfig::parsePinnedUseBackgroundThreads(const std::vector<std::string> &config, size_t i)
+void CachingAllocatorConfig::parseArgs(const std::string& env)
 {
-    consumeToken(config, ++i, ':');
-    if (++i < config.size()) {
-        TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
-            "Expected a single True/False argument for pinned_use_background_threads", PTA_ERROR(ErrCode::PARAM));
-        m_pinned_use_background_threads = (config[i] == "True");
-    } else {
-        TORCH_CHECK(false, "Error, expecting pinned_use_background_threads value", PTA_ERROR(ErrCode::PARAM));
-    }
-    return i;
-}
-
-void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> supported_settings)
-{
-    // If empty, set the default values
+    // Reset to default values each time
     m_max_split_size = std::numeric_limits<size_t>::max();
     m_garbage_collection_threshold = 0;
     m_roundup_power2_divisions.assign(kRoundUpPowerOfTwoIntervals, 0);
+    set_expandable_segments_flag = false;
 
-    if (env == nullptr) {
+    if (env.empty()) {
         return;
     }
 
-    std::vector<std::string> config;
-    lexArgs(env, config);
-
-    for (size_t i = 0; i < config.size(); i++) {
-        // If supported_settings is not empty,
-        // check if the setting is supported by torch_npu.npu.memory._set_allocator_settings().
-        if (!supported_settings.empty() && supported_settings.count(config[i]) == 0) {
-            TORCH_CHECK(false, "torch_npu.npu.memory._set_allocator_settings() unsupported setting: ", config[i],
-                OPS_ERROR(ErrCode::VALUE));
-        }
-        if (config[i].compare("max_split_size_mb") == 0) {
-            i = parseMaxSplitSize(config, i);
-        } else if (config[i].compare("garbage_collection_threshold") == 0) {
-            i = parseGarbageCollectionThreshold(config, i);
-        } else if (config[i] == "expandable_segments") {
+    c10::CachingAllocator::ConfigTokenizer tokenizer(env);
+    for (size_t i = 0; i < tokenizer.size(); i++) {
+        const auto& key = tokenizer[i];
+        if (key == "max_split_size_mb") {
+            i = parseMaxSplitSize(tokenizer, i);
+        } else if (key == "garbage_collection_threshold") {
+            i = parseGarbageCollectionThreshold(tokenizer, i);
+        } else if (key == "expandable_segments") {
             set_expandable_segments_flag = true;
-            i = parseExpandableSegments(config, i);
-        } else if (config[i] == "pin_memory_expandable_segments") {
-            i = parsePinMemoryExpandableSegments(config, i);
-        } else if (config[i] == "pinned_mem_register") {
-            i = parsePinnedMemRegister(config, i);
-        } else if (config[i] == "base_addr_aligned_kb") {
-            i = parseAddrAlignSize(config, i);
-        } else if (config[i] == "page_size") {
-            i = parsePageSize(config, i);
-        } else if (config[i] == "segment_size_mb") {
-            i = parseSegmentSizeMb(config, i);
-        } else if (config[i] == "pinned_reserve_segment_size_mb") {
-            // note : this is handled in NPUAllocatorConfig.h (cuda)
-            consumeToken(config, ++i, ':');
-            if (++i < config.size()) {
-                (void)stoi(config[i]);
-                // we just skip this here
-            } else {
-                TORCH_CHECK(false, "Error, expecting host reserve_segment_size_mb value", OPS_ERROR(ErrCode::VALUE));
-            }
-        } else if (config[i] == "roundup_power2_divisions") {
-            i = parseRoundUpPower2Divisions(config, i);
-        } else if (config[i] == "pinned_use_background_threads") {
-            i = parsePinnedUseBackgroundThreads(config, i);
-        } else if (config[i] == "multi_stream_lazy_reclaim") {
-            i = parseMultiStreamLazyReclaim(config, i);
+            i = parseExpandableSegments(tokenizer, i);
+        } else if (key == "pin_memory_expandable_segments") {
+            i = parsePinMemoryExpandableSegments(tokenizer, i);
+        } else if (key == "pinned_mem_register") {
+            i = parsePinnedMemRegister(tokenizer, i);
+        } else if (key == "base_addr_aligned_kb") {
+            i = parseAddrAlignSize(tokenizer, i);
+        } else if (key == "page_size") {
+            i = parsePageSize(tokenizer, i);
+        } else if (key == "segment_size_mb") {
+            i = parseSegmentSizeMb(tokenizer, i);
+        } else if (key == "pinned_reserve_segment_size_mb") {
+            tokenizer.checkToken(++i, ":");
+            m_pinned_reserve_segment_size_mb = tokenizer.toSizeT(++i);
+        } else if (key == "roundup_power2_divisions") {
+            i = parseRoundUpPower2Divisions(tokenizer, i);
+        } else if (key == "multi_stream_lazy_reclaim") {
+            i = parseMultiStreamLazyReclaim(tokenizer, i);
         } else {
-            TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], PTA_ERROR(ErrCode::PARAM));
+            // Check if it's a common key handled by AcceleratorAllocatorConfig
+            const auto& common_keys =
+                c10::CachingAllocator::AcceleratorAllocatorConfig::getKeys();
+            TORCH_CHECK_VALUE(
+                common_keys.find(key) != common_keys.end() ||
+                    getKeys().find(key) != getKeys().end(),
+                "Unrecognized key '",
+                key,
+                "' in NPU allocator config.");
+            // Skip the key and its value
+            i = tokenizer.skipKey(i);
         }
 
-        if (i + 1 < config.size()) {
-            consumeToken(config, ++i, ',');
+        if (i + 1 < tokenizer.size()) {
+            tokenizer.checkToken(++i, ",");
         }
     }
 
@@ -430,6 +358,8 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
         }
     }
 }
-
+// Register CachingAllocatorConfig as the main NPU allocator config parser
+// This hooks into the AcceleratorAllocatorConfig framework
+REGISTER_ALLOCATOR_CONFIG_PARSE_HOOK(CachingAllocatorConfig)
 } // namespace NPUCachingAllocator
 } // namespace c10_npu
