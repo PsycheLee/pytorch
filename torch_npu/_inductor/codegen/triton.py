@@ -1056,6 +1056,8 @@ class NPUIndexTritonKernel(TritonKernel):
         return code.getvalue()
 
     def codegen_static_numels(self, code):
+        dtype_bytes = torch.tensor([], dtype=torch.int32).element_size()
+
         for symbol in self.reduction_axis_list():
             if symbol.name[0] != "r" or not self.persistent_reduction:
                 continue
@@ -1069,7 +1071,7 @@ class NPUIndexTritonKernel(TritonKernel):
             if self.is_unified_simt_kernel():
                 val = next_power_of_2(val)
             
-            val = aligned_numel_32byte(val, int)
+            val = aligned_numel_32byte(val, dtype_bytes)
             code.writeline(f"{node.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
         
         for axis in self.sorted_axis:
@@ -1079,14 +1081,14 @@ class NPUIndexTritonKernel(TritonKernel):
                     val = int(simplified_tree_numel)
                 else:
                     continue
-                code.writeline(f"{axis.name}_numel = {aligned_numel_32byte(val, int)}")
+                code.writeline(f"{axis.name}_numel = {aligned_numel_32byte(val, dtype_bytes)}")
 
                 if self.is_unified_simt_kernel():
                     val = next_power_of_2(val)
-                    val = aligned_numel_32byte(val, int)
+                    val = aligned_numel_32byte(val, dtype_bytes)
                     code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
                 else:
-                    val = aligned_numel_32byte(val, int)
+                    val = aligned_numel_32byte(val, dtype_bytes)
                     code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
 
     def lowest_axis_variable(self):
