@@ -78,6 +78,7 @@ from torch._inductor.runtime import triton_heuristics
 from torch_npu.npu._backends import get_soc_version
 
 from .. import config as npu_config
+from ..runtime import triton_heuristics as npu_triton_heuristics
 from ..config import log
 from .kernel_analysis import (
     IndexAnalysis,
