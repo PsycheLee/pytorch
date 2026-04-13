@@ -79,6 +79,7 @@ from torch_npu.utils._error_code import ErrCode, pta_error
 
 from .codegen.tile_generator import TileGenerator
 from .codegen.triton_utils import get_byte_per_numel, NPUKernelType
+from .config import log
 from . import config as npu_config
 from .profiler import simple_trace_handler, mspti_batch_benchmark
 
@@ -1357,7 +1358,6 @@ def triton_config_npu_index_no_linear(
 ) -> List[Config]:
     init_configs = []
     init_cfg = {k.upper() + "BLOCK": v for k, v in size_hints.items()}
-    init_cfg['compile_mode'] = 'simt_only'
     if is_persistent_reduction:
         for prefix in size_hints:
             if prefix_is_reduction(prefix):
@@ -1376,8 +1376,9 @@ def triton_config_npu_index_no_linear(
     configs = []
     for cfg in init_configs:
         for num_warps in candidate_num_warps:
-            init_cfg = Config(cfg, num_warps=num_warps, num_stages=1)
-            configs.append(init_cfg)
+            cfg['compile_mode'] = 'simt_only'
+            triton_cfg = Config(cfg, num_warps=num_warps, num_stages=1)
+            configs.append(triton_cfg)
     logging.info("[%s], generate candidate tiling count: [%s]",
                 inductor_meta["kernel_name"],
                 len(configs))

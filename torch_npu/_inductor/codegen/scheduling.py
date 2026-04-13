@@ -150,7 +150,7 @@ class NPUTritonScheduling(TritonScheduling):
         checker_src_code = src_code.replace(str(Placeholder.KERNEL_NAME), "triton_")
         # 2. find inductor_meta str
         inductor_meta_str = next((line for line in checker_src_code.splitlines() if "inductor_meta" in line), None)
-        inductor_meta = eval(inductor_meta_str.strip().split("=", 1)[1])
+        inductor_meta = eval(inductor_meta_str.strip().split("=", 1)[1])[0]
         # 3. disable cache and limit configs count for precompile
         inductor_meta['force_disable_caches'] = True
         inductor_meta['configs_limit'] = 3
