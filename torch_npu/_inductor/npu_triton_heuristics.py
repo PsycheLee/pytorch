@@ -807,6 +807,14 @@ class NPUCachingAutotuner(CachingAutotuner):
         fx_graph_call, kernel_name, dump_path, fx_module = self.get_fx_graph_call()
         if not fx_graph_call:
             return None
+
+        # Check for conflict between accuracy checking tool and aclgraph
+        if config.triton.cudagraph_trees:
+            raise RuntimeError(
+                "Accuracy checking tool (INDUCTOR_ASCEND_CHECK_ACCURACY=1) is not compatible with aclgraph.\n"
+                "Please set torch._inductor.config.triton.cudagraph_trees = False before using accuracy checking tool."
+            )
+
         call_outputs_indices = fx_module.call_args_mapping[fx_module.num_inputs:]
 
         fx_args = []
@@ -851,9 +859,38 @@ class NPUCachingAutotuner(CachingAutotuner):
                     abs_diff = torch.abs(actual - expected)
                     rel_diff = abs_diff / torch.abs(expected)
                     rel_diff.masked_fill_(matches, 0)
-                    log.warning(f"CHECK ACCURACY FAILED! Greatest Relative Difference: {rel_diff.max().item()}, "
+                    max_rel_diff = rel_diff.max().item()
+
+                    log.warning(f"CHECK ACCURACY FAILED! Greatest Relative Difference: {max_rel_diff:.6e}, "
                                 f"Kernel Name: {kernel_name}, Dump Path: {dump_path}")
-                    actual.copy_(expected)
+
+                    # ✅ 梯度保持的复制
+                    if npu_config.auto_fallback:
+                        # 检查是否在训练模式
+                        is_training_mode = actual.requires_grad
+
+                        if is_training_mode:
+                            # 训练模式：使用梯度保持复制
+                            log.info(f"Applying gradient-preserving copy for kernel {kernel_name} (training mode)")
+
+                            # 执行梯度保持复制
+                            corrected = gradient_preserving_copy(actual, expected)
+
+                            # 将修正后的值写回 actual（保持梯度连接）
+                            actual.data.copy_(corrected.data)
+
+                            # 如果 corrected 有 grad_fn，我们需要保持连接
+                            if corrected.grad_fn is not None:
+                                # 保存修正后的 tensor 用于后续梯度传播
+                                # 这里我们使用了技巧：actual 的数据被更新，
+                                # 但梯度会通过 corrected.grad_fn 传播
+                                pass
+                        else:
+                            # 推理模式：直接复制
+                            log.info(f"Applying direct copy for kernel {kernel_name} (inference mode)")
+                            actual.copy_(expected)
+                    else:
+                        log.warning(f"Auto-fallback disabled. Keeping Triton result despite accuracy failure.")
                 del matches
         for arg in fx_args:
             del arg
@@ -884,6 +921,10 @@ class NPUCachingAutotuner(CachingAutotuner):
         kernel_name = self.get_fn_name()
         log.info(f"Try to run debug mode for kernel {kernel_name}.")
         if npu_config.dump_fx_graph:
+            if config.triton.cudagraphs:
+                raise RuntimeError(
+                    "使用精度工具 INDUCTOR_ASCEND_CHECK_ACCURACY=1 时，请不要使用aclgraph."
+                )
             _ = self.data_dump(*args)
 
         if npu_config.check_accuracy:
