@@ -853,7 +853,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                     rel_diff.masked_fill_(matches, 0)
                     log.warning(f"CHECK ACCURACY FAILED! Greatest Relative Difference: {rel_diff.max().item()}, "
                                 f"Kernel Name: {kernel_name}, Dump Path: {dump_path}")
-                    actual.copy_(expected)
+                    # actual.copy_(expected)
                 del matches
         for arg in fx_args:
             del arg
