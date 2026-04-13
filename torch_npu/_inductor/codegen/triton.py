@@ -322,9 +322,9 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
     # axis mask
     def _codegen_mask(self):
         allow_dynamic = get_allow_dynamic()
-        codegen_mask = self.is_tiling_axis and allow_dynamic
-        if V.kernel.is_unified_simt_kernel():
-            codegen_mask = self.is_tiling_axis
+        codegen_mask = self.is_tiling_axis
+        # if V.kernel.is_unified_simt_kernel():
+        #     codegen_mask = self.is_tiling_axis
         if codegen_mask:
             BLOCK_NAME = f"{self.name.upper()}BLOCK"
             upper = f"min({BLOCK_NAME}+{self.symbol()}_offset, {self.name}_numel)" if self.is_split_axis else f"{self.name}_numel"
