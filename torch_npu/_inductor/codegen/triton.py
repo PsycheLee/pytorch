@@ -1729,7 +1729,7 @@ class NPUIndexTritonKernel(TritonKernel):
                         elif sym in V.kernel.range_tree_nodes_removed:
                             size = V.kernel.range_tree_nodes_removed[sym].length
                         else:
-                            log.warning(
+                            npu_config.log.warning(
                                 "Missing range tree node for symbol %s while parsing expansion",
                                 sym,
                             )
@@ -1772,7 +1772,7 @@ class NPUIndexTritonKernel(TritonKernel):
             
             if len(numels_set) > 1:
                 different[prefix] = expansion_list
-                log.info(
+                npu_config.log.info(
                     "Detected different expansions for prefix %s: %s",
                     prefix,
                     [
@@ -1790,7 +1790,7 @@ class NPUIndexTritonKernel(TritonKernel):
     def _find_store_unified_axis(self, prefix, dims_to_remove, total_size):
         store_indexing = getattr(self, "store_unified_indexing", None)
         if not store_indexing:
-            log.info(
+            npu_config.log.info(
                 "Skip special path for prefix %s because Store unified indexing is unavailable",
                 prefix,
             )
@@ -1810,7 +1810,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
         if len(matched_axes) == 1:
             unified_axis = next(iter(matched_axes.values()))
-            log.info(
+            npu_config.log.info(
                 "Selected Store unified axis for prefix %s: %s (length=%s)",
                 prefix,
                 unified_axis.name,
@@ -1819,13 +1819,13 @@ class NPUIndexTritonKernel(TritonKernel):
             return unified_axis
 
         if len(matched_axes) > 1:
-            log.warning(
+            npu_config.log.warning(
                 "Ambiguous Store unified axis for prefix %s: %s",
                 prefix,
                 sorted(matched_axes.keys()),
             )
         else:
-            log.info(
+            npu_config.log.info(
                 "Skip special path for prefix %s because no valid Store unified axis exists",
                 prefix,
             )
@@ -1868,7 +1868,7 @@ class NPUIndexTritonKernel(TritonKernel):
         # Verify total_size matches self.numels
         expected_size = self.numels.get(prefix)
         if expected_size is not None and total_size != expected_size:
-            log.warning(
+            npu_config.log.warning(
                 "Adjust unified size for prefix %s from %s to %s",
                 prefix,
                 total_size,
@@ -1879,7 +1879,7 @@ class NPUIndexTritonKernel(TritonKernel):
         # Get the range tree for this prefix
         root = self._get_range_tree_for_prefix(prefix)
         if root is None:
-            log.warning(
+            npu_config.log.warning(
                 "No range tree found for prefix %s while creating unified dimension",
                 prefix,
             )
@@ -1942,7 +1942,7 @@ class NPUIndexTritonKernel(TritonKernel):
         """
         Log the current load/store indexing state before selecting golden vars.
         """
-        log.debug(
+        npu_config.log.debug(
             "select_golden_varlist load_store_indexing=%s",
             len(self.load_store_indexing),
         )
@@ -2050,7 +2050,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     node.var_directions = {}
                     matched = True
             if not matched:
-                log.warning(
+                npu_config.log.warning(
                     "Failed to clear sub-axis state for %s",
                     dim_name,
                 )
@@ -2089,7 +2089,7 @@ class NPUIndexTritonKernel(TritonKernel):
             self._append_unified_axis_to_active_axes(unified_axis)
             self._clear_sub_axis_states(dims_to_remove)
             self._update_coordinate_transforms(prefix, expansion_list, unified_axis)
-            log.info(
+            npu_config.log.info(
                 "Apply unified-axis special path for prefix %s: unified_axis=%s, removed_dims=%s",
                 prefix,
                 unified_axis.name if unified_axis else None,
@@ -2097,7 +2097,7 @@ class NPUIndexTritonKernel(TritonKernel):
             )
 
         self.golden_var_list = tuple([x.symbol() for x in self.tiling_axis])
-        log.info(
+        npu_config.log.info(
             "Unified-axis final structure: golden=%s, tiling_axis=%s, sorted_axis=%s",
             self.golden_var_list,
             [x.name for x in self.tiling_axis],
@@ -2154,7 +2154,7 @@ class NPUIndexTritonKernel(TritonKernel):
         if self.golden_var_list is None:
             raise RuntimeError("assert self.golden_var_list is None")
 
-        log.info(
+        npu_config.log.info(
             "Selected golden vars: golden=%s, tiling_axis=%s, different_expansions=%s",
             self.golden_var_list,
             [x.name for x in self.tiling_axis] if self.tiling_axis else [],
