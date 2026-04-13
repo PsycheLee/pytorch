@@ -2,6 +2,13 @@ import torch._inductor.codegen.common
 from torch._inductor.codegen.common import DeviceOpOverrides, device_op_overrides_dict
 
 
+def aligned_numel_32byte(numel, dtype_bytes):
+    min_numel = 32 // dtype_bytes
+    if numel <= min_numel:
+        return numel
+    aligned = ((numel + min_numel - 1) // min_numel) * min_numel
+    return aligned
+
 def get_device_op_overrides(device: str) -> DeviceOpOverrides:
     if not device_op_overrides_dict:
         # remove cuda, xpu device_op_override, add npu device_op_override

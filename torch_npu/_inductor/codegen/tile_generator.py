@@ -6,6 +6,7 @@ import sys
 from torch._inductor.runtime.runtime_utils import next_power_of_2
 from torch._inductor.runtime.triton_heuristics import Config
 
+from .common import aligned_numel_32byte
 from .triton_utils import get_byte_per_numel, NPUKernelType
 from .. import config
 
@@ -92,12 +93,7 @@ class TileGenerator:
         return last_blocks
 
 
-    def aligned_numel_32byte(self, numel):
-        min_numel = 32 // self.dtype_bytes
-        if numel <= min_numel:
-            return numel
-        aligned = ((numel + min_numel - 1) // min_numel) * min_numel
-        return aligned
+
 
     def valid_tile_numel(self, total_numel):
         max_numel = self.max_numel_threshold
@@ -131,7 +127,7 @@ class TileGenerator:
 
     def fill_config(self, cfg, blocks):
         for axis in self.split_axis:
-            cfg[self.block_name[axis]] = self.aligned_numel_32byte(blocks[axis])
+            cfg[self.block_name[axis]] = aligned_numel_32byte(blocks[axis], self.dtype_bytes)
         for axis in self.tiling_axis:
             if self.npu_kernel_type == NPUKernelType.SIMT_ONLY:
                 tiling_numel = next_power_of_2(self.sub_blocks[axis])
@@ -139,7 +135,7 @@ class TileGenerator:
                     tiling_numel = tiling_numel // 2
             else:
                 tiling_numel = min(self.sub_blocks[axis], blocks[axis])
-            cfg[self.sub_block_name[axis]] = self.aligned_numel_32byte(tiling_numel)
+            cfg[self.sub_block_name[axis]] = aligned_numel_32byte(tiling_numel, self.dtype_bytes)
         cfg["compile_mode"] = self.npu_kernel_type.compile_mode()
         cfg["remain_programs"] = self.cal_cfg_remain_programs(cfg)
         cfg["using_programs"] = self.calc_cfg_programs(cfg)
@@ -362,7 +358,7 @@ class TileGenerator:
                 else:  # numel >4 and numel < 128 :
                     numel = self.sub_blocks[axis]
                     numel = numel // 2
-                    self.sub_blocks[axis] = min(self.aligned_numel_32byte(numel), next_power_of_2(numel))
+                    self.sub_blocks[axis] = min(aligned_numel_32byte(numel, self.dtype_bytes), next_power_of_2(numel))
 
         count = 0
         total_numel = self.calculate_total_numel()
