@@ -34,9 +34,6 @@ at::Tensor NPUNativeFunctions::_to_copy(
     c10::optional<c10::MemoryFormat> optional_memory_format)
 {
     if (dtype.has_value() && !layout.has_value() && !device.has_value()) {
-        if (self.dtype() == dtype) {
-            return self;
-        }
         if (dtype == at::ScalarType::Double) {
             TORCH_NPU_WARN_ONCE(
                 "Device do not support double dtype now, "
