@@ -76,6 +76,7 @@ from ..runtime import triton_heuristics as npu_triton_heuristics
 from .kernel_analysis import IndexAnalysis, ReductionAnalysis
 from .npu_kernel_features import NumelList
 from .triton_utils import NPUKernelType
+from .common import aligned_numel_32byte
 
 
 def flatten(nums):
@@ -1067,6 +1068,8 @@ class NPUIndexTritonKernel(TritonKernel):
                 continue
             if self.is_unified_simt_kernel():
                 val = next_power_of_2(val)
+            
+            val = aligned_numel_32byte(val, int)
             code.writeline(f"{node.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
         
         for axis in self.sorted_axis:
@@ -1076,10 +1079,14 @@ class NPUIndexTritonKernel(TritonKernel):
                     val = int(simplified_tree_numel)
                 else:
                     continue
-                code.writeline(f"{axis.name}_numel = {val}")
+                code.writeline(f"{axis.name}_numel = {aligned_numel_32byte(val, int)}")
+
                 if self.is_unified_simt_kernel():
-                    code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {next_power_of_2(val)}")
+                    val = next_power_of_2(val)
+                    val = aligned_numel_32byte(val, int)
+                    code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
                 else:
+                    val = aligned_numel_32byte(val, int)
                     code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
 
     def lowest_axis_variable(self):
