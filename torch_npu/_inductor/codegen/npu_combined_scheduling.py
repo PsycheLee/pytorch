@@ -90,8 +90,9 @@ class NPUCombinedScheduling(BaseScheduling):
             return False
         
         for n in nodes:
-            if 'indirect' in n._body():
-                return False
+            for body_index in n._body.indexing_exprs.values():
+                if 'indirect' in str(body_index):
+                    return False
         return True
 
     def codegen_node(self, node: Union[FusedSchedulerNode, SchedulerNode]):

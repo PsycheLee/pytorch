@@ -7,6 +7,7 @@ from sympy import Integer
 import torch
 
 from torch._inductor.scheduler import SchedulerNode
+from torch._inductor.ir import (ModularIndexing, FloorDiv)
 from torch._inductor.utils import sympy_subs, sympy_index_symbol, has_free_symbols
 from torch._inductor.virtualized import V
 from torch._inductor.loop_body import MemoryUsageType, LoopBody
