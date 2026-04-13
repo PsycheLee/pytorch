@@ -152,6 +152,61 @@ class TestAclgraphSuperKernelOptimize(TestCase):
                 debug_options={'debug_sync_all': 'invalid_string'}
             )
 
+    def test_super_kernel_optimize_new_options_value_type(self):
+        """Test that new options reject wrong value types"""
+        torch.npu.set_device(0)
+
+        g = torch.npu.NPUGraph()
+
+        # constant_codegen expects int, not str
+        with self.assertRaises(RuntimeError):
+            g.super_kernel_optimize(
+                optimize_options={'constant_codegen': 'invalid'},
+                debug_options=None
+            )
+
+        # auto_op_parallel expects int, not str
+        with self.assertRaises(RuntimeError):
+            g.super_kernel_optimize(
+                optimize_options={'auto_op_parallel': 'invalid'},
+                debug_options=None
+            )
+
+        # debug_op_exec_trace expects int, not str
+        with self.assertRaises(RuntimeError):
+            g.super_kernel_optimize(
+                optimize_options=None,
+                debug_options={'debug_op_exec_trace': 'invalid'}
+            )
+
+        # debug_cross_core_sync_check expects int, not str
+        with self.assertRaises(RuntimeError):
+            g.super_kernel_optimize(
+                optimize_options=None,
+                debug_options={'debug_cross_core_sync_check': 'invalid'}
+            )
+
+        # opt_extend expects str, not int
+        with self.assertRaises(RuntimeError):
+            g.super_kernel_optimize(
+                optimize_options={'opt_extend': 123},
+                debug_options=None
+            )
+
+        # debug_extend expects str, not int
+        with self.assertRaises(RuntimeError):
+            g.super_kernel_optimize(
+                optimize_options=None,
+                debug_options={'debug_extend': 123}
+            )
+
+        # debug_dcci_before_kernel_start expects list, not int
+        with self.assertRaises(RuntimeError):
+            g.super_kernel_optimize(
+                optimize_options=None,
+                debug_options={'debug_dcci_before_kernel_start': 1}
+            )
+
 
 class TestAclgraphSuperKernelIntegration(TestCase):
 
