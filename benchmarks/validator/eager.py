@@ -1,8 +1,8 @@
-"""Eager interpreter execution, buffer value extraction, and deferred eager.
+"""Eager interpreter execution and buffer value extraction.
 
-All functions in this module are pure / stateless — they operate on
-``GraphContext`` and ``CompileSession`` data structures without accessing
-any global mutable state.
+All functions operate on ``GraphContext`` (compile-time metadata) and
+``InvocationRecord`` (per-call runtime data) without accessing global
+mutable state.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import torch
 import torch.fx as fx
 from typing import Any
 
-from .schema import GraphContext, CompileSession, CaptureRecord
+from .schema import GraphContext, InvocationRecord, CompileSession, CaptureRecord
 from ._utils import dbg, is_debug
 
 
@@ -19,26 +19,78 @@ from ._utils import dbg, is_debug
 # Eager interpreter
 # ------------------------------------------------------------------
 
-def run_eager_interpreter(g_ctx: GraphContext):
-    """Run the full FX graph eagerly via ``fx.Interpreter``, storing all
-    node values in ``g_ctx._eager_env``.
+def _snapshot_value_to_cpu(val: Any) -> Any:
+    """Detach tensors and move them to CPU recursively."""
+    if isinstance(val, torch.Tensor):
+        return val.detach().to("cpu")
+    if isinstance(val, tuple):
+        return tuple(_snapshot_value_to_cpu(v) for v in val)
+    if isinstance(val, list):
+        return [_snapshot_value_to_cpu(v) for v in val]
+    if isinstance(val, dict):
+        return {k: _snapshot_value_to_cpu(v) for k, v in val.items()}
+    return val
 
-    Stores placeholder values in two separate dicts:
 
-    * ``_primals_input_values``: pre-mutation originals, used for
-      input replacement during kernel re-execution.
+def _collect_tracked_eager_nodes(g_ctx: GraphContext) -> set[fx.Node]:
+    """Collect FX nodes whose eager values may be needed after execution."""
+    tracked: set[fx.Node] = set()
 
-    * ``buffer_values``: post-mutation values (after copy\_ nodes),
-      used as eager *output references* for comparison.
+    gm = g_ctx.graph_module
+    if gm is not None:
+        for node in gm.graph.nodes:
+            if node.op == "placeholder":
+                tracked.add(node)
+
+    for node, _ in g_ctx.buffer_to_value_spec.values():
+        if isinstance(node, fx.Node):
+            tracked.add(node)
+
+    for node in g_ctx.buffer_to_fx_node.values():
+        if isinstance(node, fx.Node):
+            tracked.add(node)
+
+    return tracked
+
+
+class _CpuSnapshotInterpreter(fx.Interpreter):
+    """Interpreter that snapshots selected node values to CPU as they are produced."""
+
+    def __init__(self, gm, tracked_nodes: set[fx.Node]):
+        super().__init__(gm, garbage_collect_values=True)
+        self._tracked_nodes = tracked_nodes
+        self.snapshots: dict[fx.Node, Any] = {}
+
+    def run_node(self, n: fx.Node) -> Any:
+        result = super().run_node(n)
+        if n in self._tracked_nodes:
+            self.snapshots[n] = _snapshot_value_to_cpu(result)
+        return result
+
+
+# ------------------------------------------------------------------
+# Per-invocation eager execution
+# ------------------------------------------------------------------
+
+def _run_eager_for_invocation(g_ctx: GraphContext, inv: InvocationRecord, flat_args: list):
+    """Run the FX graph eagerly and populate *inv*'s buffer values.
+
+    Stores placeholder values in two separate dicts on the invocation:
+
+    * ``_primals_input_values``: pre-mutation originals (for input replacement).
+    * ``buffer_values``: post-mutation values (for output comparison).
     """
     gm = g_ctx.graph_module
-    real_args = g_ctx.real_flat_args
-    if gm is None or real_args is None:
+    if gm is None:
         return
 
     cloned = [
         a.detach().clone() if isinstance(a, torch.Tensor) else a
-        for a in real_args
+        for a in flat_args
+    ]
+    inv._eager_inputs = [
+        a.detach().to("cpu") if isinstance(a, torch.Tensor) else a
+        for a in cloned
     ]
 
     placeholder_idx = 0
@@ -47,73 +99,61 @@ def run_eager_interpreter(g_ctx: GraphContext):
             if placeholder_idx < len(cloned):
                 val = cloned[placeholder_idx]
                 if isinstance(val, torch.Tensor):
-                    g_ctx._buffer_orig_strides[node.name] = tuple(val.stride())
-                    g_ctx._primals_input_values[node.name] = val.detach().clone()
+                    inv._buffer_orig_strides[node.name] = tuple(val.stride())
+                    inv._primals_input_values[node.name] = val.detach().to("cpu")
                     dbg(f"[EagerVal] {node.name} → primals_input (pre-interp)")
             placeholder_idx += 1
 
     try:
-        interp = fx.Interpreter(gm, garbage_collect_values=False)
+        tracked_nodes = _collect_tracked_eager_nodes(g_ctx)
+        interp = _CpuSnapshotInterpreter(gm, tracked_nodes)
         with torch.no_grad():
             interp_result = interp.run(*cloned)
-        g_ctx._eager_env = dict(interp.env)
+        eager_env = dict(interp.snapshots)
 
         eager_outs = _flatten_eager_outputs(interp_result)
         if eager_outs:
-            g_ctx._eager_outputs = [
+            inv._eager_outputs = [
                 t.detach().clone() if isinstance(t, torch.Tensor) else t
                 for t in eager_outs
             ]
-            dbg(f"[EagerInterp] graph {g_ctx.graph_id}: saved {len(eager_outs)} eager outputs")
+            dbg(
+                f"[EagerInterp] graph {g_ctx.graph_id} inv {inv.invocation_idx}: "
+                f"saved {len(eager_outs)} eager outputs"
+            )
 
         for node in gm.graph.nodes:
             if node.op == "placeholder":
-                val = g_ctx._eager_env.get(node)
+                val = eager_env.get(node)
                 if isinstance(val, torch.Tensor):
-                    g_ctx.buffer_values[node.name] = val.detach().clone()
+                    inv.buffer_values[node.name] = val.detach().to("cpu")
                     dbg(f"[EagerVal] {node.name} → placeholder (post-interp)")
 
+        for buf_name in list(g_ctx.buffer_to_fx_node.keys()):
+            if buf_name not in inv.buffer_values:
+                _extract_buffer_eager_value(g_ctx, inv, buf_name, eager_env)
+
         dbg(
-            f"[EagerInterp] graph {g_ctx.graph_id}: "
-            f"env has {len(g_ctx._eager_env)} entries, "
-            f"{len(g_ctx.buffer_values)} buffer values (incl. primals)"
+            f"[EagerInterp] graph {g_ctx.graph_id} inv {inv.invocation_idx}: "
+            f"env has {len(eager_env)} entries, "
+            f"{len(inv.buffer_values)} buffer values (incl. primals)"
         )
     except Exception as e:
-        print(f"[EagerInterp] Failed on graph {g_ctx.graph_id}: {e}")
-        g_ctx._eager_env = None
+        print(
+            f"[EagerInterp] Failed on graph {g_ctx.graph_id} "
+            f"inv {inv.invocation_idx}: {e}"
+        )
 
 
-# ------------------------------------------------------------------
-# Buffer value helpers
-# ------------------------------------------------------------------
-
-def store_buffer_value(g_ctx: GraphContext, buf_name: str, val: torch.Tensor):
-    """Store a buffer's eager value, preserving original stride metadata."""
-    g_ctx._buffer_orig_strides[buf_name] = tuple(val.stride())
-    g_ctx.buffer_values[buf_name] = val.detach().clone()
-
-
-def match_shape(src: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
-    """Reshape *src* to match *target*'s shape, preserving strides if possible."""
-    if src.shape == target.shape:
-        return src
-    return src.reshape(target.shape)
-
-
-def extract_buffer_eager_value(g_ctx: GraphContext, buf_name: str):
-    """Look up the eager value for a buffer from ``_eager_env`` via
-    ``buffer_to_value_spec`` and store it in ``buffer_values``.
-
-    When ``buffer_to_value_spec`` has no entry for *buf_name* but
-    ``buffer_to_fx_node`` does, the buffer might be an internal
-    intermediate of a decomposed FX node.  In that case the FX node's
-    eager value does NOT match the buffer's actual content, so we skip
-    the extraction rather than store a wrong value.
+def _extract_buffer_eager_value(
+    g_ctx: GraphContext,
+    inv: InvocationRecord,
+    buf_name: str,
+    eager_env: dict,
+):
+    """Look up the eager value for a buffer from *eager_env* via
+    ``buffer_to_value_spec`` and store it in *inv*'s buffer_values.
     """
-    eager_env = g_ctx._eager_env
-    if eager_env is None:
-        return
-
     spec = g_ctx.buffer_to_value_spec.get(buf_name)
     if spec is None:
         fx_node = g_ctx.buffer_to_fx_node.get(buf_name)
@@ -126,21 +166,10 @@ def extract_buffer_eager_value(g_ctx: GraphContext, buf_name: str):
                 )
                 return
 
-            has_sibling_in_spec = any(
-                n is fx_node
-                for n, _ in g_ctx.buffer_to_value_spec.values()
-            )
-            if has_sibling_in_spec:
-                dbg(
-                    f"[EagerVal] {buf_name} → SKIP: sibling in spec "
-                    f"for decomposed node {fx_node.name}"
-                )
-                return
-
             val = eager_env.get(fx_node)
             if isinstance(val, torch.Tensor):
-                g_ctx._buffer_orig_strides[buf_name] = tuple(val.stride())
-                g_ctx.buffer_values[buf_name] = val.detach().clone()
+                inv._buffer_orig_strides[buf_name] = tuple(val.stride())
+                inv.buffer_values[buf_name] = val.detach().to("cpu")
                 dbg(f"[EagerVal] {buf_name} → direct fx_node {fx_node.name}")
         return
 
@@ -157,8 +186,8 @@ def extract_buffer_eager_value(g_ctx: GraphContext, buf_name: str):
             return
 
     if isinstance(val, torch.Tensor):
-        g_ctx._buffer_orig_strides[buf_name] = tuple(val.stride())
-        g_ctx.buffer_values[buf_name] = val.detach().clone()
+        inv._buffer_orig_strides[buf_name] = tuple(val.stride())
+        inv.buffer_values[buf_name] = val.detach().to("cpu")
         dbg(f"[EagerVal] {buf_name} → {node.name} path={path}")
 
 
@@ -167,60 +196,55 @@ def extract_buffer_eager_value(g_ctx: GraphContext, buf_name: str):
 # ------------------------------------------------------------------
 
 def run_deferred_eager(compile_session: CompileSession | None, cpu_offload: bool):
-    """Run eager interpreters for all graphs that have not been evaluated yet.
+    """Run eager interpreters for every invocation that needs evaluation.
 
-    Called from ``validate_captures`` AFTER model execution is complete, so
-    GPU memory consumed by the model can be released first.
+    Each ``InvocationRecord`` with ``call_args`` gets its own eager
+    interpreter pass, producing per-invocation ``buffer_values``.
     """
     if compile_session is None:
         return
 
     for g_ctx in compile_session.graphs:
-        if g_ctx._saved_call_args is not None:
-            g_ctx.real_flat_args = g_ctx._saved_call_args
-            g_ctx._saved_call_args = None
-            g_ctx._reset_eager_state()
-
-        if g_ctx.buffer_values:
+        if g_ctx.graph_module is None:
             continue
 
-        if g_ctx.real_flat_args is None:
-            dbg(f"[DeferredEager] graph {g_ctx.graph_id}: no args available, skipping")
-            continue
+        for inv in g_ctx.invocations:
+            if inv.buffer_values:
+                continue
 
-        if cpu_offload:
-            target_device = infer_device(g_ctx)
-            if target_device is not None:
-                g_ctx.real_flat_args = [
-                    a.to(target_device) if isinstance(a, torch.Tensor) else a
-                    for a in g_ctx.real_flat_args
-                ]
-
-        dbg(
-            f"[DeferredEager] graph {g_ctx.graph_id} ({g_ctx.graph_type}): "
-            f"running eager interpreter with {len(g_ctx.real_flat_args)} args"
-        )
-
-        run_eager_interpreter(g_ctx)
-
-        if g_ctx._eager_env is not None:
-            for buf_name in list(g_ctx.buffer_to_fx_node.keys()):
-                if buf_name not in g_ctx.buffer_values:
-                    extract_buffer_eager_value(g_ctx, buf_name)
-
-            dbg(
-                f"[DeferredEager] graph {g_ctx.graph_id}: "
-                f"extracted {len(g_ctx.buffer_values)} buffer values"
-            )
-
-            g_ctx._eager_env = None
+            flat_args = inv.call_args
+            if flat_args is None:
+                flat_args = g_ctx.real_flat_args
+            if flat_args is None:
+                dbg(
+                    f"[DeferredEager] graph {g_ctx.graph_id} "
+                    f"inv {inv.invocation_idx}: no args available, skipping"
+                )
+                continue
 
             if cpu_offload:
-                _offload_eager_results(g_ctx)
-                g_ctx.real_flat_args = None
+                target_device = infer_device(g_ctx)
+                if target_device is not None:
+                    flat_args = [
+                        a.to(target_device) if isinstance(a, torch.Tensor) else a
+                        for a in flat_args
+                    ]
+
+            dbg(
+                f"[DeferredEager] graph {g_ctx.graph_id} inv {inv.invocation_idx} "
+                f"({g_ctx.graph_type}): running eager interpreter "
+                f"with {len(flat_args)} args"
+            )
+
+            _run_eager_for_invocation(g_ctx, inv, flat_args)
+
+            if cpu_offload:
+                _offload_invocation_results(inv)
+                inv.call_args = None
                 dbg(
-                    f"[DeferredEager] graph {g_ctx.graph_id}: "
-                    f"offloaded {len(g_ctx.buffer_values)} buffer values to CPU"
+                    f"[DeferredEager] graph {g_ctx.graph_id} "
+                    f"inv {inv.invocation_idx}: offloaded "
+                    f"{len(inv.buffer_values)} buffer values to CPU"
                 )
 
 
@@ -242,25 +266,25 @@ def infer_device(g_ctx: GraphContext):
     return None
 
 
-def _offload_eager_results(g_ctx: GraphContext):
+def _offload_invocation_results(inv: InvocationRecord):
     """Move all eager reference values from accelerator to CPU."""
-    for buf_name in list(g_ctx.buffer_values.keys()):
-        val = g_ctx.buffer_values[buf_name]
+    for buf_name in list(inv.buffer_values.keys()):
+        val = inv.buffer_values[buf_name]
         if isinstance(val, torch.Tensor) and val.device.type != "cpu":
-            g_ctx.buffer_values[buf_name] = val.to("cpu")
-    for buf_name in list(g_ctx._primals_input_values.keys()):
-        val = g_ctx._primals_input_values[buf_name]
+            inv.buffer_values[buf_name] = val.to("cpu")
+    for buf_name in list(inv._primals_input_values.keys()):
+        val = inv._primals_input_values[buf_name]
         if isinstance(val, torch.Tensor) and val.device.type != "cpu":
-            g_ctx._primals_input_values[buf_name] = val.to("cpu")
-    if g_ctx._eager_outputs:
-        g_ctx._eager_outputs = [
+            inv._primals_input_values[buf_name] = val.to("cpu")
+    if inv._eager_outputs:
+        inv._eager_outputs = [
             t.to("cpu") if isinstance(t, torch.Tensor) else t
-            for t in g_ctx._eager_outputs
+            for t in inv._eager_outputs
         ]
 
 
 def migrate_capture_to_cpu(capture: CaptureRecord):
-    """Move capture tensors back to CPU after validation (reverse of migrate_capture_to_device)."""
+    """Move capture tensors back to CPU after validation."""
     if capture._raw_args is not None:
         capture._raw_args = tuple(
             a.to("cpu") if isinstance(a, torch.Tensor) else a

@@ -15,37 +15,24 @@ def _dbg_mapper(*args, **kwargs):
 
 
 class BufferFxMapper:
-    """Builds a ``buffer_name → fx_node`` mapping during Inductor lowering.
+    """Builds a real-buffer-only ``buffer_name -> fx_node`` mapping.
 
-    Three complementary strategies are used:
+    Design goal
+    ===========
+    This mapper intentionally tracks only *real named buffers* (e.g. ``buf*``,
+    ``arg*``), and excludes non-materialized IR values such as ``Pointwise``.
 
-    Strategy 1 (new-buffer detection):
-        Compare ``GraphLowering.name_to_buffer`` before and after each
-        ``run_node`` call.  Newly registered buffer names are mapped to the
-        current FX node.
+    The following invariants are enforced:
 
-    Strategy 2 (getitem override):
-        When a ``getitem`` node is processed, it does not create a new buffer
-        but returns an existing one (a sub-output of a multi-output op).
-        We extract the buffer name from the return value and *overwrite* the
-        parent op's mapping, achieving sub-output granularity.
-
-    Strategy 3 (return-value decomposition):
-        For every ``run_node`` call, recursively decompose the IR return value
-        to record each buffer's position inside the output structure.  This
-        produces ``buffer_to_value_spec``, a mapping::
-
-            buffer_name → (fx_node, output_path | None)
-
-        where ``output_path`` is a tuple of integer indices (e.g. ``(0,)``
-        for the first element of a multi-output tuple) or ``None`` for
-        single-value returns.  This solves the G1→G2 granularity mismatch
-        for multi-output FX nodes that lack explicit ``getitem`` consumers.
-
-        Buffers created during lowering but **not present** in the return
-        value (internal intermediates like Welford's ``m2``, ``count``) will
-        **not** appear in ``buffer_to_value_spec`` and are classified as
-        *unmapped*.
+    1. ``buffer_to_fx_node`` only uses real buffer names as keys.
+    2. ``buffer_to_value_spec`` only records:
+       - newly created real buffers in the current ``run_node`` call, or
+       - ``getitem`` refinements on already-existing real buffers.
+    3. Non-materialized values (e.g. ``Pointwise``) and pure alias/view outputs
+       are ignored by Strategy 3.
+    4. Buffers created during lowering but not present in the return value are
+       classified as ``internal_intermediates`` unless they are auto-realized
+       upstream buffers whose true origin is a different FX node.
     """
 
     def __init__(self):
@@ -61,10 +48,7 @@ class BufferFxMapper:
         buf_origins: dict[str, Any] | None = None,
     ) -> None:
         # --- Strategy 1: new-buffer detection ---
-        # When a run_node call triggers auto-realization of an upstream
-        # lazy IR node, the newly materialized buffer's origins point to
-        # the FX node that *created* the lazy StorageBox, not the current
-        # node.  Prefer the buffer's own origins when they differ.
+        # Prefer origin-based correction for auto-realized upstream buffers.
         for buf_name in new_buffer_names:
             actual_node = node
             if buf_origins and buf_name in buf_origins:
@@ -76,53 +60,48 @@ class BufferFxMapper:
                 if origin_fx and node not in origin_fx:
                     actual_node = origin_fx[0]
                     _dbg_mapper(
-                        f"[BufferMapper] S1(new-buf): {buf_name} → "
-                        f"{actual_node.name} (origins-based, "
-                        f"run_node was {node.name})"
+                        f"[BufferMapper] S1(new-buf): {buf_name} -> "
+                        f"{actual_node.name} (origins-based, run_node was {node.name})"
                     )
                 else:
                     _dbg_mapper(
-                        f"[BufferMapper] S1(new-buf): {buf_name} → {node.name}"
+                        f"[BufferMapper] S1(new-buf): {buf_name} -> {node.name}"
                     )
             else:
                 _dbg_mapper(
-                    f"[BufferMapper] S1(new-buf): {buf_name} → {node.name}"
+                    f"[BufferMapper] S1(new-buf): {buf_name} -> {node.name}"
                 )
+            
             self.buffer_to_fx_node[buf_name] = actual_node
-
-        # --- Strategy 2: getitem override ---
+        
+        # --- Strategy 2: getitem override (real buffers only) ---
+        # Only refine mapping when getitem returns a real named buffer
         if not new_buffer_names and node.op != "output":
             is_getitem = (
                 node.op == "call_function"
                 and node.target is operator.getitem
             )
             if is_getitem:
-                extracted = self._extract_buffer_name(ir_result)
+                extracted = self._extract_real_buffer_name(ir_result)
                 if extracted is not None:
                     old = self.buffer_to_fx_node.get(extracted)
                     self.buffer_to_fx_node[extracted] = node
                     _dbg_mapper(
-                        f"[BufferMapper] S2(getitem): {extracted} → {node.name} "
+                        f"[BufferMapper] S2(getitem-realbuf): {extracted} -> {node.name} "
                         f"(was {old.name if old else 'N/A'})"
                     )
 
         # --- Strategy 3: return-value decomposition ---
         if node.op not in ("placeholder", "output"):
-            self._decompose_return_value(node, ir_result,
-                                         new_buffer_names=new_buffer_names)
+            self._decompose_return_value(
+                node,
+                ir_result,
+                new_buffer_names=new_buffer_names
+            )
 
         # --- Detect internal intermediates ---
-        # After Strategy 3, new buffers that did NOT appear in the return
-        # value are internal intermediates of a decomposed lowering
-        # (e.g. conv-without-bias inside aten.convolution that peels off
-        # the bias on GPU).  Their FX node's eager value is the FINAL
-        # result, not the intermediate, so the fallback in
-        # _extract_buffer_eager_value must skip them.
-        #
-        # However, auto-realized upstream buffers (whose origins point to
-        # a DIFFERENT FX node) are NOT internal intermediates — they are
-        # legitimate buffers from upstream lazy nodes that got materialized
-        # during this run_node call.
+        # New buffers that do not appear in the return value are treated as
+        # internal intermediates, unless they are auto-realized upstream buffers
         if new_buffer_names:
             return_buf_names = self._collect_return_buf_names(ir_result)
             for buf_name in new_buffer_names:
@@ -138,6 +117,7 @@ class BufferFxMapper:
                             f"run_node={node.name}), NOT internal intermediate"
                         )
                         continue
+
                     self.internal_intermediates.add(buf_name)
                     _dbg_mapper(
                         f"[BufferMapper] internal-intermediate: {buf_name} "
@@ -151,53 +131,54 @@ class BufferFxMapper:
         path: tuple[int, ...] = (),
         new_buffer_names: set[str] | None = None,
     ) -> None:
-        """Recursively decompose *ir_result* to populate ``buffer_to_value_spec``.
+        """Recursively decompose *ir_result* to populate real-buffer-only specs.
 
-        For a multi-output node like ``var_mean`` that returns
-        ``(TensorBox(buf_var), TensorBox(buf_mean))``, this produces::
+        Only record:
+        1. newly created real buffers in this ``run_node`` call, or 
+        2. ``getitem`` refinements on already-existing real buffers.
 
-            buffer_to_value_spec["buf_var"]  = (var_mean_node, (0,))
-            buffer_to_value_spec["buf_mean"] = (var_mean_node, (1,))
-
-        Single-value returns get ``path = None``.
-        Internal intermediates not present in the return value are simply
-        not recorded.
-
-        View operations (``permute``, ``view``, ``reshape``, …) return an
-        IR ``ReinterpretView`` that references the **same** underlying
-        buffer.  Without a guard, Strategy 3 would overwrite the spec set
-        by the node that *created* the buffer with the view node, causing
-        ``_extract_buffer_eager_value`` to store a value with the wrong
-        shape / strides.  We skip the overwrite when the buffer already
-        has a spec, was not newly created during this ``run_node`` call,
-        and the current node is not a ``getitem`` refinement.
+        This intentionally skips:
+        - non-materialized values such as Pointwise
+        - alias/view outputs such as permute/view/reshape over an existing buffer
         """
         if isinstance(ir_result, (tuple, list)):
             for i, item in enumerate(ir_result):
-                self._decompose_return_value(node, item, path + (i,),
-                                             new_buffer_names=new_buffer_names)
-        else:
-            buf_name = self._extract_buffer_name(ir_result)
-            if buf_name is not None:
-                final_path = path if path else None
-                if buf_name in self.buffer_to_value_spec:
-                    is_getitem = (
-                        node.op == "call_function"
-                        and node.target is operator.getitem
-                    )
-                    is_new = (new_buffer_names is not None
-                              and buf_name in new_buffer_names)
-                    if not is_getitem and not is_new:
-                        _dbg_mapper(
-                            f"[BufferMapper] S3(skip-view): {buf_name} "
-                            f"already mapped, skipping {node.name}"
-                        )
-                        return
-                self.buffer_to_value_spec[buf_name] = (node, final_path)
-                _dbg_mapper(
-                    f"[BufferMapper] S3(decompose): {buf_name} → "
-                    f"({node.name}, path={final_path})"
+                self._decompose_return_value(
+                    node,
+                    item,
+                    path + (i,),
+                    new_buffer_names=new_buffer_names,
                 )
+                return
+        
+        buf_name = self._extract_real_buffer_name(ir_result)
+        if buf_name is None:
+            return
+
+        is_getitem = (
+            node.op == "call_function"
+            and node.target is operator.getitem
+        )
+        is_new = (
+            new_buffer_names is not None
+            and buf_name in new_buffer_names
+        )
+
+        # Real-buffer-only policy
+        # - record if this node newly created the real buffer
+        # - or if this is a getitem refinement
+        if not is_new and not is_getitem:
+            _dbg_mapper(
+                f"[BufferMapper] S3(skip-nonnew-realbuf): {buf_name} for {node.name}"
+            )
+            return
+        
+        final_path = path if path else None
+        self.buffer_to_value_spec[buf_name] = (node, final_path)
+        _dbg_mapper(
+            f"[BufferMapper] S3(decompose-realbuf): {buf_name} -> "
+            f"({node.name}, path={final_path})"
+        )
 
     @staticmethod
     def _collect_return_buf_names(ir_result: Any) -> set[str]:
@@ -207,31 +188,82 @@ class BufferFxMapper:
             for item in ir_result:
                 names |= BufferFxMapper._collect_return_buf_names(item)
         else:
-            name = BufferFxMapper._extract_buffer_name(ir_result)
+            name = BufferFxMapper._extract_real_buffer_name(ir_result)
             if name is not None:
                 names.add(name)
         return names
 
     @staticmethod
-    def _extract_buffer_name(ir_val: Any) -> str | None:
-        """Extract the buffer name from an Inductor IR value.
+    def _is_real_named_buffer_obj(ir_val: Any) -> bool:
+        """Return True only for real named buffer-like IR leaves.
 
-        Handles the common IR type chain:
-        ``TensorBox → StorageBox → Buffer(get_name())``.
+        Excludes:
+        - TensorBox / StorageBox wrappers
+        - Pointwise and other non-materialized value nodes
+        """
+        if ir_val is None:
+            return False
+        
+        cls_name = type(ir_val).__name__
+
+        # Explicitly exclude wrapper / non-materialized IR nodes.
+        if cls_name in {
+            "TensorBox",
+            "StorageBox",
+            "Pointwise",
+            "Scatter",
+            "Reduction",
+            "WelfordReduction",
+        }:
+            return False
+
+        if not hasattr(ir_val, "get_name"):
+            return False
+        
+        try:
+            name = ir_val.get_name()
+        except Exception:
+            return False
+
+        if not isinstance(name, str):
+            return False
+        
+        # Heuristic for real named buffers:
+        # - buf*: materialized/intermediate/output buffer
+        # - arg*: input buffer
+        return name.startswith("buf") or name.startswith("arg")
+
+    @staticmethod
+    def _extract_real_buffer_name(ir_val: Any) -> str | None:
+        """Extract only real named buffer names.
+        
+        Important:
+        - Pointwise(...) is NOT considered a real buffer
+        - TensorBox/StorageBox are wrappers, so we keep drilling down
+        - Only names of real named buffer leaves are returned
         """
         if ir_val is None or isinstance(ir_val, (int, float, bool, str)):
             return None
-
+        
         if isinstance(ir_val, (tuple, list)):
             return None
-
-        if hasattr(ir_val, "get_name"):
+        
+        if BufferFxMapper._is_real_named_buffer_obj(ir_val):
             try:
                 return ir_val.get_name()
             except Exception:
-                pass
-
+                return None
+        
         if hasattr(ir_val, "data"):
-            return BufferFxMapper._extract_buffer_name(ir_val.data)
-
+            return BufferFxMapper._extract_real_buffer_name(ir_val.data)
+    
         return None
+    
+    def get_public_buffer_to_fx_node(self) -> dict[str, Any]:
+        """Return non-internal real buffers only."""
+        return {
+            buf: fx_node
+            for buf, fx_node in self.buffer_to_fx_node.items()
+            if buf not in self.internal_intermediates
+        }
+    

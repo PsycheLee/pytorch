@@ -1,8 +1,8 @@
 """Compile-time hook installation for GraphLowering.
 
 Patches ``GraphLowering.__init__``, ``run_node``, and ``compile_to_module``
-to extract graph metadata, build buffer mappings, and capture runtime call
-arguments for deferred eager execution.
+to extract graph metadata, build buffer mappings, and track invocation
+boundaries at runtime.
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ from typing import Any, Callable
 from collections import deque
 
 from .schema import Patcher, KernelInfo, _GLOBAL_CTX
-from .eager import extract_buffer_eager_value
 from ._utils import dbg
 
 
@@ -21,11 +20,8 @@ from ._utils import dbg
 # ------------------------------------------------------------------
 
 def install_graph_hook(patcher: Patcher, cpu_offload: bool):
-    """Patch ``GraphLowering`` methods to extract compile-time metadata.
-
-    Args:
-        patcher: Patcher instance that manages monkey-patch lifecycle.
-        cpu_offload: Whether to offload saved call args to CPU.
+    """Patch ``GraphLowering`` methods to extract compile-time metadata
+    and track runtime invocation boundaries.
     """
     try:
         from torch._inductor.graph import GraphLowering
@@ -127,9 +123,6 @@ def install_graph_hook(patcher: Patcher, cpu_offload: bool):
             g_ctx.buffer_to_fx_node = mapper.buffer_to_fx_node
             g_ctx.buffer_to_value_spec = mapper.buffer_to_value_spec
 
-            if g_ctx._eager_env is not None and new_bufs:
-                for buf_name in new_bufs:
-                    extract_buffer_eager_value(g_ctx, buf_name)
         return result
 
     patcher.patch(GraphLowering, "run_node", patched_run_node)
@@ -147,24 +140,31 @@ def install_graph_hook(patcher: Patcher, cpu_offload: bool):
         original_call = mod.call
 
         def wrapped_call(args):
-            if _GLOBAL_CTX.capture_active:
-                if cpu_offload:
-                    target_ctx._saved_call_args = [
-                        a.detach().clone().to("cpu") if isinstance(a, torch.Tensor) else a
-                        for a in args
-                    ]
-                else:
-                    target_ctx._saved_call_args = [
-                        a.detach().clone() if isinstance(a, torch.Tensor) else a
-                        for a in args
-                    ]
-                dbg(
-                    f"[CallCapture] graph {target_ctx.graph_id} "
-                    f"({target_ctx.graph_type}): saved {len(args)} call args"
-                    f"{' (cpu offloaded)' if cpu_offload else ''}"
-                )
+            if not _GLOBAL_CTX.capture_active:
+                return original_call(args)
+
+            invocation = target_ctx.create_invocation()
+            if cpu_offload:
+                invocation.call_args = [
+                    a.detach().clone().to("cpu") if isinstance(a, torch.Tensor) else a
+                    for a in args
+                ]
+            else:
+                invocation.call_args = [
+                    a.detach().clone() if isinstance(a, torch.Tensor) else a
+                    for a in args
+                ]
+            _GLOBAL_CTX.current_invocation = invocation
+            dbg(
+                f"[CallCapture] graph {target_ctx.graph_id} "
+                f"({target_ctx.graph_type}) inv {invocation.invocation_idx}: "
+                f"saved {len(args)} call args"
+                f"{' (cpu offloaded)' if cpu_offload else ''}"
+            )
+
             result = original_call(args)
-            if _GLOBAL_CTX.capture_active:
+
+            if _GLOBAL_CTX.current_invocation is invocation:
                 try:
                     compiled_outs = _flatten_outputs(result)
                     if cpu_offload:
@@ -177,13 +177,20 @@ def install_graph_hook(patcher: Patcher, cpu_offload: bool):
                             t.detach().clone() if isinstance(t, torch.Tensor) else t
                             for t in compiled_outs
                         ]
-                    target_ctx._compiled_outputs = compiled_outs
+                    invocation.compiled_outputs = compiled_outs
                     dbg(
-                        f"[CallCapture] graph {target_ctx.graph_id}: "
+                        f"[CallCapture] graph {target_ctx.graph_id} "
+                        f"inv {invocation.invocation_idx}: "
                         f"saved {len(compiled_outs)} compiled outputs"
                     )
                 except Exception as e:
-                    dbg(f"[CallCapture] graph {target_ctx.graph_id}: failed to capture outputs: {e}")
+                    dbg(
+                        f"[CallCapture] graph {target_ctx.graph_id} "
+                        f"inv {invocation.invocation_idx}: "
+                        f"failed to capture outputs: {e}"
+                    )
+                _GLOBAL_CTX.current_invocation = None
+
             return result
 
         mod.call = wrapped_call
@@ -214,11 +221,7 @@ def detect_dynamic(gm) -> bool:
 # ------------------------------------------------------------------
 
 def _flatten_outputs(result) -> list:
-    """Flatten compiled graph outputs into a flat list of tensors.
-
-    Inductor compiled modules typically return a ``list[Tensor]``, but
-    may also return a single tensor or a nested structure.
-    """
+    """Flatten compiled graph outputs into a flat list of tensors."""
     if isinstance(result, torch.Tensor):
         return [result]
     if isinstance(result, (list, tuple)):
@@ -241,20 +244,12 @@ def build_define_kernel_callback() -> Callable:
 
     Records kernel metadata (buffer names, arg_to_buffer) without
     performing any subgraph extraction or ref_func construction.
-
-    Supports both Triton backends (which pass ``node_schedule`` and
-    ``triton_kernel``) and MLIR/DVM backends (which pass
-    ``mlir_kernel`` and may cache ``node_schedule`` via the adapter).
     """
 
     def on_define_kernel(node_schedule, kernel_name, graph_context,
                         arg_fx_mapping=None, triton_kernel=None,
                         arg_to_buffer=None, mlir_kernel=None):
         try:
-            # ----------------------------------------------------------
-            # Extract buffer names from node_schedule (works for all
-            # backends when node_schedule is available).
-            # ----------------------------------------------------------
             if node_schedule is not None:
                 sched_nodes = [
                     item for item in node_schedule if hasattr(item, "node")
@@ -262,8 +257,6 @@ def build_define_kernel_callback() -> Callable:
             else:
                 sched_nodes = []
 
-            # Fallback: if node_schedule was not available but we have an
-            # mlir_kernel, extract scheduler nodes from it.
             if not sched_nodes and mlir_kernel is not None:
                 snodes = getattr(mlir_kernel, "_snodes", None)
                 if snodes:
@@ -286,12 +279,10 @@ def build_define_kernel_callback() -> Callable:
             else:
                 output_buf_names = raw_output_buf_names
 
-            # Use node_schedule if available; otherwise fall back to
-            # sched_nodes extracted from mlir_kernel._snodes.
             schedule_items = node_schedule if node_schedule is not None else sched_nodes
 
             input_buf_names: list[str] = []
-            output_set = set(output_buf_names)
+            all_produced = set(raw_output_buf_names)
             for item in schedule_items:
                 if not hasattr(item, "node"):
                     continue
@@ -300,7 +291,7 @@ def build_define_kernel_callback() -> Callable:
                     continue
                 for dep in getattr(rw, "reads", []):
                     dep_name = getattr(dep, "name", None)
-                    if isinstance(dep_name, str) and dep_name not in output_set and dep_name not in input_buf_names:
+                    if isinstance(dep_name, str) and dep_name not in all_produced and dep_name not in input_buf_names:
                         input_buf_names.append(dep_name)
 
             inplace_input_map: dict[str, str] = {}

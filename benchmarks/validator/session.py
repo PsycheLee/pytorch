@@ -1,11 +1,12 @@
-"""PrecisionSession — orchestration layer for kernel-level precision validation.
+"""PrecisionSession -- orchestration layer for kernel-level precision validation.
 
 Delegates compile-time hook installation, eager interpreter execution,
 and kernel-level validation to dedicated modules:
 
 - ``hooks``: GraphLowering patches and define_kernel callback
 - ``eager``: FX Interpreter execution and buffer value extraction
-- ``kernel_validation``: capture matching, re-execution, and comparison
+- ``kernel_validation``: per-invocation capture matching, re-execution,
+  and comparison
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import torch
 from typing import Any, Callable, TYPE_CHECKING
 
 from .schema import Patcher, CompileSession, GraphContext, _GLOBAL_CTX, \
-    KernelInfo, KernelReport, ValidationReport, GraphReport
+    KernelInfo, KernelReport, ValidationReport, GraphReport, InvocationReport
 from .comparator import TensorComparator
 from .report import ConsoleReporter, build_annotated_gm_source
 from . import hooks as _hooks
@@ -44,8 +45,6 @@ class PrecisionSession:
             self,
             accelerator: str | BackendAdapter | None = None,
             reporters: list[Reporter] | None = None,
-            atol: float = 1e-5,
-            rtol: float = 1e-5,
             verbose: bool = False,
             cpu_offload: bool = False,
             graph_level: bool = True,
@@ -53,8 +52,6 @@ class PrecisionSession:
     ):
         self._accelerator_spec = accelerator
         self._reporters = reporters or [ConsoleReporter()]
-        self.atol = atol
-        self.rtol = rtol
         self.cpu_offload = cpu_offload
         self.graph_level = graph_level
         self._dump_dir = dump_dir
@@ -65,7 +62,7 @@ class PrecisionSession:
         self._accelerator: BackendAdapter | None = None
         self._compile_session: CompileSession | None = None
         self._patcher = Patcher()
-        self._comparator = TensorComparator(atol=atol, rtol=rtol)
+        self._comparator = TensorComparator()
 
     # ------------------------------------------------------------------
     # Context manager
@@ -77,7 +74,6 @@ class PrecisionSession:
         _GLOBAL_CTX.session = self._compile_session
         _GLOBAL_CTX.current_graph = None
 
-        self._disable_inductor_cache()
         _hooks.install_graph_hook(self._patcher, self.cpu_offload)
 
         callback = _hooks.build_define_kernel_callback()
@@ -88,9 +84,9 @@ class PrecisionSession:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         self._patcher.restore()
-        self._restore_inductor_cache()
         _GLOBAL_CTX.session = None
         _GLOBAL_CTX.current_graph = None
+        _GLOBAL_CTX.current_invocation = None
         _GLOBAL_CTX.capture_active = False
 
     # ------------------------------------------------------------------
@@ -113,6 +109,8 @@ class PrecisionSession:
                 backward pass for backward kernel validation.
         """
         assert self._compile_session is not None, "Must be called inside PrecisionSession context"
+
+        self._compile_session.reset_invocations()
 
         runtime_patcher = Patcher()
         captor = self._accelerator.create_io_captor(cpu_offload=self.cpu_offload)
@@ -139,51 +137,65 @@ class PrecisionSession:
     def validate_captures(self, captor: IOCaptor) -> ValidationReport:
         """Validate using pre-captured I/O data without re-running the model.
 
-        This is the shared validation core used by both ``validate()`` (which
-        captures I/O internally) and the ``validator.enable()`` / ``capture()``
-        / ``report()`` auto API (which captures I/O externally).
+        Iterates over all ``InvocationRecord`` instances created during the
+        capture window, runs per-invocation deferred eager, and matches/
+        validates captures independently per invocation.
 
         Args:
-            captor: An ``IOCaptor`` instance whose ``captures`` list has been
-                populated by a previous forward (and optionally backward) pass.
+            captor: An ``IOCaptor`` instance (provides ``_original_run_fn``
+                for kernel re-execution).
         """
         assert self._compile_session is not None, (
-            "No compile session — call within PrecisionSession context "
+            "No compile session -- call within PrecisionSession context "
             "or after validator.enable()"
         )
 
         _eager.run_deferred_eager(self._compile_session, self.cpu_offload)
 
-        all_kernels = self._compile_session.all_kernels
+        total_captures = sum(
+            len(inv.captures)
+            for g in self._compile_session.graphs
+            for inv in g.invocations
+        )
+        total_invocations = sum(
+            len(g.invocations) for g in self._compile_session.graphs
+        )
+        total_kernels = sum(
+            len(g.kernels) for g in self._compile_session.graphs
+        )
 
         print(
-            f"\n[Validator] Captured {len(captor.captures)} runtime kernel calls, "
-            f"{len(all_kernels)} compile-time KernelInfo schemas"
+            f"\n[Validator] {total_captures} kernel captures across "
+            f"{total_invocations} invocations, "
+            f"{total_kernels} compile-time KernelInfo schemas"
         )
-
-        kernel_reports = _kv.match_and_validate(
-            self._compile_session,
-            all_kernels,
-            captor.captures,
-            captor,
-            self._comparator,
-            self.cpu_offload,
-            self._find_graph_context,
-        )
-
-        kernel_by_graph: dict[int, list] = {}
-        for kr in kernel_reports:
-            graph_id = self._graph_id_for_kernel_id(kr.kernel_id)
-            kernel_by_graph.setdefault(graph_id, []).append(kr)
 
         graph_reports: list[GraphReport] = []
+        all_kernel_results: list = []
+
         for g_ctx in self._compile_session.graphs:
             gm_source = build_annotated_gm_source(g_ctx)
-            g_kernel_reports = kernel_by_graph.get(g_ctx.graph_id, [])
+            inv_reports: list[InvocationReport] = []
 
-            graph_cmp = None
-            if self.graph_level:
-                graph_cmp = _kv.compare_graph_outputs(g_ctx, self._comparator)
+            for inv in g_ctx.invocations:
+                kr_list = _kv.match_and_validate_invocation(
+                    g_ctx, inv, captor, self._comparator, self.cpu_offload
+                )
+
+                graph_cmp = None
+                if self.graph_level:
+                    graph_cmp = _kv.compare_graph_outputs(inv, self._comparator)
+
+                inv_reports.append(InvocationReport(
+                    invocation_idx=inv.invocation_idx,
+                    kernel_reports=kr_list,
+                    graph_comparison=graph_cmp,
+                ))
+
+                for kr in kr_list:
+                    for oc in kr.output_comparisons:
+                        oc.warning = kr.warning
+                        all_kernel_results.append(oc)
 
             graph_reports.append(GraphReport(
                 graph_id=g_ctx.graph_id,
@@ -191,28 +203,20 @@ class PrecisionSession:
                 graph_type=g_ctx.graph_type,
                 kernel_count=len(g_ctx.kernels),
                 annotated_gm_source=gm_source,
-                kernel_reports=g_kernel_reports,
-                graph_comparison=graph_cmp,
+                invocation_reports=inv_reports,
             ))
-
-        flat_results = []
-        for kr in kernel_reports:
-            for oc in kr.output_comparisons:
-                oc.warning = kr.warning
-                flat_results.append(oc)
 
         report = ValidationReport(
             accelerator=self._accelerator.name,
             timestamp=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            atol=self.atol,
-            rtol=self.rtol,
-            kernel_results=flat_results,
+            tolerance_policy=self._comparator.policy_summary(),
+            kernel_results=all_kernel_results,
             graph_reports=graph_reports,
         )
         report.update_summary()
 
         if self._dump_dir and report.failed > 0:
-            self._dump_failed_kernels(kernel_reports)
+            self._dump_failed_kernels(graph_reports)
 
         for reporter in self._reporters:
             reporter.report(report)
@@ -222,69 +226,96 @@ class PrecisionSession:
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
-    
-    def _dump_failed_kernels(self, kernel_reports: list[KernelReport]):
+
+    def _dump_failed_kernels(self, graph_reports: list[GraphReport]):
         """Save eager I/O and captured outputs for each FAIL kernel."""
         os.makedirs(self._dump_dir, exist_ok=True)
         dumped = 0
 
-        for kr in kernel_reports:
-            if kr.status != "FAIL":
-                continue
+        for gr in graph_reports:
+            for inv_report in gr.invocation_reports:
+                for kr in inv_report.kernel_reports:
+                    if kr.status != "FAIL":
+                        continue
 
-            g_ctx = self._find_graph_for_kernel_id(kr.kernel_id)
-            if g_ctx is None or not g_ctx.buffer_values:
-                continue
+                    inv = kr._invocation
+                    if inv is None or not inv.buffer_values:
+                        continue
 
-            data = {
-                "kernel_id": kr.kernel_id,
-                "kernel_name": kr.kernel_name,
-                "graph_type": kr.graph_type,
-                "in_bufs": kr.in_bufs,
-                "out_bufs": kr.out_bufs,
-                "eager_inputs": {
-                    buf: g_ctx.buffer_values[buf]
-                    for buf in kr.in_bufs if buf in g_ctx.buffer_values
-                },
-                "eager_outputs": {
-                    buf: g_ctx.buffer_values[buf]
-                    for buf in kr.out_bufs if buf in g_ctx.buffer_values
-                },
-                "comparison": [
-                    {
-                        "output_idx": c.output_idx,
-                        "status": c.status,
-                        "max_abs_diff": c.max_abs_diff,
-                        "mean_abs_diff": c.mean_abs_diff,
-                        "max_rel_diff": c.max_rel_diff,
-                        "mismatch_ratio": c.mismatch_ratio,
-                        "shape": c.shape,
-                        "dtype": c.dtype,
+                    data: dict[str, Any] = {
+                        "kernel_id": kr.kernel_id,
+                        "kernel_name": kr.kernel_name,
+                        "graph_type": kr.graph_type,
+                        "invocation_idx": inv.invocation_idx,
+                        "in_bufs": kr.in_bufs,
+                        "out_bufs": kr.out_bufs,
+                        "eager_inputs": {
+                            buf: inv.buffer_values[buf]
+                            for buf in kr.in_bufs if buf in inv.buffer_values
+                        },
+                        "eager_outputs": {
+                            buf: inv.buffer_values[buf]
+                            for buf in kr.out_bufs if buf in inv.buffer_values
+                        },
+                        "comparison": [
+                            {
+                                "output_idx": c.output_idx,
+                                "status": c.status,
+                                "max_abs_diff": c.max_abs_diff,
+                                "mean_abs_diff": c.mean_abs_diff,
+                                "max_rel_diff": c.max_rel_diff,
+                                "mismatch_ratio": c.mismatch_ratio,
+                                "shape": c.shape,
+                                "stride": c.stride,
+                                "dtype": c.dtype,
+                            }
+                            for c in kr.output_comparisons
+                        ],
                     }
-                    for c in kr.output_comparisons
-                ],
-            }
 
-            if kr._capture is not None:
-                data["captured_outputs"] = [
-                    t.detach().clone() if isinstance(t, torch.Tensor) else t
-                    for t in kr._capture.output_tensors
-                ]
+                    if kr._capture is not None and kr._kernel_info is not None:
+                        capture = kr._capture
+                        kernel = kr._kernel_info
+                        arg_to_buffer = kernel._arg_to_buffer
+                        inplace_map = kernel._inplace_input_map
 
-            path = os.path.join(self._dump_dir, f"{kr.kernel_id}.pt")
-            torch.save(data, path)
-            dumped += 1
+                        captured_inputs: dict[str, Any] = {}
+                        if capture.input_arg_names:
+                            for j, arg_name in enumerate(capture.input_arg_names):
+                                if j >= len(capture.input_tensors):
+                                    break
+                                buf_name = inplace_map.get(arg_name) or arg_to_buffer.get(arg_name)
+                                key = buf_name or arg_name
+                                t = capture.input_tensors[j]
+                                captured_inputs[key] = (
+                                    t.detach().clone() if isinstance(t, torch.Tensor) else t
+                                )
+                        data["captured_inputs"] = captured_inputs
+
+                        captured_outputs: dict[str, Any] = {}
+                        if capture.output_indices:
+                            idx_to_name = _kv.build_idx_to_arg_name(capture)
+                            for k, out_idx in enumerate(capture.output_indices):
+                                if k >= len(capture.output_tensors):
+                                    break
+                                arg_name = idx_to_name.get(out_idx)
+                                buf_name = arg_to_buffer.get(arg_name) if arg_name else None
+                                key = buf_name or arg_name or f"output_{k}"
+                                t = capture.output_tensors[k]
+                                captured_outputs[key] = (
+                                    t.detach().clone() if isinstance(t, torch.Tensor) else t
+                                )
+                        data["captured_outputs"] = captured_outputs
+
+                        data["arg_to_buffer"] = dict(arg_to_buffer)
+                        data["input_arg_names"] = list(capture.input_arg_names or [])
+
+                    suffix = f"_inv{inv.invocation_idx}"
+                    path = os.path.join(self._dump_dir, f"{kr.kernel_id}{suffix}.pt")
+                    torch.save(data, path)
+                    dumped += 1
 
         print(f"[Validator] Dumped {dumped} failed kernel(s) to {self._dump_dir}/")
-
-
-    def _find_graph_context(self, kernel: KernelInfo) -> GraphContext | None:
-        if self._compile_session is None:
-            return None
-        for g in self._compile_session.graphs:
-            if kernel in g.kernels:
-                return g
-        return None
 
     def _resolve_accelerator(self) -> BackendAdapter:
         from .backends import BACKEND_REGISTRY
@@ -310,39 +341,9 @@ class PrecisionSession:
             return BACKEND_REGISTRY[self._accelerator_spec]()
         return self._accelerator_spec
 
-    @staticmethod
-    def _graph_id_for_kernel_id(kernel_id: str) -> int:
-        """Extract graph_id from kernel_id like 'kernel_0_3'."""
-        parts = kernel_id.split("_")
-        if len(parts) >= 2:
-            try:
-                return int(parts[1])
-            except ValueError:
-                pass
-        return 0
-
-    def _disable_inductor_cache(self):
-        try:
-            from torch._inductor import config as inductor_config
-            self._saved_cache_cfg = {
-                "force_disable_caches": getattr(inductor_config, "force_disable_caches", False),
-            }
-            inductor_config.force_disable_caches = True
-        except ImportError:
-            self._saved_cache_cfg = {}
-
-    def _restore_inductor_cache(self):
-        try:
-            from torch._inductor import config as inductor_config
-            for key, val in self._saved_cache_cfg.items():
-                setattr(inductor_config, key, val)
-        except ImportError:
-            pass
-
     def _empty_report(self) -> ValidationReport:
         return ValidationReport(
             accelerator=self._accelerator.name if self._accelerator else "unknown",
             timestamp=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            atol=self.atol,
-            rtol=self.rtol,
+            tolerance_policy=self._comparator.policy_summary(),
         )
