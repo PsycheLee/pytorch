@@ -19,7 +19,7 @@ from torch._inductor.codegen.common import (
     IndentedBuffer,
     SizeArg,
     DeferredLine,
-    ArgName
+    ArgName,
 )
 from torch._inductor.codegen.common import free_symbol_is_type
 from torch._inductor.codegen.simd import CantSplit, DisableReduction, EnableReduction
@@ -1061,7 +1061,10 @@ class NPUIndexTritonKernel(TritonKernel):
                 continue
 
             node = self.range_tree_nodes[symbol]
-            dtype_bytes = torch.tensor([], dtype=node.dtype).element_size()
+            dtype = self.get_axis_dtype(node)
+            if dtype is None:
+                continue
+            dtype_bytes = torch.tensor([], dtype=dtype).element_size()
             simplified_tree_numel = V.graph.sizevars.simplify(node.length)
             if isinstance(simplified_tree_numel, (sympy.Integer, int)):
                 val = int(simplified_tree_numel)
@@ -1072,7 +1075,10 @@ class NPUIndexTritonKernel(TritonKernel):
             code.writeline(f"{node.name.upper()}BLOCK_SUB: tl.constexpr = {aligned_numel_32byte(val, dtype_bytes)}")
         
         for axis in self.sorted_axis:
-            dtype_bytes = torch.tensor([], dtype=axis.dtype).element_size()
+            dtype = self.get_axis_dtype(axis)
+            if dtype is None:
+                continue
+            dtype_bytes = torch.tensor([], dtype=dtype).element_size()
             if axis.is_no_loop_axis:
                 simplified_tree_numel = V.graph.sizevars.simplify(axis.length)
                 if isinstance(simplified_tree_numel, (sympy.Integer, int)):
