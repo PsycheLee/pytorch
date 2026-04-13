@@ -23,4 +23,4 @@ Inductor Ascend会生成、编译并执行Triton Ascend算子，如果使用Indu
 
 如果需要使用Inductor Ascend的CV融合能力，需要安装catlass。
 
-**安装指南：** [Catlass快速开始指南](https://gitcode.com/cann/catlass/blob/master/docs/quickstart.md)
+**安装指南：** [Catlass快速开始指南](https://gitcode.com/cann/catlass/blob/master/docs/1_Practice/01_quick_start.md)
