@@ -1,5 +1,6 @@
 from collections import defaultdict
 from functools import reduce
+from itertools import chain
 import os
 from typing import cast, Optional, Sequence, Union
 import operator
@@ -407,40 +408,56 @@ def _patched_foreach_all_gather(
     device: torch.device,
     all_gather_comm,
 ):
-    param_group = _get_flat_owner(fsdp_params)
+    world_size, rank = group.size(), group.rank()
     device_handle = _fsdp_collectives._get_device_handle(device.type)
-    flat_buffer_ready, _ = _ensure_flat_buffer(param_group)
-    if not flat_buffer_ready:
-        return _ORIG_FOREACH_ALL_GATHER(
-            fsdp_params,
-            group,
-            async_op,
-            all_gather_copy_in_stream,
-            all_gather_stream,
-            device,
-            all_gather_comm,
-        )
-    if param_group is None or param_group._flat_param_buffer is None:
-        raise AssertionError("Expected flat buffer owner and buffer for flat all-gather")
-    if param_group._flat_ready_event is not None:
-        all_gather_copy_in_stream.wait_event(param_group._flat_ready_event)
-        param_group._flat_ready_event = None
-
-    (
-        param_all_gather_input_dtypes,
-        param_all_gather_input_numels,
-        dtype,
-        inp_split_sizes,
-        all_gather_input_numel,
-    ) = _get_flat_all_gather_metadata(param_group)
     with device_handle.stream(all_gather_copy_in_stream):
+        param_group = _get_flat_owner(fsdp_params)
+        flat_buffer_ready, _ = _ensure_flat_buffer(param_group)
+        if flat_buffer_ready:
+            if param_group is None or param_group._flat_param_buffer is None:
+                raise AssertionError("Expected flat buffer owner and buffer for flat all-gather")
+            if param_group._flat_ready_event is not None:
+                all_gather_copy_in_stream.wait_event(param_group._flat_ready_event)
+                param_group._flat_ready_event = None
+            (
+                param_all_gather_input_dtypes,
+                param_all_gather_input_numels,
+                dtype,
+                inp_split_sizes,
+                all_gather_input_numel,
+            ) = _get_flat_all_gather_metadata(param_group)
+            flat_input = param_group._flat_param_buffer
+            if param_group._flat_cast_buffer is not None:
+                param_group._flat_cast_buffer.copy_(flat_input, non_blocking=True)
+                flat_input = param_group._flat_cast_buffer
+            all_gather_inputs = list(torch.split(flat_input, inp_split_sizes))
+        else:
+            param_all_gather_inputs = _fsdp_collectives._get_param_all_gather_inputs(fsdp_params)
+            (
+                param_all_gather_input_dtypes,
+                param_all_gather_input_numels,
+                dtype,
+            ) = _fsdp_collectives._get_all_gather_input_metadatas(param_all_gather_inputs)
+            if dtype == torch.uint8:
+                all_gather_inputs = [
+                    t.view(torch.uint8) for ts in param_all_gather_inputs for t in ts
+                ]
+            else:
+                all_gather_inputs = [*chain.from_iterable(param_all_gather_inputs)]
+            inp_split_sizes = [t.numel() for t in all_gather_inputs]
+            all_gather_input_numel = sum(inp_split_sizes)
         all_gather_output = all_gather_comm.allocate(
-            (all_gather_input_numel * group.size(),), dtype=dtype, device=device
+            (all_gather_input_numel * world_size,), dtype=dtype, device=device
         )
-        all_gather_input = param_group._flat_param_buffer
-        if param_group._flat_cast_buffer is not None:
-            param_group._flat_cast_buffer.copy_(all_gather_input, non_blocking=True)
-            all_gather_input = param_group._flat_cast_buffer
+        all_gather_input, all_gather_output = torch.ops.fsdp.all_gather_copy_in(
+            all_gather_inputs,
+            all_gather_output,
+            inp_split_sizes,
+            all_gather_input_numel,
+            rank,
+        )
+        if not flat_buffer_ready:
+            del param_all_gather_inputs
     all_gather_stream.wait_stream(all_gather_copy_in_stream)
     with device_handle.stream(all_gather_stream):
         all_gather_work = all_gather_comm(
