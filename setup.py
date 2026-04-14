@@ -30,6 +30,12 @@ os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
 
 from torchnpugen.utils import PathManager
 
+try:
+    import torch as _torch
+    _torch_req_version = _torch.__version__
+except (ImportError, AttributeError):
+    _torch_req_version = None
+
 BASE_DIR = os.path.dirname(os.path.realpath(__file__))
 THIRD_PARTY_PATH = os.path.join(BASE_DIR, "third_party")
 PathManager.check_directory_path_readable(os.path.join(BASE_DIR, "version.txt"))
@@ -731,6 +737,7 @@ setup(
                 define_macros=[('_GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0'), ('GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0')]
             ),
     ],
+    install_requires=[f"torch=={_torch_req_version}"] if _torch_req_version else [],
     extras_require={
     },
     package_data={

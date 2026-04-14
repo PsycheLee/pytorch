@@ -429,7 +429,6 @@ def _init():
     _device_wrapper(torch.npu.memory, ['_record_memory_history', '_snapshot'])
     torch.cuda.memory._record_memory_history = torch.npu.memory._record_memory_history
     torch.cuda.memory._snapshot = torch.npu.memory._snapshot
-    torch._C._host_emptyCache = torch_npu._C._npu_hostEmptyCache
 
     # torch.profiler.*
     _device_wrapper(torch_npu.profiler._KinetoProfile, ['export_memory_timeline'])
@@ -469,8 +468,6 @@ def _init():
     torch.distributed.distributed_c10d._new_group_with_tag = _wrapper_hccl(
         torch.distributed.distributed_c10d._new_group_with_tag)
     torch.distributed.device_mesh.DeviceMesh.__init__ = _wrapper_cuda(torch.distributed.device_mesh.DeviceMesh.__init__)
-    torch.distributed.ProcessGroupNCCL = torch_npu._C._distributed_c10d.ProcessGroupHCCL
-    torch.distributed.distributed_c10d.ProcessGroupNCCL = torch_npu._C._distributed_c10d.ProcessGroupHCCL
 
     # torch.distributed.pipelining.*
     if hasattr(torch.distributed, 'pipelining'):
