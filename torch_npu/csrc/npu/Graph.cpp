@@ -122,6 +122,11 @@ public:
             opt.optionType = aclskOptionType::DEBUG_EXTEND_OPTION;
             stringPool.push_back(value);
             opt.debugExtend.value = const_cast<char*>(stringPool.back().c_str());
+        } else if (key == "test_nono") {
+            // Test option with undefined type to verify AclskOptimize behavior
+            opt.optionType = static_cast<aclskOptionType>(0xFFFFFFF0);
+            stringPool.push_back(value);
+            opt.optExtend.value = const_cast<char*>(stringPool.back().c_str());
         } else {
             return;
         }

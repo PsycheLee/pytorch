@@ -302,6 +302,65 @@ void NPUGraph::super_kernel_optimize(const aclskOptions *options)
 {
     TORCH_CHECK(has_graph_exec_,
                 "Called NPUGraph::super_kernel_optimize without a preceding successful capture.");
+    // Print options info before calling AclskOptimize for debugging
+    if (options != nullptr) {
+        std::cout << "[super_kernel_optimize] numOptions: " << options->numOptions << std::endl;
+        for (size_t i = 0; i < options->numOptions; ++i) {
+            const auto& opt = options->options[i];
+            uint32_t type = static_cast<uint32_t>(opt.optionType);
+            std::cout << "[super_kernel_optimize] option[" << i << "] type: " << type;
+            switch (opt.optionType) {
+                case aclskOptionType::PRELOAD_CODE:
+                    std::cout << " (PRELOAD_CODE), preloadMode: " << opt.preload.preloadMode;
+                    break;
+                case aclskOptionType::SPLIT_MODE:
+                    std::cout << " (SPLIT_MODE), splitCnt: " << opt.splitMode.splitCnt;
+                    break;
+                case aclskOptionType::STREAM_FUSION:
+                    std::cout << " (STREAM_FUSION), streamFusion: " << opt.streamFusion.streamFusion;
+                    break;
+                case aclskOptionType::DEBUG_DCCI_DISABLE_ON_KERNEL:
+                    std::cout << " (DEBUG_DCCI_DISABLE_ON_KERNEL), kernelCnt: " << opt.disableKernelDcci.kernelCnt;
+                    for (size_t j = 0; j < opt.disableKernelDcci.kernelCnt; ++j) {
+                        std::cout << ", kernel[" << j << "]: " << opt.disableKernelDcci.kernelNames[j];
+                    }
+                    break;
+                case aclskOptionType::DEBUG_SYNC_ALL:
+                    std::cout << " (DEBUG_SYNC_ALL), debugSyncAll: " << opt.debugSync.debugSyncAll;
+                    break;
+                case aclskOptionType::CONSTANT_CODEGEN:
+                    std::cout << " (CONSTANT_CODEGEN), enableConstant: " << opt.constantCodegen.enableConstant;
+                    break;
+                case aclskOptionType::AUTO_OP_PARALLEL:
+                    std::cout << " (AUTO_OP_PARALLEL), enableAutoOpParallel: " << opt.autoOpParallel.enableAutoOpParallel;
+                    break;
+                case aclskOptionType::DEBUG_DCCI_BEFORE_KERNEL_START:
+                    std::cout << " (DEBUG_DCCI_BEFORE_KERNEL_START), kernelCnt: " << opt.dcciBeforeKernelStart.kernelCnt;
+                    for (size_t j = 0; j < opt.dcciBeforeKernelStart.kernelCnt; ++j) {
+                        std::cout << ", kernel[" << j << "]: " << opt.dcciBeforeKernelStart.kernelNames[j];
+                    }
+                    break;
+                case aclskOptionType::DEBUG_OP_EXEC_TRACE:
+                    std::cout << " (DEBUG_OP_EXEC_TRACE), enableOpExecTrace: " << opt.debugOpExecTrace.enableOpExecTrace;
+                    break;
+                case aclskOptionType::DEBUG_CROSS_CORE_SYNC_CHECK:
+                    std::cout << " (DEBUG_CROSS_CORE_SYNC_CHECK), enableCrossCoreSyncCheck: " << opt.debugCrossCoreSyncCheck.enableCrossCoreSyncCheck;
+                    break;
+                case aclskOptionType::OPT_EXTEND_OPTION:
+                    std::cout << " (OPT_EXTEND_OPTION), value: " << opt.optExtend.value;
+                    break;
+                case aclskOptionType::DEBUG_EXTEND_OPTION:
+                    std::cout << " (DEBUG_EXTEND_OPTION), value: " << opt.debugExtend.value;
+                    break;
+                default:
+                    std::cout << " (UNKNOWN)";
+                    break;
+            }
+            std::cout << std::endl;
+        }
+    } else {
+        std::cout << "[super_kernel_optimize] options is nullptr" << std::endl;
+    }
     NPU_CHECK_ERROR(c10_npu::skapi::AclskOptimize(model_ri_, options));
 }
 

@@ -413,6 +413,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
                 constant_codegen (int) - Enables/disables constant code generation.
                 auto_op_parallel (int) - Enables/disables auto op parallel optimization.
                 opt_extend (str) - Extended optimization option string.
+                test_nono (str) - Test option with undefined type to verify AclskOptimize behavior.
 
             debug_options (optional):
                 debug_sync_all (int) - Enables debug synchronization for all operations.
@@ -451,6 +452,9 @@ class NPUGraph(torch_npu._C._NPUGraph):
                     'value_type': int
                 },
                 'opt_extend': {
+                    'value_type': str
+                },
+                'test_nono': {
                     'value_type': str
                 }
             },
