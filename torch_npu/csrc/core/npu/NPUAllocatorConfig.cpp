@@ -25,7 +25,7 @@ bool isDigit(std::string str)
     });
 }
 
-size_t CachingAllocatorConfig::parseMaxSplitSize(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
+size_t NPUAllocatorConfig::parseMaxSplitSize(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
     tokenizer.checkToken(++i, ":");
     if (++i < tokenizer.size()) {
@@ -43,7 +43,7 @@ size_t CachingAllocatorConfig::parseMaxSplitSize(const c10::CachingAllocator::Co
     return i;
 }
 
-size_t CachingAllocatorConfig::parseGarbageCollectionThreshold(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
+size_t NPUAllocatorConfig::parseGarbageCollectionThreshold(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
     tokenizer.checkToken(++i, ":");
     if (++i < tokenizer.size()) {
@@ -57,7 +57,7 @@ size_t CachingAllocatorConfig::parseGarbageCollectionThreshold(const c10::Cachin
     return i;
 }
 
-size_t CachingAllocatorConfig::parseExpandableSegments(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
+size_t NPUAllocatorConfig::parseExpandableSegments(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
     tokenizer.checkToken(++i, ":");
     if (++i < tokenizer.size()) {
@@ -81,7 +81,7 @@ size_t CachingAllocatorConfig::parseExpandableSegments(const c10::CachingAllocat
     return i;
 }
 
-size_t CachingAllocatorConfig::parsePinMemoryExpandableSegments(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
+size_t NPUAllocatorConfig::parsePinMemoryExpandableSegments(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
     tokenizer.checkToken(++i, ":");
     if (++i < tokenizer.size()) {
@@ -108,7 +108,7 @@ size_t CachingAllocatorConfig::parsePinMemoryExpandableSegments(const c10::Cachi
     return i;
 }
 
-size_t CachingAllocatorConfig::parsePinnedMemRegister(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
+size_t NPUAllocatorConfig::parsePinnedMemRegister(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
     tokenizer.checkToken(++i, ":");
     if (++i < tokenizer.size()) {
@@ -121,7 +121,7 @@ size_t CachingAllocatorConfig::parsePinnedMemRegister(const c10::CachingAllocato
     return i;
 }
 
-size_t CachingAllocatorConfig::parseAddrAlignSize(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
+size_t NPUAllocatorConfig::parseAddrAlignSize(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
     tokenizer.checkToken(++i, ":");
     if (++i < tokenizer.size()) {
@@ -142,7 +142,7 @@ size_t CachingAllocatorConfig::parseAddrAlignSize(const c10::CachingAllocator::C
     return i;
 }
 
-size_t CachingAllocatorConfig::parseMultiStreamLazyReclaim(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
+size_t NPUAllocatorConfig::parseMultiStreamLazyReclaim(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
     tokenizer.checkToken(++i, ":");
     if (++i < tokenizer.size()) {
@@ -155,7 +155,7 @@ size_t CachingAllocatorConfig::parseMultiStreamLazyReclaim(const c10::CachingAll
     return i;
 }
 
-size_t CachingAllocatorConfig::parsePageSize(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
+size_t NPUAllocatorConfig::parsePageSize(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
     TORCH_CHECK(i + 2 < tokenizer.size(), "page_size requires format 'page_size:1g'", OPS_ERROR(ErrCode::VALUE));
     tokenizer.checkToken(++i, ":");
@@ -168,7 +168,7 @@ size_t CachingAllocatorConfig::parsePageSize(const c10::CachingAllocator::Config
     return i;
 }
 
-size_t CachingAllocatorConfig::parseSegmentSizeMb(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
+size_t NPUAllocatorConfig::parseSegmentSizeMb(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
     tokenizer.checkToken(++i, ":");
     if (++i < tokenizer.size()) {
@@ -184,7 +184,7 @@ size_t CachingAllocatorConfig::parseSegmentSizeMb(const c10::CachingAllocator::C
     return i;
 }
 
-size_t CachingAllocatorConfig::parseRoundUpPower2Divisions(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
+size_t NPUAllocatorConfig::parseRoundUpPower2Divisions(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
     tokenizer.checkToken(++i, ":");
     TORCH_CHECK(i + 1 < tokenizer.size(), "Error, expecting roundup_power2_divisions value",
@@ -252,7 +252,7 @@ size_t CachingAllocatorConfig::parseRoundUpPower2Divisions(const c10::CachingAll
     return i;
 }
 
-size_t CachingAllocatorConfig::roundup_power2_divisions(size_t size)
+size_t NPUAllocatorConfig::roundup_power2_divisions(size_t size)
 {
     if (size == 0 || instance().m_roundup_power2_divisions.empty()) {
         return 0;
@@ -273,7 +273,7 @@ size_t CachingAllocatorConfig::roundup_power2_divisions(size_t size)
     return instance().m_roundup_power2_divisions[index];
 }
 
-void CachingAllocatorConfig::parseArgs(const std::string& env)
+void NPUAllocatorConfig::parseArgs(const std::string& env)
 {
     // Reset to default values each time
     m_max_split_size = std::numeric_limits<size_t>::max();
@@ -358,8 +358,8 @@ void CachingAllocatorConfig::parseArgs(const std::string& env)
         }
     }
 }
-// Register CachingAllocatorConfig as the main NPU allocator config parser
+// Register NPUAllocatorConfig as the main NPU allocator config parser
 // This hooks into the AcceleratorAllocatorConfig framework
-REGISTER_ALLOCATOR_CONFIG_PARSE_HOOK(CachingAllocatorConfig)
+REGISTER_ALLOCATOR_CONFIG_PARSE_HOOK(NPUAllocatorConfig)
 } // namespace NPUCachingAllocator
 } // namespace c10_npu

@@ -11,7 +11,7 @@
 namespace c10_npu {
 namespace NPUCachingAllocator {
 
-// Constants used by CachingAllocatorConfig
+// Constants used by NPUAllocatorConfig
 constexpr size_t kAlignRoundLarge = 16384;            // round up large allocs to 16 KB
 constexpr size_t kSmallBuffer = 2097152;              // "small" allocations are packed in 2 MiB blocks
 constexpr size_t kLargeBuffer = 20971520;             // "large" allocations may be packed in 20 MiB blocks
@@ -22,7 +22,7 @@ constexpr size_t kRoundUpPowerOfTwoStart = 1ULL << 20; // 1 MB
 constexpr size_t kRoundUpPowerOfTwoEnd = 1ULL << 36;   // 64 GB
 constexpr size_t kRoundUpPowerOfTwoIntervals = 16;
 
-class CachingAllocatorConfig {
+class NPUAllocatorConfig {
 public:
     static size_t max_split_size()
     {
@@ -80,10 +80,10 @@ public:
         return instance().m_pinned_reserve_segment_size_mb;
     }
 
-    static CachingAllocatorConfig &instance()
+    static NPUAllocatorConfig &instance()
     {
-        static CachingAllocatorConfig *s_instance = ([]() {
-            auto inst = new CachingAllocatorConfig();
+        static NPUAllocatorConfig *s_instance = ([]() {
+            auto inst = new NPUAllocatorConfig();
             auto env = c10::utils::get_env("PYTORCH_NPU_ALLOC_CONF");
             if (!env.has_value()) {
                 env = c10::utils::get_env("PYTORCH_ALLOC_CONF");
@@ -131,7 +131,7 @@ private:
     bool m_multi_stream_lazy_reclaim = false;
     size_t m_pinned_reserve_segment_size_mb{0};
 
-    CachingAllocatorConfig()
+    NPUAllocatorConfig()
         : m_max_split_size(std::numeric_limits<size_t>::max()),
           m_garbage_collection_threshold(0),
           m_expandable_segments(false),
