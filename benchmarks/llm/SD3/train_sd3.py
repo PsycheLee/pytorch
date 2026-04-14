@@ -1,5 +1,4 @@
 import os
-os.environ["ASCEND_RT_VISIBLE_DEVICES"] = "2"
 import sys
 import torch
 import torch.nn.functional as F
@@ -13,18 +12,18 @@ import numpy as np
 import argparse
 import logging
 
-torch.backends.cuda.enable_flash_sdp(False)
-torch.backends.cuda.enable_mem_efficient_sdp(False)
-torch.backends.cuda.enable_math_sdp(True)
+# torch.backends.cuda.enable_flash_sdp(False)
+# torch.backends.cuda.enable_mem_efficient_sdp(False)
+# torch.backends.cuda.enable_math_sdp(True)
 
 
 import torch_npu
 from torch_npu.contrib import transfer_to_npu
-
+os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
 from transformers import Trainer, TrainingArguments
 
 sys.path.append(str(Path(__file__).parent.parent)) 
-from utils import (
+from utils.utils import (
       TimingCallback, 
       get_profile,
       detect_device_type

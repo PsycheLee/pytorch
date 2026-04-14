@@ -1,0 +1,5 @@
+diffusers==0.37.0
+torchvision==0.21.0
+protobuf==6.33.5
+decorator==5.1.1
+scipy==1.13.1
