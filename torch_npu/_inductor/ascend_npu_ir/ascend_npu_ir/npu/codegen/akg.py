@@ -1,5 +1,5 @@
 from itertools import count
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 import os
 import sys
 import importlib
@@ -9,10 +9,7 @@ import tempfile
 import getpass
 import sympy
 import torch
-from torch._functorch.aot_autograd import (
-    get_aot_compilation_context,
-    set_model_name,
-)
+import torch_npu
 from torch._inductor import config, metrics
 from torch._inductor.codegen.common import IndentedBuffer
 from torch._inductor.codegen.simd import code_hash
@@ -73,6 +70,8 @@ class AkgCompiler:
         self.kernel = MlirKernel(kernel_meta)
         self.compile_success = False
         self.fallback_call = None
+        self._nc_input_indices = None  # type: Optional[List[int]]
+        self._nc_output_indices = None  # type: Optional[List[int]]
 
     def force_fallback(self, kernel_name: str) -> bool:
         k = self.kernel_name
@@ -92,7 +91,19 @@ class AkgCompiler:
             return
 
         try:
-            self.kernel.compile(input_mlir)
+            import torch_mlir
+            from torch_mlir import ir
+            from torch_mlir.compiler_utils import run_pipeline_with_repro_report
+
+            ctx = ir.Context()
+            torch_mlir.dialects.torch.register_dialect(ctx)
+            mlir_module = ir.Module.parse(input_mlir, context=ctx)
+            run_pipeline_with_repro_report(
+                mlir_module,
+                "builtin.module(torch-backend-to-linalg-on-tensors-backend-pipeline)",
+                "Lowering Torch Backend IR -> Linalg-on-Tensors Backend IR",
+            )
+            self.kernel.compile(str(mlir_module))
             self.compile_success = True
         except Exception as e:
             self.compile_success = False
@@ -102,14 +113,75 @@ class AkgCompiler:
                 f"AKG compile failed for {self.kernel_name}, "
                 f"fallback to FX. reason: {e}"
             )
-        
+
+    def _normalize_contiguous_args_like_mlir(
+        self, args: List[Any]
+    ) -> Tuple[List[Any], Optional[List[torch.Tensor]]]:
+        meta = self.kernel_meta or {}
+        num_outputs = int(meta.get("num_outputs") or 0)
+        num_call_functions = int(meta.get("num_call_functions") or 0)
+
+        if num_outputs < 0 or len(args) < num_outputs:
+            return args, None
+
+        num_inputs = len(args) - num_outputs
+
+        if self._nc_input_indices is None:
+            self._nc_input_indices = []
+            if num_call_functions > 0:
+                input_slice = args[:num_inputs] if num_outputs > 0 else args
+                for idx, arg in enumerate(input_slice):
+                    if not isinstance(arg, torch.Tensor) or arg.is_contiguous():
+                        continue
+                    args[idx] = arg.contiguous()
+                    self._nc_input_indices.append(idx)
+        else:
+            for idx in self._nc_input_indices:
+                if idx < len(args) and isinstance(args[idx], torch.Tensor):
+                    args[idx] = args[idx].contiguous()
+
+        original_outputs: Optional[List[torch.Tensor]] = None
+        if num_outputs == 0:
+            return args, None
+
+        if self._nc_output_indices is None:
+            self._nc_output_indices = []
+            original_outputs = []
+            for j, arg in enumerate(args[num_inputs:]):
+                if not isinstance(arg, torch.Tensor) or arg.is_contiguous():
+                    continue
+                contiguous_output = torch.empty(
+                    arg.shape, dtype=arg.dtype, device=arg.device
+                )
+                arg_idx = num_inputs + j
+                original_outputs.append(arg)
+                args[arg_idx] = contiguous_output
+                self._nc_output_indices.append(arg_idx)
+        else:
+            original_outputs = []
+            for idx in self._nc_output_indices:
+                contiguous_output = torch.empty(
+                    args[idx].shape, dtype=args[idx].dtype, device=args[idx].device
+                )
+                original_outputs.append(args[idx])
+                args[idx] = contiguous_output
+
+        return args, original_outputs
+
     def run(self, *args, **kwargs):
+        args_list = list(args)
+        args_list, original_outputs = self._normalize_contiguous_args_like_mlir(args_list)
+        run_tuple = tuple(args_list)
         if self.compile_success:
-            return self.kernel.run(*args, **kwargs)
+            ret = self.kernel.run(*run_tuple, **kwargs)
         else:
             if self.fallback_call is None:
                 raise RuntimeError("No valid fallback callable.")
-            return self.fallback_call(*args, **kwargs)
+            ret = self.fallback_call(*run_tuple, **kwargs)
+        if original_outputs and self._nc_output_indices:
+            for orig, idx in zip(original_outputs, self._nc_output_indices):
+                orig.copy_(args_list[idx])
+        return ret
 
     def _build_fx_fallback(self):
         cache_dir = ensure_cache_dir()
@@ -151,15 +223,6 @@ class AkgKernel(NpuMetaKernel):
     def get_mlir_output_type(self):
         return OutputType.RAW
 
-    def run_mlir_pipeline(self, mlir_module):
-        from torch_mlir.compiler_utils import run_pipeline_with_repro_report
-
-        run_pipeline_with_repro_report(
-            mlir_module,
-            "builtin.module(torch-backend-to-linalg-on-tensors-backend-pipeline)",
-            "Lowering Torch Backend IR -> Linalg-on-Tensors Backend IR",
-        )
-
     def call_kernel(self, name: str, node=None):
         wrapper = V.graph.wrapper_code
         call_args = self.get_call_args()
@@ -172,7 +235,7 @@ class AkgKernel(NpuMetaKernel):
 
 
 class AkgScheduling(NpuMetaScheduling):
-    kernel_type = AkgKernel
+    meta_kernel_type = AkgKernel
 
     def __init__(self, sched: Scheduler):
         super().__init__(sched)
@@ -211,6 +274,3 @@ class AkgScheduling(NpuMetaScheduling):
     def _handle_default_mode(self, compile_wrapper, src_code, name, subs_name, meta, wrapper, metadata_comment):
         
         self._handle_auto_fallback_mode(compile_wrapper, src_code, name, subs_name, meta, wrapper, metadata_comment)
-
-    def codegen_node_schedule(self, kernel_features, nodes):
-        return super().codegen_node_schedule(kernel_features, nodes)
