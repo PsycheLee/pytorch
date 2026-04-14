@@ -30,6 +30,10 @@ from ..utils import triton_support_ffts, NPU_ALIGN_BYTES
 if TYPE_CHECKING:
     from torch._inductor.graph import GraphLowering
 
+# follow triton-ascend implement
+DTYPE_TO_CPP[torch.bool] = "int32_t"
+DTYPE_TO_CPP[torch.float16] = "float"
+DTYPE_TO_CPP[torch.bfloat16] = "float"
 
 @dataclasses.dataclass
 class DeferredNpuTritonCallWrapper(DeferredTritonCallWrapper):
@@ -319,6 +323,9 @@ class CppWrapperNpu(CppWrapperGpu):
 
         return super().prepare_triton_kernel_call(new_call_args)
 
+    def align_cpp_attribute(self, attr):
+        return 4 if attr[0] != "*" and attr[-2:] != "64" else 8
+
     def codegen_tensor_item_npu(
         self, dtype: torch.dtype, tensor: str, scalar: str, indented_buffer=None
     ):
@@ -339,7 +346,8 @@ class CppWrapperNpu(CppWrapperGpu):
             writer.writeline(
                 f"AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_item_{dtype_str}({tensor}, &{scalar}));"
             )
-            struct_data = f"{DTYPE_TO_CPP[dtype]} {scalar} __attribute__((aligned(sizeof({DTYPE_TO_CPP[dtype]} ))));"
+            align_size = self.align_cpp_attribute(DTYPE_TO_CPP[dtype])
+            struct_data = f"{DTYPE_TO_CPP[dtype]} {scalar} __attribute__((aligned({align_size})));"
             arg_data = f"static_cast<{DTYPE_TO_CPP[dtype]}>({scalar})"
 
         return struct_data, arg_data
@@ -386,6 +394,9 @@ class CppWrapperNpu(CppWrapperGpu):
             "i16": "int16_t",
             "i32": "int32_t",
             "i64": "int64_t",
+            "u1": "uint32_t",
+            "u8": "uint8_t",
+            "u16": "uint16_t",
             "u32": "uint32_t",
             "u64": "uint64_t",
             "fp16": "float",
@@ -405,7 +416,7 @@ class CppWrapperNpu(CppWrapperGpu):
             # ignore nvTmaDesc, as host-side TMA descriptors need
             # to be passed to the compiled Triton kernel by value
             if isinstance(arg_type, UnwrapUnspecArg) and arg_signature != "nvTmaDesc":
-                self.codegen_tensor_item_npu(
+                struct_data, arg_data = self.codegen_tensor_item_npu(
                     arg_type.dtype,
                     arg,
                     var_name,
@@ -421,9 +432,9 @@ class CppWrapperNpu(CppWrapperGpu):
                 struct_data = f"void* {var_name} __attribute__((aligned(8)));"
                 arg_data = f"static_cast<void*>({var_name})"
             elif arg_type in (sympy.Integer, int):
-                code.writeline(f"int64_t {var_name} = {cexpr(arg)};")
-                struct_data = f"int64_t {var_name} __attribute__((aligned(8)));"
-                arg_data = f"static_cast<int64_t>({var_name})"
+                code.writeline(f"int32_t {var_name} = {cexpr(arg)};")
+                struct_data = f"int32_t {var_name} __attribute__((aligned(4)));"
+                arg_data = f"static_cast<int32_t>({var_name})"
             elif arg_type in (sympy.Float, float):
                 code.writeline(f"float {var_name} = {cexpr(arg)};")
                 struct_data = f"float {var_name} __attribute__((aligned(4)));"
@@ -439,7 +450,8 @@ class CppWrapperNpu(CppWrapperGpu):
                 code.writeline(
                     f"{signature2dtype[arg_signature]} {var_name} = {cexpr(arg)};"
                 )
-                struct_data = f"{signature2dtype[arg_signature]} {var_name} __attribute__((aligned(sizeof({signature2dtype[arg_signature]}))));"
+                align_size = self.align_cpp_attribute(signature2dtype[arg_signature])
+                struct_data = f"{signature2dtype[arg_signature]} {var_name} __attribute__((aligned({align_size})));"
                 arg_data = f"static_cast<{signature2dtype[arg_signature]}>({var_name})"
             else:
                 raise TypeError("Infer arg_type to cpp failed!")
