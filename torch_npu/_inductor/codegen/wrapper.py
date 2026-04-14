@@ -22,49 +22,19 @@ from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
 from torch_npu._inductor.npu_triton_heuristics import PrecomputedGridNpu, user_autotune_npu
 
 
-class NPUWrapperCodeGen(PythonWrapperCodegen):
-    def __init__(self):
-        super().__init__()
+class _NPUKernelCodegenMixin:
+    """
+    NPU-specific cross-cutting overrides that both the main wrapper and the
+    partition subgraph wrapper must apply. The mixin is not meant to be
+    instantiated on its own; it is mixed into NPUWrapperCodeGen and
+    NPUSubgraphWrapperCodegen as a base class.
 
-    @staticmethod
-    def create(
-        is_subgraph: bool,
-        subgraph_name: str,
-        parent_wrapper: PythonWrapperCodegen,
-        partition_signatures: Optional[GraphPartitionSignature] = None,
-    ):
-        if is_subgraph:
-            return SubgraphPythonWrapperCodegen(subgraph_name, parent_wrapper, partition_signatures)
-        return NPUWrapperCodeGen()
-
-    def write_header(self) -> None:
-        super().write_header()
-        self.imports.splice(
-            f"""
-                import torch_npu
-            """,
-            strip=True,
-        )
-
-    @cache_on_self
-    def write_triton_header_once(self) -> None:
-        import_str = f"""
-            import triton
-            import triton.language as tl
-            from {triton_heuristics.__name__} import start_graph, end_graph
-            import torch_npu
-            has_initialized = False
-            """
-        if config.triton.autotune_at_compile_time:
-            self.kernel_autotune_calls.splice(import_str)
-            self.kernel_autotune_calls.writeline(
-                V.graph.device_ops.import_get_raw_stream_as("get_raw_stream")
-            )
-        if not V.graph.cpp_wrapper:
-            self.imports.splice(import_str, strip=True)
-            self.imports.writeline(
-                V.graph.device_ops.import_get_raw_stream_as("get_raw_stream")
-            )
+    Via cooperative multiple inheritance (super()), a single implementation
+    works for both the main graph wrapper and the subgraph wrapper. This
+    avoids code duplication and prevents main-wrapper-only logic
+    (AOT debug / aclnn initialization / whole-graph benchmark harness, etc.)
+    from leaking into subgraphs.
+    """
 
     # generate numel expr for range_tree_node
     def generate_node_numel_expr(self, kernel_name: str, node, numel_expr):
@@ -97,6 +67,82 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
     def get_next_kernel_suffix(self) -> str:
         iter_val = copy.copy(self._names_iter)
         return f"{next(iter_val)}"
+
+    def define_kernel(
+        self,
+        kernel_name: str,
+        kernel_body: str,
+        metadata: Optional[str] = None,
+        gpu: bool = True,
+        cpp_definition: Optional[str] = None,
+    ):
+        # Override the parent logic: replace triton_heuristics.user_autotune with
+        # npu_triton_heuristics.user_autotune_npu, and replace PrecomputedGrid with
+        # PrecomputedGridNpu, to adapt to the NPU device and avoid core dump errors.
+        if "user_autotune" in kernel_body and "user_autotune_npu" not in kernel_body:
+            kernel_body = kernel_body.replace(
+                "triton_heuristics.user_autotune(",
+                "npu_triton_heuristics.user_autotune_npu("
+            )
+            kernel_body = kernel_body.replace(
+                "PrecomputedGrid",
+                "PrecomputedGridNpu"
+            )
+            kernel_body = kernel_body.replace(
+                "FixedGrid",
+                "FixedGridNpu"
+            )
+            # import headers related to npu_triton_heuristics
+            kernel_body = kernel_body.replace(
+                "'''\n",
+                "'''\n" + NPUIndexTritonKernel.gen_triton_ext_imports() + "\n"
+            )
+        super().define_kernel(kernel_name, kernel_body, metadata, gpu, cpp_definition)
+
+
+class NPUWrapperCodeGen(_NPUKernelCodegenMixin, PythonWrapperCodegen):
+    def __init__(self):
+        super().__init__()
+
+    @staticmethod
+    def create(
+        is_subgraph: bool,
+        subgraph_name: str,
+        parent_wrapper: PythonWrapperCodegen,
+        partition_signatures: Optional[GraphPartitionSignature] = None,
+    ):
+        if is_subgraph:
+            return NPUSubgraphWrapperCodegen(subgraph_name, parent_wrapper, partition_signatures)
+        return NPUWrapperCodeGen()
+
+    def write_header(self) -> None:
+        super().write_header()
+        self.imports.splice(
+            f"""
+                import torch_npu
+            """,
+            strip=True,
+        )
+
+    @cache_on_self
+    def write_triton_header_once(self) -> None:
+        import_str = f"""
+            import triton
+            import triton.language as tl
+            from {triton_heuristics.__name__} import start_graph, end_graph
+            import torch_npu
+            has_initialized = False
+            """
+        if config.triton.autotune_at_compile_time:
+            self.kernel_autotune_calls.splice(import_str)
+            self.kernel_autotune_calls.writeline(
+                V.graph.device_ops.import_get_raw_stream_as("get_raw_stream")
+            )
+        if not V.graph.cpp_wrapper:
+            self.imports.splice(import_str, strip=True)
+            self.imports.writeline(
+                V.graph.device_ops.import_get_raw_stream_as("get_raw_stream")
+            )
 
     def add_benchmark_harness(self, output):
         """
@@ -274,32 +320,22 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
                 self.wrapper_call.writeline('static_kernel_compiler.__exit__(*exc_info)')
         super().generate_return(output_refs)
 
-    def define_kernel(
-        self,
-        kernel_name: str,
-        kernel_body: str,
-        metadata: Optional[str] = None,
-        gpu: bool = True,
-        cpp_definition: Optional[str] = None,
-    ):
-        # 重写父类逻辑，将triton_heuristics.user_autotune替换为npu_triton_heuristics.user_autotune_npu，
-        # 将PrecomputedGrid替换为PrecomputedGridNpu，以适配NPU设备，避免core dump错误。
-        if "user_autotune" in kernel_body and "user_autotune_npu" not in kernel_body:
-            kernel_body = kernel_body.replace(
-                "triton_heuristics.user_autotune(",
-                "npu_triton_heuristics.user_autotune_npu("
-            )
-            kernel_body = kernel_body.replace(
-                "PrecomputedGrid",
-                "PrecomputedGridNpu"
-            )
-            kernel_body = kernel_body.replace(
-                "FixedGrid",
-                "FixedGridNpu"
-            )
-            #import npu_triton_heuristicsd相关头文件
-            kernel_body = kernel_body.replace(
-                "'''\n",
-                "'''\n" + NPUIndexTritonKernel.gen_triton_ext_imports() + "\n"
-            )
-        super().define_kernel(kernel_name, kernel_body, metadata, gpu, cpp_definition)
+class NPUSubgraphWrapperCodegen(_NPUKernelCodegenMixin, SubgraphPythonWrapperCodegen):
+    """
+    Partition subgraph wrapper for NPU.
+
+    Inherits NPU kernel codegen specializations (define_kernel, numel_expr,
+    make_buffer_free, codegen_input_size_asserts) via _NPUKernelCodegenMixin,
+    so user Triton kernels inside a partition subgraph get the NPU-flavored
+    user_autotune_npu / FixedGridNpu rewrite instead of the upstream default.
+
+    Also overrides get_next_kernel_suffix to delegate to parent_wrapper,
+    matching the upstream next_kernel_suffix strategy - otherwise the
+    "peek" counter in the subgraph would diverge from the "consume" counter
+    (which upstream already delegates to parent), producing mismatched
+    kernel names between the kernel body placeholders and the real registered
+    function name.
+    """
+
+    def get_next_kernel_suffix(self) -> str:
+        return self.parent_wrapper.get_next_kernel_suffix()
