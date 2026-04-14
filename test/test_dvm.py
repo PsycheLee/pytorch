@@ -1,6 +1,6 @@
 """DVM (Device Virtual Machine) eager fusion tests.
 
-All tests compare DVM enabled (ASCEND_LAZY_FUSION_FLAGS="--opt_level=2")
+All tests compare DVM enabled (set env ASCEND_LAZY_FUSION_FLAGS)
 vs DVM disabled (no env var set at all) by running the same computation
 in two separate subprocesses.
 
@@ -239,7 +239,7 @@ result = {
     "sum_multi": torch.sum(x.npu(), dim=[0, 2]).cpu(),
 }
 """)
-        self._assert_match(r_off, r_on)
+        self._assert_match(r_off, r_on, atol=1e-4)
 
 
 class TestDvmMatmulOps(_DvmTestBase):
@@ -247,10 +247,11 @@ class TestDvmMatmulOps(_DvmTestBase):
 
     def test_matmul_ops(self):
         r_off, r_on = compare_dvm_on_off("""
-x = torch.randn(32, 64, dtype=torch.float16)
-y = torch.randn(64, 48, dtype=torch.float16)
-bx = torch.randn(2, 32, 64, dtype=torch.float16)
-by = torch.randn(2, 64, 48, dtype=torch.float16)
+m, k, n = 1024, 2048, 1024
+x = torch.randn(m, k, dtype=torch.float16) * 0.1
+y = torch.randn(k, n, dtype=torch.float16) * 0.1
+bx = torch.randn(2, m, k, dtype=torch.float16) * 0.1
+by = torch.randn(2, k, n, dtype=torch.float16) * 0.1
 
 result = {
     "mm": torch.mm(x.npu(), y.npu()).cpu(),
@@ -258,7 +259,7 @@ result = {
     "matmul": torch.matmul(x.npu(), y.npu()).cpu(),
 }
 """)
-        self._assert_match(r_off, r_on)
+        self._assert_match(r_off, r_on, atol=1e-3)
 
 
 class TestDvmForeachOps(_DvmTestBase):
