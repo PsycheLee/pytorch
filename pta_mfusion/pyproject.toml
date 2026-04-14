@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pta_mfusion"
+version = "1.0"
+description = "PTA MFusion utilities based on Torch-MLIR"
+license = "Apache-2.0"
+authors = [{name = "MFusion Team", email = "mfusion-team@example.com"}]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+]
+keywords = ["mlir", "torch-mlir", "compiler"]
+requires-python = ">=3.9"
+dependencies = []
+
+[tool.setuptools]
+package-dir = {"" = "python"}
+packages = ["pta_mfusion"]
+

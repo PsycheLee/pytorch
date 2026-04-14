@@ -10,6 +10,10 @@ os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
 from .codegen.common import patch_get_device_op_overrides
 patch_get_device_op_overrides()
 
+# Prevent RecursionError when formatting LoweringException for huge output tuples (e.g. many permute nodes).
+from .safe_inductor_exc import apply_safe_operator_str_patch_if_enabled
+apply_safe_operator_str_patch_if_enabled()
+
 if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
     try:
         import torch_mlir
@@ -21,7 +25,9 @@ if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
     
 elif os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'dvm':
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
-    from .dvm import mlir_fusion
+    # dvm/mlir_fusion patches NpuMlirKernel/NpuMlirScheduling so fused regions emit
+    # dvm_* kernels with @dvm.kernel in output_code.
+    from .dvm import mlir_fusion as _dvm_mlir_fusion  # noqa: F401
 else:
     import os
 
