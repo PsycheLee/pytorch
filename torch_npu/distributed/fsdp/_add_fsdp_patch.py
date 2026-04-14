@@ -70,13 +70,6 @@ class FSDPMemCache:
 _fsdp_mem_cache = FSDPMemCache()
 
 
-def _flat_buffer_disabled() -> bool:
-    value = os.environ.get("TORCH_NPU_FSDP_FLAT_DISABLE")
-    if value is None:
-        return False
-    return value.lower() not in ("", "0", "false", "off", "no")
-
-
 def _patched_finalize_backward(self):
     self._wait_for_post_backward()
     for fsdp_param in self.fsdp_params:
@@ -236,8 +229,6 @@ def _can_init_flat_buffer(
 ) -> bool:
     if param_group is None:
         return False
-    if _flat_buffer_disabled():
-        return False
     if not getattr(param_group, "_use_flat_param_buffer", False):
         return False
     if compiled_autograd_enabled():
@@ -296,11 +287,6 @@ def _is_flat_buffer_ready(param_group: FSDPParamGroup) -> bool:
         return False
     if param_group._flat_total_numel != param_group._flat_param_buffer.numel():
         return False
-    if (
-        param_group._flat_cast_buffer is not None
-        and param_group._flat_cast_buffer.numel() != param_group._flat_total_numel
-    ):
-        return False
     return True
 
 
@@ -341,14 +327,7 @@ def _init_flat_buffer(param_group: FSDPParamGroup) -> bool:
         )
         offset += numel
 
-    flat_cast_buffer = None
-    if flat_input_dtype != flat_orig_dtype:
-        flat_cast_buffer = torch.empty(
-            flat_total_numel, dtype=flat_input_dtype, device=param_group.device
-        )
-
     param_group._flat_param_buffer = flat_buffer
-    param_group._flat_cast_buffer = flat_cast_buffer
     param_group._flat_numels = flat_numels
     param_group._flat_total_numel = flat_total_numel
     param_group._flat_input_dtype = flat_input_dtype
@@ -390,6 +369,28 @@ def _get_flat_all_gather_metadata(
     )
 
 
+def _get_flat_direct_input(
+    param_group: FSDPParamGroup,
+    dtype: torch.dtype,
+) -> torch.Tensor:
+    flat_src = param_group._flat_param_buffer
+    if flat_src is None:
+        raise AssertionError("Expected flat_param_buffer for direct-input all-gather")
+    if flat_src.dtype == dtype:
+        return flat_src
+    flat_cast_buffer = param_group._flat_cast_buffer
+    if (
+        flat_cast_buffer is None
+        or flat_cast_buffer.dtype != dtype
+        or flat_cast_buffer.device != flat_src.device
+        or flat_cast_buffer.numel() != flat_src.numel()
+    ):
+        flat_cast_buffer = torch.empty_like(flat_src, dtype=dtype, device=flat_src.device)
+        param_group._flat_cast_buffer = flat_cast_buffer
+    flat_cast_buffer.copy_(flat_src, non_blocking=True)
+    return flat_cast_buffer
+
+
 def _patched_reset_sharded_param(original_func):
     def wrapper(self, *args, **kwargs):
         original_func(self, *args, **kwargs)
@@ -399,7 +400,7 @@ def _patched_reset_sharded_param(original_func):
 
 
 @torch.no_grad()
-def _patched_foreach_all_gather(
+def _patched_foreach_all_gather1(
     fsdp_params: list[FSDPParam],
     group: dist.ProcessGroup,
     async_op: bool,
@@ -426,11 +427,6 @@ def _patched_foreach_all_gather(
                 inp_split_sizes,
                 all_gather_input_numel,
             ) = _get_flat_all_gather_metadata(param_group)
-            flat_input = param_group._flat_param_buffer
-            if param_group._flat_cast_buffer is not None:
-                param_group._flat_cast_buffer.copy_(flat_input, non_blocking=True)
-                flat_input = param_group._flat_cast_buffer
-            all_gather_inputs = list(torch.split(flat_input, inp_split_sizes))
         else:
             param_all_gather_inputs = _fsdp_collectives._get_param_all_gather_inputs(fsdp_params)
             (
@@ -449,14 +445,179 @@ def _patched_foreach_all_gather(
         all_gather_output = all_gather_comm.allocate(
             (all_gather_input_numel * world_size,), dtype=dtype, device=device
         )
-        all_gather_input, all_gather_output = torch.ops.fsdp.all_gather_copy_in(
-            all_gather_inputs,
-            all_gather_output,
-            inp_split_sizes,
-            all_gather_input_numel,
-            rank,
+        if flat_buffer_ready:
+            all_gather_inputs = list(torch.split(param_group._flat_param_buffer, inp_split_sizes))
+            all_gather_input, all_gather_output = torch.ops.fsdp.all_gather_copy_in(
+                all_gather_inputs,
+                all_gather_output,
+                inp_split_sizes,
+                all_gather_input_numel,
+                rank,
+            )
+            del all_gather_inputs
+        else:
+            all_gather_input, all_gather_output = torch.ops.fsdp.all_gather_copy_in(
+                all_gather_inputs,
+                all_gather_output,
+                inp_split_sizes,
+                all_gather_input_numel,
+                rank,
+            )
+            del param_all_gather_inputs
+    all_gather_stream.wait_stream(all_gather_copy_in_stream)
+    with device_handle.stream(all_gather_stream):
+        all_gather_work = all_gather_comm(
+            output_tensor=all_gather_output,
+            input_tensor=all_gather_input,
+            group=group,
+            async_op=async_op,
         )
-        if not flat_buffer_ready:
+        all_gather_event = all_gather_stream.record_event()
+        return _fsdp_collectives.AllGatherResult(
+            all_gather_output,
+            all_gather_event,
+            all_gather_work,
+            param_all_gather_input_dtypes,
+            param_all_gather_input_numels,
+            inp_split_sizes,
+        )
+
+
+@torch.no_grad()
+def _patched_foreach_all_gather2(
+    fsdp_params: list[FSDPParam],
+    group: dist.ProcessGroup,
+    async_op: bool,
+    all_gather_copy_in_stream: torch.Stream,
+    all_gather_stream: torch.Stream,
+    device: torch.device,
+    all_gather_comm,
+):
+    world_size, rank = group.size(), group.rank()
+    device_handle = _fsdp_collectives._get_device_handle(device.type)
+    with device_handle.stream(all_gather_copy_in_stream):
+        param_group = _get_flat_owner(fsdp_params)
+        flat_buffer_ready, _ = _ensure_flat_buffer(param_group)
+        if flat_buffer_ready:
+            if param_group is None or param_group._flat_param_buffer is None:
+                raise AssertionError("Expected flat buffer owner and buffer for flat all-gather")
+            if param_group._flat_ready_event is not None:
+                all_gather_copy_in_stream.wait_event(param_group._flat_ready_event)
+                param_group._flat_ready_event = None
+            (
+                param_all_gather_input_dtypes,
+                param_all_gather_input_numels,
+                dtype,
+                inp_split_sizes,
+                all_gather_input_numel,
+            ) = _get_flat_all_gather_metadata(param_group)
+        else:
+            param_all_gather_inputs = _fsdp_collectives._get_param_all_gather_inputs(fsdp_params)
+            (
+                param_all_gather_input_dtypes,
+                param_all_gather_input_numels,
+                dtype,
+            ) = _fsdp_collectives._get_all_gather_input_metadatas(param_all_gather_inputs)
+            if dtype == torch.uint8:
+                all_gather_inputs = [
+                    t.view(torch.uint8) for ts in param_all_gather_inputs for t in ts
+                ]
+            else:
+                all_gather_inputs = [*chain.from_iterable(param_all_gather_inputs)]
+            inp_split_sizes = [t.numel() for t in all_gather_inputs]
+            all_gather_input_numel = sum(inp_split_sizes)
+        all_gather_output = all_gather_comm.allocate(
+            (all_gather_input_numel * world_size,), dtype=dtype, device=device
+        )
+        if flat_buffer_ready:
+            all_gather_input = all_gather_output.narrow(
+                0, all_gather_input_numel * rank, all_gather_input_numel
+            )
+            all_gather_input.copy_(param_group._flat_param_buffer, non_blocking=True)
+        else:
+            all_gather_input, all_gather_output = torch.ops.fsdp.all_gather_copy_in(
+                all_gather_inputs,
+                all_gather_output,
+                inp_split_sizes,
+                all_gather_input_numel,
+                rank,
+            )
+            del param_all_gather_inputs
+    all_gather_stream.wait_stream(all_gather_copy_in_stream)
+    with device_handle.stream(all_gather_stream):
+        all_gather_work = all_gather_comm(
+            output_tensor=all_gather_output,
+            input_tensor=all_gather_input,
+            group=group,
+            async_op=async_op,
+        )
+        all_gather_event = all_gather_stream.record_event()
+        return _fsdp_collectives.AllGatherResult(
+            all_gather_output,
+            all_gather_event,
+            all_gather_work,
+            param_all_gather_input_dtypes,
+            param_all_gather_input_numels,
+            inp_split_sizes,
+        )
+
+
+@torch.no_grad()
+def _patched_foreach_all_gather3(
+    fsdp_params: list[FSDPParam],
+    group: dist.ProcessGroup,
+    async_op: bool,
+    all_gather_copy_in_stream: torch.Stream,
+    all_gather_stream: torch.Stream,
+    device: torch.device,
+    all_gather_comm,
+):
+    world_size, rank = group.size(), group.rank()
+    device_handle = _fsdp_collectives._get_device_handle(device.type)
+    with device_handle.stream(all_gather_copy_in_stream):
+        param_group = _get_flat_owner(fsdp_params)
+        flat_buffer_ready, _ = _ensure_flat_buffer(param_group)
+        if flat_buffer_ready:
+            if param_group is None or param_group._flat_param_buffer is None:
+                raise AssertionError("Expected flat buffer owner and buffer for flat all-gather")
+            if param_group._flat_ready_event is not None:
+                all_gather_copy_in_stream.wait_event(param_group._flat_ready_event)
+                param_group._flat_ready_event = None
+            (
+                param_all_gather_input_dtypes,
+                param_all_gather_input_numels,
+                dtype,
+                inp_split_sizes,
+                all_gather_input_numel,
+            ) = _get_flat_all_gather_metadata(param_group)
+        else:
+            param_all_gather_inputs = _fsdp_collectives._get_param_all_gather_inputs(fsdp_params)
+            (
+                param_all_gather_input_dtypes,
+                param_all_gather_input_numels,
+                dtype,
+            ) = _fsdp_collectives._get_all_gather_input_metadatas(param_all_gather_inputs)
+            if dtype == torch.uint8:
+                all_gather_inputs = [
+                    t.view(torch.uint8) for ts in param_all_gather_inputs for t in ts
+                ]
+            else:
+                all_gather_inputs = [*chain.from_iterable(param_all_gather_inputs)]
+            inp_split_sizes = [t.numel() for t in all_gather_inputs]
+            all_gather_input_numel = sum(inp_split_sizes)
+        all_gather_output = all_gather_comm.allocate(
+            (all_gather_input_numel * world_size,), dtype=dtype, device=device
+        )
+        if flat_buffer_ready:
+            all_gather_input = _get_flat_direct_input(param_group, dtype)
+        else:
+            all_gather_input, all_gather_output = torch.ops.fsdp.all_gather_copy_in(
+                all_gather_inputs,
+                all_gather_output,
+                inp_split_sizes,
+                all_gather_input_numel,
+                rank,
+            )
             del param_all_gather_inputs
     all_gather_stream.wait_stream(all_gather_copy_in_stream)
     with device_handle.stream(all_gather_stream):
@@ -604,12 +765,13 @@ def _apply_fsdp_enhance_patch():
     _fsdp_collectives.DefaultReduceScatter.allocate = _patched_reduce_scatter_allocate
     origin_foreach_reduce = _fsdp_collectives.foreach_reduce
     _fsdp_collectives.foreach_reduce = _patched_foreach_reduce(origin_foreach_reduce)
-    _fsdp_collectives.foreach_all_gather = _patched_foreach_all_gather
+    # Switch to _patched_foreach_all_gather1/2/3 here when benchmarking.
+    _fsdp_collectives.foreach_all_gather = _patched_foreach_all_gather2
     # _fsdp_param_group imported these functions before patching
     _fsdp_param_group.DefaultAllGather.allocate = _patched_all_gather_allocate
     _fsdp_param_group.DefaultReduceScatter.allocate = _patched_reduce_scatter_allocate
     _fsdp_param_group.foreach_reduce = _patched_foreach_reduce(origin_foreach_reduce)
-    _fsdp_param_group.foreach_all_gather = _patched_foreach_all_gather
+    _fsdp_param_group.foreach_all_gather = _patched_foreach_all_gather2
 
 
     # optimize communication, e.g. removing redundant all-gather when recomputing in backward
