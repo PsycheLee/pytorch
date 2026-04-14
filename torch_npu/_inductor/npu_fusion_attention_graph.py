@@ -21,6 +21,61 @@ npu_def.define(
     "npu_fa_backward(Tensor query, Tensor key, Tensor value, Tensor dy, int head_num, str input_layout, *, Tensor? pse=None, Tensor? padding_mask=None, Tensor? atten_mask=None, Tensor? softmax_max=None, Tensor? softmax_sum=None, Tensor? softmax_in=None, Tensor? attention_in=None, float scale_value=1., float keep_prob=1., int pre_tockens=2147483647, int next_tockens=2147483647, int inner_precise=0, Tensor? seed=None, Tensor? offset=None, Tensor? numels=None, int[]? prefix=None, int[]? actual_seq_qlen=None, int[]? actual_seq_kvlen=None, int sparse_mode=0, bool gen_mask_parallel=True, bool sync=False, str softmax_layout=\"\", Tensor? sink=None) -> (Tensor, Tensor, Tensor, Tensor, Tensor)")
 
 
+def should_fallback_to_eager(input_layout, keep_prob):
+    """
+    Determine if FA should fallback to eager mode instead of ACLgraph.
+    
+    Rules:
+    - BNSD: always support ACLgraph
+    - TND + keep_prob < 1: fallback (Dropout with dynamic seq length)
+    - TND + keep_prob == 0: fallback (boundary case, not meaningful)
+    - TND + keep_prob == 1.0: can support (no Dropout)
+    
+    Args:
+        input_layout: "BNSD" or "TND"
+        keep_prob: Dropout keep probability
+    
+    Returns:
+        True if should fallback to eager, False otherwise
+    """
+    if input_layout == "BNSD":
+        return False  # BNSD always supports ACLgraph
+    
+    # TND layout
+    if keep_prob >= 0 and keep_prob < 1:
+        # Dropout enabled or boundary case
+        return True  # Fallback to eager
+    
+    return False  # TND without Dropout can use ACLgraph
+
+
+def check_aclgraph_support_for_fa(input_layout, keep_prob):
+    """
+    Check if FA can be captured in ACLgraph.
+    If not supported, raise informative error.
+    
+    This is called when user directly uses ACLgraph atomic interface.
+    
+    Args:
+        input_layout: "BNSD" or "TND"
+        keep_prob: Dropout keep probability
+    
+    Raises:
+        NotImplementedError: If TND + Dropout is used in ACLgraph
+    """
+    if should_fallback_to_eager(input_layout, keep_prob):
+        raise NotImplementedError(
+            f"TND layout with Dropout (keep_prob={keep_prob}) is not supported in ACLgraph. "
+            f"Reason: Dynamic actual_seq_length causes memory allocation issues in ACLgraph "
+            f"(memory would need to be allocated for max sequence length, causing 2-4x memory increase).\n"
+            f"Solution: Use torch.compile with graph partition, which will automatically "
+            f"fallback FA to eager mode while other ops still sink to ACLgraph.\n"
+            f"Example:\n"
+            f"  model = torch.compile(model, backend='npugraphs')\n"
+            f"  # FA will be automatically partitioned and executed in eager mode"
+        )
+
+
 @impl(npu_lib, "npu_fa")
 def npu_fa(*args, **kwargs):
     if len(args) > 8:
@@ -180,6 +235,22 @@ def register_fa_pass(input_device: Optional[torch.device] = None):
         counters["inductor"]["fuse_attention"] += 1
         head_num = query.size(2)
         input_layout = "BNSD"
+        keep_prob = 1.0 - dropout_p
+        
+        # NOTE: Currently always False because inductor pattern matcher only produces BNSD patterns.
+        # TND + Dropout flows through GraphDispatchMode path (prepare_capture), not this inductor path.
+        # This check is kept for future-proofing when TND patterns are added to inductor.
+        if should_fallback_to_eager(input_layout, keep_prob):
+            # Fallback: don't fuse, let it run in eager mode
+            # Return original pattern output
+            q = query.permute(0, 2, 1, 3)
+            k = key.permute(0, 2, 1, 3)
+            v = value.permute(0, 2, 1, 3)
+            return torch.nn.functional.dropout(
+                torch.matmul(q, k.transpose(-2, -1)).div(inv_scale_factor).softmax(dim=-1),
+                p=dropout_p,
+            ).matmul(v)
+        
         return torch_npu.npu_fusion_attention_graph(
             query.transpose(1, 2),
             key.transpose(1, 2),
@@ -189,7 +260,7 @@ def register_fa_pass(input_device: Optional[torch.device] = None):
             None,
             atten_mask=None,
             scale=inv_scale_factor,
-            keep_prob=1.0 - dropout_p,
+            keep_prob=keep_prob,
         )[0]
 
     def _get_sfdp_patterns():
