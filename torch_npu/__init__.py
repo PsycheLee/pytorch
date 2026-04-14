@@ -320,6 +320,16 @@ if 'TORCH_NPU_SANITIZER' in os.environ:
 # register npu device op overrides for inductor
 _inductor_register_device_op_overrides()
 
+# Define _validate_device for NPU flex_attention support
+def _validate_device(query, key, value):
+    return
+
+try:
+    from torch.nn.attention import flex_attention
+    flex_attention._validate_device = _validate_device
+except Exception:
+    pass
+
 # Support stream into Dynamo charts
 _patch_npu_trace_rules()
 
