@@ -17,11 +17,12 @@ from torch._inductor.codegen.common import BackendFeature
 from torch._inductor.virtualized import ops, OpsValue, V
 from torch._inductor.utils import ir_dataclass
 from torch._inductor import lowering
+from torch._inductor import config
 from sympy import Expr, Integer, Symbol
 from typing_extensions import Never
 
 from torch.utils._sympy.functions import Identity
-from torch_npu._inductor import config
+from torch_npu._inductor import npu_config
 
 
 def patch_fallback_kernel_codegen():
@@ -86,12 +87,12 @@ class ConcatKernel(NopKernel):
         else:
             from torch_npu._inductor.codegen.triton_utils import get_byte_per_numel
 
-            max_numel_in_per_kernel = config.max_cat_size_in_per_kernel // get_byte_per_numel(inputs[0].get_dtype())
+            max_numel_in_per_kernel = npu_config.max_cat_size_in_per_kernel // get_byte_per_numel(inputs[0].get_dtype())
             input_sub = []
             prev = 0
             for i, inp in enumerate(inputs):
                 input_sub.append(inp)
-                if i == len(inputs) - 1 or offsets_end[i + 1] - offsets_start[prev] > max_numel_in_per_kernel or i - prev + 1 >= config.max_cat_count_in_per_kernel:
+                if i == len(inputs) - 1 or offsets_end[i + 1] - offsets_start[prev] > max_numel_in_per_kernel or i - prev + 1 >= npu_config.max_cat_count_in_per_kernel:
                     input_buffer = cls.realize_into(input_sub, SliceView.create(
                         kernel, dim, offsets_start[prev], offsets_end[i], clamp=False
                     ), dim)
@@ -151,7 +152,7 @@ class ConcatKernel(NopKernel):
 
         input_strides = [inp.get_stride()[dim - 1] == output_size[dim] for inp in inputs if inp.maybe_get_stride() is not None]
         is_split_inputs = input_strides and all(input_strides)
-        if config.use_store_in_cat or is_split_inputs:
+        if npu_config.use_store_in_cat or is_split_inputs:
             pw = ConcatOutputKernel.create(
                 device=inputs[0].get_device(),
                 dtype=inputs[0].get_dtype(),
