@@ -65,8 +65,13 @@ class mstx:
             return 0
         if stream:
             if isinstance(stream, torch_npu.npu.streams.Stream):
-                stream = stream.npu_stream
-                return torch_npu._C._mstx._range_start(message, stream, domain)
+                # stream = stream.npu_stream
+                # return torch_npu._C._mstx._range_start(message, stream, domain)
+                return torch_npu._C._mstx._range_start(message=message,
+                                                       stream_id=stream.stream_id,
+                                                       device_index=stream.device_index,
+                                                       device_type=stream.device_type,
+                                                       domain=domain)
             else:
                 warnings.warn("Invalid stream for mstx.range_start func. Please input valid stream.")
                 return 0
