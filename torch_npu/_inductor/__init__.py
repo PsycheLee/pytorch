@@ -61,7 +61,6 @@ else:
         patch_device_supports_tma,
         patch_get_first_incompatible_cudagraph_node,
         patch_has_triton,
-        patch_is_cudagraph_unsafe_op,
         patch_is_gpu,
     )
 
@@ -156,3 +155,5 @@ else:
     patch_get_first_incompatible_cudagraph_node()
     patch_get_optimization_cflags()
     patch_is_cudagraph_unsafe_op()
+
+    patch_get_graph_partition_signature()
