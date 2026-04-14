@@ -88,7 +88,7 @@ from .lowering_fx import (
     snodes_to_fx,
     )
 
- 
+
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
     if op in decompositions and not override_decomp:
         raise RuntimeError(f"both a fallback and a decomp for same op: {op}")
