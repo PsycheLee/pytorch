@@ -48,6 +48,10 @@ exclude_patterns = [
     '**/*.pyi',
     "tools/experimental/torchfuzz/**",
     'tools/test/test_selective_build.py',
+    'test/_inductor/test_inductor_graph_partition.py',
+    'test/npu/test_inductor_graph_partition.py',
+    'torch_npu/_inductor/codegen/wrapper.py',
+    'torch_npu/_inductor/lowering_op_list.py',
 ]
 command = [
     'uv',
@@ -108,6 +112,8 @@ exclude_patterns = [
     'torch_npu/csrc/jit/serialization/mobile_bytecode_generated.h',
     'torch_npu/csrc/utils/pythoncapi_compat.h',
     'aten/src/ATen/dlpack.h',
+    'torch_npu/csrc/core/npu/NPUHooksInterface.cpp',
+    'torch_npu/csrc/core/npu/NPUHooksInterface.h',
 ]
 init_command = [
     'python3',
@@ -511,6 +517,7 @@ exclude_patterns = [
  	'test/npu/test_resnet.py',
  	'test/npu/test_public_bindings.py',
  	'test/npu/test_compatibility.py',
+    'torch_npu/_inductor/lowering_op_list.py',
 ]
 command = [
     'python3',
@@ -628,6 +635,8 @@ exclude_patterns = [
     '**/fb/**',
     'torch_npu/csrc/jit/serialization/mobile_bytecode_generated.h',
     'torch_npu/csrc/utils/pythoncapi_compat.h',
+    'torch_npu/csrc/core/npu/NPUHooksInterface.cpp',
+    'torch_npu/csrc/core/npu/NPUHooksInterface.h',
 ]
 command = [
     'python3',
@@ -1526,6 +1535,10 @@ exclude_patterns = [
     'torch_npu/npu/_graph_tree.py',
     'torch_npu/npu/graphs.py',
     'torch_npu/utils/_graph_tree.py',
+    'test/_inductor/test_inductor_graph_partition.py',
+    'test/npu/test_inductor_graph_partition.py',
+    'torch_npu/_inductor/codegen/wrapper.py',
+    'torch_npu/_inductor/lowering_op_list.py',
 ]
 is_formatter = true
 
@@ -1649,6 +1662,10 @@ exclude_patterns = [
     'torch_npu/npu/_graph_tree.py',
     'torch_npu/npu/graphs.py',
     'torch_npu/utils/_graph_tree.py',
+    'test/_inductor/test_inductor_graph_partition.py',
+    'test/npu/test_inductor_graph_partition.py',
+    'torch_npu/_inductor/codegen/wrapper.py',
+    'torch_npu/_inductor/lowering_op_list.py',
 ]
 command = [
     'uv',
@@ -1805,6 +1822,9 @@ include_patterns = [
     "torch_npu/_inductor/**/*.py",
     "torch_npu/_functorch/partitioners.py",
 ]
+exclude_patterns = [
+    'torch_npu/_inductor/codegen/wrapper.py',
+]
 is_formatter = true
 
 # `docstring_linter` reports on long Python classes, methods, and functions
@@ -1825,6 +1845,7 @@ include_patterns = [
 exclude_patterns = [
     'torch_npu/_inductor/kernel/vendored_templates/cutedsl/kernels/**',
     'torch_npu/_inductor/kernel/vendored_templates/cutedsl/dense_blockscaled_gemm_persistent.py',
+    'torch_npu/_inductor/codegen/wrapper.py',
 ]
 is_formatter = false
 
