@@ -2,8 +2,7 @@ import torch
 from torch.testing._internal.common_utils import run_tests
 from testutils import TestUtils
 
-from torch_npu._inductor.codegen.tile_generator import TileGenerator
-from torch_npu._inductor.codegen.common import aligned_numel_32byte
+from torch_npu._inductor.codegen.tile_generator import TileGenerator, aligned_numel_32byte
 from torch_npu._inductor.codegen.triton_utils import NPUKernelType
 
 
