@@ -94,8 +94,6 @@ else:
 
     inductor_lowering.make_reduction = make_reduction
 
-
-
     patch_codegen_with_cpp_wrapper()
     patch_get_cpp_torch_device_options()
     patch_device_to_aten()

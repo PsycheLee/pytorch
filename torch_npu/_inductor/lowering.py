@@ -20,7 +20,7 @@ from torch._inductor import ir
 from torch._inductor import lowering
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
 from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper, StorageBox, View
-from torch._inductor.ir import Reduction, Pointwise, validate_ir
+from torch._inductor.ir import Reduction, Pointwise
 from torch._prims_common import (
     is_float_dtype,
 )
