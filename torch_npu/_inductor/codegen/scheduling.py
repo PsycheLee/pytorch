@@ -33,7 +33,7 @@ from torch._inductor.dependencies import MemoryDep, StarDep, WeakDep
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.codegen.simd import CandidateTiling
 
-from .triton import NPUIndexTritonKernel, NPUIndexTritonKernelNoLinear, flatten
+from .triton import NPUIndexTritonKernel, NPUTritonKernel, flatten, NPUTritonKernelWithLoop
 from .kernel_analysis import ReductionAnalysis
 from .npu_kernel_features import NumelList, NPUKernelFeatures
 from .split_tiling import SplitTiling
@@ -59,43 +59,13 @@ def flatten_groups(nums):
             res.append(i)
     return res
 
-
-@classmethod
-def are_long_distant_nodes(
-    self, node1: BaseSchedulerNode, node2: BaseSchedulerNode
-) -> bool:
-    """
-    This function prevents fusion for nodes that can increase memory
-    footprint. This problem is more common in horizontal fusion, where nodes
-    that are far apart in the original order get fused, lengthening the live
-    intervals of tensors. This is very evident in models with activation
-    checkpointing, where the recomputed nodes from different checkpointed
-    regions get fused and significantly increase the memory footprint.
-
-    The current attempt is a quick, possibly hacky, heuristic to prevent the
-    fusion of nodes that are far away in the original order.
-
-    A better but difficult to implement heurisitic would be to use live
-    intervals of the buffers, find region of peak pressure in the original
-    program and prevent fusion that crosses that peak region. We might need
-    special care or good approximation in this implementation, as fusion of
-    node changes live intervals, and re-computing live intervals and peak
-    memory after each fusion can introduce large compilation overhead.
-    """
-    proximity_score = max(
-        abs(node1.min_order - node2.max_order),
-        abs(node2.min_order - node1.max_order),
-    )
-    # GPU default score is 64, A5 use 20 to avoiding runtime errors in large kernels.
-    return proximity_score > 20
-
-
-
 class NPUTritonSchedulingNoLinear(TritonScheduling):
     def __init__(self, input_scheduler):
         super().__init__(input_scheduler)
-        self.kernel_type = NPUIndexTritonKernelNoLinear
-
+        from ..config import inductor_ascend_linear_mode
+        self.kernel_type = NPUTritonKernel
+        if inductor_ascend_linear_mode == 'no_linear_loop':
+            self.kernel_type = NPUTritonKernelWithLoop
 
 class NPUTritonScheduling(TritonScheduling):
     def __init__(self, input_scheduler):
@@ -144,20 +114,25 @@ class NPUTritonScheduling(TritonScheduling):
             kernel_kwargs["override_cooperative_reduction"] = False
 
         return [self.kernel_type(*kernel_args, **kernel_kwargs)]
-    
-    def check_src_code(self, src_code):
+
+    def make_ttir_for_check(self, src_code):
         # 1. use triton_ as tmp kernel name
         checker_src_code = src_code.replace(str(Placeholder.KERNEL_NAME), "triton_")
         # 2. find inductor_meta str
-        inductor_meta_str = next((line for line in checker_src_code.splitlines() if "inductor_meta" in line), None)
+        inductor_meta_str = next(
+            (line for line in checker_src_code.splitlines() if "inductor_meta" in line),
+            None,
+        )
         inductor_meta = eval(inductor_meta_str.strip().split("=", 1)[1])[0]
         # 3. disable cache and limit configs count for precompile
-        inductor_meta['force_disable_caches'] = True
-        inductor_meta['configs_limit'] = 3
-        checker_src_code = checker_src_code.replace(inductor_meta_str, f"    inductor_meta={inductor_meta},")
+        inductor_meta["force_disable_caches"] = True
+        inductor_meta["configs_limit"] = 3  # codegen 3 configs for test
+        checker_src_code = checker_src_code.replace(
+            inductor_meta_str, f"    inductor_meta={inductor_meta},"
+        )
         mod = PyCodeCache.load(checker_src_code)
         # 4. precompile for dsl check
-        mod.triton_._precompile_worker()
+        mod.triton_._triton_make_ttir()
         # 5. remove tmp compile cache
         try:
             assert mod.__file__
@@ -186,7 +161,7 @@ class NPUTritonScheduling(TritonScheduling):
         for kernel in kernels:
             with V.set_kernel_handler(kernel):
                 src_code = kernel.codegen_kernel()
-                self.check_src_code(src_code)
+                self.make_ttir_for_check(src_code)
 
             V.graph.removed_buffers |= kernel.removed_buffers
             V.graph.inplaced_to_remove |= kernel.inplaced_to_remove

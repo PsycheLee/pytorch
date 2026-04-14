@@ -31,7 +31,7 @@ from torch._higher_order_ops._invoke_quant import invoke_quant
 from torch._higher_order_ops.associative_scan import associative_scan
 from torch._higher_order_ops.effects import with_effects
 
-from .config import inductor_indirect_memory_mode, inductor_ascend_linear
+from .config import inductor_indirect_memory_mode, inductor_ascend_linear_mode
 
 aten = torch.ops.aten
 prims = torch.ops.prims
