@@ -89,24 +89,38 @@ class FA3ForwardHandler(_FA3TensorListOutHandler):
         if func is func_out:
             return func, args, kwargs
 
+<<<<<<< HEAD
+=======
+        # BNSD does not need update; keep original op path.
+        input_layout = kwargs.get('input_layout') or (args[4] if len(args) > 4 else None)
+        if input_layout == 'BNSD':
+            return func, args, kwargs
+
+>>>>>>> 48a953527 ([feat][v2.9.0] Add FA v3 ACLgraph adaptation support)
         # Extract query tensor for validation
         query = args[0] if len(args) > 0 else kwargs.get('query')
         if query is None:
             raise ValueError("Cannot infer output shapes: query tensor not found in args or kwargs")
 
         # ==================== Step 1: Pre-allocate output tensors via infer_output ====================
+<<<<<<< HEAD
         # Call the operator-provided infer_output API to get correctly shaped output tensors
         # This ensures accurate memory allocation based on input layout and parameters
+=======
+>>>>>>> 48a953527 ([feat][v2.9.0] Add FA v3 ACLgraph adaptation support)
         attention_score, softmax_max, softmax_sum, softmax_out, seed, offset = \
             torch_npu._npu_fusion_attention_v3_infer_output(*args, **kwargs)
 
         # ==================== Step 2: Pre-allocate workspace ====================
+<<<<<<< HEAD
         # Workspace is used by ACLNN for internal state management during update phase.
         # When workspace is provided to .out interface:
         #   - C++ layer uses EXEC_UPDATE_NPU_NO_FORMAT_CHECK_CMD (optimized path)
         #   - Enables incremental computation and state reuse across updates
         # When workspace is NOT provided:
         #   - C++ layer falls back to EXEC_NPU_NO_FORMAT_CHECK_CMD (standard path)
+=======
+>>>>>>> 48a953527 ([feat][v2.9.0] Add FA v3 ACLgraph adaptation support)
         workspace = torch_npu._npu_fusion_attention_v3_get_max_workspace(*args, **kwargs)
 
         # ==================== Step 3: Setup .out call ====================
@@ -157,6 +171,14 @@ class FA3BackwardHandler(_FA3TensorListOutHandler):
         if func is func_out:
             return func, args, kwargs
 
+<<<<<<< HEAD
+=======
+        # BNSD does not need update operation (per task.md)
+        input_layout = kwargs.get('input_layout') or (args[5] if len(args) > 5 else None)
+        if input_layout == 'BNSD':
+            return func, args, kwargs
+
+>>>>>>> 48a953527 ([feat][v2.9.0] Add FA v3 ACLgraph adaptation support)
         # Extract input tensors for validation
         query = args[0] if len(args) > 0 else kwargs.get('query')
         key = args[1] if len(args) > 1 else kwargs.get('key')
@@ -166,13 +188,19 @@ class FA3BackwardHandler(_FA3TensorListOutHandler):
             raise ValueError("Cannot infer output shapes: query/key/value tensor not found")
 
         # ==================== Step 1: Pre-allocate gradient output tensors via infer_output ====================
+<<<<<<< HEAD
         # Call the operator-provided infer_output API to get correctly shaped gradient tensors
         # This ensures accurate memory allocation for backward pass
+=======
+>>>>>>> 48a953527 ([feat][v2.9.0] Add FA v3 ACLgraph adaptation support)
         dq, dk, dv, dpse, dsink = \
             torch_npu._npu_fusion_attention_grad_v3_infer_output(*args, **kwargs)
 
         # ==================== Step 2: Pre-allocate workspace ====================
+<<<<<<< HEAD
         # Workspace optimization for backward pass (similar to forward)
+=======
+>>>>>>> 48a953527 ([feat][v2.9.0] Add FA v3 ACLgraph adaptation support)
         workspace = torch_npu._npu_fusion_attention_grad_v3_get_max_workspace(*args, **kwargs)
 
         # ==================== Step 3: Setup .out call ====================
