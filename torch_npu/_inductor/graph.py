@@ -601,7 +601,7 @@ def patch_call_function():
                     if torch._library.utils.is_builtin(target) and self.is_backward:
                         decided_constraint = require_contiguous  # type: ignore[assignment]
                     else:
-                        # maybe_layout_constraints will decide the layout constraint for the custom op warnFALSE override_decomp=True       
+                        # maybe_layout_constraints will decide the layout constraint for the custom op       
                         # lazily
                         decided_constraint = None  # type: ignore[assignment]
                 
