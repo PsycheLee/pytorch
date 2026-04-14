@@ -108,6 +108,10 @@ at::Tensor create_tensor_with_format_and_shape(c10::IntArrayRef baseSizes,
 at::Tensor format_cast_impl_out_npu_aclnn(const at::Tensor& src,
     int64_t acl_format, c10::IntArrayRef storageSizes, c10::optional<int64_t> src_dtype)
 {
+    TORCH_CHECK(FormatHelper::IsBaseFormatType(src) || src.is_contiguous(),
+        "npu_format_cast aclnn interface does not support non-contiguous tensor with internal format ",
+        FormatHelper::GetFormatName(src), ".",
+        OPS_ERROR(ErrCode::NOT_SUPPORT));
     auto src_new = src.contiguous();
     auto src_new_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src_new)->npu_desc_;
 
