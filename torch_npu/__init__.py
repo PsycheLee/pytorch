@@ -322,19 +322,13 @@ _inductor_register_device_op_overrides()
 
 # Define _validate_device for NPU flex_attention support
 def _validate_device(query, key, value):
-    """
-    Validate device compatibility for flex_attention on NPU.
-    This function is patched into torch.nn.attention.flex_attention.
-    """
     return
 
-# Patch flex_attention device validation for NPU
-# This ensures flex_attention works correctly on NPU devices without explicit import
 try:
     from torch.nn.attention import flex_attention
     flex_attention._validate_device = _validate_device
 except Exception:
-    pass  # Silently ignore if flex_attention is not available
+    pass
 
 # Support stream into Dynamo charts
 _patch_npu_trace_rules()
