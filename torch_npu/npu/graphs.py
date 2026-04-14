@@ -61,7 +61,7 @@ from torch_npu._C import (  # noqa: F401
 )
 
 
-log = logging.getLogger("torch_npu.npugraph")
+log = torch._logging.getArtifactLogger("torch_npu.aclgraph", "cudagraphs")
 
 
 def is_current_stream_capturing():
