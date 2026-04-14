@@ -13,6 +13,9 @@ namespace {
 constexpr int BLOCKSIZE = 16;
 constexpr int BLOCKBYTES = 32;
 constexpr int NZ_C0_16_LASTSIZE = 16;
+constexpr int NZ_C0_32_LASTSIZE = 32;
+constexpr int NZ_C0_2_LASTSIZE = 2;
+constexpr int NZ_C0_4_LASTSIZE = 4;
 
 // base format is ND/NCHW
 FormatShape InferShapeLessTo4(c10::IntArrayRef dims, size_t itemsize);
@@ -57,11 +60,11 @@ std::unordered_map<aclFormat, FormatHelper::FormatInfo> FormatHelper::Initialize
         {ACL_FORMAT_FRACTAL_NZ_C0_16,
             (FormatInfo){ACL_FORMAT_FRACTAL_NZ_C0_16, ACL_FORMAT_ND, InferShapeNDToNZC016, "FRACTAL_NZ_C0_16", true}},
         {ACL_FORMAT_FRACTAL_NZ_C0_32,
-            (FormatInfo){ACL_FORMAT_FRACTAL_NZ_C0_32, ACL_FORMAT_ND, nullptr, "FRACTAL_NZ_C0_32", true}},
+            (FormatInfo){ACL_FORMAT_FRACTAL_NZ_C0_32, ACL_FORMAT_ND, InferShapeNDToNZC032, "FRACTAL_NZ_C0_32", true}},
         {ACL_FORMAT_FRACTAL_NZ_C0_2,
-            (FormatInfo){ACL_FORMAT_FRACTAL_NZ_C0_2, ACL_FORMAT_ND, nullptr, "FRACTAL_NZ_C0_2", true}},
+            (FormatInfo){ACL_FORMAT_FRACTAL_NZ_C0_2, ACL_FORMAT_ND, InferShapeNDToNZC02, "FRACTAL_NZ_C0_2", true}},
         {ACL_FORMAT_FRACTAL_NZ_C0_4,
-            (FormatInfo){ACL_FORMAT_FRACTAL_NZ_C0_4, ACL_FORMAT_ND, nullptr, "FRACTAL_NZ_C0_4", true}},
+            (FormatInfo){ACL_FORMAT_FRACTAL_NZ_C0_4, ACL_FORMAT_ND, InferShapeNDToNZC04, "FRACTAL_NZ_C0_4", true}},
         {ACL_FORMAT_FRACTAL_NZ_C0_8,
             (FormatInfo){ACL_FORMAT_FRACTAL_NZ_C0_8, ACL_FORMAT_ND, nullptr, "FRACTAL_NZ_C0_8", true}},
     };
@@ -330,6 +333,105 @@ FormatShape InferShapeNDToNZC016(c10::IntArrayRef dims, size_t itemsize)
     AT_ASSERT(itemsize != 0, "dtype itemsize should not be 0", OPS_ERROR(ErrCode::PARAM));
 
     auto lastSize = NZ_C0_16_LASTSIZE;
+    res.emplace_back((dim[i + 1] + lastSize - 1) / lastSize);
+    res.emplace_back((dim[i] + BLOCKSIZE - 1) / BLOCKSIZE);
+    res.emplace_back(BLOCKSIZE);
+    res.emplace_back(lastSize);
+
+    return res;
+}
+
+FormatShape InferShapeNDToNZC032(c10::IntArrayRef dims, size_t itemsize)
+{
+    FormatShape res;
+    // sum(keepdim = false) may make tensor dim = 0
+    FormatShape dim;
+    for (size_t i = 0; i < dims.size(); i++) {
+        dim.emplace_back(dims[i]);
+    }
+
+    // this action will move to GuessStorageSizeWhenConvertFormat
+    if (dim.size() == 0) {
+        dim.emplace_back(1);
+    }
+    if (dim.size() == 1) {
+        dim.emplace_back(1);
+    }
+
+    size_t i = 0;
+    for (; i < dim.size() - 2; i++) {
+        res.emplace_back(dim[i]);
+    }
+
+    AT_ASSERT(itemsize != 0, "dtype itemsize should not be 0", OPS_ERROR(ErrCode::PARAM));
+
+    auto lastSize = NZ_C0_32_LASTSIZE;
+    res.emplace_back((dim[i + 1] + lastSize - 1) / lastSize);
+    res.emplace_back((dim[i] + BLOCKSIZE - 1) / BLOCKSIZE);
+    res.emplace_back(BLOCKSIZE);
+    res.emplace_back(lastSize);
+
+    return res;
+}
+
+FormatShape InferShapeNDToNZC02(c10::IntArrayRef dims, size_t itemsize)
+{
+    FormatShape res;
+    // sum(keepdim = false) may make tensor dim = 0
+    FormatShape dim;
+    for (size_t i = 0; i < dims.size(); i++) {
+        dim.emplace_back(dims[i]);
+    }
+
+    // this action will move to GuessStorageSizeWhenConvertFormat
+    if (dim.size() == 0) {
+        dim.emplace_back(1);
+    }
+    if (dim.size() == 1) {
+        dim.emplace_back(1);
+    }
+
+    size_t i = 0;
+    for (; i < dim.size() - 2; i++) {
+        res.emplace_back(dim[i]);
+    }
+
+    AT_ASSERT(itemsize != 0, "dtype itemsize should not be 0", OPS_ERROR(ErrCode::PARAM));
+
+    auto lastSize = NZ_C0_2_LASTSIZE;
+    res.emplace_back((dim[i + 1] + lastSize - 1) / lastSize);
+    res.emplace_back((dim[i] + BLOCKSIZE - 1) / BLOCKSIZE);
+    res.emplace_back(BLOCKSIZE);
+    res.emplace_back(lastSize);
+
+    return res;
+}
+
+FormatShape InferShapeNDToNZC04(c10::IntArrayRef dims, size_t itemsize)
+{
+    FormatShape res;
+    // sum(keepdim = false) may make tensor dim = 0
+    FormatShape dim;
+    for (size_t i = 0; i < dims.size(); i++) {
+        dim.emplace_back(dims[i]);
+    }
+
+    // this action will move to GuessStorageSizeWhenConvertFormat
+    if (dim.size() == 0) {
+        dim.emplace_back(1);
+    }
+    if (dim.size() == 1) {
+        dim.emplace_back(1);
+    }
+
+    size_t i = 0;
+    for (; i < dim.size() - 2; i++) {
+        res.emplace_back(dim[i]);
+    }
+
+    AT_ASSERT(itemsize != 0, "dtype itemsize should not be 0", OPS_ERROR(ErrCode::PARAM));
+
+    auto lastSize = NZ_C0_4_LASTSIZE;
     res.emplace_back((dim[i + 1] + lastSize - 1) / lastSize);
     res.emplace_back((dim[i] + BLOCKSIZE - 1) / BLOCKSIZE);
     res.emplace_back(BLOCKSIZE);
