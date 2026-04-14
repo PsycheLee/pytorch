@@ -532,7 +532,7 @@ class IterationRangesRootNPUIndex(IterationRangesRoot):
             removed_node = self._find_removed_node(divisor, length)
             if removed_node is not None:
                 self.nodes[expr] = removed_node
-                log.debug(
+                npu_config.log.debug(
                     "lookup: reusing removed node %s for divisor=%s, length=%s",
                     removed_node.symbol(), divisor, length
                 )
@@ -548,7 +548,7 @@ class IterationRangesRootNPUIndex(IterationRangesRoot):
                 self.var_list.append(node.symbol())
                 self.var_ranges[node.symbol()] = length
                 self.nodes[expr] = node
-                log.debug(
+                npu_config.log.debug(
                     "lookup: created new node %s for divisor=%s, length=%s",
                     node.symbol(), divisor, length
                 )
