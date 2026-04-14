@@ -117,6 +117,35 @@ def _fx_node_is_input_dependent_cudagraph_unsafe(fx_node: torch.fx.Node) -> bool
                 ):
                     return True
 
+    # ---------------------------------------------------------------------
+    # FA v3 specific check: TND + keep_prob fallback / not supported
+    # When keep_prob is in the range [0, 1) (i.e., dropout is enabled),
+    # the operator should not be captured by ACLGraph. According to the spec,
+    # we raise an explicit error if the user invokes the atomic interface
+    # directly, otherwise we treat it as unsafe for the graph partition.
+    # ---------------------------------------------------------------------
+    op_name = str(target)
+    if any(name in op_name for name in ("npu_fusion_attention_v3", "npu_fusion_attention_grad_v3")):
+        keep_prob = None
+        keep_prob_index = 9 if "npu_fusion_attention_v3" in op_name else 14
+        if len(fx_node.args) > keep_prob_index:
+            keep_prob = fx_node.args[keep_prob_index]
+        else:
+            keep_prob = fx_node.kwargs.get("keep_prob")
+
+        if keep_prob is not None:
+            try:
+                kp_value = float(keep_prob)
+                if 0 <= kp_value < 1:
+                    # Direct atomic use – raise an explicit error.
+                    raise RuntimeError(
+                        "TND + Dropout (keep_prob < 1) is not supported in "
+                        "ACLGraph capture. Use eager mode or the .out interface."
+                    )
+            except (TypeError, ValueError, AttributeError):
+                # Symbolic or dynamic keep_prob – treat as unsafe for fallback.
+                return True
+
     return False
 
 
