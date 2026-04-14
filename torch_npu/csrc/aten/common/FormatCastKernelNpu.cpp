@@ -50,8 +50,12 @@ std::tuple<bool, int64_t, c10::SmallVector<int64_t, SIZE>> MaybeUseAclnnNpuForma
             for (uint64_t i = 0; i < dstShapeSize; i++) {
                 outputShape.push_back(dstStorageShape[i]);
             }
-            if (srcAcltype == aclDataType::ACL_FLOAT4_E2M1 || srcAcltype == aclDataType::ACL_FLOAT4_E1M2 ||
-                srcAcltype == aclDataType::ACL_INT4) {
+            // For 4-bit types targeting non-base format: 
+            // recover packing by halving the last dim and switching to the fake format.
+            if (!FormatHelper::IsBaseFormatType(static_cast<aclFormat>(dstFormat)) && 
+                   (srcAcltype == aclDataType::ACL_FLOAT4_E2M1 || 
+                    srcAcltype == aclDataType::ACL_FLOAT4_E1M2 ||
+                    srcAcltype == aclDataType::ACL_INT4)) {
                 if (FORMAT_REAL_TO_FAKE.find(dstFormat) == FORMAT_REAL_TO_FAKE.end() || outputShape.empty()) {
                     delete[] dstStorageShape;
                     dstStorageShape = nullptr;
