@@ -576,9 +576,8 @@ def patch_call_function():
             return target(*args, **kwargs)
         
         if target not in lowerings:
-            assert isinstance(target, torch._ops.OpOverload), (
-                f"{target} is not an OpOverload"
-            )
+            if not isinstance(target, torch._ops.OpOverload):
+                raise AssertionError(f"{target} is not an OpOverload")
             base_name = target.name().split(".")[0]
             if base_name in FALLBACK_ALLOW_LIST:
                 make_fallback(target, warn=False, override_decomp=True)
