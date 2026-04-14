@@ -21,7 +21,9 @@ from torch._inductor.codegen.triton import (
     SIMDScheduling,
     FixedTritonConfig,
 )
-from torch._inductor import config, ir, scheduler
+from torch._inductor import config, ir, scheduler, metrics
+from torch._inductor.codecache import get_path
+from torch._dynamo.utils import counters
 from torch._inductor.codegen.common import (
     IndentedBuffer,
     Kernel,
@@ -52,6 +54,8 @@ from ...npu.utils import (
     view_to_reshape
 )
 from ... import config as anir_config
+from ...npu.inductor_patch.lowering import merge_fx_graphs
+from ...npu.codegen.mlir import NpuTritonKernel
 
 
 id_iter = count()
@@ -145,9 +149,6 @@ class NpuMetaKernel(Kernel):
     def get_mlir_output_type(self):
         return None
 
-    def run_mlir_pipeline(self, mlir_module):
-        pass
-
     def imports_for_benchmark_kernel(self):
         return textwrap.dedent(
             """
@@ -166,15 +167,15 @@ class NpuMetaKernel(Kernel):
         code = IndentedBuffer()
 
         scalarize_tensor_ops_on_scalars(self._gm_with_prim_cast)
-        
+
         set_model_name(f'MODEL_NAME')
         *_, model_name, nth_graph = get_aot_compilation_context()
 
         import torch_mlir
         from torch_mlir.compiler_utils import OutputType
-        
+
         mlir_module = stateless_fx_import(
-            self._gm_with_prim_cast, 
+            self._gm_with_prim_cast,
             model_name=model_name,
             output_type=self.get_mlir_output_type(),
             import_symbolic_shape_expressions=False
@@ -187,8 +188,6 @@ class NpuMetaKernel(Kernel):
             "Lowering TorchFX IR -> Torch Backend IR",
         )
         code.splice(f'{str(mlir_module)}')
-
-        self.run_mlir_pipeline(mlir_module)
 
         return code.getvalue()
 
@@ -223,69 +222,20 @@ class NpuMetaKernel(Kernel):
 
 
 class NpuMetaScheduling(SIMDScheduling):
-    kernel_type = SIMDKernel 
+    kernel_type = NpuTritonKernel
+    meta_kernel_type = NpuMetaKernel
 
     def __init__(self, sched: Scheduler):
         super().__init__(sched)
         self.orig_fnode_name_to_fnode = {}
-
-    def create_kernel_choices(self, kernel_features: SIMDKernelFeatures, tilings, kwargs):
-        placeholder_kernel = self.kernel_type(
-            gm=None, 
-            snodes=[], 
-            call_args=[], 
-            num_outputs=0, 
-            non_contiguous_indices=[],
-            mutated_indices=[]
-        )
-        
-        if tilings and tilings[0] is not None:
-            placeholder_kernel.tiling = tilings[0]
-            
-        return [placeholder_kernel]
-
-    def codegen_node_schedule_with_kernel(self, node_schedule, kernel):
-        if not anir_config.traced_graph_cache:
-            anir_config.traced_graph_cache = "traced_graph_cache"
-        
-        cache_dir = os.getenv("TORCHINDUCTOR_CACHE_DIR")
-        cache_path = os.path.join(cache_dir, anir_config.traced_graph_cache)
-        os.makedirs(cache_path, exist_ok=True)
-
-        traced_graph, call_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(
-            self._nodes_to_compile, kernel
-        )
-
-        mlir_kernel = self.kernel_type(traced_graph, self._nodes_to_compile, call_args, **compile_kwargs)
-
-        with V.set_kernel_handler(mlir_kernel):
-            src_code = mlir_kernel.codegen_kernel()
-
-        kernel_name = self.define_kernel(src_code, mlir_kernel, traced_graph)
-        
-        log.debug(f"Generating kernel code with kernel_name: {kernel_name}")
-        kernel.kernel_name = kernel_name
-        kernel.code_hash = code_hash(src_code)
-        kernel._call_args = mlir_kernel._call_args
-        kernel._gm = mlir_kernel._gm
-        kernel.num_outputs = mlir_kernel.num_outputs
-        kernel.mutated_indices = mlir_kernel.mutated_indices
-        kernel.non_contiguous_indices = getattr(mlir_kernel, "non_contiguous_indices", [])
-
 
     def define_kernel(self, src_code, mlir_kernel, traced_graph, mode=None):
         if mode is None:
             mode = anir_config._get_compile_mode()
         
         wrapper = V.graph.wrapper_code
-        
-        nc = mlir_kernel.non_contiguous_indices
-        if isinstance(nc, dict):
-            nc_key = tuple(sorted((k, tuple(v)) for k, v in nc.items()))
-        else:
-            nc_key = tuple(nc)
-            
-        kernel_key = (src_code, nc_key)
+
+        kernel_key = (src_code, tuple(mlir_kernel.non_contiguous_indices))
 
         if kernel_key in wrapper.src_to_kernel:
             cached_val = wrapper.src_to_kernel[kernel_key]
@@ -304,7 +254,7 @@ class NpuMetaScheduling(SIMDScheduling):
         if mode in ["complete_fallback", "auto_fallback"]:
             fx_graph_suffix = f"{next(id_iter)}"
             prefix = self._get_kernel_prefix()
-            kernel_name = "_".join([prefix, fused_name, fx_graph_suffix, "auto_fallback"])
+            kernel_name = "_".join([prefix, fused_name, fx_graph_suffix])
         else:
             kernel_suffix = wrapper.next_kernel_suffix()
             prefix = self._get_kernel_prefix()
@@ -426,25 +376,36 @@ class NpuMetaScheduling(SIMDScheduling):
 
     def codegen_node_schedule(self, kernel_features: SIMDKernelFeatures, nodes):
         node_schedule = kernel_features.node_schedule
-        
+
         tiling = self.select_tiling(
             node_schedule, kernel_features.numel, kernel_features.reduction_numel
         )
-        
+
         kernels = self.create_kernel_choices(
             kernel_features, [tiling], {"features": kernel_features}
         )
-        
         for kernel in kernels:
-            self._nodes_to_compile = nodes
-            
-            self.codegen_node_schedule_with_kernel(node_schedule, kernel)
-            
+            super().codegen_node_schedule_with_kernel(node_schedule, kernel)
         MultiKernel.merge_workspaces_inplace(kernels)
         for kernel in kernels:
             V.graph.removed_buffers |= kernel.removed_buffers
             V.graph.inplaced_to_remove |= kernel.inplaced_to_remove
-        
+            if not anir_config.traced_graph_cache:
+                anir_config.traced_graph_cache = "traced_graph_cache"
+            os.makedirs(
+                os.path.join(os.getenv("TORCHINDUCTOR_CACHE_DIR"), anir_config.traced_graph_cache),
+                exist_ok=True,
+            )
+            traced_graph, call_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(
+                nodes, kernel
+            )
+            mlir_kernel = self.meta_kernel_type(traced_graph, nodes, call_args, **compile_kwargs)
+            with V.set_kernel_handler(mlir_kernel):
+                src_code = mlir_kernel.codegen_kernel()
+            kernel_name = self.define_kernel(src_code, mlir_kernel, traced_graph)
+            log.debug("Generating kernel code with kernel_name: %s", kernel_name)
+            kernel.kernel_name = kernel_name
+            kernel.code_hash = code_hash(src_code)
         del kernel
 
         final_kernel: Union[SIMDKernel, MultiKernel]
@@ -457,37 +418,32 @@ class NpuMetaScheduling(SIMDScheduling):
             for node in kernel_features.scheduler_nodes():
                 node.mark_run()
 
-            self.codegen_comment(node_schedule)
-            
-            if hasattr(final_kernel, '_call_args'):
-                call_args = final_kernel._call_args
-            else:
-                call_args = [] 
-            final_kernel.call_kernel(final_kernel.kernel_name)
+        self.codegen_comment(node_schedule)
+        final_kernel.call_kernel(call_args, final_kernel.kernel_name)
 
-            if config.nan_asserts:
-                final_kernel.codegen_nan_check()
-            if config.warn_mix_layout:
-                final_kernel.warn_mix_layout(kernels[0].kernel_name)
-                
-            if (
-                V.graph.wrapper_code.supports_intermediate_hooks
-                and config.generate_intermediate_hooks
-            ):
-                live_outs = kernels[0].args.live_output_buffers()
-                for node in kernel_features.scheduler_nodes():
-                    name = node.get_name()
-                    if name not in live_outs:
-                        continue
-                    if node.node is None:
-                        raise RuntimeError("assert node.node is not None")
+        if config.nan_asserts:
+            final_kernel.codegen_nan_check()
+        if config.warn_mix_layout:
+            final_kernel.warn_mix_layout(kernels[0].kernel_name)
 
-                    origin_node = node.node.get_origin_node()
-                    if origin_node is not None:
-                        counters["inductor"]["intermediate_hooks"] += 1
-                        V.graph.wrapper_code.writeline(
-                            f"run_intermediate_hooks({origin_node.name!r}, {name})"
-                        )
+        if (
+            V.graph.wrapper_code.supports_intermediate_hooks
+            and config.generate_intermediate_hooks
+        ):
+            live_outs = kernels[0].args.live_output_buffers()
+            for node in kernel_features.scheduler_nodes():
+                name = node.get_name()
+                if name not in live_outs:
+                    continue
+                if node.node is None:
+                    raise RuntimeError("assert node.node is not None")
+
+                origin_node = node.node.get_origin_node()
+                if origin_node is not None:
+                    counters["inductor"]["intermediate_hooks"] += 1
+                    V.graph.wrapper_code.writeline(
+                        f"run_intermediate_hooks({origin_node.name!r}, {name})"
+                    )
 
         self.scheduler.free_buffers()
 
