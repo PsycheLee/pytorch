@@ -15,8 +15,6 @@
 
 import os
 import sympy
-import functools
-from typing import Any, Callable, Optional, TypeVar, ParamSpec
 import torch._ops
 from torch._inductor import ir
 from torch._inductor import lowering
@@ -51,12 +49,7 @@ from torch._inductor.lowering import (
     sqrt as sqrt_pt,
     clone as clone_pt,
     pow_recursive,
-    exp2 as exp2_pt,
-    make_pointwise,
-    transform_args,
-    fallbacks,
-    in_namespace,
-    get_overloads
+    exp2 as exp2_pt, make_pointwise
 )
 from torch._inductor.ops_handler import ReductionType
 from torch._inductor.utils import sympy_product
@@ -94,93 +87,6 @@ from .lowering_fx import (
     dump_fx_graph_code,
     snodes_to_fx,
     )
-
-_T = TypeVar("_T")
-_P = ParamSpec("_P")
-
-def _register_lowering_npu(
-    aten_fn,
-    decomp_fn,
-    broadcast,
-    type_promotion_kind: Optional[ELEMENTWISE_TYPE_PROMOTION_KIND],
-    convert_input_to_bool,
-):
-    """
-    Add a lowering to lowerings dict
-
-    Arguments:
-        aten_fn: torch.ops.aten.* fn we are lowering        
-        decomp_fn: alternate implementation on our IR
-        broadcast: True to apply broadcasting to tensor inputs
-        type_promotion_kind: kind of type promotion applied to tensor inputs, `None` means no type promotion 
-        convert_input_to_bool: some logical ops require inputs are converted to convert_input_to_bool    
-    """
-
-    @functools.wraps(decomp_fn)
-    def wrapped(*args, **kwargs):
-        args: list[Any] = list(args)
-        kwargs: dict[str, Any] = dict(kwargs)
-        unpacked = False
-        # TODO maybe we need to use pytrees here
-        if len(args) == 1 and isinstance(args[0], (list, tuple)):
-            unpacked = True            
-            args = list(args[0])
-            
-        # if fp64 then fallback
-        has_fp64 = False
-        for arg in args:
-            if hasattr(arg, 'layout') and hasattr(arg.layout, 'dtype'):
-                if arg.layout.dtype == torch.float64:
-                    has_fp64 = True
-                    break
-        if has_fp64:
-            return (fallback_handler(fn)(*args, **kwargs) for fn in aten_fn)
-        
-        if not all(
-            (fn in fallbacks or in_namespace(fn, "_c10d_functional")) for fn in aten_fn        
-        ):
-            # explicitly assert for "out=" ops for better error messages
-            assert not any(x == "out" for x in kwargs.keys()), (
-                "out= ops aren't yet supported"
-            )
-            
-        args, kwargs = transform_args(
-            args, kwargs, broadcast, type_promotion_kind, convert_input_to_bool       
-        )
-        
-        if unpacked:
-            args = [args]
-            
-        out = decomp_fn(*args, **kwargs)
-        validate_ir(out)
-        
-        return out
-    
-    aten_fn = get_overloads(aten_fn)
-    
-    lowerings.update(dict.fromkeys(aten_fn, wrapped))
-    return wrapped
-    
-
-def register_lowering_npu(
-    aten_fn,
-    broadcast=False,
-    type_promotion_kind: Optional[
-        ELEMENTWISE_TYPE_PROMOTION_KIND
-    ] = ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT,
-    convert_input_to_bool=False,
-) -> Callable[[Callable[_P, _T]], Callable[_P, _T]]:
-    """
-    Shim to support decorator syntax.
-    """
-    return functools.partial(
-        _register_lowering_npu,
-        aten_fn,
-        broadcast=broadcast,
-        type_promotion_kind=type_promotion_kind,
-        convert_input_to_bool=convert_input_to_bool,
-    )
-register_lowering = register_lowering_npu
 
  
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
