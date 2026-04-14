@@ -17,7 +17,6 @@ FX Exporter that converts a torch-mlir Module (in the 'torch' dialect) back into
 torch.fx.GraphModule.
 """
 
-import logging
 import operator
 import re
 from typing import Dict, Any, Optional, Tuple, List
@@ -32,6 +31,7 @@ from torch_mlir.extras.fx_importer import (
     TORCH_MEMORY_FORMAT_TO_INT,
 )
 from torch_npu._inductor.mfusion import subgraph_registry
+from torch_npu._inductor.mfusion._mfusion_log import configure_mfusion_module_logger
 
 __all__ = [
     "FxExporter",
@@ -39,7 +39,7 @@ __all__ = [
     "fake_tensor_propagate_mfusion_subgraph",
 ]
 
-logger = logging.getLogger(__name__)
+logger = configure_mfusion_module_logger(__name__)
 
 aten = torch.ops.aten
 
@@ -739,3 +739,4 @@ def export_mlir_module_to_fx(module: ir.Module) -> torch.fx.GraphModule:
     """Wrapper function to export an MLIR module to FX."""
     exporter = FxExporter()
     return exporter.export(module)
+

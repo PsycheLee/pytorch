@@ -1,11 +1,11 @@
-import logging
 import threading
 from dataclasses import dataclass
 from typing import Optional
 
 import torch.fx
+from torch_npu._inductor.mfusion._mfusion_log import configure_mfusion_module_logger
 
-logger = logging.getLogger(__name__)
+logger = configure_mfusion_module_logger(__name__)
 
 
 @dataclass(frozen=True)
@@ -65,3 +65,5 @@ def print_registry() -> None:
     with _lock:
         for name, payload in _registry.items():
             logger.warning('subgraph_name: %s, payload: %s', name, payload)
+
+

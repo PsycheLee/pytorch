@@ -26,6 +26,40 @@ def mfusion_trace_enabled() -> bool:
     return mfusion_env_truthy("TORCH_NPU_MFUSION_TRACE") or mfusion_debug_enabled()
 
 
+def parse_mfusion_log_level() -> int:
+    """Parse TORCH_NPU_MFUSION_LOG_LEVEL into a Python logging level."""
+    raw = os.environ.get("TORCH_NPU_MFUSION_LOG_LEVEL", "").strip().upper()
+    if not raw:
+        # Keep historical behavior: DEBUG when debug is on, otherwise WARNING.
+        return logging.DEBUG if mfusion_debug_enabled() else logging.WARNING
+
+    if raw in ("OFF", "NONE", "NO"):
+        return logging.CRITICAL + 1
+
+    mapping = {
+        "DEBUG": logging.DEBUG,
+        "INFO": logging.INFO,
+        "WARNING": logging.WARNING,
+        "WARN": logging.WARNING,
+        "ERROR": logging.ERROR,
+        "CRITICAL": logging.CRITICAL,
+        "FATAL": logging.CRITICAL,
+    }
+    return mapping.get(raw, logging.WARNING)
+
+
+def configure_mfusion_module_logger(name: str) -> logging.Logger:
+    """Return a module logger with level controlled by TORCH_NPU_MFUSION_LOG_LEVEL."""
+    logger = logging.getLogger(name)
+    logger.setLevel(parse_mfusion_log_level())
+    return logger
+
+
+def mfusion_print_enabled() -> bool:
+    """Whether print-style diagnostics should be emitted in mfusion."""
+    return parse_mfusion_log_level() <= logging.INFO
+
+
 def mfusion_stderr(msg: str) -> None:
     if mfusion_trace_enabled():
         print(f"[mfusion][trace] {msg}", file=sys.stderr, flush=True)
@@ -40,7 +74,7 @@ def configure_mfusion_logging() -> None:
         return
     _CONFIGURED = True
     pkg = logging.getLogger("torch_npu._inductor.mfusion")
-    pkg.setLevel(logging.DEBUG if mfusion_debug_enabled() else logging.INFO)
+    pkg.setLevel(parse_mfusion_log_level())
     if not pkg.handlers:
         h = logging.StreamHandler(sys.stderr)
         h.setFormatter(

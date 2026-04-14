@@ -1,5 +1,4 @@
 import os
-import logging
 from contextlib import nullcontext
 
 import torch
@@ -15,6 +14,10 @@ from torch._subclasses.fake_tensor import FakeTensorMode
 
 from torch_npu._inductor.dvm.graph_build import DvmCodegenInterpreter
 from torch_npu._inductor.mfusion.decomp import patch_decomp
+from torch_npu._inductor.mfusion._mfusion_log import (
+    configure_mfusion_module_logger,
+    mfusion_print_enabled,
+)
 
 from torch_npu._inductor.mfusion import subgraph_registry
 from torch_npu._inductor.dvm.fx_pass import (
@@ -25,8 +28,7 @@ from torch_npu._inductor.mfusion.fx_mlir_converter.fx_exporter import (
 )
 
 
-logger = logging.getLogger(__name__)
-logger.setLevel(logging.INFO)
+logger = configure_mfusion_module_logger(__name__)
 
 
 def _mfusion_gm_num_outputs(gm: GraphModule) -> int:
@@ -218,12 +220,15 @@ class _MFusionMetaSnapshot(NamedTuple):
 
 
 def _mfusion_print_banner(title: str) -> None:
+    if not mfusion_print_enabled():
+        return
     print("=" * 100)
     print(title)
     print("=" * 100)
 
-
 def _mfusion_print_fx_graph(gm: GraphModule, title: str) -> None:
+    if not mfusion_print_enabled():
+        return
     _mfusion_print_banner(title)
     gm.print_readable()
     gm.graph.print_tabular()
@@ -231,10 +236,11 @@ def _mfusion_print_fx_graph(gm: GraphModule, title: str) -> None:
 
 
 def _mfusion_print_mlir(mlir_text: str, title: str) -> None:
+    if not mfusion_print_enabled():
+        return
     _mfusion_print_banner(title)
     print(mlir_text)
     print("=" * 100)
-
 
 def _mfusion_log_saved_metas(
     gm: GraphModule,
@@ -888,3 +894,6 @@ class MFusionPatch:
     def __exit__(self, exc_type, exc, tb) -> bool:
         MFusionPatch.disable()
         return False
+
+
+

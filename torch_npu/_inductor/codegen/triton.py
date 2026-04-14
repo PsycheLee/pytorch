@@ -651,6 +651,7 @@ class NPUIndexTritonKernel(TritonKernel):
         scan_axis_sym = dense_vars[dim] if 0 <= dim < len(dense_vars) else None
         scan_axis = (
             self.range_tree_nodes.get(scan_axis_sym) if scan_axis_sym in self.range_tree_nodes else None
+        )
     def gen_triton_ext_imports(self):
         imports = IndentedBuffer()
         imports.splice(
