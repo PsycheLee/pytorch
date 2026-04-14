@@ -379,9 +379,10 @@ class TritonCompileResultNpu(TritonCompileResult):
             for arg in fn.arg_names
             if "_numel" in arg
         ]
-        if self.inductor_meta.get('inductor_ascend_linear', False):
+        linear_mode = self.inductor_meta.get('inductor_ascend_linear_mode', None)
+        if linear_mode == 'linear':
             grid = GridExprNpu.from_meta_and_set_numel(self.inductor_meta, cfg, numels)
-        else:
+        elif linear_mode == 'no_linear':
             grid = GridExpr.from_meta(self.inductor_meta, cfg)
         # grid.prefix is usually empty, grid.x_grid is something like `-(xnumel//-1024)`
         lines = [
@@ -1396,13 +1397,16 @@ def pointwise(
         inductor_meta=None,
 ):
     inductor_meta = {} if inductor_meta is None else inductor_meta
-    inductor_ascend_linear = inductor_meta.get('inductor_ascend_linear', False)
-    if inductor_ascend_linear:
+    inductor_ascend_linear_mode = inductor_meta.get('inductor_ascend_linear_mode', 'no_linear')
+    if inductor_ascend_linear_mode == 'linear':
         triton_config_with_settings = functools.partial(
             triton_config_npu_index,
             triton_meta=triton_meta
         )
-    else:
+    elif inductor_ascend_linear_mode == 'no_linear':
+        from torch._inductor.runtime import triton_heuristics
+        return triton_heuristics.pointwise(size_hints, triton_meta, tile_hint=None, filename=None, min_elem_per_thread=0, inductor_meta=None)
+    elif inductor_ascend_linear_mode == 'no_linear_loop':
         triton_config_with_settings = functools.partial(
             triton_config_npu_index_no_linear,
             triton_meta=triton_meta
@@ -1431,11 +1435,14 @@ def reduction(
     if triton_meta is None:
         raise RuntimeError("assert triton_meta is not None")
     
-    inductor_ascend_linear = inductor_meta.get('inductor_ascend_linear', False)
-    if inductor_ascend_linear:
+    inductor_ascend_linear_mode = inductor_meta.get('inductor_ascend_linear_mode', 'no_linear')
+    if inductor_ascend_linear_mode == 'linear':
         contiguous_config = triton_config_npu_index(size_hints, inductor_meta=inductor_meta,
                                                 triton_meta=triton_meta, is_reduction=True)
-    else:
+    elif inductor_ascend_linear_mode == 'no_linear':
+        from torch._inductor.runtime import triton_heuristics
+        return triton_heuristics.reduction(size_hints, reduction_hint=reduction_hint, triton_meta=triton_meta, filename=filename, inductor_meta=inductor_meta)
+    elif inductor_ascend_linear_mode == 'no_linear_loop':
         contiguous_config = triton_config_npu_index_no_linear(size_hints, inductor_meta=inductor_meta,
                                                               triton_meta=triton_meta, is_reduction=True)
 
@@ -1460,13 +1467,16 @@ def persistent_reduction(
 ):
     inductor_meta = {} if inductor_meta is None else inductor_meta
     inductor_meta["reduction_hint"] = reduction_hint
-    inductor_ascend_linear = inductor_meta.get('inductor_ascend_linear', False)
-    if inductor_ascend_linear:
+    inductor_ascend_linear_mode = inductor_meta.get('inductor_ascend_linear_mode', 'no_linear')
+    if inductor_ascend_linear_mode == 'linear':
         configs = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, is_reduction=True,
                                           triton_meta=triton_meta, is_persistent_reduction=True)
-    else:
+    elif inductor_ascend_linear_mode == 'no_linear':
+        from torch._inductor.runtime import triton_heuristics
+        return triton_heuristics.persistent_reduction(size_hints, reduction_hint=reduction_hint, triton_meta=triton_meta, filename=filename, inductor_meta=inductor_meta)
+    elif inductor_ascend_linear_mode == 'no_linear_loop':
         configs = triton_config_npu_index_no_linear(size_hints, inductor_meta=inductor_meta, is_reduction=True,
-                                                   triton_meta=triton_meta, is_persistent_reduction=True)
+                                                        triton_meta=triton_meta, is_persistent_reduction=True)
 
     return cached_autotune(
         size_hints,

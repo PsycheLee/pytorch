@@ -33,7 +33,7 @@ from torch._inductor.dependencies import MemoryDep, StarDep, WeakDep
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.codegen.simd import CandidateTiling
 
-from .triton import NPUIndexTritonKernel, NPUIndexTritonKernelNoLinear, flatten
+from .triton import NPUIndexTritonKernel, NPUIndexTritonKernelNoLinear, flatten, NPUIndexTritonKernelNoLinearWithLoop
 from .kernel_analysis import ReductionAnalysis
 from .npu_kernel_features import NumelList, NPUKernelFeatures
 from .split_tiling import SplitTiling
@@ -46,7 +46,7 @@ from ..lowering import (
     dump_fx_graph_code
 )
 
-from ..config import log
+from ..config import log, inductor_ascend_linear_mode
 
 
 def flatten_groups(nums):
@@ -95,7 +95,8 @@ class NPUTritonSchedulingNoLinear(TritonScheduling):
     def __init__(self, input_scheduler):
         super().__init__(input_scheduler)
         self.kernel_type = NPUIndexTritonKernelNoLinear
-
+        if inductor_ascend_linear_mode == 'no_linear_loop':
+            self.kernel_type = NPUIndexTritonKernelNoLinearWithLoop
 
 class NPUTritonScheduling(TritonScheduling):
     def __init__(self, input_scheduler):
