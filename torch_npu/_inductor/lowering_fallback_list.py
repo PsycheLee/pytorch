@@ -1132,11 +1132,3 @@ INDIRECT_MEM_FALLBACK_LIST = [
 
 if not inductor_indirect_memory_mode:
     FALLBACK_LIST += INDIRECT_MEM_FALLBACK_LIST
-
-FLEX_ATTENTION_EXCLUDED_OPS = [
-    aten.index,
-    aten.index.Tensor,
-    aten.bitwise_and.Tensor,
-    aten.bitwise_or.Tensor,
-    aten.bitwise_not.default,
-]
