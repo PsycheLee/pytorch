@@ -1,0 +1,78 @@
+diff --git a/torch/testing/_internal/common_nn.py b/torch/testing/_internal/common_nn.py
+index 6c9764e516d..7a17d18af28 100644
+--- a/torch/testing/_internal/common_nn.py
++++ b/torch/testing/_internal/common_nn.py
+@@ -3401,6 +3401,25 @@ class TestBase:
+     def __call__(self, test_case):
+         raise NotImplementedError
+ 
++def to_npu(obj, type_map=None):
++    if type_map is None:
++        type_map = {}
++    if isinstance(obj, torch.Tensor):
++        assert obj.is_leaf
++        t = type_map.get(obj.dtype, obj.dtype)
++        with torch.no_grad():
++            res = obj.to(dtype=t, device="npu", copy=True)
++            res.requires_grad = obj.requires_grad
++        return res
++    elif torch.is_storage(obj):
++        return obj.new().resize_(obj.size()).copy_(obj)  # type: ignore[attr-defined, union-attr]
++    elif isinstance(obj, list):
++        return [to_npu(o, type_map) for o in obj]
++    elif isinstance(obj, tuple):
++        return tuple(to_npu(o, type_map) for o in obj)
++    else:
++        return deepcopy(obj)
++
+ 
+ class ModuleTest(TestBase):
+ 
+@@ -3508,9 +3527,6 @@ class ModuleTest(TestBase):
+                 test_case.assertEqual(test_case._get_parameters(module)[1], d_param)
+ 
+     def test_cuda(self, test_case):
+-        if not TEST_CUDA or not self.should_test_cuda:
+-            raise unittest.SkipTest('Excluded from CUDA tests')
+-
+         with set_default_dtype(self.default_dtype):
+             cpu_input = self._get_input()
+ 
+@@ -3519,10 +3535,10 @@ class ModuleTest(TestBase):
+ 
+             is_any_input_complex = any(isinstance(t, torch.Tensor) and t.dtype.is_complex for t in cpu_input_tuple)
+ 
+-            gpu_input_tuple = to_gpu(cpu_input_tuple, type_map=type_map)
++            gpu_input_tuple = to_npu(cpu_input_tuple, type_map=type_map)
+ 
+             cpu_module = self.constructor(*self.constructor_args)
+-            gpu_module = self.constructor(*self.constructor_args).float().cuda()
++            gpu_module = self.constructor(*self.constructor_args).float().npu()
+             cpu_param = test_case._get_parameters(cpu_module)
+             gpu_param = test_case._get_parameters(gpu_module)
+             for cpu_p, gpu_p in zip(cpu_param[0], gpu_param[0]):
+@@ -3883,9 +3899,6 @@ class CriterionTest(InputVariableMixin, TestBase):  # type: ignore[misc]
+             else:
+                 return obj
+ 
+-        if not TEST_CUDA or not self.should_test_cuda:
+-            raise unittest.SkipTest('Excluded from CUDA tests')
+-
+         with set_default_dtype(self.default_dtype):
+             cpu_input = self._get_input()
+             cpu_target = self._get_target()
+@@ -3899,10 +3912,10 @@ class CriterionTest(InputVariableMixin, TestBase):  # type: ignore[misc]
+             cpu_module.type(dtype)
+             gpu_module.type(dtype)
+ 
+-            # GPU setup
+-            gpu_input = to_gpu(cpu_input)
+-            gpu_target = to_gpu(cpu_target)
+-            gpu_module.cuda()
++            # NPU setup
++            gpu_input = to_npu(cpu_input)
++            gpu_target = to_npu(cpu_target)
++            gpu_module.npu()
+ 
+             # torch.HalfTensor doesn't support most operations, converting back to default
+             if dtype in {torch.half, torch.bfloat16}:

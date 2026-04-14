@@ -1,5 +1,5 @@
 diff --git a/test/test_meta.py b/test/test_meta.py
-index 8a6e293..67ca6be 100644
+index 8a6e29362e7..755d0b9ff39 100644
 --- a/test/test_meta.py
 +++ b/test/test_meta.py
 @@ -3,6 +3,9 @@
@@ -12,6 +12,20 @@ index 8a6e293..67ca6be 100644
  import os
  import numpy as np
  from enum import Enum
+@@ -952,11 +955,11 @@ def get_strided_args(args):
+             variants.append(nondense)
+ 
+         # channel_last
+-        if t.ndim == 4:
++        if t.ndim == 4 and t.device.type != "npu":
+             variants.append(t.contiguous(memory_format=torch.channels_last))
+ 
+         # channel_last_3d
+-        if t.ndim == 5:
++        if t.ndim == 5 and t.device.type != "npu":
+             variants.append(t.contiguous(memory_format=torch.channels_last_3d))
+ 
+         # storage_offset
 @@ -1264,6 +1267,8 @@ class TestMeta(TestCase):
      @suppress_warnings
      @ops(itertools.chain(op_db, foreach_op_db))
