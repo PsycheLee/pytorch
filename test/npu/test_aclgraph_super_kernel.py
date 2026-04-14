@@ -201,35 +201,6 @@ class TestAclgraphSuperKernelOptimize(TestCase):
                 debug_options={'debug_dcci_before_kernel_start': 1}
             )
 
-    def test_super_kernel_optimize_all_options_correct_type(self):
-        """Test that all options with correct types pass validation"""
-        torch.npu.set_device(0)
-
-        g = torch.npu.NPUGraph()
-
-        optimize_options = {
-            'preload_code': 1,
-            'split_mode': 1,
-            'stream_fusion': 1,
-            'constant_codegen': 1,
-            'auto_op_parallel': 1,
-            'opt_extend': 'test_opt_value'
-        }
-        debug_options = {
-            'debug_sync_all': 1,
-            'debug_dcci_disable_on_kernel': ['kernel_a', 'kernel_b'],
-            'debug_dcci_before_kernel_start': ['kernel_c'],
-            'debug_op_exec_trace': 1,
-            'debug_cross_core_sync_check': 1,
-            'debug_extend': 'test_debug_value'
-        }
-
-        # Should not raise
-        g.super_kernel_optimize(
-            optimize_options=optimize_options,
-            debug_options=debug_options
-        )
-
 
 class TestAclgraphSuperKernelIntegration(TestCase):
 
@@ -251,10 +222,22 @@ class TestAclgraphSuperKernelIntegration(TestCase):
 
         optimize_options = {
             'preload_code': 1,
-            'stream_fusion': 1
+            'split_mode': 1,
+            'stream_fusion': 1,
+            'constant_codegen': 1,
+            'auto_op_parallel': 1,
+            'opt_extend': 'test_opt_value'
+        }
+        debug_options = {
+            'debug_sync_all': 1,
+            'debug_dcci_disable_on_kernel': ['kernel_a', 'kernel_b'],
+            'debug_dcci_before_kernel_start': ['kernel_c'],
+            'debug_op_exec_trace': 1,
+            'debug_cross_core_sync_check': 1,
+            'debug_extend': 'test_debug_value'
         }
 
-        g.super_kernel_optimize(optimize_options=optimize_options, debug_options=None)
+        g.super_kernel_optimize(optimize_options=optimize_options, debug_options=debug_options)
         g.replay()
 
         expected_z = torch.matmul(x, y)
