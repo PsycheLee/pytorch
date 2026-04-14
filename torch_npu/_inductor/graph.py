@@ -553,6 +553,16 @@ def patch_run_node():
     torch._inductor.graph.GraphLowering.run_node = run_node_npu
 
 def patch_call_function():
+    def has_fp64(obj):
+        # Recursively check if the object contains fp64 type.
+        if hasattr(obj, 'dtype'):
+            # check torch.float64/double
+            return obj.dtype in (torch.float64, torch.double)
+        elif isinstance(obj, (list, tuple)):
+            return any(has_fp64(x) for x in obj)
+        elif isinstance(obj, dict):
+            return any(has_fp64(v) for v in obj.values())
+        return False
     # type: ignore[type-arg, override]
     def call_function_npu(self, target: Callable, args: Any, kwargs: dict[str, Any]) -> Any:
         if target is operator.getitem and isinstance(args[0], (list, tuple, dict)):
@@ -627,17 +637,6 @@ def patch_call_function():
             if layout_constraints:
                 old_args, old_kwargs = args, kwargs
                 args, kwargs = layout_constraints(n, *args, **kwargs)
-                
-            def has_fp64(obj):
-                # Recursively check if the object contains fp64 type.
-                if hasattr(obj, 'dtype'):
-                    # check torch.float64/double
-                    return obj.dtype in (torch.float64, torch.double)
-                elif isinstance(obj, (list, tuple)):
-                    return any(has_fp64(x) for x in obj)
-                elif isinstance(obj, dict):
-                    return any(has_fp64(v) for v in obj.values())
-                return False
             
             for arg in args:
                 if has_fp64(arg):
