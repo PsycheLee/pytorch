@@ -1,5 +1,5 @@
 diff --git a/test/test_functionalization_of_rng_ops.py b/test/test_functionalization_of_rng_ops.py
-index 3cc9f27..2731855 100644
+index 3cc9f27..848a008 100644
 --- a/test/test_functionalization_of_rng_ops.py
 +++ b/test/test_functionalization_of_rng_ops.py
 @@ -7,6 +7,7 @@ from unittest.mock import patch
@@ -21,3 +21,11 @@ index 3cc9f27..2731855 100644
  if IS_WINDOWS and IS_CI:
      sys.stderr.write("torch.compile not supported on windows")
      if __name__ == "__main__":
+@@ -327,6 +332,7 @@ instantiate_device_type_tests(TestFunctionalizationRngOps, globals(), only_for=o
+ class NegativeTest(TestCase):
+     @dtypes(torch.float32)
+     @patch.object(torch._functorch.config, "functionalize_rng_ops", True)
++    @unittest.skip("Skipping since this test is for a specific CUDA API")
+     def test_on_cpu(self, dtype, device):
+         def fn(x):
+             a = torch.rand_like(x) * x
