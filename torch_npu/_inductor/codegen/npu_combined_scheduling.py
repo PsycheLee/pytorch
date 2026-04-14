@@ -14,7 +14,7 @@ from torch._inductor.scheduler import (
 from ..autotune_process import FusedCATLASSBenchmarkRequest
 from .catlass.catlass_scheduling import CATLASSScheduling
 from .scheduling import NPUTritonScheduling, NPUTritonSchedulingNoLinear
-from ..config import log, inductor_ascend_linear
+from ..config import log, inductor_ascend_linear_mode
 
 if TYPE_CHECKING:
     from torch._inductor.common import BackendFeature
@@ -86,9 +86,9 @@ class NPUCombinedScheduling(BaseScheduling):
     def node_can_linear(self, node: Union[FusedSchedulerNode, SchedulerNode]):
         # user config use linear scheduling for ascend.
         nodes = node.get_nodes()
-        if not inductor_ascend_linear:
+        if inductor_ascend_linear_mode != "linear":
             return False
-        
+
         for n in nodes:
             for body_index in n._body.indexing_exprs.values():
                 if 'indirect' in str(body_index):
