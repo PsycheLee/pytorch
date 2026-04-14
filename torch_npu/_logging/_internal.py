@@ -44,4 +44,3 @@ def _add_logging_module():
     torch._logging._internal.register_log("acl", "torch_npu.acl")
     torch._logging._internal.register_log("aclgraph", "torch_npu.aclgraph")
     torch._logging._internal.register_log("npugraph", "torch_npu.npugraph")
-    torch._logging._internal.register_log("cudagraphs", "torch_npu.npugraph")
