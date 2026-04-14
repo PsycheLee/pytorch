@@ -379,7 +379,9 @@ class TritonCompileResultNpu(TritonCompileResult):
             for arg in fn.arg_names
             if "_numel" in arg
         ]
-        if self.inductor_meta.get('inductor_ascend_linear', False):
+        linear_mode = self.inductor_meta.get('inductor_ascend_linear_mode', 'no_linear')
+        grid = None
+        if linear_mode == 'linear':
             grid = GridExprNpu.from_meta_and_set_numel(self.inductor_meta, cfg, numels)
         else:
             grid = GridExpr.from_meta(self.inductor_meta, cfg)
@@ -1158,7 +1160,6 @@ class NPUDebugAutotuner(NPUCachingAutotuner):
         )
 
 
-
 def cached_autotune(
         size_hints: Optional[List[int]],
         configs: List[Config],
@@ -1348,64 +1349,157 @@ def triton_config_npu_index(
     return configs
 
 
-from torch._inductor.runtime.triton_heuristics import prefix_is_reduction
-def triton_config_npu_index_no_linear(
-        size_hints,
-        inductor_meta,
-        triton_meta=None,
-        is_reduction=False,
-        is_persistent_reduction=False,
+from torch._inductor.runtime.triton_heuristics import (
+    prefix_is_reduction,
+    conditional_product,
+)
 
+
+def triton_config_with_loop(
+    size_hints,
+    inductor_meta,
+    triton_meta=None,
+    is_reduction=False,
+    is_persistent_reduction=False,
 ) -> List[Config]:
-    init_configs = []
-    init_cfg = {k.upper() + "BLOCK": v for k, v in size_hints.items()}
-    if is_persistent_reduction:
-        for prefix in size_hints:
-            if prefix_is_reduction(prefix):
-                init_cfg.pop(f"{prefix.upper()}BLOCK")
+    # shrink sizes to size hints
+    x = size_hints.get("x")
+    y = size_hints.get("y", 1)
+    z = size_hints.get("z", 1)
+    r = size_hints.get("r0_", 1)
 
-    prev_axis_configs = [init_cfg]
-    for x, numel in init_cfg.items():
-        init_configs = []
-        while numel >= 1:
-            for current_cfg in prev_axis_configs:
-                current_cfg[x] = next_power_of_2(numel)
-                init_configs.append(current_cfg.copy())
-            numel = numel // 2
-        prev_axis_configs = init_configs
-    candidate_num_warps = [16, 32, 64]
+    # assume max 3 input tensors, and each element is at most 4 bytes (e.g., float32)
+    ub_max_element_size = npu_config.simt_default_warp_stacksize / 3 / 4 / 32
+    total_elements = conditional_product(x, y, z, r)
     configs = []
-    for cfg in init_configs:
-        for num_warps in candidate_num_warps:
-            cfg['compile_mode'] = 'simt_only'
-            triton_cfg = Config(cfg, num_warps=num_warps, num_stages=1)
-            configs.append(triton_cfg)
-    logging.info("[%s], generate candidate tiling count: [%s]",
-                inductor_meta["kernel_name"],
-                len(configs))
+    candidate_num_warps = [16, 32, 64]
+    vec_core = npu_config.num_vector_core
+    have_loop = (
+        inductor_meta.get("inductor_ascend_linear_mode", None) == "no_linear_loop"
+    )
 
+    # split to aiv according to size hints [x, y, z], align to ub [xblock_sub, yblock_sub, zblock_sub]
+    # 1. use ub as much as possible to maximize data reuse, which means xblock_sub, yblock_sub, zblock_sub should be as large as possible
+    # 2. k * xblock_sub * yblock_sub * zblock_sub <= ub_max_element_size
+    # 3. x / xblock_sub = y / yblock_sub = z / zblock_sub (add more assume)
+    def fill_config_blocks(ub_element_size, rblock=r):
+        # xblock_sub * yblock_sub * zblock_sub * rblock = ub_element_size
+        # yblock_sub = y * xblock_sub / x
+        # zblock_sub = z * xblock_sub / x
+        # xblock_sub * xblock_sub * xblock_sub * y * z / (x * x) = ub_element_size
+        # xblock_sub = int((ub_element_size * x * x / (y * z)) ** (1/3))
+        if is_persistent_reduction:
+            rblock = r
+        xblock_sub = next_power_of_2(
+            int(min((ub_element_size * x * x / (y * z * rblock)) ** (1 / 3), x))
+        )
+        yblock_sub = 1
+        zblock_sub = 1
+        xblock = next_power_of_2(
+            int(min((total_elements * x * x / (y * z * rblock)) ** (1 / 3), x))
+        )
+        yblock = 1
+        zblock = 1
+        if y > 1:
+            yblock_sub = next_power_of_2(int(min(max(y * xblock_sub / x, 1), y)))
+            yblock = next_power_of_2(int(min(max(y * xblock_sub / x, 1), y)))
+        if z > 1:
+            zblock_sub = next_power_of_2(int(min(max(z * xblock_sub / x, 1), z)))
+            zblock = next_power_of_2(int(min(max(z * xblock_sub / x, 1), z)))
+
+        if have_loop:
+            cfg = {
+                "XBLOCK": int(max(xblock, xblock_sub)),
+                "YBLOCK": int(max(yblock, yblock_sub)),
+                "ZBLOCK": int(max(zblock, zblock_sub)),
+                "R0_BLOCK": rblock,
+                "XBLOCK_SUB": int(xblock_sub),
+                "YBLOCK_SUB": int(yblock_sub),
+                "ZBLOCK_SUB": int(zblock_sub),
+            }
+        else:
+            cfg = {
+                "XBLOCK": int(xblock_sub),
+                "YBLOCK": int(yblock_sub),
+                "ZBLOCK": int(zblock_sub),
+            }
+        cfg["compile_mode"] = "simt_only"
+
+        logging.info(
+            "[%s], use %d, (%d, %d, %d), have_loop: %d, generate candidate : [%s]",
+            inductor_meta["kernel_name"],
+            ub_element_size,
+            x,
+            y,
+            z,
+            have_loop,
+            cfg,
+        )
+        return cfg
+
+    blocks_cfg_candidate = [
+        # fill_config_blocks(min(ub_max_element_size, total_elements / vec_core)),
+        # fill_config_blocks(min(ub_max_element_size * 3 / 4, total_elements / vec_core)),
+        fill_config_blocks(min(ub_max_element_size / 2, total_elements / vec_core), r),
+        fill_config_blocks(
+            min(ub_max_element_size / 2, total_elements / vec_core), r / 2
+        ),
+        fill_config_blocks(
+            min(ub_max_element_size / 2, total_elements / vec_core), r / 4
+        ),
+        fill_config_blocks(
+            min(ub_max_element_size / 2, total_elements / vec_core), r / 8
+        ),
+        # fill_config_blocks(min(ub_max_element_size/ 4, total_elements / vec_core)),
+        # fill_config_blocks(min(ub_max_element_size, total_elements / vec_core / 2)),
+        # fill_config_blocks(min(ub_max_element_size * 3 / 4, total_elements / vec_core / 2)),
+        # fill_config_blocks(min(ub_max_element_size / 2, total_elements / vec_core / 2)),
+        fill_config_blocks(
+            min(ub_max_element_size / 4, total_elements / vec_core / 2), r
+        ),
+        fill_config_blocks(
+            min(ub_max_element_size / 4, total_elements / vec_core / 2), r / 2
+        ),
+        fill_config_blocks(
+            min(ub_max_element_size / 4, total_elements / vec_core / 2), r / 4
+        ),
+        fill_config_blocks(
+            min(ub_max_element_size / 4, total_elements / vec_core / 2), r / 8
+        ),
+    ]
+
+    for block_cfg in blocks_cfg_candidate:
+        for num_warps in candidate_num_warps:
+            cfg = Config(block_cfg, num_warps=num_warps, num_stages=1)
+            configs.append(cfg)
+
+    logging.info(
+        "[%s], generate candidate tiling count: [%s]",
+        inductor_meta["kernel_name"],
+        len(configs),
+    )
     return configs
 
 
 def pointwise(
-        size_hints,
-        triton_meta,
-        tile_hint=None,
-        filename=None,
-        min_elem_per_thread=0,
-        inductor_meta=None,
+    size_hints,
+    triton_meta,
+    tile_hint=None,
+    filename=None,
+    min_elem_per_thread=0,
+    inductor_meta=None,
 ):
     inductor_meta = {} if inductor_meta is None else inductor_meta
-    inductor_ascend_linear = inductor_meta.get('inductor_ascend_linear', False)
-    if inductor_ascend_linear:
+    inductor_ascend_linear_mode = inductor_meta.get(
+        "inductor_ascend_linear_mode", "no_linear"
+    )
+    if inductor_ascend_linear_mode == "linear":
         triton_config_with_settings = functools.partial(
-            triton_config_npu_index,
-            triton_meta=triton_meta
+            triton_config_npu_index, triton_meta=triton_meta
         )
     else:
         triton_config_with_settings = functools.partial(
-            triton_config_npu_index_no_linear,
-            triton_meta=triton_meta
+            triton_config_with_loop, triton_meta=triton_meta
         )
 
     return cached_autotune(
@@ -1419,25 +1513,45 @@ def pointwise(
 
 
 def reduction(
-        size_hints,
-        reduction_hint=False,
-        triton_meta=None,
-        filename=None,
-        inductor_meta=None,
+    size_hints,
+    reduction_hint=False,
+    triton_meta=None,
+    filename=None,
+    inductor_meta=None,
 ):
     """args to @triton.heuristics()"""
     inductor_meta = {} if inductor_meta is None else inductor_meta
     inductor_meta["reduction_hint"] = reduction_hint
     if triton_meta is None:
         raise RuntimeError("assert triton_meta is not None")
-    
-    inductor_ascend_linear = inductor_meta.get('inductor_ascend_linear', False)
-    if inductor_ascend_linear:
-        contiguous_config = triton_config_npu_index(size_hints, inductor_meta=inductor_meta,
-                                                triton_meta=triton_meta, is_reduction=True)
+
+    inductor_ascend_linear_mode = inductor_meta.get(
+        "inductor_ascend_linear_mode", "no_linear"
+    )
+    if inductor_ascend_linear_mode == "linear":
+        contiguous_config = triton_config_npu_index(
+            size_hints,
+            inductor_meta=inductor_meta,
+            triton_meta=triton_meta,
+            is_reduction=True,
+        )
+    elif inductor_ascend_linear_mode == "no_linear_loop":
+        contiguous_config = triton_config_with_loop(
+            size_hints,
+            inductor_meta=inductor_meta,
+            triton_meta=triton_meta,
+            is_reduction=True,
+        )
     else:
-        contiguous_config = triton_config_npu_index_no_linear(size_hints, inductor_meta=inductor_meta,
-                                                              triton_meta=triton_meta, is_reduction=True)
+        from torch._inductor.runtime import triton_heuristics
+
+        return triton_heuristics.reduction(
+            size_hints,
+            reduction_hint=reduction_hint,
+            triton_meta=triton_meta,
+            filename=filename,
+            inductor_meta=inductor_meta,
+        )
 
     return cached_autotune(
         size_hints,
@@ -1452,21 +1566,43 @@ def reduction(
 
 
 def persistent_reduction(
-        size_hints,
-        reduction_hint=False,
-        triton_meta=None,
-        filename=None,
-        inductor_meta=None,
+    size_hints,
+    reduction_hint=False,
+    triton_meta=None,
+    filename=None,
+    inductor_meta=None,
 ):
     inductor_meta = {} if inductor_meta is None else inductor_meta
     inductor_meta["reduction_hint"] = reduction_hint
-    inductor_ascend_linear = inductor_meta.get('inductor_ascend_linear', False)
-    if inductor_ascend_linear:
-        configs = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, is_reduction=True,
-                                          triton_meta=triton_meta, is_persistent_reduction=True)
+    inductor_ascend_linear_mode = inductor_meta.get(
+        "inductor_ascend_linear_mode", "no_linear"
+    )
+    if inductor_ascend_linear_mode == "linear":
+        configs = triton_config_npu_index(
+            size_hints,
+            inductor_meta=inductor_meta,
+            is_reduction=True,
+            triton_meta=triton_meta,
+            is_persistent_reduction=True,
+        )
+    elif inductor_ascend_linear_mode == "no_linear_loop":
+        configs = triton_config_with_loop(
+            size_hints,
+            inductor_meta=inductor_meta,
+            is_reduction=True,
+            triton_meta=triton_meta,
+            is_persistent_reduction=True,
+        )
     else:
-        configs = triton_config_npu_index_no_linear(size_hints, inductor_meta=inductor_meta, is_reduction=True,
-                                                   triton_meta=triton_meta, is_persistent_reduction=True)
+        from torch._inductor.runtime import triton_heuristics
+
+        return triton_heuristics.persistent_reduction(
+            size_hints,
+            reduction_hint=reduction_hint,
+            triton_meta=triton_meta,
+            filename=filename,
+            inductor_meta=inductor_meta,
+        )
 
     return cached_autotune(
         size_hints,
