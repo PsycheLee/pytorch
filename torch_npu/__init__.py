@@ -94,7 +94,8 @@ from torch_npu.asd.asd import _asd_patch
 from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
 from torch_npu._C._distributed_c10d import ParallelStore
 from torch_npu.op_plugin.meta import _meta_registrations
-from torch_npu.dynamo import _patch_npu_trace_rules
+# Import register_fake implementations for FA v3 and other NPUGraphs APIs
+from torch_npu.npu._register_fake import *
 from torch_npu.version import __version__ as __version__
 from torch_npu import _op_plugin_docs
 del _op_plugin_docs
