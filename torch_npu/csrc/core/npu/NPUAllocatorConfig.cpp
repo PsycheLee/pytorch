@@ -252,50 +252,15 @@ size_t NPUAllocatorConfig::parseRoundUpPower2Divisions(const c10::CachingAllocat
     return i;
 }
 
-size_t NPUAllocatorConfig::roundup_power2_divisions(size_t size)
-{
-    if (size == 0 || instance().m_roundup_power2_divisions.empty()) {
-        return 0;
-    }
-
-    size_t log_size = 63 - c10::llvm::countLeadingZeros(size);
-
-    // Our intervals start at 1MB and end at 64GB
-    const size_t interval_start = 63 - c10::llvm::countLeadingZeros(kRoundUpPowerOfTwoStart);
-    const size_t interval_end = 63 - c10::llvm::countLeadingZeros(kRoundUpPowerOfTwoEnd);
-
-    TORCH_INTERNAL_ASSERT(
-        interval_end - interval_start == kRoundUpPowerOfTwoIntervals,
-        "kRoundUpPowerOfTwoIntervals mismatch");
-
-    size_t index = (log_size > interval_start) ? (log_size - interval_start) : 0ul;
-    index = std::min(index, kRoundUpPowerOfTwoIntervals - 1);
-    return instance().m_roundup_power2_divisions[index];
-}
-
 void NPUAllocatorConfig::parseArgs(const std::string& env)
 {
-    // Reset to default values each time
-    m_max_split_size = std::numeric_limits<size_t>::max();
-    m_garbage_collection_threshold = 0;
-    m_roundup_power2_divisions.assign(kRoundUpPowerOfTwoIntervals, 0);
-    set_expandable_segments_flag = false;
-
     if (env.empty()) {
         return;
     }
-
     c10::CachingAllocator::ConfigTokenizer tokenizer(env);
     for (size_t i = 0; i < tokenizer.size(); i++) {
         const auto& key = tokenizer[i];
-        if (key == "max_split_size_mb") {
-            i = parseMaxSplitSize(tokenizer, i);
-        } else if (key == "garbage_collection_threshold") {
-            i = parseGarbageCollectionThreshold(tokenizer, i);
-        } else if (key == "expandable_segments") {
-            set_expandable_segments_flag = true;
-            i = parseExpandableSegments(tokenizer, i);
-        } else if (key == "pin_memory_expandable_segments") {
+        if (key == "pin_memory_expandable_segments") {
             i = parsePinMemoryExpandableSegments(tokenizer, i);
         } else if (key == "pinned_mem_register") {
             i = parsePinnedMemRegister(tokenizer, i);
@@ -305,27 +270,25 @@ void NPUAllocatorConfig::parseArgs(const std::string& env)
             i = parsePageSize(tokenizer, i);
         } else if (key == "segment_size_mb") {
             i = parseSegmentSizeMb(tokenizer, i);
+        } else if (key == "multi_stream_lazy_reclaim") {
+            i = parseMultiStreamLazyReclaim(tokenizer, i);
         } else if (key == "pinned_reserve_segment_size_mb") {
             tokenizer.checkToken(++i, ":");
             m_pinned_reserve_segment_size_mb = tokenizer.toSizeT(++i);
-        } else if (key == "roundup_power2_divisions") {
-            i = parseRoundUpPower2Divisions(tokenizer, i);
-        } else if (key == "multi_stream_lazy_reclaim") {
-            i = parseMultiStreamLazyReclaim(tokenizer, i);
         } else {
+            const auto& accelerator_keys = c10::CachingAllocator::AcceleratorAllocatorConfig::getKeys();
+            const auto& npu_support_keys = getSupportedPubilcKeys();
             // Check if it's a common key handled by AcceleratorAllocatorConfig
-            const auto& common_keys =
-                c10::CachingAllocator::AcceleratorAllocatorConfig::getKeys();
-            TORCH_CHECK_VALUE(
-                common_keys.find(key) != common_keys.end() ||
-                    getKeys().find(key) != getKeys().end(),
-                "Unrecognized key '",
-                key,
-                "' in NPU allocator config.");
-            // Skip the key and its value
-            i = tokenizer.skipKey(i);
+            if (accelerator_keys.find(key) != accelerator_keys.end()) {
+                // Check if it's a supported key by torch_npu
+                TORCH_CHECK_VALUE(npu_support_keys.find(key) != npu_support_keys.end(),
+                    "torch_npu not support key '", key, "' in NPU allocator config.", OPS_ERROR(ErrCode::PARAM));
+                i = tokenizer.skipKey(i);
+            } else {
+                TORCH_CHECK_VALUE(false, "Unrecognized key '", key, "' in NPU allocator config.");
+                i = tokenizer.skipKey(i);
+            }
         }
-
         if (i + 1 < tokenizer.size()) {
             tokenizer.checkToken(++i, ",");
         }
@@ -358,8 +321,6 @@ void NPUAllocatorConfig::parseArgs(const std::string& env)
         }
     }
 }
-// Register NPUAllocatorConfig as the main NPU allocator config parser
-// This hooks into the AcceleratorAllocatorConfig framework
 REGISTER_ALLOCATOR_CONFIG_PARSE_HOOK(NPUAllocatorConfig)
 } // namespace NPUCachingAllocator
 } // namespace c10_npu
