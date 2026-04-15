@@ -22,7 +22,17 @@ def patch_is_gpu():
 
 
 def patch_has_triton():
-    from torch.utils._triton import has_triton_package
+    @functools.lru_cache(None)
+    def has_triton_package() -> bool:
+        try:
+            import triton
+        except ImportError:
+            return False
+        except RuntimeError:
+            return False
+        return True
+
+    torch.utils._triton.has_triton_package = has_triton_package
 
     @functools.lru_cache(None)
     def has_triton() -> bool:
