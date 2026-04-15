@@ -26,6 +26,7 @@ import contextlib
 import io
 
 import torch
+import torch_npu
 
 try:
     from torch_npu.testing.testcase import TestCase, run_tests

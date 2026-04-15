@@ -23,6 +23,7 @@ API 签名：grad: Optional[Tensor] (attribute, inherited from Tensor)
 
 import torch
 import torch.nn as nn
+import torch_npu
 
 try:
     from torch_npu.testing.testcase import TestCase, run_tests
