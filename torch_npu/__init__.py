@@ -71,7 +71,7 @@ from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_collect_env_methods, \
     _add_storage_methods, _add_serialization_methods, add_dynamo_methods, add_perf_dump_patch, \
-    add_optim_method, _inductor_register_device_op_overrides, \
+    add_optim_method, _max_unpoolnd_patch, \
     _apply_npu_show_warning, _apply_npugraph_tree_methods, _apply_dlpack_patch, npu_patch_meta
 from torch_npu.utils._dynamo_device import _dynamo_register_interface_for_device
 from torch_npu.npu._format import _apply_npu_format_patch
@@ -204,6 +204,7 @@ def _apply_distributed_methods_patch():
     torch._C._distributed_c10d.ProcessGroup._get_sequence_number_for_group = (
         torch_npu.distributed.distributed_c10d._hccl_get_sequence_number_for_group)
     torch.distributed._symmetric_memory.enable_symm_mem_for_group = torch_npu.distributed._symmetric_memory._enable_symm_mem_for_group
+    torch.distributed.nn.functional._AllGatherBase.backward = torch_npu.distributed.nn.functional._allgather_base_backward_hccl
 
 
 torch.serialization.add_safe_globals([torch_npu.npu._format.Format])
@@ -259,40 +260,8 @@ def _new_process_group_lccl_helper(dist_backend_opts, pg_options):
     return torch_npu._C._distributed_c10d.ProcessGroupLCCL(store, group_rank, group_size)
 
 
-def _patch_backend_register_for_npu():
-    """
-    Patch Backend.register_backend to automatically add 'npu' device support
-    for 'fake' backend. This ensures compatibility with PyTorch's
-    testing infrastructure (e.g., fake process group) without modifying PyTorch source.
-    """
-    Backend = torch.distributed.Backend
-    _original_register_backend = Backend.register_backend.__func__
-
-    @classmethod
-    def _patched_register_backend(cls, backend_name, func, extended_api=False, devices=None):
-        # If devices includes 'cuda', automatically add 'npu' for NPU compatibility
-        if devices is not None:
-            if isinstance(devices, str):
-                devices = [devices]
-            else:
-                devices = list(devices)  # Make a copy to avoid modifying original
-            if backend_name == 'fake' and 'npu' not in devices:
-                devices.append('npu')
-        # Call original register_backend
-        return _original_register_backend(cls, backend_name, func, extended_api=extended_api, devices=devices)
-
-    Backend.register_backend = _patched_register_backend
-
-    # Also patch already registered backends that support 'cuda' but not 'npu'
-    for backend_name, supported_devices in Backend.backend_capability.items():
-        if backend_name == 'fake' and 'npu' not in supported_devices:
-            Backend.backend_capability[backend_name].append('npu')
-
 
 def _register_distributed_backend_for_npu():
-    # Patch register_backend to add npu support for cuda-compatible backends
-    _patch_backend_register_for_npu()
-
     # init and register lccl backend
     torch.distributed.Backend.register_backend("lccl", lambda dist_backend_opts, pg_options:
         _new_process_group_lccl_helper(dist_backend_opts, pg_options), extended_api=True, devices=["npu"])
@@ -343,9 +312,6 @@ if 'TORCH_NPU_SANITIZER' in os.environ:
     import torch_npu.npu._sanitizer as csan
 
     csan.enable_npu_sanitizer()
-
-# register npu device op overrides for inductor
-_inductor_register_device_op_overrides()
 
 # Support stream into Dynamo charts
 _patch_npu_trace_rules()

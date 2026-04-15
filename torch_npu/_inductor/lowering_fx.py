@@ -72,6 +72,7 @@ from torch.utils._sympy.functions import (
     Identity,
     ModularIndexing,
 )
+from torch_npu._inductor import ir as npu_ir
 from .config import log
 
 aten = torch.ops.aten
@@ -453,7 +454,19 @@ def fetch_graphs(inputs: Optional[List[TensorBox]]):
                 continue
         name = inp.get_name()
         traced_graph = inp.get_traced_graph()
-        if traced_graph is not None:
+        if (
+            traced_graph is not None
+            and not isinstance(inp, (ir.ConcatKernel, npu_ir.ConcatKernel))
+            and not (
+                hasattr(inp, 'data')
+                and isinstance(inp.data, (ir.ConcatKernel, npu_ir.ConcatKernel))
+            )
+            and not (
+                hasattr(inp, 'data')
+                and hasattr(inp.data, 'data')
+                and isinstance(inp.data.data, (ir.ConcatKernel, npu_ir.ConcatKernel))
+            )
+        ):
             input_graphs.append(traced_graph)
             continue
         traced_graph = TracedGraph()
@@ -714,7 +727,7 @@ from torch._inductor.codegen.multi_kernel import MultiKernelCall
 import triton
 import triton.language as tl
 from torch._inductor.runtime.triton_heuristics import start_graph, end_graph
-from torch_npu._inductor import get_current_raw_stream as get_raw_stream
+from torch_npu._C import _npu_getCurrentRawStream as get_raw_stream
 from torch_npu._inductor import config as npu_config
 
 aten = torch.ops.aten
@@ -2410,7 +2423,5 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
     lowering.index_impl=inductor_index_impl
     lowering.embedding=inductor_embedding
     lowering.gather=inductor_gather
-    lowering.make_fallback(aten._log_softmax)
-    lowering.make_fallback(aten.nll_loss_forward)
 
     return (squeeze, expand, view, unsqueeze, _validate_dim, full_like, mul, div, rsqrt, add, square, sub)

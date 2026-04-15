@@ -1,4 +1,4 @@
-# NPUGraph
+﻿# NPUGraph
 
 ## 简介
 
@@ -29,9 +29,11 @@ NPU内核执行效率略有提升，但核心优势在于跳过CPU端多层调�
 NPUGraph的优势可以通过下图展示：
 
 ![NPUGraph优势](../figures/npugraph.png)
+
 > [!NOTE]
 > 
 > CPU逐个启动一列短核时，CPU启动开销会在核之间造成显著间隙。而使用NPUGraph替代这串核序列，最初需要花更多时间构建图并一次性启动整个图，但后续执行会非常快，因为核间的间隙非常小。当同一操作序列重复多次（例如训练步数非常多）时，差异更为明显。构建和启动图的初始成本将在整个训练迭代次数中摊销。
+
 ## 适用场景
 
 **推荐使用NPUGraph的场景：**
@@ -41,6 +43,7 @@ NPUGraph的优势可以通过下图展示：
 - 小批量训练场景（NPU利用率低）
 - 输入形状固定的推理或训练任务
 - 高迭代次数的重复计算任务
+- 仅支持aclnn算子入图
 
 **NPUGraph不适用的场景：**
 
@@ -86,6 +89,7 @@ def graph_capture_simple():
 
 graph_capture_simple()
 ```
+
 ### 使能方式二：使用graph上下文管理器
 
 `torch_npu.npu.graph` 是简单通用的上下文管理器，可在其作用域内捕获NPU操作。相比手动调用 `capture_begin()` 和 `capture_end()`，该方式更加简洁，自动处理Stream同步和缓存清理。
@@ -192,4 +196,3 @@ def main():
 if __name__ == "__main__":
     main()
 ```
-
