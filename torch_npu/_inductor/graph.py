@@ -645,11 +645,13 @@ def patch_call_function():
                 if has_fp64(value):
                     make_fallback(target)
                     
-            out = lowerings[target](*args, **kwargs)  # type: ignore[index]
-            
-            if has_fp64(out):
+            node = V.graph.current_node
+            out_val = node.meta.get("val", None)
+
+            if out_val is not None and has_fp64(out_val):
                 make_fallback(target)
-                out = lowerings[target](*args, **kwargs)
+                    
+            out = lowerings[target](*args, **kwargs)  # type: ignore[index]
             
             if layout_constraints:
                 # layout_constraints are allowed to make new copies of the inputs.
