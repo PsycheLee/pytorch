@@ -124,109 +124,109 @@ Ascend Extension for PyTorch接口变更汇总表
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu.NpuGraphOpHandler</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- torch_npu功能重构<br>- 不依赖特定的CANN版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; torch_npu功能重构<br>&#8226; 不依赖特定的CANN版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_block_sparse_attention</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_dense_lightning_indexer_grad_kl_loss</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_dense_lightning_indexer_softmax_lse</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_fused_floyd_attention</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_fusion_attention_v3</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_quant_matmul_gelu</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.save_npugraph_tensor</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 依赖CANN 8.5.0及以上版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 8.5.0及以上版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_attention_to_ffn</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_attention_update</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 不依赖特定的CANN版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 不依赖特定的CANN版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_add_rms_norm</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_recurrent_gated_delta_rule</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu.matmul.cube_math_type</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 依赖CANN 8.5.0及以上版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 8.5.0及以上版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_swiglu_quant</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_rms_norm_quant</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_add_rms_norm_quant</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 依赖CANN 8.3.0RC1及以上版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 8.3.0RC1及以上版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_clipped_swiglu</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增接口<br>- 不依赖特定的CANN版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 不依赖特定的CANN版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_fusion_attention</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">修改</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">- 新增dropout_mask、seed、offset可选参数<br>- 不依赖特定的CANN版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增dropout_mask、seed、offset可选参数<br>&#8226; 不依赖特定的CANN版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">v2.8.0</td>
@@ -301,14 +301,14 @@ Ascend Extension for PyTorch接口变更汇总表
 
 |文档名称|内容简介|更新说明|
 |---|---|---|
-|《[Ascend Extension for PyTorch 软件安装指南](../installation_guide/installation_description.md)》|提供在昇腾设备安装PyTorch框架训练环境，以及升级、卸载等操作。|- 新增适配PyTorch 2.10.0。<br>- 新增支持Python 3.13。|
+|《[Ascend Extension for PyTorch 软件安装指南](../installation_guide/installation_description.md)》|提供在昇腾设备安装PyTorch框架训练环境，以及升级、卸载等操作。|&#8226; 新增适配PyTorch 2.10.0。<br>&#8226; 新增支持Python 3.13。|
 |《[PyTorch 训练模型迁移调优指南](https://gitcode.com/Ascend/docs/blob/master/FrameworkPTAdapter/26.0.0/zh/pytorch_model_migration_fine_tuning/overview.md)》|包含模型的迁移及调优、精度问题定位、性能问题解决等指导，并提供了常用模型案例库。|新增适配PyTorch 2.10.0。|
-|《[PyTorch 框架特性指南](../framework_feature_guide_pytorch/overview.md)》|基于Ascend Extension for PyTorch提供昇腾AI处理器的超强算力，从内存优化、报错定位、高性能计算等方面打造一系列独有特性。|- 新增“NPUGraph”相关内容。<br>- 更新“基于C++ extension算子适配开发”相关内容。<br>- 优化“基于OpPlugin算子适配开发”相关内容。|
-|《[PyTorch 图模式使用指南(TorchAir)](https://gitcode.com/Ascend/torchair/blob/26.0.0/docs/zh/overview.md)》|作为昇腾Ascend Extension for PyTorch的图模式能力扩展库，提供昇腾设备亲和的torch.compile图模式后端，实现PyTorch网络在昇腾NPU上的图模式推理加速和优化。|- 新增npugraph_ex后端的图模式，通过Capture&Replay方式实现任务一次捕获多次执行。原reduce-overhead模式通过config.mode配置图编辑后端的方式将不再演进，也不再推荐使用。<br>- 增强GE模式功能，包括指定dump算子范围、图内标定SuperKernel范围等。|
-|《[Ascend Extension for PyTorch 自定义API参考](https://gitcode.com/Ascend/op-plugin/blob/26.0.0/docs/zh/custom_APIs/overview.md)》|提供Ascend Extension for PyTorch自定义API的函数原型、功能说明、参数说明与调用示例等。|- 新增适配PyTorch 2.10.0。<br>- 具体接口变更请参考[接口变更说明](#接口变更说明)。|
+|《[PyTorch 框架特性指南](../framework_feature_guide_pytorch/overview.md)》|基于Ascend Extension for PyTorch提供昇腾AI处理器的超强算力，从内存优化、报错定位、高性能计算等方面打造一系列独有特性。|&#8226; 新增“NPUGraph”相关内容。<br>&#8226; 更新“基于C++ extension算子适配开发”相关内容。<br>&#8226; 优化“基于OpPlugin算子适配开发”相关内容。|
+|《[PyTorch 图模式使用指南(TorchAir)](https://gitcode.com/Ascend/torchair/blob/26.0.0/docs/zh/overview.md)》|作为昇腾Ascend Extension for PyTorch的图模式能力扩展库，提供昇腾设备亲和的torch.compile图模式后端，实现PyTorch网络在昇腾NPU上的图模式推理加速和优化。|&#8226; 新增npugraph_ex后端的图模式，通过Capture&Replay方式实现任务一次捕获多次执行。原reduce-overhead模式通过config.mode配置图编辑后端的方式将不再演进，也不再推荐使用。<br>&#8226; 增强GE模式功能，包括指定dump算子范围、图内标定SuperKernel范围等。|
+|《[Ascend Extension for PyTorch 自定义API参考](https://gitcode.com/Ascend/op-plugin/blob/26.0.0/docs/zh/custom_APIs/overview.md)》|提供Ascend Extension for PyTorch自定义API的函数原型、功能说明、参数说明与调用示例等。|&#8226; 新增适配PyTorch 2.10.0。<br>&#8226; 具体接口变更请参考[接口变更说明](#接口变更说明)。|
 |《[PyTorch 原生API支持度](../native_apis/pytorch_2-10-0/overview.md)》|提供PyTorch 2.10.0/2.9.0/2.8.0/2.7.1版本原生API在昇腾设备上的支持情况。|新增PyTorch 2.10.0原生API支持清单。|
 |《[套件与三方库支持清单](https://gitcode.com/Ascend/docs/blob/master/FrameworkPTAdapter/26.0.0/zh/supported_suites_and_third_party_libraries/supported_suites_and_third_party_libraries.md)》|介绍昇腾设备支持的模型套件与加速库、昇腾已原生支持的第三方库和昇腾自研插件。|无新增。|
-|《[环境变量参考](../environment_variable_reference/env_variable_list.md)》|在Ascend Extension for PyTorch训练和在线推理过程中可使用的环境变量。|- 新增“TORCH_NPU_USE_COMPATIBLE_IMPL”。<br>- 新增“TORCH_NPU_LOGS”。<br>- 新增“TORCH_NPU_LOGS_FILTER”。<br>- 新增“TORCH_NPU_DEVICE_CAPABILITY”。<br>- 新增“TORCH_TRANSFER_TO_NPU”。<br>- 新增“TORCHINDUCTOR_NPU_BACKEND”。<br>- 新增“INDUCTOR_ASCEND_CHECK_ACCURACY”。|
+|《[环境变量参考](../environment_variable_reference/env_variable_list.md)》|在Ascend Extension for PyTorch训练和在线推理过程中可使用的环境变量。|&#8226; 新增“TORCH_NPU_USE_COMPATIBLE_IMPL”。<br>&#8226; 新增“TORCH_NPU_LOGS”。<br>&#8226; 新增“TORCH_NPU_LOGS_FILTER”。<br>&#8226; 新增“TORCH_NPU_DEVICE_CAPABILITY”。<br>&#8226; 新增“TORCH_TRANSFER_TO_NPU”。<br>&#8226; 新增“TORCHINDUCTOR_NPU_BACKEND”。<br>&#8226; 新增“INDUCTOR_ASCEND_CHECK_ACCURACY”。|
 
 ## 病毒扫描及漏洞修补列表
 
