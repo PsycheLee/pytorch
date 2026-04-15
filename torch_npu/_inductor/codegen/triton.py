@@ -560,6 +560,21 @@ class NPUIndexTritonKernel(TritonKernel):
         dtype = None
         if axis is None:
             return None
+
+        def _lookup_dim(sym) -> Optional["IterationRangesEntryNPUIndex"]:
+            dim = self.range_tree_nodes.get(sym)
+            if dim is not None:
+                return dim
+            return self.range_tree_nodes_removed.get(sym)
+
+        def _iter_candidate_syms(key):
+            # indexing_map keys can be sympy.Symbol (common) or sympy.Expr (e.g. linearized indexing)
+            # Try direct lookup first, then fall back to free_symbols for Expr.
+            yield key
+            if isinstance(key, sympy.Expr) and not isinstance(key, sympy.Symbol):
+                for s in key.free_symbols:
+                    yield s
+                    
         for node in self.node_schedule:
             if node in (EnableReduction, DisableReduction):
                 continue
@@ -574,10 +589,13 @@ class NPUIndexTritonKernel(TritonKernel):
                 if node in (EnableReduction, DisableReduction):
                     continue
                 for key, _ in node._body.indexing_map.items():
-                    if key in self.range_tree_nodes:
-                        dim = self.range_tree_nodes[key]
-                    else:
-                        dim = self.range_tree_nodes_removed[key]
+                    dim = None
+                    for cand in _iter_candidate_syms(key):
+                        dim = _lookup_dim(cand)
+                        if dim is not None:
+                            break
+                    if dim is None:
+                        continue
 
                     if dim.parent == axis.parent:
                         dtype = V.graph.get_dtype(node.node.name)
@@ -623,6 +641,7 @@ class NPUIndexTritonKernel(TritonKernel):
             "store_cubin": config.triton.store_cubin,
             "force_disable_caches": config.force_disable_caches,
             "profile_bandwidth_with_do_bench_using_profiling": config.profile_bandwidth_with_do_bench_using_profiling,
+            "are_deterministic_algorithms_enabled": torch.are_deterministic_algorithms_enabled(),
         }
         return inductor_meta
 
@@ -1397,6 +1416,13 @@ class NPUIndexTritonKernel(TritonKernel):
                 index_str = indexing.index_str
                 mask_str = indexing.mask_str
                 line = f"tl.load({var} + ({index_str}), {mask_str}{ep}{other})"
+        
+        if (
+            dtype in (torch.float16, torch.bfloat16)
+            and config.triton.codegen_upcast_to_fp32
+        ):
+            line += ".to(tl.float32)"
+            dtype = torch.float32
 
             dtype = V.graph.get_dtype(name)
             if dtype in (torch.bfloat16,):

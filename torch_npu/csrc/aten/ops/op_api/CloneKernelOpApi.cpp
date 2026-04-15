@@ -25,18 +25,18 @@ namespace native {
 at::Tensor NPUNativeOpApiFunctions::clone(const at::Tensor &src, c10::optional<c10::MemoryFormat> format)
 {
     DO_COMPATIBILITY(aclnnInplaceCopy, NPUNativeFunctions::clone(src, format));
-
     auto memory_format = format.value_or(c10::MemoryFormat::Preserve);
-    at::Tensor dst;
-    if (memory_format == c10::MemoryFormat::Preserve && src.is_non_overlapping_and_dense()) {
-        dst = at::empty_strided(src.sizes(), src.strides(), src.options());
+    at::Tensor self;
+    if (memory_format == c10::MemoryFormat::Preserve && src.is_non_overlapping_and_dense())
+    {
+        self = at::empty_strided_symint(src.sym_sizes(), src.sym_strides(), src.options());
     } else {
-        dst = OpPreparation::apply_tensor_without_format(src);
+        self = OpPreparation::apply_tensor_without_format(src);
     }
 
-    dst.copy_(src);
-    at::namedinference::propagate_names(dst, src);
-    return dst;
+    self.copy_(src);
+    at::namedinference::propagate_names(self, src);
+    return self;
 }
 
 }  // namespace native
