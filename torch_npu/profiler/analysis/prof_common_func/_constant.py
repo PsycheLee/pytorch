@@ -136,6 +136,7 @@ class Constant(object):
     DISK = "disk"
     NETWORK = "network"
     OSRT = "osrt"
+    PLATFORM = "platform"
 
     # profiler end info
     END_INFO = "end_info"
