@@ -701,6 +701,22 @@ result = torch.relu(torch.mm(x, w) + bias).cpu()
 """)
         self._assert_match(r_off, r_on)
 
+    def test_workspace_reuse_inplace_add_after_transposed_matmul(self):
+        """Repeated inplace add fed by a transposed matmul should remain stable."""
+        r_off, r_on = compare_dvm_on_off("""
+x0 = torch.from_numpy(np.random.normal(0, 0.01, (512, 1024)).astype(np.float16)).npu()
+x1 = torch.from_numpy(np.random.normal(0, 0.01, (512, 448)).astype(np.float16)).npu()
+x2 = torch.from_numpy(np.random.normal(0, 0.01, (1024, 448)).astype(np.float16)).npu()
+
+outputs = []
+for _ in range(4):
+    y0 = x2.add_(torch.mm(x0.transpose(0, 1), x1))
+    outputs.append(y0.cpu())
+
+result = outputs
+""")
+        self._assert_match(r_off, r_on, atol=1e-3)
+
     def test_rmsnorm(self):
         """LLaMA-style RMSNorm."""
         r_off, r_on = compare_dvm_on_off("""
