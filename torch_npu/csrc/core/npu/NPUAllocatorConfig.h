@@ -22,6 +22,14 @@ constexpr size_t kRoundUpPowerOfTwoStart = 1ULL << 20; // 1 MB
 constexpr size_t kRoundUpPowerOfTwoEnd = 1ULL << 36;   // 64 GB
 constexpr size_t kRoundUpPowerOfTwoIntervals = 16;
 
+ 
+/*
+ *  Considering that users may configure only via the PYTORCH_NPU_ALLOC_CONF environment variable, the
+    AcceleratorAllocatorConfig class cannot parse PYTORCH_NPU_ALLOC_CONF. Therefore, torch_npu must uniformly obtain
+    configuration values from the NPUAllocatorConfig class instance, rather than from the AcceleratorAllocatorConfig
+    class instance. Otherwise, some configurations in the PYTORCH_NPU_ALLOC_CONF environment variable may not take
+    effect, leading to errors.
+*/
 class NPUAllocatorConfig {
 public:
     static size_t max_split_size()
@@ -100,6 +108,17 @@ public:
             }
             auto accAllocConfIns = c10::CachingAllocator::AcceleratorAllocatorConfig::instance();
             // check if the environment variable is valid
+            if (accAllocConfIns.use_expandable_segments()) {
+                TORCH_CHECK(accAllocConfIns.max_split_size() == std::numeric_limits<size_t>::max() &&
+                    accAllocConfIns.garbage_collection_threshold() == 0,
+                    "`max_split_size_mb` or `garbage_collection_threshold`, cannot be enabled with "
+                    "`expandable_segments`, please set `expandable_segments` to `False`.", OPS_ERROR(ErrCode::PARAM));
+                auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, nullptr, 1);
+                if (status != ACL_ERROR_NONE || ptr == nullptr) {
+                    TORCH_NPU_WARN_ONCE("expandable_segments setting failure, now change to `False`.");
+                    accAllocConfIns.parseArgs("expandable_segments:False");
+                }
+            }
             inst->parseArgs(*env);
             return inst;
         })();

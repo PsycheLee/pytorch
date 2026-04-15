@@ -25,62 +25,6 @@ bool isDigit(std::string str)
     });
 }
 
-size_t NPUAllocatorConfig::parseMaxSplitSize(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
-{
-    tokenizer.checkToken(++i, ":");
-    if (++i < tokenizer.size()) {
-        TORCH_CHECK(isDigit(tokenizer[i]), "CachingAllocator option max_split_size_mb is invalid.");
-        size_t val1 = static_cast<size_t>(stoi(tokenizer[i]));
-        TORCH_CHECK(val1 > kLargeBuffer / (1024 * 1024),
-            "CachingAllocator option max_split_size_mb too small, must be > ", kLargeBuffer / (1024 * 1024),
-            PTA_ERROR(ErrCode::VALUE));
-        val1 = std::max(val1, kLargeBuffer / (1024 * 1024));
-        val1 = std::min(val1, (std::numeric_limits<size_t>::max() / (1024 * 1024)));
-        m_max_split_size = val1 * 1024 * 1024;
-    } else {
-        TORCH_CHECK(false, "Error, expecting max_split_size_mb value", PTA_ERROR(ErrCode::PARAM));
-    }
-    return i;
-}
-
-size_t NPUAllocatorConfig::parseGarbageCollectionThreshold(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
-{
-    tokenizer.checkToken(++i, ":");
-    if (++i < tokenizer.size()) {
-        double val1 = stod(tokenizer[i]);
-        TORCH_CHECK(val1 > 0, "garbage_collect_threshold too small, set it 0.0~1.0", PTA_ERROR(ErrCode::VALUE));
-        TORCH_CHECK(val1 < 1.0, "garbage_collect_threshold too big, set it 0.0~1.0", PTA_ERROR(ErrCode::VALUE));
-        m_garbage_collection_threshold = val1;
-    } else {
-        TORCH_CHECK(false, "Error, expecting garbage_collection_threshold value", PTA_ERROR(ErrCode::VALUE));
-    }
-    return i;
-}
-
-size_t NPUAllocatorConfig::parseExpandableSegments(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
-{
-    tokenizer.checkToken(++i, ":");
-    if (++i < tokenizer.size()) {
-        TORCH_CHECK(i < tokenizer.size() && (tokenizer[i] == "True" || tokenizer[i] == "False"),
-            "Expected a single True/False argument for expandable_segments", PTA_ERROR(ErrCode::PARAM));
-        m_expandable_segments = (tokenizer[i] == "True");
-        if (m_expandable_segments) {
-            void *ptr = nullptr;
-            auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, nullptr, 1);
-            if (status == ACL_ERROR_NONE && ptr != nullptr) {
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
-            } else {
-                NPU_CHECK_ERROR(status, "aclrtReserveMemAddress");
-                TORCH_NPU_WARN_ONCE("expandable_segments setting failure, now change to `False`.");
-                m_expandable_segments = false;
-            }
-        }
-    } else {
-        TORCH_CHECK(false, "Error, expecting expandable_segments value", PTA_ERROR(ErrCode::PARAM));
-    }
-    return i;
-}
-
 size_t NPUAllocatorConfig::parsePinMemoryExpandableSegments(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
 {
     tokenizer.checkToken(++i, ":");
@@ -184,74 +128,6 @@ size_t NPUAllocatorConfig::parseSegmentSizeMb(const c10::CachingAllocator::Confi
     return i;
 }
 
-size_t NPUAllocatorConfig::parseRoundUpPower2Divisions(const c10::CachingAllocator::ConfigTokenizer& tokenizer, size_t i)
-{
-    tokenizer.checkToken(++i, ":");
-    TORCH_CHECK(i + 1 < tokenizer.size(), "Error, expecting roundup_power2_divisions value",
-        OPS_ERROR(ErrCode::VALUE));
-    if (tokenizer[++i] == "[") {
-        bool first_value = true;
-        size_t last_index = 0;
-        // NOLINTNEXTLINE(bugprone-inc-dec-in-conditions)
-        while (++i < tokenizer.size()) {
-            if (tokenizer[i] == "]") {
-                break;
-            }
-
-            size_t value_index = i;
-            tokenizer.checkToken(++i, ":");
-            TORCH_CHECK(++i < tokenizer.size(), "Expected a value for roundup_power2_divisions entry",
-                OPS_ERROR(ErrCode::VALUE));
-            size_t value = static_cast<size_t>(stoull(tokenizer[i]));
-            TORCH_CHECK(value == 0 || c10::llvm::isPowerOf2_64(value),
-                "For roundups, the divisions has to be power of 2 or 0 to disable roundup ",
-                OPS_ERROR(ErrCode::VALUE));
-            if (tokenizer[value_index] == ">") {
-                std::fill(
-                    m_roundup_power2_divisions.begin() +
-                        static_cast<std::vector<size_t>::difference_type>(last_index + 1),
-                    m_roundup_power2_divisions.end(),
-                    value);
-            } else {
-                size_t boundary = static_cast<size_t>(stoull(tokenizer[value_index]));
-                TORCH_CHECK(c10::llvm::isPowerOf2_64(boundary),
-                    "For roundups, the intervals have to be power of 2 ",
-                    OPS_ERROR(ErrCode::VALUE));
-                size_t index = 63 - c10::llvm::countLeadingZeros(boundary);
-                index = std::clamp(index, size_t{0}, m_roundup_power2_divisions.size() - 1);
-
-                if (first_value) {
-                    std::fill(
-                        m_roundup_power2_divisions.begin(),
-                        m_roundup_power2_divisions.begin() +
-                            static_cast<std::vector<size_t>::difference_type>(index),
-                        value);
-                    first_value = false;
-                }
-                m_roundup_power2_divisions[index] = value;
-                last_index = index;
-            }
-
-            if (i + 1 < tokenizer.size() && tokenizer[i + 1] != "]") {
-                tokenizer.checkToken(++i, ",");
-            }
-        }
-        TORCH_INTERNAL_ASSERT(
-            i < tokenizer.size(),
-            "Expected closing bracket ']' while parsing roundup_power2_divisions");
-    } else {
-        size_t value = static_cast<size_t>(stoull(tokenizer[i]));
-        TORCH_CHECK(value == 0 || c10::llvm::isPowerOf2_64(value),
-            "For roundups, the divisions has to be power of 2 or 0 to disable roundup ",
-            OPS_ERROR(ErrCode::VALUE));
-        std::fill(
-            m_roundup_power2_divisions.begin(),
-            m_roundup_power2_divisions.end(),
-            value);
-    }
-    return i;
-}
-
 void NPUAllocatorConfig::parseArgs(const std::string& env)
 {
     if (env.empty()) {
@@ -293,20 +169,6 @@ void NPUAllocatorConfig::parseArgs(const std::string& env)
             tokenizer.checkToken(++i, ",");
         }
     }
-
-    if (m_expandable_segments) {
-        if (set_expandable_segments_flag) {
-            TORCH_CHECK(m_max_split_size == std::numeric_limits<size_t>::max() && m_garbage_collection_threshold == 0,
-                "`max_split_size_mb` or `garbage_collection_threshold`, cannot be enabled with "
-                "`expandable_segments`, please set `expandable_segments` to `False`.",
-                OPS_ERROR(ErrCode::PARAM));
-        } else if (m_max_split_size != std::numeric_limits<size_t>::max() || m_garbage_collection_threshold != 0) {
-            m_expandable_segments = false;
-            TORCH_NPU_WARN_ONCE("`max_split_size_mb` or `garbage_collection_threshold` is enabled, and the "
-                "`expandable_segments` is changed to `False` by default.");
-        }
-    }
-
     if (m_pinned_mem_register) {
         if (!c10_npu::acl::AclrtMallocHostWithCfgExist()) {
             TORCH_NPU_WARN_ONCE("pinned_mem_register setting failure, the current cann version or driver version does not support this feature, now change to `False`."
