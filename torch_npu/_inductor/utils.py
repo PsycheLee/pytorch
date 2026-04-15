@@ -57,8 +57,17 @@ def patch_has_triton():
             return False
 
         return is_device_compatible_with_triton()
+    
+    def has_triton_package() -> bool:
+        try:
+            import triton
+        except ImportError:
+            return False
+        except RuntimeError:
+            return False
 
     torch.utils._triton.has_triton = has_triton
+    torch.utils._triton.has_triton_package = has_triton_package
     torch._inductor.scheduler.has_triton = has_triton
 
 
