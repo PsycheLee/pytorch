@@ -264,8 +264,6 @@ AOTI_TORCH_EXPORT AOTITorchError aoti_torch_create_tensor_from_blob_npu_v2(
     AtenTensorHandle* ret, // returns new reference
     int32_t layout, const uint8_t* opaque_metadata, int64_t opaque_metadata_size);
 
-#ifdef USE_NPU
-
 struct NPUGuardOpaque;
 using NPUGuardHandle = NPUGuardOpaque*;
 
@@ -291,7 +289,12 @@ AOTI_TORCH_EXPORT AOTITorchError aoti_torch_delete_npu_stream_guard(NPUStreamGua
 
 AOTI_TORCH_EXPORT AOTITorchError aoti_torch_get_current_npu_stream(int32_t device_index, void** ret_stream);
 
-#endif // USE_NPU
+AOTI_TORCH_EXPORT AOTITorchError aoti_torch_npu_caching_allocator_raw_alloc(
+    uint64_t nbytes,
+    void** ret_ptr // returns raw NPU memory pointer
+);
+
+AOTI_TORCH_EXPORT AOTITorchError aoti_torch_npu_caching_allocator_raw_delete(void* ptr);
 
 AOTI_TORCH_EXPORT AOTITorchError aoti_torch__embedding_bag(AtenTensorHandle weight, AtenTensorHandle indices,
                                                            AtenTensorHandle offsets, int32_t scale_grad_by_freq,

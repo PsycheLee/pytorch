@@ -2,6 +2,7 @@
 #include <ATen/ops/empty_strided.h>
 #include <c10/core/DeviceType.h>
 #include <c10/core/ScalarType.h>
+#include <torch_npu/csrc/core/npu/NPUCachingAllocator.h>
 #include <torch_npu/csrc/core/npu/NPUGuard.h>
 #include <torch_npu/csrc/core/npu/NPUStream.h>
 #include <torch_npu/csrc/aten/common/from_blob.h>
@@ -106,7 +107,30 @@ AOTITorchError aoti_torch_delete_npu_stream_guard(NPUStreamGuardHandle guard)
 AOTITorchError aoti_torch_get_current_npu_stream(int32_t device_index, void** ret_stream)
 {
     AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
-        *reinterpret_cast<aclrtStream*>(ret_stream) =
-            c10_npu::getCurrentNPUStream(static_cast<c10::DeviceIndex>(device_index));
+        *ret_stream = reinterpret_cast<void*>(
+            c10_npu::getCurrentNPUStream(static_cast<c10::DeviceIndex>(device_index)).stream(false));
+    });
+}
+
+AOTITorchError aoti_torch_npu_caching_allocator_raw_alloc(uint64_t nbytes, void** ret_ptr)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        if (nbytes == 0) {
+            *ret_ptr = nullptr;
+            return AOTI_TORCH_SUCCESS;
+        }
+
+        *ret_ptr = c10_npu::NPUCachingAllocator::raw_alloc(nbytes);
+
+        TORCH_CHECK(*ret_ptr != nullptr, "Failed to allocate ", nbytes, " bytes from NPU caching allocator");
+    });
+}
+
+AOTITorchError aoti_torch_npu_caching_allocator_raw_delete(void* ptr)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        if (ptr != nullptr) {
+            c10_npu::NPUCachingAllocator::raw_delete(ptr);
+        }
     });
 }
