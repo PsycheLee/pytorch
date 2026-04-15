@@ -163,6 +163,10 @@ def _use_flex_decoding(query, kernel_options):
     return not force_flex and short_query_length and static_batch and static_num_heads
 
 
+def _validate_device(query, key, value):
+    return
+
+
 # Inner Triton functions shared by flex_attention & split-k decoding kernels.
 compute_next_offset_func = r"""
 @triton.jit
