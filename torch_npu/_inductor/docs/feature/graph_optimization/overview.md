@@ -63,7 +63,7 @@ with torch.no_grad():
 ```
 # 设置 inductor 日志级别以便观察 pass 生效情况
 import os
-os.environ["INDUCTOR_ASCEND_LOG_LEVEL"] = "INFO"
+os.environ["INDUCTOR_ASCEND_LOG_LEVEL"] = "DEBUG"
 import torch
 ```
 ```
