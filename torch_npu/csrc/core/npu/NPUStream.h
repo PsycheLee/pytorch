@@ -124,6 +124,9 @@ C10_NPU_API NPUStream getStreamFromPool(const bool isHighPriority, c10::DeviceIn
 
 C10_NPU_API NPUStream getCurrentNPUStream(c10::DeviceIndex device_index = -1);
 
+// Only supports raw streams that are already managed by torch_npu.
+C10_NPU_API NPUStream getNPUStreamFromAclrtStream(aclrtStream stream, c10::DeviceIndex device_index = -1);
+
 NPUStream getCurrentSecondaryStream(c10::DeviceIndex device_index = -1);
 
 aclrtStream getCurrentNPUStreamNoWait(c10::DeviceIndex device_index = -1);

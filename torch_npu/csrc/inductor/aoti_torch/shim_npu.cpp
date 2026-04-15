@@ -2,6 +2,8 @@
 #include <ATen/ops/empty_strided.h>
 #include <c10/core/DeviceType.h>
 #include <c10/core/ScalarType.h>
+#include <torch_npu/csrc/core/npu/NPUGuard.h>
+#include <torch_npu/csrc/core/npu/NPUStream.h>
 #include <torch_npu/csrc/aten/common/from_blob.h>
 #include <torch_npu/csrc/inductor/aoti_torch/c/shim.h>
 #include <torch_npu/csrc/inductor/aoti_torch/utils.h>
@@ -59,5 +61,52 @@ AOTITorchError aoti_torch_create_tensor_from_blob_npu_v2(void* data, int64_t ndi
             aoti_torch_create_tensor_from_blob_npu(data, ndim, sizes_ptr, strides_ptr, storage_offset, dtype,
                                                    device_type, device_index, ret_new_tensor);
         }
+    });
+}
+
+AOTITorchError aoti_torch_create_npu_guard(int32_t device_index, NPUGuardHandle* ret_guard)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        c10_npu::NPUGuard* guard = new c10_npu::NPUGuard(static_cast<c10::DeviceIndex>(device_index));
+        *ret_guard = reinterpret_cast<NPUGuardHandle>(guard);
+    });
+}
+
+AOTITorchError aoti_torch_delete_npu_guard(NPUGuardHandle guard)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        delete reinterpret_cast<c10_npu::NPUGuard*>(guard);
+    });
+}
+
+AOTITorchError aoti_torch_npu_guard_set_index(NPUGuardHandle guard, int32_t device_index)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        reinterpret_cast<c10_npu::NPUGuard*>(guard)->set_index(static_cast<c10::DeviceIndex>(device_index));
+    });
+}
+
+AOTITorchError aoti_torch_create_npu_stream_guard(void* stream, int32_t device_index, NPUStreamGuardHandle* ret_guard)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        c10_npu::NPUStream npu_stream =
+            c10_npu::getNPUStreamFromAclrtStream(static_cast<aclrtStream>(stream), static_cast<c10::DeviceIndex>(device_index));
+        c10_npu::NPUStreamGuard* guard = new c10_npu::NPUStreamGuard(static_cast<c10::Stream>(npu_stream));
+        *ret_guard = reinterpret_cast<NPUStreamGuardHandle>(guard);
+    });
+}
+
+AOTITorchError aoti_torch_delete_npu_stream_guard(NPUStreamGuardHandle guard)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        delete reinterpret_cast<c10_npu::NPUStreamGuard*>(guard);
+    });
+}
+
+AOTITorchError aoti_torch_get_current_npu_stream(int32_t device_index, void** ret_stream)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        *reinterpret_cast<aclrtStream*>(ret_stream) =
+            c10_npu::getCurrentNPUStream(static_cast<c10::DeviceIndex>(device_index));
     });
 }
