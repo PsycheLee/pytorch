@@ -1,3 +1,5 @@
+import functools
+
 import torch._inductor.codegen.common
 from torch._inductor.codegen.common import DeviceOpOverrides, device_op_overrides_dict
 
@@ -9,6 +11,20 @@ def get_device_op_overrides(device: str) -> DeviceOpOverrides:
         from .npu import device_op_overrides # noqa: F401
 
     return device_op_overrides_dict[device]
+
+
+@functools.lru_cache(None)
+def has_triton_package() -> bool:
+    try:
+        import triton
+    except ImportError:
+        return False
+    except RuntimeError:
+        return False
+    return True
+
+def patch_has_triton_package():
+    torch.utils._triton.has_triton_package = has_triton_package
 
 def patch_get_device_op_overrides():
     torch._inductor.codegen.common.get_device_op_overrides = get_device_op_overrides
