@@ -181,6 +181,22 @@ result = {
 """)
         self._assert_match(r_off, r_on)
 
+    def test_abs_eq_inf_without_inf(self):
+        """abs -> eq(inf) should stay correct when input does not contain inf."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.tensor(-3.5, dtype=torch.float32).npu()
+result = torch.eq(torch.abs(x), float("inf")).cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_abs_eq_inf_with_inf(self):
+        """abs -> eq(inf) should stay correct when input contains inf."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.tensor(float("-inf"), dtype=torch.float32).npu()
+result = torch.eq(torch.abs(x), float("inf")).cpu()
+""")
+        self._assert_match(r_off, r_on)
+
 
 class TestDvmActivationOps(_DvmTestBase):
     """Activation ops: sigmoid, gelu, relu, silu (forward and backward)."""
