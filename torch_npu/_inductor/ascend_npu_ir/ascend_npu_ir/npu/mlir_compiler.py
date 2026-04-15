@@ -83,6 +83,8 @@ class NpuMlirCompiler:
                 actual_args = args[:-num_outputs]
                 actual_outputs = module.forward(*actual_args)
                 for out1, out2 in zip(actual_outputs, args[-num_outputs:]):
+                    if isinstance(out1, torch.Tensor) and not out1.is_contiguous():
+                        out1 = out1.contiguous()
                     out2.data = out1.data
             return module_call
         num_outputs = kernel_meta.get('num_outputs', 0)
@@ -342,12 +344,18 @@ class NpuMlirCompiler:
                     compile_args.append((tiling_size, ops_reorder, auto_db))
         return compile_args
 
+    def _should_disable_autotune_for_determinism(self):
+        return (
+            self.kernel_meta.get('are_deterministic_algorithms_enabled', False)
+            and self.kernel_meta.get('is_reduction', False)
+        )
+
     def precompile(self, 
                     device_info: Tuple[Any],
                     suppress_error=False,
                     logger_level=None):
 
-        if anir_config.autotune:
+        if anir_config.autotune and not self._should_disable_autotune_for_determinism():
             compile_args = self.get_autotune_config()
         else:
             compile_args = [(None, True, True)]
@@ -394,10 +402,37 @@ class NpuMlirCompiler:
 
         return cloned_args
 
+    def accuracy_pass(self, fx_outputs, *args):
+        num_inputs = len(args) - self.num_outputs
+        for _, (actual, expected) in enumerate(zip(args[num_inputs:], fx_outputs)):
+            if actual.dtype != expected.dtype:
+                expected = expected.to(actual.dtype)
+            acc_comp_tol = anir_config.acc_comp_tol.get(actual.dtype, anir_config.acc_comp_tol['default'])
+            rtol = acc_comp_tol['rtol']
+            atol = acc_comp_tol['atol']
+            matches = torch.allclose(
+                actual, expected, rtol=rtol, atol=atol, equal_nan=True
+            )
+            if not matches:
+                return False
+
+        return True
+
     def benchmark_all_configs(self, *args, **kwargs):
         timings = []
         args_new = ()
         args = list(args)
+
+        if anir_config.acc_check_during_tune:
+            launcher_fx = self.launchers[-1]
+            fx_outputs = [clone_preserve_strides(arg).to(torch.float32) if arg.dtype == torch.bfloat16 \
+                        else clone_preserve_strides(arg) for arg in args[-self.num_outputs:]]
+            fx_inputs = [clone_preserve_strides(arg) if isinstance(arg, torch.Tensor) else arg for arg in args[:-self.num_outputs]]
+            fx_inputs = [inp.float() if isinstance(inp, torch.Tensor) and inp.dtype == torch.bfloat16 else inp for inp in fx_inputs]
+            
+            fx_args = fx_inputs + fx_outputs
+            launcher_fx(*fx_args, **kwargs)
+
         if self.dynamic:
             for idx, arg in enumerate(args):
                 if not torch.is_tensor(arg):
@@ -406,9 +441,9 @@ class NpuMlirCompiler:
                 if idx in self.mutated_indices:
                     cloned_arg = clone_preserve_strides(arg)
                     args[idx] = cloned_arg
-                    args_new = args_new + (cloned_arg, cloned_arg, 0) + arg.size() + arg.stride()
+                    args_new = args_new + (cloned_arg, cloned_arg, 0) + tuple(arg.size()) + tuple(arg.stride())
                 else:
-                    args_new = args_new + (arg, arg, 0) + arg.size() + arg.stride()
+                    args_new = args_new + (arg, arg, 0) + tuple(arg.size()) + tuple(arg.stride())
         else:
             for idx, arg in enumerate(args):
                 if torch.is_tensor(arg) and idx in self.mutated_indices:
@@ -428,19 +463,26 @@ class NpuMlirCompiler:
             if self.kernel_paths[idx] in anir_config.force_fallback_kernel_paths:
                 print(f"Skip kernel: {self.kernel_paths[idx]}", flush=True)
                 continue
+            if self.is_fallback_kernels[idx] and not anir_config.autotune_fx_fallback:
+                continue
             try:
                 logger.info(f"start to eval kernel {self.kernel_paths[idx]}")
                 times = self.bench(idx, launcher, *transformed_args, **kwargs)
-                timings.append([times, idx])
+                if anir_config.acc_check_during_tune:
+                    if self.accuracy_pass(fx_outputs, *args):
+                        timings.append([times, idx])
+                else:
+                    timings.append([times, idx])
                 logger.info(f"eval over")
             except Exception as e:
                 print(e)
                 continue
+        if not timings:
+            print(f"{self.kernel_name}: Tuning accuracy failed, no valid kernels found, using fallback")
+            timings.append([float(1.0), len(self.launchers) - 1])
         return timings
     
     def autotune_to_one_config(self, *args, **kwargs):
-        if anir_config.autotune_fx_fallback:
-            self.register_fx_fallback(self.kernel_meta)
         if any([isinstance(arg, torch.Tensor) and not arg.is_contiguous() for arg in args]):
             print(f'Non contiguous args exists! Kernel name is {self.kernel_name}')
         timings = self.benchmark_all_configs(*args, **kwargs)
@@ -508,7 +550,7 @@ class NpuMlirCompiler:
                 if not torch.is_tensor(arg):
                     args_new = args_new + (arg, )
                     continue
-                args_new = args_new + (arg, arg, 0) + arg.size() + arg.stride()
+                args_new = args_new + (arg, arg, 0) + tuple(arg.size()) + tuple(arg.stride())
         else:
             args_new = args
         
@@ -621,13 +663,9 @@ class NpuMlirCompiler:
                 contiguous_outputs.append(contiguous_output)
     
         if not self.autotuned:
-            if len(self.launchers) > 1:
+            if self.autotune:
+                self.register_fx_fallback(self.kernel_meta)
                 self.autotune_to_one_config(*args, **kwargs)
-            elif self.autotune:
-                if self.kernel_paths[0].endswith('_fx_fallback'):
-                    self.cache.put(self.traced_graph_hash, "best_kernel", binary=False)
-                else:
-                    self.cache.put(self.kernel_paths[0].split('/')[-1], "best_kernel", binary=False)
             else:
                 pass
             self.autotuned = True
@@ -650,7 +688,7 @@ class NpuMlirCompiler:
                 if not torch.is_tensor(arg):
                     args_new = args_new + (arg, )
                     continue
-                args_new = args_new + (arg, arg, 0) + arg.size() + arg.stride()
+                args_new = args_new + (arg, arg, 0) + tuple(arg.size()) + tuple(arg.stride())
             args = args_new
 
         output = launcher(*args, **kwargs)

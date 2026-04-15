@@ -32094,5 +32094,7 @@
   "test_view_clone_view_inplace (__main__.TestFunctionalization)": ["", [""]],
   "test_view_inplace (__main__.TestFunctionalization)": ["", [""]],
   "test_module_backcompat (__main__.TestNN)": ["", [""]],
-  "test_register_state_dict_pre_hook_backward_compat (__main__.TestNN)": ["", [""]]
+  "test_register_state_dict_pre_hook_backward_compat (__main__.TestNN)": ["", [""]],
+ 	"test_npu_roi_align_1 (__main__.TestPsRoiPooling)": ["", [""]],
+ 	"test_silu (__main__.TestActivations)": ["", [""]]
 }

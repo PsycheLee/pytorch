@@ -26,6 +26,7 @@ cache_named_op = False
 traced_graph_cache = os.environ.get("ANIR_TRACED_GRAPH_CACHE", None)
 torch_mlir_dump_path = os.environ.get("ANIR_TORCH_MLIR_DUMP", None)
 
+acc_check_during_tune = os.environ.get("ANIR_ACC_CHECK_DURING_TUNE", "0") == "1"
 online_acc_comp = os.environ.get("ANIR_ONLINE_ACC_COMP", "0") == "1"
 runtime_error_dump = os.environ.get("ANIR_RUNTIME_ERROR_DUMP", "0") == "1"
 fallback_dump = os.environ.get("ANIR_FALLBACK_DUMP", "0") == "1"
@@ -169,7 +170,6 @@ POINTWISE_OPS = [
 NON_POINTWISE_OPS = [
     aten.split,
     aten.split_with_sizes,
-    aten.cat,
     aten.squeeze,
     aten.unsqueeze,
     aten.expand,
@@ -185,8 +185,6 @@ NON_POINTWISE_OPS = [
     aten.permute,
     aten.amax,
     aten.scalar_tensor,
-    aten.slice_scatter,
-    aten.constant_pad_nd,
     aten.unbind,
     aten.lift_fresh_copy,
 ]
