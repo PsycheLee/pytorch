@@ -1,0 +1,12 @@
+diff --git a/test/distributed/elastic/rendezvous/c10d_rendezvous_backend_test.py b/test/distributed/elastic/rendezvous/c10d_rendezvous_backend_test.py
+index 89329c3..9316e15 100644
+--- a/test/distributed/elastic/rendezvous/c10d_rendezvous_backend_test.py
++++ b/test/distributed/elastic/rendezvous/c10d_rendezvous_backend_test.py
+@@ -15,6 +15,7 @@ from unittest import mock, TestCase
+ 
+ from rendezvous_backend_test import RendezvousBackendTestMixin
+ 
++import torch_npu
+ from torch.distributed import FileStore, TCPStore
+ from torch.distributed.elastic.rendezvous import (
+     RendezvousConnectionError,

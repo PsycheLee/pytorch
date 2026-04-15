@@ -1,0 +1,12 @@
+diff --git a/test/distributed/elastic/agent/server/test/api_test.py b/test/distributed/elastic/agent/server/test/api_test.py
+index 65e005f..796f69b 100644
+--- a/test/distributed/elastic/agent/server/test/api_test.py
++++ b/test/distributed/elastic/agent/server/test/api_test.py
+@@ -18,6 +18,7 @@ from typing import Any, Dict, List
+ from unittest.mock import call, patch
+ 
+ import torch.distributed as dist
++import torch_npu
+ import torch.distributed.elastic.rendezvous.registry as rdzv_registry
+ from torch.distributed.elastic.agent.server.api import (
+     _get_fq_hostname,
