@@ -12,6 +12,19 @@ log = logging.getLogger("torch._inductor")
 
 NPU_ALIGN_BYTES = 32
 
+@functools.lru_cache(None)
+def has_triton_package() -> bool:
+    try:
+        import triton
+    except ImportError:
+        return False
+    except RuntimeError:
+        return False
+    return True
+
+def patch_has_triton_package():
+    torch.utils._triton.has_triton_package = has_triton_package
+
 def get_current_raw_stream(device):
     return torch.npu.current_stream(device).npu_stream
 

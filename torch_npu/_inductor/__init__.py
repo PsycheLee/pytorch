@@ -6,8 +6,12 @@ from torch._inductor.async_compile import AsyncCompile
 AsyncCompile.warm_pool()
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
 
+from .utils import patch_has_triton_package
+# patch_has_triton_package is used to adapt triton v2.5.x
+patch_has_triton_package()
+
 # all backends need register npu/cpu/mps device_op_overrides
-from .codegen.common import patch_get_device_op_overrides
+from .codegen.common import patch_get_device_op_overrides, patch_has_triton_package
 patch_get_device_op_overrides()
 
 if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
