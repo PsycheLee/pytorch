@@ -56,7 +56,7 @@ def compile(model, *, fullgraph = False, dynamic = None, backend = "inductor", m
       - enable\_shape\_handling
       - npu\_backend
     - npugraph_ex支持的参数和详细使用指导请参考：[PyTorch图模式使用(TorchAir)](https://gitcode.com/Ascend/torchair/docs) - npugraph_ex后端。
-
+    
 - **disable**：可选参数，是否关闭torch.compile能力，默认值为False。
 
 该接口详情可参考原生[torch.compile](https://docs.pytorch.org/docs/stable/generated/torch.compile.html)。
@@ -106,7 +106,6 @@ def compile(model, *, fullgraph = False, dynamic = None, backend = "inductor", m
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
-    
     ```
 
 - NPUGraph后端`torch.compile(backend="npugraphs")`示例：
