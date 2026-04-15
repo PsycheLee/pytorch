@@ -86,3 +86,35 @@ def patch_fallback_kernel_codegen():
 
     from torch._inductor.ir import FallbackKernel
     FallbackKernel.codegen = codegen_npu
+
+
+from torch_npu._compat.version import CURRENT_VERSION as _CURRENT_VERSION
+
+if _CURRENT_VERSION < (2, 11):
+    # v2.10: upstream ExternKernel.codegen_size_asserts fires for ops that legitimately
+    # change strides at runtime (e.g. _to_copy on NPU forcing Contiguous format).
+    # CAN REMOVE when MIN_SUPPORTED >= (2, 11)
+    def patch_extern_kernel_codegen_size_asserts():
+        from torch._inductor.ir import ExternKernel
+        from . import config as npu_config
+        original_codegen_size_asserts = ExternKernel.codegen_size_asserts
+
+        def npu_codegen_size_asserts(self, wrapper):
+            fx_node = getattr(self, 'fx_node', None)
+            should_skip = False
+            if fx_node and fx_node.target:
+                skip_config = getattr(npu_config, 'skip_specific_stride_asserts', [])
+                if isinstance(skip_config, (list, tuple)):
+                    should_skip = fx_node.target in skip_config
+            if should_skip:
+                if config.size_asserts and not V.graph.cpp_wrapper:
+                    from torch._inductor.utils import sympy_product
+                    if sympy_product(self.get_size()) == 0:
+                        return
+                    wrapper.writeline(
+                        f"# NPU: Skipping stride assertion for {fx_node.target}"
+                    )
+            else:
+                original_codegen_size_asserts(self, wrapper)
+
+        ExternKernel.codegen_size_asserts = npu_codegen_size_asserts
