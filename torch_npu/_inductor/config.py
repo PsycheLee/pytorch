@@ -170,6 +170,7 @@ if Ascend910B1 <= get_soc_version() < Ascend310B1 or get_soc_version() >= Ascend
 
 use_store_in_cat = os.environ.get("USE_STORE_IN_CAT", False)
 max_cat_size_in_per_kernel = 4 * 1024
+max_cat_count_in_per_kernel = 10
 inductor_indirect_memory_mode = None
 if is_ascend950:
     # A5 INDUCTOR_INDIRECT_MEMORY_MODE: fallback, simt_template, simt_only, simd_simt_mix
@@ -232,6 +233,7 @@ max_precompiled_thread_num = os.cpu_count() // 2 # default precompile max thread
 if "TORCHNPU_PRECOMPILE_THREADS" in os.environ:
     max_precompiled_thread_num = int(os.environ["TORCHNPU_PRECOMPILE_THREADS"])
 
+lowering_axis_count = None
 
 def disable_comprehensive_padding():
     torch._inductor.config.comprehensive_padding = False

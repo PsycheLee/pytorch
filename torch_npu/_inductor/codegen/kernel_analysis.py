@@ -229,6 +229,9 @@ class IndexAnalysis:
         if not self.kernel.golden_var_list:
             self.kernel.select_golden_varlist()
             self.gold = self.kernel.golden_var_list
+            self.tiling_axis = [x.symbol() for x in self.kernel.tiling_axis]
+            self.var_list = tuple([x[0] for x in self.var_stride if x[0] in self.tiling_axis])
+            self.stride_list = tuple([x[1] for x in self.var_stride if x[0] in self.tiling_axis])
 
         if self.gold is None:
             raise RuntimeError("assert gold must not be None")
@@ -320,11 +323,18 @@ class ReductionAnalysis:
 
     def dense_size_str(self):
         sizes = self.dense_size_list()
-        if self.numof_reduction_axis() > 1:
-            if self.contiguous_reduction:
-                return f"[{', '.join(self.dense_post_reduction_list())}]"
-            return f"[{'* '.join(sizes)}]"
-        return f"[{', '.join(sizes)}]"
+        num_red = self.numof_reduction_axis()
+        is_contig = self.contiguous_reduction
+        
+        if num_red > 1:
+            if is_contig:
+                result = f"[{', '.join(self.dense_post_reduction_list())}]"
+            else:
+                result = f"[{'* '.join(sizes)}]"
+        else:
+            result = f"[{', '.join(sizes)}]"
+        
+        return result
 
     def numof_reduction_axis(self):
         return self.kernel.numof_reduction_axis()
