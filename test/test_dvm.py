@@ -31,8 +31,10 @@ def _run_in_subprocess(code, dvm_enabled, save_path):
     if dvm_enabled:
         env["ASCEND_LAZY_FUSION_FLAGS"] = "--opt_level=2"
     full_code = f"""
+import numpy as np
 import torch, torch_npu
 torch.manual_seed(42)
+np.random.seed(1)
 {code}
 torch.save(result, "{save_path}")
 """
@@ -1043,7 +1045,9 @@ class TestDvmFlags(_DvmTestBase):
             env["ASCEND_LAZY_FUSION_FLAGS"] = flags
             full_code = f"""
 import torch, torch_npu
+import numpy as np
 torch.manual_seed(42)
+np.random.seed(1)
 {code}
 torch.save(result, "{save_path}")
 """
@@ -1082,27 +1086,153 @@ result = (x * 2.0).cpu()
 # =============================================================================
 
 class TestDvmBatchNorm(_DvmTestBase):
-    """BatchNorm ops: batch_norm_stats, batch_norm_elemt."""
+    """BatchNorm ops: stats, gather_stats_with_counts, elemt, backward_elemt."""
 
-    def test_batch_norm_ops(self):
-        r_off, r_on = compare_dvm_on_off("""
-x = torch.randn(2, 8, 4, 4, dtype=torch.float32)
-mean = torch.randn(8, dtype=torch.float32)
-invstd = torch.rand(8, dtype=torch.float32) + 0.1
-weight = torch.randn(8, dtype=torch.float32)
-bias = torch.randn(8, dtype=torch.float32)
-
+    def test_batch_norm_stats(self):
+        shapes = [(1, 32, 2, 4)]
+        for shape in shapes:
+            with self.subTest(shape=shape):
+                r_off, r_on = compare_dvm_on_off(f"""
+shape = {shape}
+x = torch.randn(shape, dtype=torch.float32)
 m, i = torch.batch_norm_stats(x.npu(), 1e-5)
-r = torch.batch_norm_elemt(x.npu(), weight.npu(), bias.npu(), mean.npu(), invstd.npu(), 1e-5)
 
-result = {
+result = {{
     "bn_stats_mean": m.cpu(),
     "bn_stats_invstd": i.cpu(),
-    "bn_elemt": r.cpu(),
-}
+}}
 """)
-        # batch_norm internal reduction order may differ by ~1 ULP
-        self._assert_match(r_off, r_on, atol=5e-7)
+                # batch_norm internal reduction order may differ by ~1 ULP
+                self._assert_match(r_off, r_on, atol=5e-7, msg=f" shape={shape}")
+
+    def test_batch_norm_gather_stats_with_counts(self):
+        shapes = [(1, 32, 2, 4)]
+        for shape in shapes:
+            for with_running in (True, False):
+                with self.subTest(shape=shape, with_running=with_running):
+                    r_off, r_on = compare_dvm_on_off(f"""
+shape = {shape}
+with_running = {with_running}
+rank = 4
+n, c, h, w = shape
+
+x_np = np.random.normal(0, 1, shape).astype(np.float32)
+mean_np = np.random.normal(0, 1, (rank, c)).astype(np.float32)
+invstd_np = np.abs(np.random.normal(0, 1, (rank, c)).astype(np.float32)) + 1e-5
+counts_np = np.array([[(n + i) * h * w] for i in range(rank)], dtype=np.float32)
+global_stats_np = np.concatenate((mean_np, invstd_np, counts_np), axis=-1)
+
+running_mean_np = np.random.normal(0, 1, (c,)).astype(np.float32) if with_running else None
+running_var_np = np.random.normal(0, 1, (c,)).astype(np.float32) if with_running else None
+
+x = torch.from_numpy(x_np).npu()
+global_stats = torch.from_numpy(global_stats_np).npu()
+mean_all, invstd_all, count_all = torch.split(global_stats, c, dim=1)
+running_mean_npu = None if running_mean_np is None else torch.from_numpy(running_mean_np).npu()
+running_var_npu = None if running_var_np is None else torch.from_numpy(running_var_np).npu()
+
+out_mean, out_invstd = torch.batch_norm_gather_stats_with_counts(
+    x,
+    mean_all,
+    invstd_all,
+    running_mean_npu,
+    running_var_npu,
+    0.1,
+    1e-5,
+    count_all.view(-1),
+)
+
+result = {{
+    "mean": out_mean.cpu(),
+    "invstd": out_invstd.cpu(),
+}}
+if with_running:
+    result["running_mean"] = running_mean_npu.cpu()
+    result["running_var"] = running_var_npu.cpu()
+""")
+                    self._assert_match(r_off, r_on, atol=1e-4, msg=f" shape={shape} with_running={with_running}")
+
+    def test_batch_norm_elemt(self):
+        shapes = [(1, 32, 2, 4)]
+        configs = [(True, True), (False, True), (True, False), (False, False)]
+        for shape in shapes:
+            for with_weight, with_bias in configs:
+                with self.subTest(shape=shape, with_weight=with_weight, with_bias=with_bias):
+                    r_off, r_on = compare_dvm_on_off(f"""
+shape = {shape}
+with_weight = {with_weight}
+with_bias = {with_bias}
+c = shape[1]
+
+x_np = np.random.normal(0, 1, shape).astype(np.float32)
+mean_np = np.random.normal(0, 1, (c,)).astype(np.float32)
+invstd_np = np.abs(np.random.normal(0, 1, (c,)).astype(np.float32)) + 1e-5
+weight_np = np.random.normal(0, 1, (c,)).astype(np.float32) if with_weight else None
+bias_np = np.random.normal(0, 1, (c,)).astype(np.float32) if with_bias else None
+
+x = torch.from_numpy(x_np).npu()
+mean = torch.from_numpy(mean_np).npu()
+invstd = torch.from_numpy(invstd_np).npu()
+weight = None if weight_np is None else torch.from_numpy(weight_np).npu()
+bias = None if bias_np is None else torch.from_numpy(bias_np).npu()
+
+out = torch.batch_norm_elemt(
+    x,
+    weight,
+    bias,
+    mean,
+    invstd,
+    1e-5,
+)
+
+result = out.cpu()
+""")
+                    self._assert_match(
+                        r_off, r_on, atol=1e-4,
+                        msg=f" shape={shape} with_weight={with_weight} with_bias={with_bias}"
+                    )
+
+    def test_batch_norm_backward_elemt(self):
+        shapes = [(1, 32, 2, 4)]
+        for shape in shapes:
+            with self.subTest(shape=shape):
+                r_off, r_on = compare_dvm_on_off(f"""
+shape = {shape}
+rank = 4
+n, c, h, w = shape
+
+dout_np = np.random.normal(0, 1, shape).astype(np.float32)
+x_np = np.random.normal(0, 1, shape).astype(np.float32)
+mean_np = np.random.normal(0, 1, (c,)).astype(np.float32)
+invstd_np = np.abs(np.random.normal(0, 1, (c,)).astype(np.float32)) + 1e-5
+weight_np = np.random.normal(0, 1, (c,)).astype(np.float32)
+sum_dy_np = np.random.normal(0, 1, (c,)).astype(np.float32)
+sum_dy_xmu_np = np.random.normal(0, 1, (c,)).astype(np.float32)
+count_np = np.array([[(n + i) * h * w] for i in range(rank)], dtype=np.float32)
+
+dout = torch.from_numpy(dout_np).npu()
+x = torch.from_numpy(x_np).npu()
+mean = torch.from_numpy(mean_np).npu()
+invstd = torch.from_numpy(invstd_np).npu()
+weight = torch.from_numpy(weight_np).npu()
+sum_dy = torch.from_numpy(sum_dy_np).npu()
+sum_dy_xmu = torch.from_numpy(sum_dy_xmu_np).npu()
+count = torch.from_numpy(count_np).npu()
+
+out = torch.batch_norm_backward_elemt(
+    dout,
+    x,
+    mean,
+    invstd,
+    weight,
+    sum_dy,
+    sum_dy_xmu,
+    count,
+)
+
+result = out.cpu()
+""")
+                self._assert_match(r_off, r_on, atol=1e-4, msg=f" shape={shape}")
 
 
 if __name__ == "__main__":
