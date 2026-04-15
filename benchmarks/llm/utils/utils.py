@@ -29,16 +29,21 @@ class TimingCallback(TrainerCallback):
         self.step_start_time = time.time()
     
     def on_step_end(self, args, state, control, **kwargs):
+        step_time = (time.time() - self.step_start_time) * 1000 
+        self.step_times.append(step_time)
+
         if self.profiler is not None:
             try:
                 self.profiler.step()
             except (AssertionError, StopIteration):
                 self.profiler = None
                 print("Profiler 已完成采集")
-
-        step_time = (time.time() - self.step_start_time) * 1000 
-        self.step_times.append(step_time)
         
+        if torch.npu.is_available():
+            torch.npu.synchronize()
+        elif torch.cuda.is_available():
+            torch.cuda.synchronize()
+
         print(f"[{self.mod}] step {state.global_step:4d}  "
               f"step_time: {step_time:.3f}ms  "
               f"loss: {state.log_history[-1].get('loss', 'N/A') if state.log_history else 'N/A'}")
