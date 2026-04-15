@@ -1,4 +1,4 @@
-export ASCEND_VISIBLE_DEVICES=0
+export ASCEND_RT_VISIBLE_DEVICES=0
 export TORCH_COMPILE_DEBUG=1
 
 python train_baichuan2_7B.py \
@@ -14,4 +14,5 @@ python train_baichuan2_7B.py \
   --use_bf16 \
   --gradient_checkpointing \
   --enable_compile \
+  --npu-backend "mlir" \
   --enable_profiler

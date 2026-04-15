@@ -14,6 +14,8 @@ python train_qwen3_4B.py \
     --max_length 512 \
     --use_lora \
     --use_bf16 \
+    --enable_compile \
+    --npu-backend "mlir" \
     --enable_profiler \
     --profiler_start_step 5 \
     --profiler_end_step 6 \

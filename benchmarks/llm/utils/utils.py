@@ -1,5 +1,6 @@
 import torch
 import time
+import os
 
 from transformers import TrainerCallback
 
@@ -69,7 +70,7 @@ class TimingCallback(TrainerCallback):
             print(f"{'='*60}")
 
 
-def detect_device_type():
+def detect_device_type(npu_backend: str = "mlir"):
     """检测可用的设备类型"""
     try:
         import torch
@@ -77,8 +78,7 @@ def detect_device_type():
             return "cuda"
         try:
             import torch_npu
-            import os
-            os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
+            os.environ["TORCHINDUCTOR_NPU_BACKEND"] = npu_backend
             if torch.npu.is_available():
                 return "npu"
         except ImportError:
@@ -86,7 +86,6 @@ def detect_device_type():
     except ImportError:
         pass
     return "cpu"
-
 
 def get_profile(profiler_start_step: int, profiler_end_step: int, profiling_save_path: str):
     warm_step = profiler_start_step

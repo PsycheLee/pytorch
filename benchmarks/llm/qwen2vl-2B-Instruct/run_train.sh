@@ -97,7 +97,8 @@ python train_qwen2vl.py \
     --max_pixels          "${MAX_PIXELS}"  \
     --enable_profiler     "${ENABLE_PROFILER}" \
     --profiler_start_step "${PROFILER_START_STEP_SIMPLE}" \
-    --profiler_end_step   "${PROFILER_END_STEP_SIMPLE}"
+    --profiler_end_step   "${PROFILER_END_STEP_SIMPLE}" \
+    --npu-backend "mlir"
 
 echo ""
 echo "训练完成！模型保存在：${OUTPUT_DIR}/final"

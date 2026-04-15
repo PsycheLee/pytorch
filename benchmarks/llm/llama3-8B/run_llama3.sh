@@ -16,4 +16,5 @@ python train_llama3_8B.py \
     --use_bf16 \
     --enable_profiler \
     --enable_compile \
+    --npu-backend "mlir" \
     --pad_to_max_length > logs/train_llama3.log 2>&1 

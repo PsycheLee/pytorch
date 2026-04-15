@@ -28,7 +28,7 @@ from transformers import (
 )
 from peft import LoraConfig, get_peft_model, TaskType
 sys.path.append(str(Path(__file__).parent.parent))
-from utils.utils import TimingCallback, get_profile
+from utils.utils import TimingCallback, get_profile, detect_device_type
 
 
 logging.basicConfig(level=logging.INFO)
@@ -258,7 +258,7 @@ def build_argparser():
     parser = argparse.ArgumentParser(description="Train Baichuan2-7B-Chat (LoRA) on NPU")
 
     # env / device
-    parser.add_argument("--inductor_backend", type=str, default="mlir")
+    parser.add_argument("--npu-backend", type=str, default="mlir")
 
     # paths
     parser.add_argument("--model_path", type=str, required=True)
@@ -317,9 +317,7 @@ def build_argparser():
 
 def main():
     args = build_argparser().parse_args()
-
-    os.environ["TORCHINDUCTOR_NPU_BACKEND"] = args.inductor_backend
-
+    detect_device_type(args.npu_backend)
     os.makedirs(args.output_dir, exist_ok=True)
     os.makedirs(os.path.join(args.output_dir, "logs"), exist_ok=True)
 
@@ -329,13 +327,6 @@ def main():
     logger.info(f"npu train {MODEL_NAME}")
     trainer = Baichuan2Trainer(args)
     metrics = trainer.train()
-
-    print("\n" + "=" * 60)
-    print("Training completed successfully!")
-    print(f"Model saved to: {args.output_dir}")
-    print(f"Final training loss: {metrics.get('train_loss', 'N/A')}")
-    print("=" * 60)
-
 
 if __name__ == "__main__":
     main()

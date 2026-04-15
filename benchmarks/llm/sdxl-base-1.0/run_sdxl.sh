@@ -18,4 +18,5 @@ python train_sdxl.py \
     --profiler_end_step 25 \
     --profiler_save_path $LOG_DIR \
     --dataloader_num_workers 8 \
+    --npu-backend "mlir" \
     --enable_compile 2>&1 | tee mlir.log

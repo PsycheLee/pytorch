@@ -19,7 +19,6 @@ import logging
 
 import torch_npu
 from torch_npu.contrib import transfer_to_npu
-os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
 from transformers import Trainer, TrainingArguments
 
 sys.path.append(str(Path(__file__).parent.parent)) 
@@ -29,7 +28,6 @@ from utils.utils import (
       detect_device_type
 )
 
-device_type = detect_device_type()
 model_name = 'sd3-medium'
 
 logging.basicConfig(level=logging.INFO)
@@ -259,8 +257,10 @@ def main():
       parser.add_argument("--profiler_end_step", type=int, default=14, help="Step to end profiler")
       parser.add_argument("--profiler_save_path", type=str, default="./log", help="Path to save profiler logs")
       parser.add_argument("--report_to_tensorboard", action="store_true", help="Report to TensorBoard")
+      parser.add_argument("--npu-backend", type=str, default="mlir")
       
       args = parser.parse_args()
+      detect_device_type(args.npu_backend)
       finer_tuner = SD3LoRAFineTuner(args)
       metrics = finer_tuner.train()
 

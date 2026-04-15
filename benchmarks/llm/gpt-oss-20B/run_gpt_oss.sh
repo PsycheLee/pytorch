@@ -14,6 +14,8 @@ python train_gpt_oss_20B.py \
     --max_length 512 \
     --use_lora \
     --use_bf16 \
+    --enable_compile \
+    --npu-backend "mlir" \
     --enable_profiler \
     --gradient_checkpointing \
     --pad_to_max_length  > logs/train_gpt-oss.log 2>&1

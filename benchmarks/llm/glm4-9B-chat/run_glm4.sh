@@ -18,4 +18,5 @@ python train_glm4_9B.py \
     --profiler_start_step 5 \
     --profiler_end_step 6 \
     --enable_compile \
+    --npu-backend "mlir" \
     --pad_to_max_length > logs/train_glm4.log 2>&1

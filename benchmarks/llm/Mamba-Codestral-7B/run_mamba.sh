@@ -72,6 +72,7 @@ CMD=(
   --enable_profiler
   --profiler_start_step "${START_PROF}"
   --profiler_end_step "${END_PROF}"
+  --npu-backend "mlir"
 )
 
 if [ "${ENABLE_COMPILE}" = "true" ]; then

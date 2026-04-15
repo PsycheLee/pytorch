@@ -24,7 +24,6 @@ from utils.utils import (
     detect_device_type
 )
 
-device_type = detect_device_type()
 model_name = 'sdxl-base-1.0'
 
 logging.basicConfig(level=logging.INFO)
@@ -265,8 +264,10 @@ def main():
     parser.add_argument("--profiler_end_step", type=int, default=15, help="Step to end profiler")
     parser.add_argument("--profiler_save_path", type=str, default="./log", help="Path to save profiler logs")
     parser.add_argument("--report_to_tensorboard", action="store_true", help="Report to TensorBoard")
+    parser.add_argument("--npu-backend", type=str, default="mlir")
+    
     args = parser.parse_args()
-
+    detect_device_type(args.npu_backend)
     finer_tuner = SDXLLoRAFineTuner(args)
     metrics = finer_tuner.train()
 

@@ -31,7 +31,6 @@ from utils.utils import (
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-device_type = detect_device_type()
 model_name = 'GPT-OSS-20B'
 
 class GPT_OSS_20BTrainer:
@@ -364,8 +363,10 @@ def main():
                     help="Output directory for trained model")
     parser.add_argument("--profiler_save_path", type=str, default="./profile",
                     help="Output directory for trained model")
+    parser.add_argument("--npu-backend", type=str, default="mlir")
     
     args = parser.parse_args()
+    detect_device_type(args.npu_backend)
     torch.manual_seed(args.seed)
 
     trainer = GPT_OSS_20BTrainer(args)

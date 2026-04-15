@@ -8,8 +8,6 @@ import sys
 import logging
 from pathlib import Path
 import argparse
-os.environ['TORCH_COMPILE_DEBUG'] = '1'
-os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
 import torch
 import torch_npu
 import time
@@ -28,13 +26,37 @@ from peft import (
     TaskType,
 )
 sys.path.append(str(Path(__file__).parent.parent))
-from utils.utils import TimingCallback, get_profile
+from utils.utils import TimingCallback, get_profile, detect_device_type
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 MODEL_NAME = "Mamba2"
 TARGET_MODULES = ["x_proj", "in_proj"]
+
+def patch_remove_ops_from_generate_list(op_names=None):
+    try:
+        import torch
+        from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
+
+        if not op_names:
+            print("[patch] No op names provided, nothing to do.")
+            return
+
+        for name in op_names:
+            parts = name.split(".")
+            op = torch.ops
+            for p in parts:
+                op = getattr(op, p)
+
+            if op in anir_config.GENERATE_LIST:
+                anir_config.GENERATE_LIST.remove(op)
+                print(f"[patch] Successfully removed {name} from GENERATE_LIST.")
+            else:
+                print(f"[patch] {name} not found in GENERATE_LIST (maybe already removed).")
+
+    except Exception as e:
+        print(f"[patch] Failed to modify GENERATE_LIST: {e}")
 
 def setup_environment():
     """环境设置，优化内存使用"""
@@ -65,12 +87,14 @@ def parse_args():
                        help="Output directory for trained model")
     parser.add_argument("--profiler_end_step", type=int, default=6,
                     help="Output directory for trained model")
+    parser.add_argument("--npu-backend", type=str, default="mlir")
 
     return parser.parse_args()
 
 def main():
     args = parse_args()
-
+    detect_device_type(args.npu_backend)
+    patch_remove_ops_from_generate_list(["aten.permute"])
     seed = 2
     torch.manual_seed(seed)
     torch.npu.manual_seed(seed)

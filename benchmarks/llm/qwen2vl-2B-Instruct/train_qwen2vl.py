@@ -6,8 +6,6 @@ Qwen2-VL 2B 单卡训练脚本
 """
 
 import os
-os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
-os.environ['TORCHINDUCTOR_MAX_AUTOTUNE'] = '1'
 import sys
 from pathlib import Path
 import json
@@ -35,7 +33,7 @@ from transformers import (
 )
 from peft import LoraConfig, get_peft_model
 sys.path.append(str(Path(__file__).parent.parent))
-from utils.utils import TimingCallback, get_profile
+from utils.utils import TimingCallback, get_profile, detect_device_type
 
 
 logging.basicConfig(level=logging.INFO)
@@ -116,6 +114,7 @@ def parse_args():
                        help="Output directory for trained model")
     p.add_argument("--profiler_end_step", type=int, default=6,
                     help="Output directory for trained model")
+    p.add_argument("--npu-backend", type=str, default="mlir")
 
     return p.parse_args()
 
@@ -260,16 +259,8 @@ class Qwen2VLDataCollator:
 def main():
     patch_remove_ops_from_generate_list(["aten.clone", "aten.permute"])
     torch.use_deterministic_algorithms(True)
-    
     args = parse_args()
-    e2e_start = time.time()
-
-    device = torch.device("cuda" if torch.cuda.is_available() else "npu:6")
-    print(f"使用设备: {device}")
-    if torch.cuda.is_available():
-        print(f"GPU: {torch.cuda.get_device_name(0)}")
-        mem_gb = torch.cuda.get_device_properties(0).total_memory / 1024 ** 3
-        print(f"显存: {mem_gb:.1f} GB")
+    detect_device_type(args.npu_backend)
 
     print("\n正在加载 Processor...")
     t0 = time.time()
@@ -401,19 +392,6 @@ def main():
     final_output_dir = os.path.join(args.output_dir, "final")
     trainer.save_model(final_output_dir)
     processor.save_pretrained(final_output_dir)
-    save_time = time.time() - t0
-
-    e2e_time = time.time() - e2e_start
-
-    print(f"\n{'=' * 60}")
-    print("E2E 总时间统计")
-    print(f"{'=' * 60}")
-    print(f"准备阶段:    {prep_time:.2f}s")
-    print(f"训练阶段:    {train_time:.2f}s")
-    print(f"保存模型:    {save_time:.2f}s")
-    print(f"E2E 总耗时:  {e2e_time:.2f}s")
-    print(f"{'=' * 60}")
-    print(f"\n训练完成! 模型已保存到: {final_output_dir}")
 
 if __name__ == "__main__":
     main()

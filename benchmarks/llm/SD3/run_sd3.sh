@@ -10,4 +10,5 @@ python train_sd3.py \
     --batch_size 1 \
     --use_bf16  \
     --dataloader_num_workers 8 \
+    --npu-backend "mlir" \
     --enable_compile 2>&1 | tee compile.log
