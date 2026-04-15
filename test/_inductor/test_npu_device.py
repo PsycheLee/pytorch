@@ -85,6 +85,25 @@ class TestNpuDevice(TestCase):
         self.assertIn("AOTINpuGuard", utils_npu_source)
         self.assertIn("AOTINpuStreamGuard", utils_npu_source)
 
+    def test_aoti_runtime_sources_normalize_npu_stream(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        model_path = repo_root / "torch_npu" / "csrc" / "inductor" / "aoti_runtime" / "model.h"
+        runner_path = repo_root / "torch_npu" / "csrc" / "inductor" / "aoti_runner" / "model_container_runner_npu.cpp"
+        shim_path = repo_root / "torch_npu" / "csrc" / "inductor" / "aoti_torch" / "shim_npu.cpp"
+
+        model_source = model_path.read_text()
+        runner_source = runner_path.read_text()
+        shim_source = shim_path.read_text()
+
+        self.assertIn("normalize_run_stream", model_source)
+        self.assertIn("aoti_torch_get_current_npu_stream", model_source)
+        self.assertIn("AOT_INDUCTOR_USE_CACHING_ALLOCATOR", model_source)
+        self.assertIn("aoti_torch_npu_caching_allocator_raw_alloc", model_source)
+        self.assertIn("if (effective_stream_handle == nullptr)", runner_source)
+        self.assertIn("return run(inputs, reinterpret_cast<void*>(npu_stream.stream(false)));", runner_source)
+        self.assertIn(".stream(false)", shim_source)
+        self.assertIn("aoti_torch_npu_caching_allocator_raw_alloc", shim_source)
+
 
 if __name__ == "__main__":
     run_tests()
