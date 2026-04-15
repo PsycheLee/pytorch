@@ -1,11 +1,9 @@
 #!/bin/bash
-os.environ["ASCEND_RT_VISIBLE_DEVICES"] = "2"
-
 MODEL_PATH="stabilityai/stable-diffusion-xl-base-1___0"
 DATA_PATH="dataset/train-00000-of-00001.parquet"
 export ASCEND_RT_VISIBLE_DEVICES=2
 
-python /home/lihui/workspace/sdxl_new/train_sdxl.py \
+python train_sdxl.py \
     --model_path $MODEL_PATH \
     --data_path $DATA_PATH \
     --output_dir $OUTPUT_DIR \
