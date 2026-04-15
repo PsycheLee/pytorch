@@ -1,0 +1,41 @@
+diff --git a/test/test_type_info.py b/test/test_type_info.py
+old mode 100644
+new mode 100755
+index 80a21bc5e9d..7cd1c290ec7
+--- a/test/test_type_info.py
++++ b/test/test_type_info.py
+@@ -18,6 +18,7 @@ import sys
+ import unittest
+ 
+ import torch
++import torch_npu
+ 
+ 
+ if TEST_NUMPY:
+@@ -54,7 +55,7 @@ class TestDTypeInfo(TestCase):
+     @unittest.skipIf(not TEST_NUMPY, "Numpy not found")
+     def test_iinfo(self):
+         for dtype in [torch.int64, torch.int32, torch.int16, torch.int8, torch.uint8]:
+-            x = torch.zeros((2, 2), dtype=dtype)
++            x = torch.zeros((2, 2), dtype=dtype, device='npu')
+             xinfo = torch.iinfo(x.dtype)
+             xn = x.cpu().numpy()
+             xninfo = np.iinfo(xn.dtype)
+@@ -72,7 +73,7 @@ class TestDTypeInfo(TestCase):
+             torch.complex64,
+             torch.complex128,
+         ]:
+-            x = torch.zeros((2, 2), dtype=dtype)
++            x = torch.zeros((2, 2), dtype=dtype, device='npu')
+             xinfo = torch.finfo(x.dtype)
+             xn = x.cpu().numpy()
+             xninfo = np.finfo(xn.dtype)
+@@ -88,7 +89,7 @@ class TestDTypeInfo(TestCase):
+                     self.assertEqual(torch.finfo(dtype), torch.finfo())
+ 
+         # Special test case for BFloat16 type
+-        x = torch.zeros((2, 2), dtype=torch.bfloat16)
++        x = torch.zeros((2, 2), dtype=torch.bfloat16, device='npu')
+         xinfo = torch.finfo(x.dtype)
+         self.assertEqual(xinfo.bits, 16)
+         self.assertEqual(xinfo.max, 3.38953e38)
