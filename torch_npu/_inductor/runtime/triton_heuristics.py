@@ -1621,8 +1621,11 @@ def precompile_parallel(
         reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
 ):
     precompile_start_time = time.perf_counter()
+    log.info(f"kernel: {self.get_fn_name()} enter precompile")
+    
     if hasattr(self, "skip_precompile"):
         if self.skip_precompile:
+            log.info(f"kernel: {self.get_fn_name()} self.skip_precompile")
             return
 
     if warm_cache_only:

@@ -1326,9 +1326,9 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 get_circle_num=tiling_axis_num))
 
         self.configs = need_compile_configs
-        log.info(f"Configs len before optimization = {len(self.configs)}")
+        log.info(f"{self.get_fn_name()} - Configs len before optimization = {len(self.configs)}")
         self.configs = optimize_configs(self.configs)
-        log.info(f"Configs len after optimization = {len(self.configs)}")
+        log.info(f"{self.get_fn_name()} - Configs len after optimization = {len(self.configs)}")
         self.add_mutibuffer_config()
         self.profiling_config_num += len(self.configs)
         self.precompile()
@@ -1373,9 +1373,9 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 break
 
             self.configs = need_compile_configs
-            log.info(f"Configs len before optimization = {len(self.configs)}")
+            log.info(f"{self.get_fn_name()} - Configs len before optimization = {len(self.configs)}")
             self.configs = optimize_configs(self.configs)
-            log.info(f"Configs len after optimization = {len(self.configs)}")
+            log.info(f"{self.get_fn_name()} - Configs len after optimization = {len(self.configs)}")
             self.add_mutibuffer_config()
             self.profiling_config_num += len(self.configs)
             ans = self.precompile()
