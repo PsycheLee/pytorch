@@ -236,6 +236,7 @@ class _StartProcessesTest(TestCase):
     def setUp(self):
         super().setUp()
         self.test_dir = tempfile.mkdtemp(prefix=f"{self.__class__.__name__}_")
+        self.addCleanup(shutil.rmtree, self.test_dir)
         self._start_methods = ["spawn"]
 
     def tearDown(self):
