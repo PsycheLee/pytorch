@@ -325,6 +325,12 @@ cd_t1 = [t.clone().npu() for t in ts]
 cd_t2 = [t.clone().npu() for t in ts_pos]
 torch._foreach_addcdiv_(cd_in, cd_t1, cd_t2, value=0.5)
 
+# foreach_addcdiv_ scalar list
+cd_in2 = [t.clone().npu() for t in ts]
+cd_t1_2 = [t.clone().npu() for t in ts]
+cd_t2_2 = [t.clone().npu() for t in ts_pos]
+torch._foreach_addcdiv_(cd_in2, cd_t1_2, cd_t2_2, scalars)
+
 result = {
     "sqrt": [t.cpu() for t in sqrt_out],
     "sqrt_": [t.cpu() for t in sqrt_in2],
@@ -334,6 +340,7 @@ result = {
     "div_scalarlist": [t.cpu() for t in div_in2],
     "addcmul_": [t.cpu() for t in cm_in],
     "addcdiv_": [t.cpu() for t in cd_in],
+    "addcdiv_scalarlist_": [t.cpu() for t in cd_in2],
 }
 """)
         self._assert_match(r_off, r_on)
@@ -354,6 +361,49 @@ result = {
     "bf16": (xbf16.npu() * 2.0 + 1.0).cpu(),
     "int_add": (xi32.npu() + yi32.npu()).cpu(),
 }
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_cast(self):
+        r_off, r_on = compare_dvm_on_off("""
+torch_type_map = {
+    "float16": torch.float16,
+    "float32": torch.float32,
+    "bfloat16": torch.bfloat16,
+    "int32": torch.int32,
+    "bool": torch.bool,
+}
+np_type_map = {
+    "float16": np.float16,
+    "float32": np.float32,
+    "bfloat16": np.float32,
+    "int32": np.int32,
+    "bool": np.bool_,
+}
+
+def gen_input(shape, data_type):
+    np_type = np_type_map[data_type]
+    if data_type.startswith("int"):
+        x = np.random.randint(-100, 100, size=shape).astype(np_type)
+    elif data_type == "bool":
+        x = np.random.randint(2, size=shape).astype(np_type)
+    else:
+        x = np.random.normal(0, 1.0, shape).astype(np_type)
+    tensor = torch.from_numpy(x)
+    if data_type == "bfloat16":
+        tensor = tensor.to(torch.bfloat16)
+    return tensor.npu()
+
+result = {}
+for src_type in ["float16", "float32", "bfloat16", "int32", "bool"]:
+    for dst_type in ["float16", "float32", "bfloat16", "int32", "bool"]:
+        x0 = gen_input((2, 4), src_type)
+        y0 = torch_npu._npu_dtype_cast(x0, torch_type_map[dst_type])
+        key = f"{src_type}_to_{dst_type}"
+        result[key] = {
+            "dtype": str(y0.dtype),
+            "value": y0.cpu(),
+        }
 """)
         self._assert_match(r_off, r_on)
 
