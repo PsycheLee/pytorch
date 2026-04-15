@@ -1,13 +1,55 @@
 diff --git a/test/test_namedtensor.py b/test/test_namedtensor.py
-index 0076da2..1454a22 100644
+index 0076da2da48..214a85724f1 100644
 --- a/test/test_namedtensor.py
 +++ b/test/test_namedtensor.py
-@@ -1,5 +1,8 @@
- # Owner(s): ["module: named tensor"]
- # ruff: noqa: F841
-+import torch_npu
-+from torch_npu.contrib import transfer_to_npu
-+
+@@ -3,7 +3,7 @@
  import unittest
  from torch.testing._internal.common_utils import TestCase, run_tests, TEST_NUMPY
  from torch.testing._internal.common_utils import skipIfTorchDynamo
+-from torch.testing._internal.common_cuda import TEST_CUDA
++from torch.testing._internal.common_utils import TEST_PRIVATEUSE1
+ from torch.testing._internal.common_device_type import get_all_device_types
+ from collections import namedtuple, OrderedDict
+ import itertools
+@@ -601,7 +601,7 @@ class TestNamedTensor(TestCase):
+         tensor.dim()
+         tensor.element_size()
+         tensor.is_contiguous()
+-        tensor.is_cuda
++        tensor.is_npu
+         tensor.is_leaf
+         tensor.is_pinned()
+         tensor.is_shared()
+@@ -1457,9 +1457,9 @@ class TestNamedTensor(TestCase):
+     def test_select(self):
+         self._test_select('cpu')
+ 
+-    @unittest.skipIf(not TEST_CUDA, 'no CUDA')
++    @unittest.skipIf(not TEST_PRIVATEUSE1, 'no NPU')
+     def test_select_cuda(self):
+-        self._test_select('cuda')
++        self._test_select('npu')
+ 
+     def _test_as_strided(self, device):
+         x = torch.empty(2, 3, 4, 5, names=('N', 'C', 'H', 'W'), device=device)
+@@ -1469,9 +1469,9 @@ class TestNamedTensor(TestCase):
+     def test_as_strided(self):
+         self._test_as_strided('cpu')
+ 
+-    @unittest.skipIf(not TEST_CUDA, 'no CUDA')
++    @unittest.skipIf(not TEST_PRIVATEUSE1, 'no NPU')
+     def test_as_strided_cuda(self):
+-        self._test_as_strided('cuda')
++        self._test_as_strided('npu')
+ 
+     def test_no_jit_tracer_support(self):
+         def foo(x):
+@@ -2076,7 +2076,7 @@ class TestNamedTensor(TestCase):
+ 
+     def test_support_device_named_grad(self):
+         named_tensor = torch.randn(3, 3, device='meta')
+-        with self.assertRaisesRegex(RuntimeError, 'NYI: named tensors only support CPU, CUDA'):
++        with self.assertRaisesRegex(RuntimeError, 'NYI: named tensors only support CPU, NPU'):
+             named_tensor.rename_('N', 'C')
+             named_tensor.names = ['N', 'C']
+             named_tensor = torch.randn(3, 3, device='meta', names=['N', 'C'])
