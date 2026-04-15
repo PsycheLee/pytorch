@@ -76,6 +76,7 @@ class TestForeachCopy(TestCase):
         result = torch._foreach_copy_(dst, src)
         self.assertIsInstance(result, (tuple, list))
         self.assertEqual(result[0].device.type, self.device_name)
+        self.assertTrue(torch.equal(result[0].cpu(), src[0]))
 
     def test_foreach_copy_invalid_single_tensor(self):
         """Passing a single tensor instead of tuple raises TypeError."""
