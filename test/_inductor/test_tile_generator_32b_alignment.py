@@ -2,7 +2,7 @@ import torch
 from torch.testing._internal.common_utils import run_tests
 from testutils import TestUtils
 
-from torch_npu._inductor.codegen.tile_generator import TileGenerator
+from torch_npu._inductor.codegen.tile_generator import TileGenerator, aligned_numel_32byte
 from torch_npu._inductor.codegen.triton_utils import NPUKernelType
 
 
@@ -55,8 +55,8 @@ class TestTileGenerator32ByteAlignment(TestUtils):
                             block_size = kwargs[block_name]
                             if block_size > min_numel:
                                 self.assertEqual(block_size % min_numel, 0, 
-                                                msg=f"Block size {block_size} for {block_name} "
-                                                f"with dtype {dtype} is not 32Byte aligned")
+                                                 msg=f"Block size {block_size} for {block_name} "
+                                                 f"with dtype {dtype} is not 32Byte aligned")
 
                     # Check tiling axis sub-block sizes
                     for axis in tiling_axis:
@@ -65,8 +65,8 @@ class TestTileGenerator32ByteAlignment(TestUtils):
                             sub_block_size = kwargs[sub_block_name]
                             if sub_block_size > min_numel:
                                 self.assertEqual(sub_block_size % min_numel, 0, 
-                                                msg=f"Sub-block size {sub_block_size} for {sub_block_name} "
-                                                f"with dtype {dtype} is not 32Byte aligned")
+                                                 msg=f"Sub-block size {sub_block_size} for {sub_block_name} "
+                                                 f"with dtype {dtype} is not 32Byte aligned")
 
     def test_aligned_numel_method(self):
         """
@@ -84,26 +84,13 @@ class TestTileGenerator32ByteAlignment(TestUtils):
             (torch.int32, 33, 40),        # 33 elements = 132 bytes, should align to 40 elements (160 bytes)
         ]
 
-        # Create a dummy TileGenerator instance
-        tile_gen = TileGenerator(
-            numels=[1024, 512],
-            axis_names=["h", "w"],
-            tiling_axis=[0, 1],
-            no_loop_axis=[],
-            split_axis=[0, 1],
-            low_dims=[],
-            persistent_reduction=False,
-            dtype=torch.float32,
-            npu_kernel_type=NPUKernelType.SIMD
-        )
-
         for dtype, input_numel, expected_numel in test_cases:
-            # Update dtype_bytes for the test
-            tile_gen.dtype_bytes = torch.tensor([], dtype=dtype).element_size()
-            result = tile_gen.aligned_numel(input_numel)
+            # Get dtype_bytes for the test
+            dtype_bytes = torch.tensor([], dtype=dtype).element_size()
+            result = aligned_numel_32byte(input_numel, dtype_bytes)
             self.assertEqual(result, expected_numel, 
-                            msg=f"aligned_numel_32byte({input_numel}) for {dtype} "
-                            f"returned {result}, expected {expected_numel}")
+                             msg=f"aligned_numel_32byte({input_numel}) for {dtype} "
+                             f"returned {result}, expected {expected_numel}")
             
             
 if __name__ == "__main__":
