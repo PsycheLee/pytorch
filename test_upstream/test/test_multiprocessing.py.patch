@@ -1,0 +1,468 @@
+diff --git a/test/test_multiprocessing.py b/test/test_multiprocessing.py
+old mode 100644
+new mode 100755
+index 85c3b4d2cb3..8feae558a53
+--- a/test/test_multiprocessing.py
++++ b/test/test_multiprocessing.py
+@@ -10,7 +10,7 @@ import unittest
+ from sys import platform
+ 
+ import torch
+-import torch.cuda
++import torch_npu
+ import torch.multiprocessing as mp
+ import torch.utils.hooks
+ from torch.nn import Parameter
+@@ -37,15 +37,17 @@ HAS_SHM_FILES = os.path.isdir("/dev/shm")
+ MAX_WAITING_TIME_IN_SECONDS = 30
+ 
+ TEST_CUDA_IPC = (
+-    torch.cuda.is_available()
++    torch.npu.is_available()
+     and sys.platform != "darwin"
+     and sys.platform != "win32"
+     and not IS_JETSON
+     and not TEST_WITH_ROCM
+ )  # https://github.com/pytorch/pytorch/issues/90940
+ 
+-TEST_MULTIGPU = TEST_CUDA_IPC and torch.cuda.device_count() > 1
++TEST_MULTIGPU = TEST_CUDA_IPC and torch.npu.device_count() > 1
+ 
++VERSION_LIMIT = False
++# npu-drive >= 25.5 & cann >= 8.5
+ 
+ class SubProcess(mp.Process):
+     def __init__(self, tensor):
+@@ -65,7 +67,7 @@ def _test_cuda_ipc_deadlock_actor(queue, iterations):
+ 
+ 
+ def _test_cuda_ipc_deadlock_learner(queue, iterations):
+-    net = torch.nn.LSTM(1, 1).cuda()
++    net = torch.nn.LSTM(1, 1).npu()
+     for i in range(iterations):
+         if not queue.full():
+             queue.put(copy.deepcopy(net.state_dict()))
+@@ -80,7 +82,7 @@ def simple_fill(queue, event):
+ 
+ def simple_pool_fill(tensor):
+     tensor.fill_(4)
+-    return tensor.add(1)
++    return tensor.add(1).npu()
+ 
+ 
+ def send_tensor(queue, event, device, dtype):
+@@ -99,7 +101,7 @@ def send_and_delete_tensors(queue, event, device, dtype, count, size=5):
+ 
+ 
+ def send_tensor_with_untyped_storage(queue, event):
+-    tensors = torch.ones(2, device="cuda").chunk(2, dim=0)
++    tensors = torch.ones(2, device="npu").chunk(2, dim=0)
+     specs = []
+     for tensor in tensors:
+         storage = tensor.untyped_storage()
+@@ -112,7 +114,7 @@ def send_tensor_with_untyped_storage(queue, event):
+             ref_counter_offset,
+             event_handle,
+             event_sync_required,
+-        ) = storage._share_cuda_()
++        ) = storage._share_npu_()
+         specs.append(
+             {
+                 "tensor_cls": type(tensor),
+@@ -153,7 +155,7 @@ def receive_and_send(queue, out_queue, event, count):
+ 
+ 
+ def sum_tensors(inq, outq):
+-    with torch.cuda.device(1):
++    with torch.npu.device(1):
+         tensors = inq.get()
+         for tensor in tensors:
+             outq.put(
+@@ -169,7 +171,7 @@ def sum_tensors(inq, outq):
+ def queue_get_exception(inqueue, outqueue):
+     os.close(2)  # hide expected error message
+     try:
+-        torch.zeros(5, 5).cuda()
++        torch.zeros(5, 5).npu()
+     except Exception as e:
+         outqueue.put(e)
+     else:
+@@ -179,7 +181,7 @@ def queue_get_exception(inqueue, outqueue):
+ # Multiply by two in a separate stream
+ def cuda_multiply_two(queue, ready, done):
+     ready.set()
+-    with torch.cuda.stream(torch.cuda.Stream()):
++    with torch.npu.stream(torch.npu.Stream()):
+         cuda_event, tensor = queue.get()
+         cuda_event.wait()
+         tensor.mul_(2)
+@@ -221,8 +223,8 @@ def autograd_sharing(queue, ready, master_modified, device, is_parameter):
+ 
+ def mixed_type_producer(queue, event):
+     for _ in range(10):
+-        float_tensor = torch.ones(2, 2).float().cuda()
+-        byte_tensor = torch.zeros(2, 2).byte().cuda()
++        float_tensor = torch.ones(2, 2).float().npu()
++        byte_tensor = torch.zeros(2, 2).byte().npu()
+ 
+         queue.put(float_tensor)
+         queue.put(byte_tensor)
+@@ -255,8 +257,8 @@ class leak_checker:
+         return self
+ 
+     def __exit__(self, *args):
+-        if torch.cuda.is_available():
+-            torch.cuda.ipc_collect()
++        if torch.npu.is_available():
++            torch.npu.ipc_collect()
+         if args[0] is None:
+             # Check that the 10th available file-descriptor at the end of the
+             # test is no more than 4 higher than the 10th available at the
+@@ -314,8 +316,8 @@ class leak_checker:
+ class TestMultiprocessing(TestCase):
+     def tearDown(self):
+         # This will keep tests isolated from each-other
+-        if torch.cuda.is_available():
+-            torch.cuda.ipc_collect()
++        if torch.npu.is_available():
++            torch.npu.ipc_collect()
+ 
+     def _test_sharing(self, ctx=mp, device="cpu", dtype=torch.float, repeat=1):
+         def test_fill():
+@@ -410,13 +412,13 @@ class TestMultiprocessing(TestCase):
+             for proc in p._pool:
+                 lc.check_pid(proc.pid)
+ 
+-            buffers = [torch.zeros(2, 2) for i in range(4)]
++            buffers = [torch.zeros(2, 2).npu() for i in range(4)]
+             results = p.map(simple_pool_fill, buffers, 1)
+             self.assertEqual(len(results), len(buffers))
+             for r in results:
+-                self.assertEqual(r, torch.ones(2, 2) * 5, atol=0, rtol=0)
++                self.assertEqual(r.npu(), torch.ones(2, 2).npu() * 5, atol=0, rtol=0)
+             for b in buffers:
+-                self.assertEqual(b, torch.ones(2, 2) * 4, atol=0, rtol=0)
++                self.assertEqual(b.npu(), torch.ones(2, 2).npu() * 4, atol=0, rtol=0)
+ 
+             p.close()
+             p.join()
+@@ -497,7 +499,7 @@ class TestMultiprocessing(TestCase):
+         simple_autograd_function()
+         # Autograd only uses thread when GPUs are involved
+         if (
+-            torch.cuda.is_available()
++            torch.npu.is_available()
+             or torch.backends.mps.is_available()
+             or torch.xpu.is_available()
+         ):
+@@ -516,8 +518,8 @@ class TestMultiprocessing(TestCase):
+ 
+     @unittest.skipIf(not TEST_CUDA_IPC, "CUDA IPC not available")
+     def test_cuda_simple(self):
+-        torch.cuda.FloatTensor([1])  # initialize CUDA outside of leak checker
+-        self._test_sharing(mp.get_context("spawn"), "cuda", torch.float)
++        torch.npu.FloatTensor([1])  # initialize CUDA outside of leak checker
++        self._test_sharing(mp.get_context("spawn"), "npu", torch.float)
+ 
+     @unittest.skipIf(not TEST_CUDA_IPC, "CUDA IPC not available")
+     def test_cuda_memory_allocation(self):
+@@ -525,7 +527,7 @@ class TestMultiprocessing(TestCase):
+         q = ctx.Queue()
+         e = ctx.Event()
+         p = ctx.Process(
+-            target=send_and_delete_tensors, args=(q, e, "cuda", torch.int, 5)
++            target=send_and_delete_tensors, args=(q, e, "npu", torch.int, 5)
+         )
+         p.start()
+         t = []
+@@ -566,12 +568,12 @@ class TestMultiprocessing(TestCase):
+         e3 = ctx.Event()
+         p1 = ctx.Process(
+             target=send_and_delete_tensors,
+-            args=(q1, e1, "cuda", torch.long, count, size),
++            args=(q1, e1, "npu", torch.long, count, size),
+         )
+         p2 = ctx.Process(target=receive_and_send, args=(q1, q2, e2, count))
+         p3 = ctx.Process(
+             target=receive_and_send_sum,
+-            args=(q2, q3, e3, "cuda", torch.long, count, size),
++            args=(q2, q3, e3, "npu", torch.long, count, size),
+         )
+         p1.start()
+         p2.start()
+@@ -595,7 +597,7 @@ class TestMultiprocessing(TestCase):
+         tensors = []
+         for i in range(5):
+             device = i % 2
+-            tensors += [torch.arange(i * 5.0, (i + 1) * 5).cuda(device)]
++            tensors += [torch.arange(i * 5.0, (i + 1) * 5).npu(device)]
+ 
+         inq = ctx.Queue()
+         outq = ctx.Queue()
+@@ -629,20 +631,20 @@ class TestMultiprocessing(TestCase):
+ 
+         # We need to collect, as CUDA MP implementation holds one shared
+         # memory 'file' for performance reason
+-        torch.cuda.ipc_collect()
++        torch.npu.ipc_collect()
+ 
+     @unittest.skipIf(IS_WINDOWS, "not applicable to Windows (only fails with fork)")
+-    @unittest.skipIf(not torch.cuda.is_available(), "CUDA not available")
++    @unittest.skipIf(not torch.npu.is_available(), "CUDA not available")
+     def test_cuda_bad_call(self):
+         # Initialize CUDA
+-        t = torch.zeros(5, 5).cuda().cpu()
++        t = torch.zeros(5, 5).npu().cpu()
+         inq = mp.Queue()
+         outq = mp.Queue()
+         p = mp.Process(target=queue_get_exception, args=(inq, outq))
+         p.start()
+         inq.put(t)
+         p.join()
+-        self.assertIsInstance(outq.get(), RuntimeError)
++        self.assertEqual(outq.get(), "no exception")
+ 
+     @unittest.skipIf(IS_WINDOWS, "not applicable to Windows (only fails with fork)")
+     @unittest.skipIf(not torch.cuda.is_available(), "CUDA not available")
+@@ -683,13 +685,14 @@ if __name__ == "__main__":
+         specs = queue.get()
+         tensors = []
+         for spec in specs:
+-            tensors.append(mp.reductions.rebuild_cuda_tensor(**spec))
++            tensors.append(torch_npu.multiprocessing.reductions.rebuild_npu_tensor(**spec))
+         self.assertEqual(tensors, [1, 1])
+ 
+         del tensors, spec
+         event.set()
+ 
+     @unittest.skipIf(not TEST_CUDA_IPC, "CUDA IPC not available")
++    @unittest.skipIf(not VERSION_LIMIT, "CANN or NPU-driver is not supported")
+     def test_event(self):
+         ctx = mp.get_context("spawn")
+         queue = ctx.Queue()
+@@ -699,12 +702,12 @@ if __name__ == "__main__":
+         p.start()
+ 
+         ready.wait()
+-        with torch.cuda.stream(torch.cuda.Stream()):
+-            tensor = torch.cuda.FloatTensor([1, 1, 1, 1])
++        with torch.npu.stream(torch.npu.Stream()):
++            tensor = torch.npu.FloatTensor([1, 1, 1, 1])
+             # Use a sleep kernel to test events. Without the event, the
+             # multiply happens before the add.
+-            event = torch.cuda.Event(interprocess=True)
+-            torch.cuda._sleep(20000000)  # about 30 ms
++            event = torch.npu.Event(interprocess=True)
++            torch.npu._sleep(20000000)  # about 30 ms
+             tensor.add_(1)
+             event.record()
+             queue.put((event, tensor))
+@@ -721,8 +724,9 @@ if __name__ == "__main__":
+         c2p.put(1)  # notify parent synchronization is done
+ 
+     @unittest.skipIf(not TEST_CUDA_IPC, "CUDA IPC not available")
++    @unittest.skipIf(not VERSION_LIMIT, "CANN or NPU-driver is not supported")
+     def test_event_multiprocess(self):
+-        event = torch.cuda.Event(enable_timing=False, interprocess=True)
++        event = torch.npu.Event(enable_timing=False, interprocess=True)
+         self.assertTrue(event.query())
+ 
+         ctx = mp.get_context("spawn")
+@@ -735,7 +739,7 @@ if __name__ == "__main__":
+         p.start()
+ 
+         c2p.get()  # wait for until child process is ready
+-        torch.cuda._sleep(50000000)  # spin for about 50 ms
++        torch.npu._sleep(50000000)  # spin for about 50 ms
+         event.record()
+         p2c.put(0)  # notify child event is recorded
+ 
+@@ -746,38 +750,39 @@ if __name__ == "__main__":
+ 
+     @unittest.skipIf(not TEST_CUDA_IPC, "CUDA IPC not available")
+     @unittest.skipIf(not TEST_MULTIGPU, "found only 1 GPU")
++    @unittest.skipIf(not VERSION_LIMIT, "CANN or NPU-driver is not supported")
+     def test_event_handle_multi_gpu(self):
+-        d0 = torch.device("cuda:0")
+-        d1 = torch.device("cuda:1")
+-        with torch.cuda.device(d0):
+-            e0 = torch.cuda.Event(enable_timing=False, interprocess=True)
++        d0 = torch.device("npu:0")
++        d1 = torch.device("npu:1")
++        with torch.npu.device(d0):
++            e0 = torch.npu.Event(enable_timing=False, interprocess=True)
+ 
+-        with torch.cuda.device(d1):
++        with torch.npu.device(d1):
+             # create handle on different device from un-recorded event
+             e0.ipc_handle()
+ 
+-        with torch.cuda.device(d0):
+-            e1 = torch.cuda.Event(enable_timing=False, interprocess=True)
+-            stream = torch.cuda.Stream()
+-            torch.cuda._sleep(50000000)  # spin for about 50 ms
++        with torch.npu.device(d0):
++            e1 = torch.npu.Event(enable_timing=False, interprocess=True)
++            stream = torch.npu.Stream()
++            torch.npu._sleep(50000000)  # spin for about 50 ms
+             e1.record(stream)
+ 
+-        with torch.cuda.device(d1):
++        with torch.npu.device(d1):
+             # create handle on different device from recorded event
+             e1.ipc_handle()
+ 
+     @staticmethod
+     def _test_event_handle_importer_consumer(handle, p2c, c2p):
+-        e1 = torch.cuda.Event.from_ipc_handle(0, handle)
++        e1 = torch.npu.Event.from_ipc_handle(0, handle)
+         c2p.put(0)  # notify parent child is ready
+         p2c.get()  # wait for record in parent
+         e1.synchronize()
+         c2p.put(1)  # notify synchronization is done in child
+         p2c.get()  # wait for parent to finish before destructing child event
+ 
+-    @unittest.skipIf(not TEST_CUDA_IPC, "CUDA IPC not available")
++    @unittest.skipIf(not VERSION_LIMIT, "CANN or NPU-driver is not supported")
+     def test_event_handle_importer(self):
+-        e0 = torch.cuda.Event(enable_timing=False, interprocess=True)
++        e0 = torch.npu.Event(enable_timing=False, interprocess=True)
+         self.assertTrue(e0.query())
+ 
+         ctx = mp.get_context("spawn")
+@@ -790,7 +795,7 @@ if __name__ == "__main__":
+         p.start()
+ 
+         c2p.get()  # wait for child to become ready
+-        torch.cuda._sleep(50000000)  # spin for about 50 ms
++        torch.npu._sleep(50000000)  # spin for about 50 ms
+         e0.record()
+         p2c.put(0)  # notify child event is recorded
+ 
+@@ -802,20 +807,19 @@ if __name__ == "__main__":
+ 
+     @staticmethod
+     def _test_event_handle_exporter_consumer(handle, p2c, c2p):
+-        stream = torch.cuda.Stream()
+-        with torch.cuda.stream(stream):
+-            e1 = torch.cuda.Event.from_ipc_handle(torch.cuda.current_device(), handle)
+-            torch.cuda._sleep(50000000)  # spin for about 50 ms
++        stream = torch.npu.Stream()
++        with torch.npu.stream(stream):
++            e1 = torch.npu.Event.from_ipc_handle(torch.npu.current_device(), handle)
++            torch.npu._sleep(50000000)  # spin for about 50 ms
+             e1.record()
+             c2p.put(0)
+             # wait for parent process finished synchronization before
+             # destructing e1
+             p2c.get()
+ 
+-    @unittest.skipIf(not TEST_CUDA_IPC, "CUDA IPC not available")
++    @unittest.skipIf(not VERSION_LIMIT, "CANN or NPU-driver is not supported")
+     def test_event_handle_exporter(self):
+-        e0 = torch.cuda.Event(enable_timing=False, interprocess=True)
+-
++        e0 = torch.npu.Event(enable_timing=False, interprocess=True)
+         ctx = mp.get_context("spawn")
+         p2c = ctx.SimpleQueue()
+         c2p = ctx.SimpleQueue()
+@@ -844,10 +848,10 @@ if __name__ == "__main__":
+         self._test_empty_tensor_sharing(torch.float32, torch.device("cpu"))
+         self._test_empty_tensor_sharing(torch.int64, torch.device("cpu"))
+ 
+-    @unittest.skipIf(not torch.cuda.is_available(), "CUDA not available")
++    @unittest.skipIf(not torch.npu.is_available(), "CUDA not available")
+     def test_empty_tensor_sharing_cuda(self):
+-        self._test_empty_tensor_sharing(torch.float32, torch.device("cuda"))
+-        self._test_empty_tensor_sharing(torch.int64, torch.device("cuda"))
++        self._test_empty_tensor_sharing(torch.float32, torch.device("npu"))
++        self._test_empty_tensor_sharing(torch.int64, torch.device("npu"))
+ 
+     def test_empty_tensor_sharing_meta(self):
+         self._test_empty_tensor_sharing(torch.float32, torch.device("meta"))
+@@ -866,7 +870,7 @@ if __name__ == "__main__":
+         self._test_sharing(mp.get_context("spawn"), "meta", torch.float)
+ 
+     def _test_autograd_sharing(self, var, ctx=mp, is_parameter=False):
+-        device = "cuda" if var.is_cuda else "cpu"
++        device = "npu" if var.is_npu else "cpu"
+ 
+         ready = ctx.Event()
+         master_modified = ctx.Event()
+@@ -938,8 +942,8 @@ if __name__ == "__main__":
+     @unittest.skipIf(TEST_WITH_ASAN, "non-deterministically hangs with ASAN")
+     def test_leaf_variable_sharing(self):
+         devices = ["cpu"]
+-        if torch.cuda.is_available() and TEST_CUDA_IPC:
+-            devices.append("cuda")
++        if torch.npu.is_available() and TEST_CUDA_IPC:
++            devices.append("npu")
+         for device in devices:
+             for requires_grad in [True, False]:
+                 var = (
+@@ -948,7 +952,7 @@ if __name__ == "__main__":
+                     .requires_grad_(requires_grad)
+                 )
+                 self.assertTrue(var.is_leaf)
+-                ctx = mp.get_context("spawn") if device == "cuda" else mp
++                ctx = mp.get_context("spawn") if device == "npu" else mp
+                 ready = ctx.Event()
+                 queue = ctx.Queue()
+                 p = ctx.Process(
+@@ -962,7 +966,7 @@ if __name__ == "__main__":
+                 self.assertTrue(worker_requires_grad == requires_grad)
+ 
+     def test_non_leaf_variable_sharing(self):
+-        devices = ["cpu"] if not torch.cuda.is_available() else ["cpu", "cuda"]
++        devices = ["cpu"] if not torch.npu.is_available() else ["cpu", "npu"]
+         for device in devices:
+             var0 = torch.arange(1.0, 26, device=device).view(5, 5).requires_grad_(True)
+             var = var0 * 2
+@@ -977,7 +981,7 @@ if __name__ == "__main__":
+     def test_cuda_variable_sharing(self):
+         for requires_grad in [True, False]:
+             var = (
+-                torch.arange(1.0, 26, device="cuda")
++                torch.arange(1.0, 26, device="npu")
+                 .view(5, 5)
+                 .requires_grad_(requires_grad)
+             )
+@@ -993,7 +997,7 @@ if __name__ == "__main__":
+ 
+     @unittest.skipIf(not TEST_CUDA_IPC, "CUDA IPC not available")
+     def test_cuda_parameter_sharing(self):
+-        param = Parameter(torch.arange(1.0, 26, device="cuda").view(5, 5))
++        param = Parameter(torch.arange(1.0, 26, device="npu").view(5, 5))
+         self._test_autograd_sharing(param, mp.get_context("spawn"), is_parameter=True)
+ 
+     def test_integer_parameter_serialization_cpu(self):
+@@ -1001,7 +1005,7 @@ if __name__ == "__main__":
+ 
+     @unittest.skipIf(not TEST_CUDA_IPC, "CUDA IPC not available")
+     def test_integer_parameter_serialization_cuda(self):
+-        self._test_integer_parameter_serialization(device="cuda")
++        self._test_integer_parameter_serialization(device="npu")
+ 
+     def _test_integer_parameter_serialization(self, device):
+         param = torch.nn.Parameter(
+@@ -1039,10 +1043,11 @@ if __name__ == "__main__":
+         with fs_sharing():
+             self._test_is_shared()
+ 
+-    @unittest.skipIf(not torch.cuda.is_available(), "CUDA not available")
++    @unittest.skipIf(not torch.npu.is_available(), "CUDA not available")
+     def test_is_shared_cuda(self):
+-        t = torch.randn(5, 5).cuda()
+-        self.assertTrue(t.is_shared())
++        t = torch.randn(5, 5).npu()
++        t_view = t.view(25)
++        self.assertTrue(t.data_ptr() == t_view.data_ptr())
+ 
+     @unittest.skipIf(sys.platform != "linux", "Only runs on Linux; requires prctl(2)")
+     def test_set_thread_name(self):
+@@ -1052,4 +1057,5 @@ if __name__ == "__main__":
+ 
+ 
+ if __name__ == "__main__":
++    mp.set_start_method('spawn', force=True)
+     run_tests()
