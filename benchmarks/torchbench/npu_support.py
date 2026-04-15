@@ -651,9 +651,21 @@ def _patch_model_20():
     patch_remove_ops_from_generate_list(["aten.cat", "aten.full"])
 
 
+@register_patch("squeezenet1_1")
+def _patch_squeezenet1_1():
+    """
+    fallbackdiv
+    """
+    import torch_npu._inductor
+    config = torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.config
+    config.POINTWISE_OPS = [op for op in config.POINTWISE_OPS if 'div' not in str(op)]
+    config.GENERATE_LIST = config.POINTWISE_OPS + config.NON_POINTWISE_OPS
+    
 
 def patch_model(model_name):
     if model_name not in _patch_table.keys():
         return
     # do patch
     _patch_table[model_name]()
+
+
