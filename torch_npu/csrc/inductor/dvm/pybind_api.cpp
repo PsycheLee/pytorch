@@ -260,8 +260,7 @@ py::object TorchKernelPy::Run(py::args args)
         if (!contiguity_flags_.empty() && !contiguity_flags_[i]) {
             if (i < num_inputs) {
                 tensor = tensor.contiguous();
-            } else {
-                TORCH_CHECK(!tensor.is_contiguous(), "Expected non-contiguous output tensor at index ", i);
+            } else if (!tensor.is_contiguous()) {
                 tensor = out_refs.emplace_back(tensor, at::empty_like(tensor)).second;
             }
         }
@@ -673,8 +672,7 @@ py::object DynKernelPy::Run(py::args args)
             if (!contiguity_flags_.empty() && !contiguity_flags_[i]) {
                 if (i < num_inputs + num_sym) {
                     tensor = tensor.contiguous();
-                } else {
-                    TORCH_CHECK(!tensor.is_contiguous(), "Expected non-contiguous output tensor at index ", i);
+                } else if (!tensor.is_contiguous()) {
                     tensor = out_refs.emplace_back(tensor, at::empty_like(tensor)).second;
                 }
             }
