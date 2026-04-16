@@ -11,9 +11,10 @@ from torch.fx.experimental.symbolic_shapes import (
     is_concrete_int,
     is_symbolic,
 )
+from torch.testing._internal.common_utils import TestCase, run_tests
 
 
-class TestSymbolicShapes(unittest.TestCase):
+class TestSymbolicShapes(TestCase):
     @unittest.skipUnless(torch.npu.is_available(), "requires npu")
     def test_is_accessor_node_with_call_method(self):
         graph = Graph()
@@ -62,4 +63,4 @@ class TestSymbolicShapes(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    run_tests()
