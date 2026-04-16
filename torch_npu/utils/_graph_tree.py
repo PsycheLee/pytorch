@@ -69,6 +69,12 @@ def check_multiple_devices_or_any_cpu_nodes(
     if npu_config.npugraph_trees.disable_cpu_input_check:
         device_node_mapping.pop(torch.device("cpu"), None)
 
+    device_node_mapping.pop(torch.device("meta"), None)
+
+    from torch._inductor.utils import is_using_cudagraph_partition
+    if is_using_cudagraph_partition():
+        device_node_mapping.pop(torch.device("cpu"), None)
+
     cpu_node = device_node_mapping.get(torch.device("cpu"))
     if cpu_node:
         msg = f"cpu device ({cpu_node.name})"
