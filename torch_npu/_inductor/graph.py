@@ -553,7 +553,4 @@ def patch_run_node():
     torch._inductor.graph.GraphLowering.run_node = run_node_npu
 
 def patch_call_function():
-    # type: ignore[type-arg, override]
-    def call_function_npu(self, target: Callable, args: Any, kwargs: dict[str, Any]) -> Any:
-        return None
-    torch._inductor.graph.GraphLowering.call_function = call_function_npu
+    torch._inductor.graph.GraphLowering.call_function = torch._inductor.graph.GraphLowering.call_function

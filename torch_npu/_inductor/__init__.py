@@ -81,7 +81,7 @@ else:
     flex_attention._validate_device = _validate_device
 
     disable_comprehensive_padding()
-    # patch_call_function()
+    patch_call_function()
 
 
     def _inductor_register_backend_for_device():
