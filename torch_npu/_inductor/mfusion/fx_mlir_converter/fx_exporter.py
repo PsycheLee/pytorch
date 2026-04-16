@@ -513,14 +513,22 @@ class FxExporter:
                 raise ValueError(f"Operator {target_name} missing operands")
             subgraph_name = mapped_operands[-1]
             logger.debug('op name: %s, subgraph name: %s', target_name, subgraph_name)
-            self._register_fused_operator(op, target_name, subgraph_name)
+            unique_subgraph_name = self._register_fused_operator(op, target_name, subgraph_name)
+            # Keep runtime call argument consistent with registry key.
+            if unique_subgraph_name != subgraph_name:
+                self.value_map[op.operands[-1]] = unique_subgraph_name
+                logger.warning(
+                    "mfusion subgraph name rewritten for uniqueness: %s -> %s",
+                    subgraph_name,
+                    unique_subgraph_name,
+                )
 
         target = _get_op_target(target_name)
         self._process_aten_op_with_target(op, target)
 
     def _register_fused_operator(
         self, op: ir.Operation, target_name: str, subgraph_name: str
-    ):
+    ) -> str:
         if not isinstance(subgraph_name, str) or not subgraph_name.strip():
             raise ValueError(
                 f"Operator {target_name} missing non-empty subgraph_name operand"
@@ -595,12 +603,12 @@ class FxExporter:
             torch_name=target_name,
             full_op_name=full_op_name,
         )
-        subgraph_registry.register(subgraph_name, payload)
+        unique_subgraph_name = subgraph_registry.register(subgraph_name, payload)
 
         # Register custom op dynamically (if not already registered)
         try:
             _get_op_target(target_name)
-            return
+            return unique_subgraph_name
         except NotImplementedError:
             pass
 
@@ -625,6 +633,7 @@ class FxExporter:
                 return gm(*args[:-1])
             finally:
                 restore_dvm_mm_patches(gm, patches)
+        return unique_subgraph_name
 
     def _process_aten_op(self, op: ir.Operation):
         op_name = op.operation.name if hasattr(op, "operation") else op.name

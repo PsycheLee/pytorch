@@ -1,4 +1,5 @@
 import logging
+import os
 import threading
 from dataclasses import dataclass
 from typing import Optional
@@ -19,6 +20,41 @@ class Payload:
 
 _registry: dict[str, Payload] = {}
 _lock = threading.RLock()
+_name_counter = 0
+
+
+def _registry_trace_enabled() -> bool:
+    return os.getenv("TORCH_NPU_MFUSION_REGISTRY_TRACE", "0") == "1"
+
+
+def _payload_brief(payload: Payload) -> str:
+    return (
+        f"fx_gm_id=0x{id(payload.fx_gm):x}, "
+        f"is_dynamic={payload.is_dynamic}, mlir_len={len(payload.mlir)}"
+    )
+
+
+def _trace(action: str, name: str, payload: Optional[Payload] = None) -> None:
+    if not _registry_trace_enabled():
+        return
+    tid = threading.get_ident()
+    if payload is None:
+        logger.info(
+            "[mfusion_registry] action=%s name=%s tid=%s size=%s",
+            action,
+            name,
+            tid,
+            len(_registry),
+        )
+    else:
+        logger.info(
+            "[mfusion_registry] action=%s name=%s tid=%s size=%s %s",
+            action,
+            name,
+            tid,
+            len(_registry),
+            _payload_brief(payload),
+        )
 
 
 def _validate_name(name: str) -> None:
@@ -35,11 +71,24 @@ def _validate_payload(payload: Payload) -> None:
         raise TypeError("payload.is_dynamic must be bool")
 
 
-def register(name: str, payload: Payload) -> None:
+def register(name: str, payload: Payload) -> str:
+    global _name_counter
     _validate_name(name)
     _validate_payload(payload)
     with _lock:
-        _registry[name] = payload
+        # Make key unique across concurrent/overlapping compilations while preserving
+        # readability of the original subgraph name.
+        unique_name = name
+        if unique_name in _registry:
+            _name_counter += 1
+            unique_name = f"{name}__mfusion_{_name_counter}"
+            logger.warning(
+                "mfusion subgraph_name collision: base=%s -> unique=%s", name, unique_name
+            )
+            _trace("collision", unique_name, payload)
+        _registry[unique_name] = payload
+        _trace("register", unique_name, payload)
+        return unique_name
 
 
 def get(name: str) -> Payload:
@@ -47,7 +96,9 @@ def get(name: str) -> Payload:
     with _lock:
         payload = _registry.get(name)
         if payload is None:
+            _trace("get_miss", name)
             raise KeyError(f"mfusion payload not found for subgraph_name: {name!r}")
+        _trace("get_hit", name, payload)
         return payload
 
 
@@ -56,7 +107,9 @@ def pop(name: str) -> Payload:
     with _lock:
         payload = _registry.pop(name, None)
         if payload is None:
+            _trace("pop_miss", name)
             raise KeyError(f"mfusion payload not found for subgraph_name: {name!r}")
+        _trace("pop", name, payload)
         logger.debug("pop subgraph_name: %s", name)
         return payload
 
