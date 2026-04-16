@@ -328,5 +328,13 @@ def main():
     trainer = Baichuan2Trainer(args)
     metrics = trainer.train()
 
+    if args.enable_compile:
+        headers, values = torch._dynamo.utils.compile_times("csv")
+        for header, value in zip(headers, values):
+            if header == "async_compile.wait":
+                numbers = [float(num.strip()) for num in value.split(',') if num.strip()]
+                op_compile_time = sum(numbers)
+        print(f"op_compile_time:{op_compile_time * 1e3} ms", )
+
 if __name__ == "__main__":
     main()
