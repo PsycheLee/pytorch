@@ -18,9 +18,9 @@ import logging
 
 
 import torch_npu
-from torch_npu.contrib import transfer_to_npu
+# from torch_npu.contrib import transfer_to_npu
 from transformers import Trainer, TrainingArguments
-os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
+# os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
 sys.path.append(str(Path(__file__).parent.parent)) 
 from utils.utils import (
       TimingCallback, 
@@ -37,7 +37,8 @@ def set_seed(seed=42):
       random.seed(seed)
       np.random.seed(seed)
       torch.manual_seed(seed)
-      torch.cuda.manual_seed_all(seed)
+      # torch.cuda.manual_seed_all(seed)
+      torch.npu.manual_seed_all(seed)
       
       os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
       torch.use_deterministic_algorithms(True, warn_only=True)
