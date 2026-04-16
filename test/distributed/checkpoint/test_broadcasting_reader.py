@@ -1,3 +1,13 @@
+"""
+Add validation cases for BroadcastingTorchSaveReader APIs:
+1. pytorch/test/distributed/checkpoint/test_format_utils.py from PyTorch community lacks sufficient API validations, so this file is added.
+2. This file validates following api:
+torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.reset
+torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.set_up_storage_reader
+torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.validate_checkpoint_id
+ (extendable)
+"""
+
 import os
 import tempfile
 import unittest
