@@ -83,7 +83,7 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
       <td class="cellrowborder" valign="top"  headers="mcps1.1.4.1.2">对跨设备拷贝中的Event进行池化管理，减少频繁创建开销，提升性能。</td>
     </tr>
     <tr>
-      <td class="cellrowborder" valign="top"  headers="mcps1.1.4.1.1">Event能力对齐cuda，支持跨进程与跨设备使用。</td>
+      <td class="cellrowborder" valign="top"  headers="mcps1.1.4.1.1">Event能力增强，支持跨进程与跨设备使用。</td>
       <td class="cellrowborder" valign="top"  headers="mcps1.1.4.1.2">在跨进程共享内存和跨设备拷贝场景中支持使用Event同步，提升整体性能。</td>
     </tr>
     <tr>
@@ -106,7 +106,7 @@ Ascend Extension for PyTorch代码分支名称采用 **\{PyTorch版本\}-\{昇�
 - 废弃：表示该接口自作出废弃声明的版本起停止演进，且在声明一年后可能被移除。
 - 删除：表示该接口在此次版本被移除。
 
-Ascend Extension for PyTorch接口变更汇总表
+**表 1** Ascend Extension for PyTorch接口变更汇总
 
 <table>
   <thead align="left">
@@ -124,103 +124,103 @@ Ascend Extension for PyTorch接口变更汇总表
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu.NpuGraphOpHandler</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; torch_npu功能重构<br>&#8226; 不依赖特定的CANN版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; torch_npu功能重构<br>&#8226; 不依赖特定的CANN版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_block_sparse_attention</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_dense_lightning_indexer_grad_kl_loss</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_dense_lightning_indexer_softmax_lse</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_fused_floyd_attention</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_fusion_attention_v3</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_quant_matmul_gelu</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.save_npugraph_tensor</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 8.5.0及以上版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">依赖CANN 8.5.0及以上版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_attention_to_ffn</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_attention_update</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 不依赖特定的CANN版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">不依赖特定的CANN版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_add_rms_norm</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_recurrent_gated_delta_rule</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu.matmul.cube_math_type</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 8.5.0及以上版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">依赖CANN 8.5.0及以上版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_swiglu_quant</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_rms_norm_quant</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 9.0.0版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">依赖CANN 9.0.0版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_add_rms_norm_quant</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 依赖CANN 8.3.0RC1及以上版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">依赖CANN 8.3.0RC1及以上版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_clipped_swiglu</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2">自定义接口</td>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3">新增</td>
-      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">&#8226; 新增接口<br>&#8226; 不依赖特定的CANN版本</td>
+      <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.4">不依赖特定的CANN版本</td>
     </tr>
     <tr>
       <td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1">torch_npu.npu_fusion_attention</td>
@@ -250,28 +250,28 @@ Ascend Extension for PyTorch接口变更汇总表
 
 <table><tbody><tr id="row098217197105"><th class="firstcol" valign="top" width="14.469999999999999%" id="mcps1.1.3.1.1"><p id="p109824198109">问题描述</p>
 </th>
-<td class="cellrowborder" valign="top" width="85.53%" headers="mcps1.1.3.1.1 "><p id="p9982131912103"><strong id="b59839199105">现象</strong>：在特定场景下，出现nn.process问题，导致两张IC（计算实例）网络发生OOM。</p>
-<p id="p15983141916104"><strong id="b1598312196108">影响</strong>：部分环境中调用nn.process接口可能报错。</p>
+<td class="cellrowborder" valign="top" width="85.53%" headers="mcps1.1.3.1.1 "><p id="p9982131912103"><strong id="b59839199105">现象</strong>：在特定场景下，可能出现NN process问题，导致两张IC（计算实例）网络发生OOM。</p>
+<p id="p15983141916104"><strong id="b1598312196108">影响</strong>：部分环境中可能出现NN process报错。</p>
 </td>
 </tr>
 <tr id="row1298311191102"><th class="firstcol" valign="top" width="14.469999999999999%" id="mcps1.1.3.2.1"><p id="p109831119201013">严重级别</p>
 </th>
-<td class="cellrowborder" valign="top" width="85.53%" headers="mcps1.1.3.2.1 "><p id="p18983019161017">一般。</p>
+<td class="cellrowborder" valign="top" width="85.53%" headers="mcps1.1.3.2.1 "><p id="p18983019161017">一般</p>
 </td>
 </tr>
 <tr id="row598371901017"><th class="firstcol" valign="top" width="14.469999999999999%" id="mcps1.1.3.3.1"><p id="p19833192101">根因分析</p>
 </th>
-<td class="cellrowborder" valign="top" width="85.53%" headers="mcps1.1.3.3.1 "><p id="p1798319199103">get_device_properties接口在cuda侧通过cudaGetDeviceProperties接口调用获取，NPU上调用多个接口获取对应属性。其中设备内存信息依赖aclGetMemInfo获取，但该接口必须绑定context才能调用，导致0卡内存占用行为与cuda无法对齐。</p>
+<td class="cellrowborder" valign="top" width="85.53%" headers="mcps1.1.3.3.1 "><p id="p1798319199103">get_device_properties接口通过cudaGetDeviceProperties接口调用获取，NPU上调用多个接口获取对应属性。其中设备内存信息依赖aclGetMemInfo获取，但该接口必须绑定context才能调用，导致持续占用0卡内存。</p>
 </td>
 </tr>
 <tr id="row1298318191109"><th class="firstcol" valign="top" width="14.469999999999999%" id="mcps1.1.3.4.1"><p id="p1798321961013">解决方案</p>
 </th>
-<td class="cellrowborder" valign="top" width="85.53%" headers="mcps1.1.3.4.1 "><p id="p119831219181019">get_device_properties接口实现对齐cuda。</p>
+<td class="cellrowborder" valign="top" width="85.53%" headers="mcps1.1.3.4.1 "><p id="p119831219181019">get_device_properties接口对齐aclrtGetMenInfo接口。</p>
 </td>
 </tr>
 <tr id="row1198341919103"><th class="firstcol" valign="top" width="14.469999999999999%" id="mcps1.1.3.5.1"><p id="p9983219181017">修改影响</p>
 </th>
-<td class="cellrowborder" valign="top" width="85.53%" headers="mcps1.1.3.5.1 "><p id="p15983119101017">修复后，get_device_properties接口的行为与cuda对齐，消除了潜在的资源占用风险，提升了库的稳定性和兼容性。</p>
+<td class="cellrowborder" valign="top" width="85.53%" headers="mcps1.1.3.5.1 "><p id="p15983119101017">修复后，get_device_properties接口对齐了aclrtGetMenInfo接口，消除了潜在的资源占用风险。</p>
 </td>
 </tr>
 </tbody>
