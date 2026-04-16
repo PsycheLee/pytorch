@@ -6,6 +6,8 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/CustomFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "op_plugin/OpInterface.h"
+#include "third_party/op-plugin/op_plugin/ops/dvm/lazy_fusion_kernel.h"
 
 namespace at_npu {
 namespace native {
