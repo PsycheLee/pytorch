@@ -14,7 +14,6 @@ import unittest
 from unittest.mock import patch
 
 import torch
-import torch_npu
 from torch.distributed.checkpoint.format_utils import BroadcastingTorchSaveReader
 
 from torch.testing._internal.common_utils import TestCase, run_tests
