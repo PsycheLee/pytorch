@@ -185,6 +185,9 @@ def _patched_fsdp_param_group_init(original_func):
         self._flat_numels: list[int] | None = None
         self._flat_total_numel = 0
         self._flat_input_dtype: torch.dtype | None = None
+        self._flat_param_all_gather_input_dtypes: list[list[torch.dtype]] | None = None
+        self._flat_param_all_gather_input_numels: list[list[int]] | None = None
+        self._flat_all_gather_input_split_sizes: list[int] | None = None
         self._flat_ready_event: torch.Event | None = None
         for fsdp_param in self.fsdp_params:
             fsdp_param._flat_owner = self
@@ -275,6 +278,9 @@ def _invalidate_flat_buffer(param_group: FSDPParamGroup | None) -> None:
     param_group._flat_numels = None
     param_group._flat_total_numel = 0
     param_group._flat_input_dtype = None
+    param_group._flat_param_all_gather_input_dtypes = None
+    param_group._flat_param_all_gather_input_numels = None
+    param_group._flat_all_gather_input_split_sizes = None
     param_group._flat_ready_event = None
 
 
@@ -283,7 +289,13 @@ def _is_flat_buffer_ready(param_group: FSDPParamGroup) -> bool:
         return False
     if param_group._flat_param_buffer is None:
         return False
-    if param_group._flat_numels is None or param_group._flat_input_dtype is None:
+    if (
+        param_group._flat_numels is None
+        or param_group._flat_input_dtype is None
+        or param_group._flat_param_all_gather_input_dtypes is None
+        or param_group._flat_param_all_gather_input_numels is None
+        or param_group._flat_all_gather_input_split_sizes is None
+    ):
         return False
     if param_group._flat_total_numel != param_group._flat_param_buffer.numel():
         return False
@@ -337,12 +349,18 @@ def _init_flat_buffer(param_group: FSDPParamGroup) -> bool:
         flat_cast_buffer = torch.empty(
             flat_total_numel, dtype=flat_input_dtype, device=param_group.device
         )
+    flat_param_all_gather_input_dtypes = [[flat_input_dtype] for _ in fsdp_params]
+    flat_param_all_gather_input_numels = [[numel] for numel in flat_numels]
+    flat_all_gather_input_split_sizes = list(flat_numels)
 
     param_group._flat_param_buffer = flat_buffer
     param_group._flat_cast_buffer = flat_cast_buffer
     param_group._flat_numels = flat_numels
     param_group._flat_total_numel = flat_total_numel
     param_group._flat_input_dtype = flat_input_dtype
+    param_group._flat_param_all_gather_input_dtypes = flat_param_all_gather_input_dtypes
+    param_group._flat_param_all_gather_input_numels = flat_param_all_gather_input_numels
+    param_group._flat_all_gather_input_split_sizes = flat_all_gather_input_split_sizes
     param_group._flat_valid = True
     param_group._flat_checked = True
     param_group._flat_eligible = True
@@ -365,18 +383,18 @@ def _ensure_flat_buffer(param_group: FSDPParamGroup | None) -> tuple[bool, bool]
 def _get_flat_all_gather_metadata(
     param_group: FSDPParamGroup,
 ) -> tuple[list[list[torch.dtype]], list[list[int]], torch.dtype, list[int], int]:
-    if param_group._flat_numels is None or param_group._flat_input_dtype is None:
+    if (
+        param_group._flat_input_dtype is None
+        or param_group._flat_param_all_gather_input_dtypes is None
+        or param_group._flat_param_all_gather_input_numels is None
+        or param_group._flat_all_gather_input_split_sizes is None
+    ):
         raise AssertionError("Expected flat all-gather metadata to be initialized")
-    param_all_gather_input_dtypes = [
-        [param_group._flat_input_dtype] for _ in param_group.fsdp_params
-    ]
-    param_all_gather_input_numels = [[numel] for numel in param_group._flat_numels]
-    inp_split_sizes = list(param_group._flat_numels)
     return (
-        param_all_gather_input_dtypes,
-        param_all_gather_input_numels,
+        param_group._flat_param_all_gather_input_dtypes,
+        param_group._flat_param_all_gather_input_numels,
         param_group._flat_input_dtype,
-        inp_split_sizes,
+        param_group._flat_all_gather_input_split_sizes,
         param_group._flat_total_numel,
     )
 
