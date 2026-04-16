@@ -97,6 +97,7 @@ class TestSerialization(TestCase):
             self.assertRtolEqual(x, x_loaded.cpu())
 
     def test_save_npu_format(self):
+
         with tempfile.TemporaryDirectory() as tmpdir:
             path = os.path.join(tmpdir, 'data.pt')
             x = torch_npu.npu_format_cast(torch.randn(2, 3, 224, 224).npu(), FORMAT_NCHW)
