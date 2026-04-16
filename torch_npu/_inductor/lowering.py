@@ -179,7 +179,27 @@ def _add_overload(input_list, output_set):
                 output_set.add(other_fn)
 
 
+def _resolve_op_from_name(op_name: str):
+    try:
+        obj = torch.ops
+        for part in op_name.split('.'):
+            obj = getattr(obj, part)
+        return obj
+    except AttributeError:
+        return None
+
+
 def _register_npu_inductor_fallbacks():
+    env_fallback_list = os.environ.get('NPU_INDUCTOR_FALLBACK_LIST', '')
+    if env_fallback_list:
+        for op_name in env_fallback_list.split(','):
+            op_name = op_name.strip()
+            op = _resolve_op_from_name(op_name)
+            if op is not None:
+                FALLBACK_LIST.append(op)
+                log.info(f"[npu|inductor|lowering|fallback] User specified fallback: {op_name}")
+            else:
+                log.warning(f"[npu|inductor|lowering|fallback] Cannot resolve operator: {op_name}")
     # fallback
     for op in lowering.lowerings:
         if op in FALLBACK_LIST and op not in decompositions \
