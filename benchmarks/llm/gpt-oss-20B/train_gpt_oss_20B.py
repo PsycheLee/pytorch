@@ -1,4 +1,5 @@
 import torch
+import os
 import sys
 from pathlib import Path
 import torch.nn as nn
@@ -368,7 +369,8 @@ def main():
     args = parser.parse_args()
     torch.manual_seed(args.seed)
 
-    args.device_type = detect_device_type(args.npu_backend)
+    args.device_type = detect_device_type()
+    os.environ['TORCHINDUCTOR_NPU_BACKEND']=args.npu_backend
     print(f"{args.device_type}  train  {model_name}")
 
     trainer = GPT_OSS_20BTrainer(args)

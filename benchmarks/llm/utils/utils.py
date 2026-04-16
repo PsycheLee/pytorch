@@ -69,14 +69,12 @@ class TimingCallback(TrainerCallback):
             print(f"{'='*60}")
 
 
-def detect_device_type(npu_backend: str = "mlir"):
+def detect_device_type():
     try:
         import torch
         if torch.cuda.is_available():
             return "cuda"
         try:
-            import torch_npu
-            os.environ["TORCHINDUCTOR_NPU_BACKEND"] = npu_backend
             if torch.npu.is_available():
                 return "npu"
         except ImportError:
