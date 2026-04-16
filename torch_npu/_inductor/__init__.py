@@ -28,7 +28,7 @@ else:
     from .npu_choices import should_use_persistent_reduction
     from .npu_device import NewNPUDeviceOpOverrides
     from .runtime import _load_cached_autotuning
-    from .utils import get_current_raw_stream, patch_is_gpu, patch_has_triton, disable_foreach
+    from .utils import get_current_raw_stream, patch_is_gpu, patch_has_triton, disable_foreach, patch_fx_node_is_input_dependent_cudagraph_unsafe
     from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
     from .cpp_builder import patch_get_optimization_cflags
 
@@ -138,3 +138,4 @@ else:
     disable_foreach()
     patch_device_override_func()
     patch_get_optimization_cflags()
+    patch_fx_node_is_input_dependent_cudagraph_unsafe()
