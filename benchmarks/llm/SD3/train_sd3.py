@@ -279,5 +279,5 @@ def main():
       print("="*50)
 
 if __name__ == "__main__":
-      print(f"{device_type}  train  {model_name}")
+      # print(f"{device_type}  train  {model_name}")
       main()
