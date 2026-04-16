@@ -4,6 +4,7 @@ import sys
 from itertools import chain, count, zip_longest
 from typing import Any, Optional, TYPE_CHECKING, Union
 
+from torch._inductor.codecache import get_cpp_wrapper_cubin_path_name
 from typing_extensions import Self
 import sympy
 import torch
@@ -11,7 +12,7 @@ from torch import dtype as torch_dtype
 from torch._inductor import config
 from torch._inductor.codegen.aoti_hipify_utils import maybe_hipify_code_wrapper
 from torch._inductor.codegen.cpp_utils import cexpr, DTYPE_TO_CPP, DEVICE_TO_ATEN
-from torch._inductor.codegen.cpp_wrapper_gpu import CppWrapperGpu, DeferredTritonCallWrapper
+from torch._inductor.codegen.cpp_wrapper_gpu import CppWrapperGpu, DeferredTritonCallWrapper, cpp_string_literal
 from torch._inductor.codegen.multi_kernel import MultiKernelCall
 from torch._inductor.codegen.wrapper import PythonWrapperCodegen, SymbolicCallArg, pexpr
 from torch._inductor.ir import IRNode, TensorBox, GraphPartitionSignature
@@ -72,6 +73,50 @@ class DeferredNpuTritonCallWrapper(DeferredTritonCallWrapper):
         )
         prefix.writeline("if (grid_0 == 0 || grid_1 == 0 || grid_2 == 0) return;")
 
+    def generate_load_kernel(self, prefix, kernel_var_name, params):
+        prefix.writeline(f"if ({kernel_var_name} == nullptr) {{")
+        with prefix.indent():
+            load_kernel_args = [
+                cpp_string_literal(params[get_cpp_wrapper_cubin_path_name()]),
+                cpp_string_literal(params["mangled_name"]),
+                # add mix_mode into kernel load param
+                cpp_string_literal(params["mix_mode"]),
+                str(params["shared_mem"]),
+                "cubin_dir_",
+            ]
+            prefix.writeline(
+                f"{kernel_var_name} = loadKernel({', '.join(load_kernel_args)}); "
+            )
+        prefix.writeline("}")
+
+    def generate_launch_preparation(self, kernel_var_name, params, call_args_str):
+        enable_simt = ("simt" in params["parallel_mode"]) or params["force_simt_only"]
+        if npu_config.is_ascend950 and enable_simt:
+            shared_mem_dynamic_size = params["shared_mem_dynamic_size"]
+            cpp_kernel_launch = f"""
+                rtArgsEx_t argsInfo = {{}};
+                argsInfo.args = static_cast<void*>(&kernel_args);
+                argsInfo.argsSize = sizeof(kernel_args);
+                rtTaskCfgInfo_t cfgInfo = {{}};
+                cfgInfo.localMemorySize = {shared_mem_dynamic_size};
+                ret = rtKernelLaunchWithFlagV2({kernel_var_name}, block_num, &argsInfo, NULL, stream_, 0, &cfgInfo);
+            """
+        else:
+            cpp_kernel_launch = f"""
+                ret = rtKernelLaunch({kernel_var_name}, block_num, {call_args_str}, NULL, stream_);
+            """
+
+        launch_str = f"""
+            auto launch_call = [&]() {{
+                uint32_t block_num = grid_0 * grid_1 * grid_2;
+                {cpp_kernel_launch}
+                if (ret != RT_ERROR_NONE) return ret;
+                return ret;
+            }};
+            """
+        return launch_str
+
+
     def generate_launch_kernel(self, prefix, wrapper, kernel_var_name, params):
         triton_meta = params["triton_meta"]
         arg_type_lookup = dict(zip(params["def_args"], self.arg_types))
@@ -79,17 +124,15 @@ class DeferredNpuTritonCallWrapper(DeferredTritonCallWrapper):
         call_args = [name for name in params["call_args"] if name not in triton_meta["constants"]]
         arg_types = [arg_type_lookup[name] for name in call_args]
         arg_signatures = [triton_meta["signature"][name] for name in call_args]
-        call, call_args_str = wrapper.generate_args_decl(
+        call_args_str = wrapper.generate_args_decl(
             prefix,
             call_args,
             arg_types,
             arg_signatures,
-            kernel_var_name,
-            self.kernel_id,
         )
-        prefix.writeline(f"{call_args_str}")
-
-        prefix.writeline(r"launchKernel({}, {});".format(call, f'"{kernel_var_name}"'))
+        launch_preparation_str = self.generate_launch_preparation(kernel_var_name, params, call_args_str)
+        prefix.splice(launch_preparation_str)
+        prefix.writeline(r"launchKernel({}, {});".format("launch_call", f'"{kernel_var_name}"'))
 
 
 class CppWrapperNpu(CppWrapperGpu):
@@ -365,8 +408,6 @@ class CppWrapperNpu(CppWrapperGpu):
         call_args,
         arg_types,
         arg_signatures,
-        kernel_name,
-        kernel_id,
         is_triton_kernel=True,
     ):
         """
@@ -466,10 +507,12 @@ class CppWrapperNpu(CppWrapperGpu):
         void* ffts_addr = NULL;
         uint32_t ffts_len;
         ret = rtGetC2cCtrlAddr((uint64_t*)&ffts_addr, &ffts_len);
-        if (ret != RT_ERROR_NONE) return ret;
+        if (ret != RT_ERROR_NONE) {
+            throw std::runtime_error(std::string("rtGetC2cCtrlAddr failed, 0x") + std::to_string(ret));
+        }
         """
-        launch_str = f"""
-    auto launch_call_{kernel_id} = [=]() {{
+
+        args_str = f"""
         rtError_t ret;
         {ffts_str if target_support_ffts else ''}
         void* workspace_addr = NULL;
@@ -492,13 +535,8 @@ class CppWrapperNpu(CppWrapperGpu):
             static_cast<int32_t>(grid_1),
             static_cast<int32_t>(grid_2)
         }};
-        
-        uint32_t block_num = grid_0 * grid_1 * grid_2;
-        auto arg_ptr = static_cast<void*>(&kernel_args);
-        auto arg_size = sizeof(kernel_args);
-        ret = rtKernelLaunch({kernel_name}, block_num, arg_ptr, arg_size, NULL, stream_);
-        if (ret != RT_ERROR_NONE) return ret;
-        return ret;
-    }};
         """
-        return f"launch_call_{kernel_id}", launch_str
+
+        code.splice(args_str)
+
+        return "block_num, static_cast<void*>(&kernel_args), sizeof(kernel_args)"
