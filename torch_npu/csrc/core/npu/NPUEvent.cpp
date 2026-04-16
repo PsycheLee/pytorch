@@ -1,4 +1,5 @@
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
@@ -19,6 +20,14 @@ namespace c10_npu {
 NPUEvent::NPUEvent()
 {
     flags_ = c10_npu::acl::IsExistCreateEventExWithFlag() ? ACL_EVENT_SYNC : ACL_EVENT_DEFAULT;
+}
+
+NPUEvent::NPUEvent(unsigned int flags)
+{
+    flags_ = flags;
+    if (flags_ == ACL_EVENT_EXTERNAL && c10_npu::acl::IsExistValueWaitAndWrite()) {
+        createEvent(getCurrentNPUStream().device_index());
+    }
 }
 
 NPUEvent::NPUEvent(
@@ -122,9 +131,6 @@ void NPUEvent::record(const NPUStream& stream)
 
 void NPUEvent::block(const NPUStream& stream)
 {
-    if (!is_created_ && (flags_ == ACL_EVENT_EXTERNAL)) {
-        createEvent(stream.device_index());
-    }
     if (is_created_) {
         // If using multiple task queues or using IPC events across devices in a single process,
         // it is necessary to ensure that the enqueued record is dequeued before wait.
@@ -134,6 +140,9 @@ void NPUEvent::block(const NPUStream& stream)
         }
         NPUGuard guard(stream.device_index());
         c10_npu::queue::LaunchWaitEventTask(event_, stream, flags_);
+        if (c10_npu::NPUCachingAllocator::hasCapturesUnderway(stream.device_index())) {
+            c10_npu::emptyAllNPUStream();
+        }
         if (flags_ == ACL_EVENT_EXTERNAL && c10_npu::acl::IsExistValueWaitAndWrite()) {
             ASCEND_LOGI("External Event: The block is ready to be executed via value wait");
             TORCH_CHECK(!is_waited_,

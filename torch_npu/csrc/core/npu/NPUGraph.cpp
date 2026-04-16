@@ -5,6 +5,7 @@
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "third_party/acl/inc/acl/error_codes/rt_error_codes.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
+#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 
 #include <chrono>
 #include <cstddef>
@@ -22,6 +23,9 @@ constexpr int kSynchronizeBusyWaitMillis = 10;
 namespace {
 void apply_cache_op_info(aclrtStream stream, bool enabled)
 {
+    if (!IsGteCANNVersion("8.5.0", "CANN")) {
+        return;
+    }
     aclrtStreamAttrValue val;
     val.cacheOpInfoSwitch = static_cast<uint32_t>(enabled ? 1u : 0u);
     int32_t ret = c10_npu::acl::AclrtSetStreamAttribute(stream, aclrtStreamAttr::ACL_STREAM_ATTR_CACHE_OP_IFNO,
@@ -276,7 +280,13 @@ void NPUGraph::replay()
     }
 
     // model_ri_ may be replayed in any stream.
-    NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIExecuteAsync(model_ri_, c10_npu::getCurrentNPUStream()));
+    auto stream = c10_npu::getCurrentNPUStream();
+    NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIExecuteAsync(model_ri_, stream));
+    // With ASCEND_LAUNCH_BLOCKING enabled, after an aclgraph replay completes,
+    // we need to add an explicit synchronization step.
+    if (c10_npu::option::OptionsManager::CheckBlockingEnable()) {
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
+    }
 }
 
 void NPUGraph::enable_debug_mode()
