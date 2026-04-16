@@ -12,11 +12,32 @@ aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
 
+
 @run_once
 def _register_npu_inductor_fallbacks():
+    
     gen_set = set()
     fallback_set = set()
-
+    fallback_set_exclude = set()
+    env_fallback_list = os.environ.get('NPU_INDUCTOR_FALLBACK_LIST', '')
+    
+    def _resolve_op_from_name(op_name: str):
+        try:
+            obj = torch.ops
+            for part in op_name.split('.'):
+                obj = getattr(obj, part)
+            return obj
+        except AttributeError:
+            return None
+    
+    if env_fallback_list:
+        for op_name in env_fallback_list.split(','):
+            op_name = op_name.strip()
+            op = _resolve_op_from_name(op_name)
+            if op is not None:
+                fallback_set.add(op)
+                fallback_set_exclude.add(op)
+    
     for fn in config.GENERATE_LIST:
         gen_set.add(fn)
         if isinstance(fn, torch._ops.OpOverloadPacket):
@@ -57,3 +78,4 @@ def _register_npu_inductor_fallbacks():
         fallback_via_fallback_set(fallback_set=fallback_set)
     elif config.fallback_to_aten_mode == 'exclude':
         fallback_except_gen_set(gen_set=gen_set)
+        fallback_via_fallback_set(fallback_set=fallback_set_exclude)
