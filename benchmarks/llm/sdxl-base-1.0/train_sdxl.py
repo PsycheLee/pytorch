@@ -13,8 +13,8 @@ import numpy as np
 import argparse
 import logging
 
-from torch_npu.contrib import transfer_to_npu
-os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
+# from torch_npu.contrib import transfer_to_npu
+# os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
 from transformers import Trainer, TrainingArguments
 torch.npu.config.allow_ingternal_format = False
 sys.path.append(str(Path(__file__).parent.parent)) 
@@ -44,7 +44,8 @@ def set_seed(seed=42):
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
-    torch.cuda.manual_seed_all(seed)
+    # torch.cuda.manual_seed_all(seed)
+    torch.npu.manual_seed_all(seed)
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
     torch.use_deterministic_algorithms(True, warn_only=True)
     
@@ -285,5 +286,5 @@ def main():
     print("="*50)
 
 if __name__ == "__main__":
-    print(f"{device_type}  train  {model_name}")
+    # print(f"{device_type}  train  {model_name}")
     main()
