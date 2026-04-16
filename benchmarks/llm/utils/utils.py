@@ -5,7 +5,6 @@ import os
 from transformers import TrainerCallback
 
 class TimingCallback(TrainerCallback):
-    """记录每个 step 的耗时"""
     
     def __init__(self, profiler=None, mod='eager'):
         self.step_start_time = None
@@ -17,13 +16,13 @@ class TimingCallback(TrainerCallback):
     def on_epoch_begin(self, args, state, control, **kwargs):
         self.epoch_start_time = time.time()
         print(f"\n{'='*60}")
-        print(f"Epoch {state.epoch + 1 if state.epoch else 1} 开始")
+        print(f"Epoch {state.epoch + 1 if state.epoch else 1} begin")
         print(f"{'='*60}")
     
     def on_epoch_end(self, args, state, control, **kwargs):
         epoch_time = time.time() - self.epoch_start_time
         print(f"\n{'='*60}")
-        print(f"Epoch {int(state.epoch)} 结束, 耗时: {epoch_time:.2f}s")
+        print(f"Epoch {int(state.epoch)} ended, time taken:  {epoch_time:.2f}s")
         print(f"{'='*60}\n")
     
     def on_step_begin(self, args, state, control, **kwargs):
@@ -38,7 +37,7 @@ class TimingCallback(TrainerCallback):
                 self.profiler.step()
             except (AssertionError, StopIteration):
                 self.profiler = None
-                print("Profiler 已完成采集")
+                print("Profiler done.")
         
         if torch.npu.is_available():
             torch.npu.synchronize()
@@ -63,7 +62,7 @@ class TimingCallback(TrainerCallback):
             total_time = sum(valid_steps)
            
             print(f"\n{'='*60}")
-            print("Step 耗时统计(除去前10个step)")
+            print("Step time consumption statistics (excluding the first 10 steps)")
             print(f"[{self.mod}] total step:{len(valid_steps)}"
                   f" total steps time:{total_time:.2f}ms,"
                   f" avg step time:{avg_time:.3f}ms")
@@ -71,7 +70,6 @@ class TimingCallback(TrainerCallback):
 
 
 def detect_device_type(npu_backend: str = "mlir"):
-    """检测可用的设备类型"""
     try:
         import torch
         if torch.cuda.is_available():
@@ -133,8 +131,8 @@ def get_profile(profiler_start_step: int, profiler_end_step: int, profiling_save
                 experimental_config=exp_config
             )
         else:
-            print(f"警告: 未检测到支持的加速设备 (CUDA/NPU), profiler将被禁用")
+            print(f"[Warning]: No supported acceleration device (CUDA/NPU) detected, profiler will be disabled")
             return None
     except ImportError as e:
-        print(f"警告: 无法导入profiler所需的模块: {e}")
+        print(f"[Warning]: Failed to import modules required by profiler: {e}")
         return None

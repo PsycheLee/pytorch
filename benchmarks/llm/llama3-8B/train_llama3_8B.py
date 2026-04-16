@@ -60,8 +60,8 @@ class LLama3Trainer:
             trust_remote_code=True
         )
 
-        logger.info(f"Moving model to {device_type}...")
-        self.model = self.model.to(device_type)
+        logger.info(f"Moving model to {self.args.device_type}...")
+        self.model = self.model.to(self.args.device_type)
         
         self.tokenizer = AutoTokenizer.from_pretrained(
             self.args.model_path,
@@ -323,7 +323,7 @@ def main():
     parser.add_argument("--warmup_steps", type=int, default=5,
                        help="Warmup steps")
     parser.add_argument("--max_steps", type=int, default=1, 
-                       help="Total training steps (优先级高于num_epochs，-1表示使用num_epochs控制)")
+                       help="Total training steps")
     parser.add_argument("--weight_decay", type=float, default=0.01,
                        help="Weight decay")
     parser.add_argument("--max_length", type=int, default=2048,
@@ -377,8 +377,10 @@ def main():
     parser.add_argument("--npu-backend", type=str, default="mlir")
     
     args = parser.parse_args()
-    device_type = detect_device_type(args.npu_backend)
     torch.manual_seed(args.seed)
+
+    args.device_type = detect_device_type(args.npu_backend)
+    print(f"{args.device_type}  train  {model_name}")
     
     trainer = LLama3Trainer(args)
     metrics = trainer.train()
@@ -390,5 +392,4 @@ def main():
     print("="*50)
 
 if __name__ == "__main__":
-    print(f"{device_type}  train  {model_name}")
     main()

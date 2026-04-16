@@ -60,6 +60,9 @@ class Qwen3Trainer:
             trust_remote_code=True
         )
         
+        logger.info(f"Moving model to {self.args.device_type}...")
+        self.model = self.model.to(self.args.device_type)
+
         self.tokenizer = AutoTokenizer.from_pretrained(
             self.args.model_path,
             trust_remote_code=True
@@ -375,8 +378,10 @@ def main():
     parser.add_argument("--npu-backend", type=str, default="mlir")
 
     args = parser.parse_args()
-    device_type = detect_device_type(args.npu_backend)
     torch.manual_seed(args.seed)
+
+    args.device_type = detect_device_type(args.npu_backend)
+    print(f"{args.device_type}  train  {model_name}")
     
     trainer = Qwen3Trainer(args)
     metrics = trainer.train()
@@ -388,5 +393,4 @@ def main():
     print("="*50)
 
 if __name__ == "__main__":
-    print(f"{device_type}  train  {model_name}")
     main()
