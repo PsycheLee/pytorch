@@ -14,9 +14,9 @@ import argparse
 import logging
 
 from torch_npu.contrib import transfer_to_npu
-
+os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
 from transformers import Trainer, TrainingArguments
-
+torch.npu.config.allow_ingternal_format = False
 sys.path.append(str(Path(__file__).parent.parent)) 
 from utils.utils import (
     TimingCallback, 
