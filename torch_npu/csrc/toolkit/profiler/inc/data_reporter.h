@@ -301,6 +301,22 @@ struct OpRangeData : BaseReportData {
           is_async(is_async),
           name(std::move(name))
     {}
+    ~ OpRangeData()
+    {
+        input_dtypes.clear();
+        for (auto &shape : input_shapes) {
+            shape.clear();
+        }
+        input_shapes.clear();
+        input_tensors.clear();
+        for (auto &tensorlist : input_tensorlists) {
+            tensorlist.clear();
+        }
+        input_tensorlists.clear();
+        input_scalars.clear();
+        stack.clear();
+        module_hierarchy.clear();
+    }
     std::vector<uint8_t> encode();
 };
 
