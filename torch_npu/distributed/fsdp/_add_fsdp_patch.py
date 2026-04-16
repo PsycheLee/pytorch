@@ -287,6 +287,11 @@ def _is_flat_buffer_ready(param_group: FSDPParamGroup) -> bool:
         return False
     if param_group._flat_total_numel != param_group._flat_param_buffer.numel():
         return False
+    if (
+        param_group._flat_cast_buffer is not None
+        and param_group._flat_cast_buffer.numel() != param_group._flat_total_numel
+    ):
+        return False
     return True
 
 
@@ -327,7 +332,14 @@ def _init_flat_buffer(param_group: FSDPParamGroup) -> bool:
         )
         offset += numel
 
+    flat_cast_buffer = None
+    if flat_input_dtype != flat_orig_dtype:
+        flat_cast_buffer = torch.empty(
+            flat_total_numel, dtype=flat_input_dtype, device=param_group.device
+        )
+
     param_group._flat_param_buffer = flat_buffer
+    param_group._flat_cast_buffer = flat_cast_buffer
     param_group._flat_numels = flat_numels
     param_group._flat_total_numel = flat_total_numel
     param_group._flat_input_dtype = flat_input_dtype
