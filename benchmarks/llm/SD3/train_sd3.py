@@ -20,7 +20,7 @@ import logging
 import torch_npu
 from torch_npu.contrib import transfer_to_npu
 from transformers import Trainer, TrainingArguments
-
+os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
 sys.path.append(str(Path(__file__).parent.parent)) 
 from utils.utils import (
       TimingCallback, 
