@@ -543,6 +543,10 @@ def _patch_model_14():
 
 @register_patch("resnet50", "resnet152", "resnext50_32x4d")
 def _patch_model_18():
+    patch_remove_decomposition(["aten._native_batch_norm_legit_no_training",
+                                "aten.threshold_backward",
+                                "aten.native_batch_norm_backward"])
+                                
     if {"--only", "--amp", "--accuracy"} <= set(sys.argv):
         try:
             import torchvision.models as models
@@ -675,6 +679,29 @@ def patch_remove_ops_from_generate_list(op_names=None):
 
     except Exception as e:
         print(f"[patch] Failed to modify GENERATE_LIST: {e}")
+
+
+def patch_remove_decomposition(op_names=None):
+    try:
+        from torch._inductor import decomposition as inductor_decomp
+        from torch.decomp import remove_decompositions
+
+        if not op_names:
+            print("[patch] No op names provided, nothing to do.")
+            return
+        
+        ops = []
+        for name in op_names:
+            op = torch.ops
+            for p in name.split("."):
+                op = getattr(op, p)
+            ops.append(op)
+
+        remove_decompositions(inductor_decomp.decompositions, ops)
+        print(f"[patch] Successfully removed {len(ops)} decompositions from inductor.")
+    
+    except Exception as e:
+        print(f"[patch] Failed to remove decompositions from inductor: {e}")
 
 
 @register_patch("speech_transformer")
