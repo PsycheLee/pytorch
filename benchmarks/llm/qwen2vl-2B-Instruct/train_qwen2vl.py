@@ -1,10 +1,3 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-"""
-Qwen2-VL 2B 单卡训练脚本
-适配 Qwen2VLForConditionalGeneration，使用 PIL 直接加载图片。
-"""
-
 import os
 import sys
 from pathlib import Path
@@ -48,7 +41,7 @@ def str2bool(v: str) -> bool:
         return True
     if v.lower() in ("no", "false", "f", "0"):
         return False
-    raise argparse.ArgumentTypeError(f"无法将 '{v}' 解析为布尔值")
+    raise argparse.ArgumentTypeError(f"Unable to parse '{v}' as a boolean value")
 
 def patch_remove_ops_from_generate_list(op_names=None):
     try:
@@ -75,7 +68,7 @@ def patch_remove_ops_from_generate_list(op_names=None):
         print(f"[patch] Failed to modify GENERATE_LIST: {e}")
 
 def parse_args():
-    p = argparse.ArgumentParser(description="Qwen2-VL 2B 单卡训练")
+    p = argparse.ArgumentParser(description="Qwen2-VL 2B Single GPU Training")
     p.add_argument("--model_name_or_path", type=str,
                     default="/data/zyc/Qwen2-VL-2B-Instruct")
     p.add_argument("--use_lora", type=str2bool, default=False)
@@ -84,16 +77,16 @@ def parse_args():
     p.add_argument("--lora_dropout", type=float, default=0.1)
     p.add_argument("--freeze_vision_tower", type=str2bool, default=True)
     p.add_argument("--use_compile", type=str2bool, default=True,
-                    help="是否使用 torch.compile")
+                    help="Whether to use torch.compile")
     p.add_argument("--train_data_path", type=str, default="./train_data.json")
     p.add_argument("--image_folder", type=str, default="./images")
     p.add_argument("--max_length", type=int, default=2048)
     p.add_argument("--data_repeat", type=int, default=1,
-                    help="数据重复次数，用于小数据集扩充")
+                    help="Number of data repetitions for small dataset augmentation")
     p.add_argument("--min_pixels", type=int, default=256 * 28 * 28,
-                    help="Qwen2-VL Processor min_pixels（控制最小图像分辨率）")
+                    help="Qwen2-VL Processor min_pixels (controls minimum image resolution)")
     p.add_argument("--max_pixels", type=int, default=1280 * 28 * 28,
-                    help="Qwen2-VL Processor max_pixels（控制最大图像分辨率）")
+                    help="Qwen2-VL Processor max_pixels (controls maximum image resolution)")
     p.add_argument("--output_dir", type=str, default="./qwen2vl_output")
     p.add_argument("--num_train_epochs", type=int, default=3)
     p.add_argument("--per_device_train_batch_size", type=int, default=1)
@@ -111,30 +104,12 @@ def parse_args():
                help="Enable profiler")
     p.add_argument("--profiler_save_path", type=str, default="./profile")
     p.add_argument("--profiler_start_step", type=int, default=5,
-                       help="Output directory for trained model")
+                       help="Start step for profiling")
     p.add_argument("--profiler_end_step", type=int, default=6,
-                    help="Output directory for trained model")
+                    help="End step for profiling")
     p.add_argument("--npu-backend", type=str, default="mlir")
 
-    return p.parse_args()
-
 class Qwen2VLDataset(Dataset):
-    """
-    Qwen2-VL 训练数据集
-    数据格式：
-    [
-      {
-        "id": "0",
-        "image": "image_0.jpg",
-        "conversations": [
-          {"role": "user",      "content": "请描述这张图片的内容。"},
-          {"role": "assistant", "content": "这是一张……"}
-        ]
-      },
-      ...
-    ]
-    """
-
     def __init__(
         self,
         data_path: str,
@@ -151,9 +126,6 @@ class Qwen2VLDataset(Dataset):
 
         with open(data_path, "r", encoding="utf-8") as f:
             self.data = json.load(f)
-
-        print(f"加载了 {len(self.data)} 条训练数据，"
-              f"重复 {self.repeat} 次 = {len(self)} 条")
 
     def __len__(self) -> int:
         return len(self.data) * self.repeat
@@ -257,12 +229,13 @@ class Qwen2VLDataCollator:
         return batch
 
 def main():
-    patch_remove_ops_from_generate_list(["aten.clone", "aten.permute"])
     torch.use_deterministic_algorithms(True)
     args = parse_args()
-    detect_device_type(args.npu_backend)
+    detect_device_type()
+    os.environ['TORCHINDUCTOR_NPU_BACKEND']=args.npu_backend
+    patch_remove_ops_from_generate_list(["aten.clone", "aten.permute"])
 
-    print("\n正在加载 Processor...")
+    print("\nLoading Processor...")
     t0 = time.time()
     processor = AutoProcessor.from_pretrained(
         args.model_name_or_path,
@@ -270,39 +243,39 @@ def main():
         max_pixels=args.max_pixels,
         trust_remote_code=True,
     )
-    print(f"Processor 加载耗时: {time.time() - t0:.2f}s")
+    print(f"Processor loading time: {time.time() - t0:.2f}s")
     print(f"  min_pixels = {args.min_pixels}, max_pixels = {args.max_pixels}")
 
     if processor.tokenizer.pad_token is None:
         processor.tokenizer.pad_token = processor.tokenizer.eos_token
 
-    print("\n正在加载 Qwen2-VL 模型...")
+    print("\nLoading Qwen2-VL model...")
     t0 = time.time()
     model = Qwen2VLForConditionalGeneration.from_pretrained(
         args.model_name_or_path,
         torch_dtype=torch.bfloat16,
         trust_remote_code=True,
     )
-    print(f"模型加载耗时: {time.time() - t0:.2f}s")
+    print(f"Model loading time: {time.time() - t0:.2f}s")
 
     model.gradient_checkpointing_enable()
 
     if args.freeze_vision_tower:
-        print("冻结视觉编码器（参数名包含 'visual'）...")
+        print("Freezing vision encoder (parameters containing 'visual')...")
         frozen_count = 0
         for name, param in model.named_parameters():
             if "visual" in name:
                 param.requires_grad = False
                 frozen_count += 1
-        print(f"  已冻结 {frozen_count} 个视觉参数")
+        print(f"  Frozen {frozen_count} vision parameters")
     
     if args.use_compile:
         torch.autograd.set_detect_anomaly(True)
-        print("启用 torch.compile (dynamic=False) ...")
+        print("Enabling torch.compile (dynamic=False) ...")
         model = torch.compile(model, dynamic=False)
 
     if args.use_lora:
-        print("\n配置 LoRA...")
+        print("\nConfiguring LoRA...")
         t0 = time.time()
         lora_target_modules = [
             "q_proj", "k_proj", "v_proj", "o_proj",
@@ -318,13 +291,13 @@ def main():
         )
         model = get_peft_model(model, lora_config)
         model.print_trainable_parameters()
-        print(f"LoRA 配置耗时: {time.time() - t0:.2f}s")
+        print(f"LoRA configuration time: {time.time() - t0:.2f}s")
 
-    print("\n准备数据集...")
+    print("\nPreparing dataset...")
     t0 = time.time()
 
     if not os.path.exists(args.train_data_path) or os.path.getsize(args.train_data_path) == 0:
-        print("未找到训练数据或数据为空，创建示例数据...")
+        print("Training data not found or empty, creating dummy data...")
         create_dummy_data(args.train_data_path, args.image_folder)
 
     train_dataset = Qwen2VLDataset(
@@ -334,11 +307,11 @@ def main():
         max_length=args.max_length,
         repeat=args.data_repeat,
     )
-    print(f"数据集准备耗时: {time.time() - t0:.2f}s")
+    print(f"Dataset preparation time: {time.time() - t0:.2f}s")
 
     data_collator = Qwen2VLDataCollator(processor=processor)
     prep_time = time.time() - e2e_start
-    print(f"\n准备阶段总耗时: {prep_time:.2f}s")
+    print(f"\nTotal preparation time: {prep_time:.2f}s")
 
     training_args = TrainingArguments(
         output_dir=args.output_dir,
@@ -378,12 +351,6 @@ def main():
         data_collator=data_collator,
         callbacks=[timing_callback],
     )
-
-    print("\n" + "=" * 60)
-    print("开始训练...")
-    print("=" * 60)
-
-    train_start = time.time()
     trainer.train()
     if args.enable_compile:
         headers, values = torch._dynamo.utils.compile_times("csv")
@@ -392,10 +359,6 @@ def main():
                 numbers = [float(num.strip()) for num in value.split(',') if num.strip()]
                 op_compile_time = sum(numbers)
         print(f"op_compile_time:{op_compile_time * 1e3} ms", )
-    train_time = time.time() - train_start
-
-    print("\n保存模型...")
-    t0 = time.time()
     final_output_dir = os.path.join(args.output_dir, "final")
     trainer.save_model(final_output_dir)
     processor.save_pretrained(final_output_dir)

@@ -1,9 +1,3 @@
-# train_baichuan2_7b_chat.py
-"""
-Baichuan2-7B-Chat 单卡 LoRA 微调脚本（NPU）
-- 可选：torch.compile（默认关
-"""
-
 import os
 import json
 import time
@@ -38,8 +32,6 @@ MODEL_NAME = "Baichuan2-7B-Chat"
 
 # ==================== Custom Trainer: ignore num_items_in_batch ====================
 class BaichuanTrainer(Trainer):
-    """兼容部分 transformers 版本传入 num_items_in_batch 的情况"""
-
     def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
         return super().compute_loss(model, inputs, return_outputs=return_outputs)
 
@@ -53,7 +45,6 @@ class Baichuan2Trainer:
         self.setup_training()
 
     def setup_training(self):
-        """初始化模型和分词器"""
         logger.info(f"Loading model/tokenizer from {self.args.model_path}")
 
         self.tokenizer = AutoTokenizer.from_pretrained(
@@ -78,7 +69,6 @@ class Baichuan2Trainer:
             self.model.config.use_cache = False
 
     def apply_lora(self):
-        """应用 LoRA 适配器"""
         if not self.args.use_lora:
             return
 
@@ -98,11 +88,6 @@ class Baichuan2Trainer:
         self.model.print_trainable_parameters()
 
     def format_conversation(self, conversations: List[Dict]) -> str:
-        """
-        按你原脚本的 Baichuan2 chat 格式拼接：
-        human -> <reserved_106>
-        assistant -> <reserved_107>
-        """
         text = ""
         for turn in conversations:
             role = turn.get("from", "")
@@ -112,13 +97,11 @@ class Baichuan2Trainer:
             elif role == "assistant":
                 text += f"<reserved_107>{content}"
             elif role == "system":
-                # 原脚本没处理 system；这里保守拼接到 human 前缀（你也可以换成别的策略）
                 text += f"<reserved_106>{content}"
         text += self.tokenizer.eos_token
         return text
 
     def load_and_preprocess_data(self) -> Dataset:
-        """加载并预处理数据（对齐参考脚本风格：Dataset + map）"""
         logger.info(f"Loading dataset from {self.args.data_path}")
 
         if self.args.data_path.endswith(".json") or self.args.data_path.endswith(".jsonl"):
@@ -138,7 +121,6 @@ class Baichuan2Trainer:
 
             dataset = Dataset.from_list(formatted)
         else:
-            # 允许直接传入 datasets 名称
             dataset = load_dataset(self.args.data_path, split=self.args.split)
 
         def preprocess_function(examples):
@@ -164,7 +146,6 @@ class Baichuan2Trainer:
         return processed
 
     def create_trainer(self, train_dataset, eval_dataset=None):
-        """创建 Trainer"""
         has_eval = eval_dataset is not None
         eval_strategy = "steps" if has_eval else "no"
 
@@ -203,7 +184,6 @@ class Baichuan2Trainer:
             label_pad_token_id=-100,
         )
 
-        # profiler = self.create_profiler()
         mode = "compile" if self.args.enable_compile else "eager"
         prof=None
 
@@ -309,15 +289,17 @@ def build_argparser():
     parser.add_argument("--profiler_save_path", type=str, default="./profile")
     parser.add_argument("--profiler_start_step", type=int, default=5,
                        help="Output directory for trained model")
-    parser.add_argument("--profiler_end_step", type=int, default=6,
+    parser.add_argument("--profiler_end_step", type=int, default=7,
                     help="Output directory for trained model")
+    parser.add_argument("--npu-backend", type=str, default="mlir")
 
     return parser
 
 
 def main():
     args = build_argparser().parse_args()
-    detect_device_type(args.npu_backend)
+    detect_device_type()
+    os.environ['TORCHINDUCTOR_NPU_BACKEND']=args.npu_backend
     os.makedirs(args.output_dir, exist_ok=True)
     os.makedirs(os.path.join(args.output_dir, "logs"), exist_ok=True)
 

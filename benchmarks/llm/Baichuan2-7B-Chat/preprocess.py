@@ -3,7 +3,6 @@ import os
 import argparse
 
 def convert_alpaca_to_baichuan(input_path, output_path):
-    # 读取原始数据
     with open(input_path, "r", encoding="utf-8") as f:
         data = json.load(f)
 
@@ -14,7 +13,6 @@ def convert_alpaca_to_baichuan(input_path, output_path):
         input_text = item.get("input", "").strip()
         output_text = item.get("output", "").strip()
 
-        # 构造 human 内容
         if input_text:
             human_text = instruction + "\n" + input_text
         else:
@@ -35,12 +33,11 @@ def convert_alpaca_to_baichuan(input_path, output_path):
 
         converted_data.append(new_item)
 
-    # 保存新格式
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump(converted_data, f, ensure_ascii=False, indent=2)
 
-    print(f"转换完成，共 {len(converted_data)} 条数据")
-    print(f"输出文件: {output_path}")
+    print(f"Conversion completed, total {len(converted_data)} records")
+    print(f"Output file: {output_path}")
 
 def build_argparser():
     p = argparse.ArgumentParser(description="Convert Alpaca JSON to Baichuan conversations JSON")
