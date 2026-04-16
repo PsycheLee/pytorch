@@ -262,6 +262,7 @@ def main():
       
       args = parser.parse_args()
       device_type = detect_device_type(args.npu_backend)
+      os.environ['TORCHINDUCTOR_NPU_BACKEND'] = args.npu_backend
       finer_tuner = SD3LoRAFineTuner(args)
       metrics = finer_tuner.train()
       if args.enable_compile:
