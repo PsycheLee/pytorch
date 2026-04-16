@@ -366,7 +366,7 @@ def main():
     parser.add_argument("--npu-backend", type=str, default="mlir")
     
     args = parser.parse_args()
-    detect_device_type(args.npu_backend)
+    device_type = detect_device_type(args.npu_backend)
     torch.manual_seed(args.seed)
 
     trainer = GPT_OSS_20BTrainer(args)
