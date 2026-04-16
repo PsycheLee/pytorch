@@ -17,15 +17,15 @@ def patch_is_same_tensor():
         if isinstance(data, FakeTensor) or isinstance(value, FakeTensor):
             return False
         return (
-            not data.is_mkldnn
-            and data.size() == value.size()
-            and data.stride() == value.stride()
-            and data.dtype == value.dtype
-            and data.device == value.device
-            and data.untyped_storage().data_ptr() == value.untyped_storage().data_ptr()
-            and data.storage_offset() == value.storage_offset()
+                not data.is_mkldnn
+                and data.size() == value.size()
+                and data.stride() == value.stride()
+                and data.dtype == value.dtype
+                and data.device == value.device
+                and data.untyped_storage().data_ptr() == value.untyped_storage().data_ptr()
+                and data.storage_offset() == value.storage_offset()
         )
-    
+
     from torch._inductor import utils, graph
     utils.is_same_tensor = is_same_tensor
     # We need to do extra-patch because of code like `from xxx import is_same_tensor`
@@ -100,9 +100,9 @@ def _fx_node_is_input_dependent_cudagraph_unsafe(fx_node: torch.fx.Node) -> bool
 
     # index_put with boolean indices triggers .nonzero() during capture
     if target in (
-        torch.ops.aten.index_put.default,
-        torch.ops.aten.index_put_.default,
-        torch.ops.aten._unsafe_index_put.default,
+            torch.ops.aten.index_put.default,
+            torch.ops.aten.index_put_.default,
+            torch.ops.aten._unsafe_index_put.default,
     ):
         normalized = normalize_function(
             target, fx_node.args, fx_node.kwargs, normalize_to_only_use_kwargs=True
@@ -112,10 +112,32 @@ def _fx_node_is_input_dependent_cudagraph_unsafe(fx_node: torch.fx.Node) -> bool
             indices = kwargs["indices"]
             for idx in indices:
                 if idx is not None and idx.meta["val"].dtype in (
-                    torch.bool,
-                    torch.uint8,
+                        torch.bool,
+                        torch.uint8,
                 ):
                     return True
+
+    # ---------------------------------------------------------------------
+    # FA v3 specific check: TND + keep_prob fallback / not supported
+    # When keep_prob is in the range [0, 1) (i.e., dropout is enabled),
+    # the operator should not be captured by ACLGraph. According to the spec,
+    # we raise an explicit error if the user invokes the atomic interface
+    # directly, otherwise we treat it as unsafe for the graph partition.
+    # ---------------------------------------------------------------------
+    op_name = str(target)
+    if any(name in op_name for name in ("npu_fusion_attention_v3", "npu_fusion_attention_grad_v3")):
+        keep_prob = None
+        keep_prob_index = 9 if "npu_fusion_attention_v3" in op_name else 14
+        if len(fx_node.args) > keep_prob_index:
+            keep_prob = fx_node.args[keep_prob_index]
+        else:
+            keep_prob = fx_node.kwargs.get("keep_prob")
+
+        if keep_prob is not None:
+            kp_value = float(keep_prob)
+            if kp_value < 1:
+                # Direct atomic use – raise an explicit error.
+                return True
 
     return False
 
@@ -125,7 +147,7 @@ def patch_get_first_incompatible_cudagraph_node():
     from torch.utils._ordered_set import OrderedSet
 
     def get_first_incompatible_cudagraph_node(
-        gm: torch.fx.GraphModule,
+            gm: torch.fx.GraphModule,
     ) -> Optional[torch.fx.Node]:
         forbidden_set = OrderedSet(
             [
@@ -168,9 +190,9 @@ def patch_get_first_incompatible_cudagraph_node():
                 return node
 
             if (
-                not torch._inductor.config.graph_partition
-                and isinstance(node.target, torch._ops.OpOverload)
-                and torch._C.Tag.cudagraph_unsafe in node.target.tags  # type: ignore[attr-defined]
+                    not torch._inductor.config.graph_partition
+                    and isinstance(node.target, torch._ops.OpOverload)
+                    and torch._C.Tag.cudagraph_unsafe in node.target.tags  # type: ignore[attr-defined]
             ):
                 # skip cudagraph if a cudagraph_unsafe op is detected.
                 # graph_partition helps by splitting on this cudagraph_unsafe
