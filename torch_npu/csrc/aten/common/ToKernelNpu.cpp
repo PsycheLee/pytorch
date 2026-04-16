@@ -6,6 +6,8 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/CustomFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "op_plugin/OpInterface.h"
+#include "third_party/op-plugin/op_plugin/ops/dvm/lazy_fusion_kernel.h"
 
 namespace at_npu {
 namespace native {
@@ -43,6 +45,10 @@ at::Tensor NPUNativeFunctions::_to_copy(
                 "dtype cast replace with float.");
         }
         dtype = (dtype == at::ScalarType::Double) ? at::ScalarType::Float : dtype;
+        if (lazy_fusion::IsEnabled() && torch_npu::utils::is_npu(self) &&
+            !pin_memory.value_or(false) && !optional_memory_format.has_value()) {
+            return op_plugin::_npu_dtype_cast(self, dtype.value());
+        }
     }
 
     c10::TensorOptions options_ = c10::TensorOptions()
