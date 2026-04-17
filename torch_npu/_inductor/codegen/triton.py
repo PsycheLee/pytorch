@@ -2800,6 +2800,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     raise CantSplit
                 index_list.append(add_range(group, group_size))
                 remained_size = FloorDiv(remained_size, group_size)
+                stride_list.append(remained_size)
                 group = group + 1
 
             hint_remained = sv.size_hint(remained_size)
