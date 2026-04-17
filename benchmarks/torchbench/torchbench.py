@@ -165,6 +165,15 @@ NPU_MLIR_NO_ACLGRAPH = {
 }
 
 
+NPU_BATCH_SIZE = {
+    "alexnet": 64,
+    "dcgan": 64,
+    "lennard_jones": 4096,
+    "nvidia_deeprecommender": 256,
+}
+
+
+
 class TorchBenchmarkRunner(BenchmarkRunner):
     def __init__(self):
         super().__init__()
@@ -233,6 +242,9 @@ class TorchBenchmarkRunner(BenchmarkRunner):
             and model_name in MAX_BATCH_SIZE_FOR_ACCURACY_CHECK
         ):
             batch_size = min(batch_size, MAX_BATCH_SIZE_FOR_ACCURACY_CHECK[model_name])
+
+        if model_name in NPU_BATCH_SIZE:
+            batch_size = NPU_BATCH_SIZE[model_name]
 
         # workaround "RuntimeError: not allowed to set torch.backends.cudnn flags"
         torch.backends.__allow_nonbracketed_mutation_flag = True

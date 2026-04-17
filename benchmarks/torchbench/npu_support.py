@@ -7,10 +7,8 @@ from typing import Optional, Tuple, Type, Union
 
 import torch
 import torch.nn as nn
-import torchair
 import common
 import torch_npu
-from torch_npu.dynamo.torchair._utils.path_manager import PathManager
 
 log = logging.getLogger(__name__)
 _patch_table = {}
@@ -187,49 +185,6 @@ def _patch_model_3():
     T5Attention.forward = _hf_t5_mt5_conditionalgeneration_forward_new
 
 
-@register_patch("fastNLP_Bert")
-def _patch_model_5():
-    os.environ['BREAK_GRAPH_OP_LIST'] = 'NN.LINEAR'
-    # None-public interface, just for test.
-    # This env is added after torchair's init,
-    # so need to call break_graph patch again,
-    torchair._utils.npu_patch_break_graph()
-
-
-@register_patch("hf_Longformer")
-def _patch_model_6():
-    """
-    Hf_Longformer failed accurazy test because of discontiguous memory.
-    Solving the problem by adding  .contiguous() after .view() and .as_strided in LongformerSelfAttention._chunk.
-    This patch would be removed in the near future.
-    """
-    # close AddLayerNormFusionPass
-    close_view_optimise()
-    module_spec = importlib.util.find_spec("transformers")
-    if module_spec is None:
-        return
-    from transformers.models.longformer import LongformerSelfAttention
-    src_chunk = LongformerSelfAttention._chunk
-
-    def _chunk(cls, hidden_states, window_overlap, onnx_export: bool = False):
-        if not onnx_export:
-            hidden_states = hidden_states.view(
-                hidden_states.size(0),
-                torch.div(hidden_states.size(1), (window_overlap * 2), rounding_mode="trunc"),
-                window_overlap * 2,
-                hidden_states.size(2),
-            ).contiguous()
-            chunk_size = list(hidden_states.size())
-            chunk_size[1] = chunk_size[1] * 2 - 1
-
-            chunk_stride = list(hidden_states.stride())
-            chunk_stride[1] = chunk_stride[1] // 2
-            return hidden_states.as_strided(size=chunk_size, stride=chunk_stride).contiguous()
-        return src_chunk(hidden_states, window_overlap, True)
-
-    LongformerSelfAttention._chunk = _chunk
-
-
 @register_patch("soft_actor_critic")
 def _patch_model_7():
     """
@@ -293,53 +248,11 @@ def _patch_model_8_densenet121():
         Conv2d.forward = conv2d_amp_disabled
 
 
-@register_patch("timm_nfnet")
-def _patch_model_9():
-    # close conv amp for timm_nfnet only in accuracy mode.
-    # Increase the batch_size to a larger size 16,
-    # to mitigate the impact of BatchNorm's tolerance on convolution
-    if {"--only", "--amp", "--accuracy"} <= set(sys.argv):
-        try:
-            import timm
-            import torch.nn.functional as F
-            from timm.layers.std_conv import ScaledStdConv2dSame
-            from timm.layers.padding import pad_same
-        except ImportError:
-            log.warning("Import timm failed or could not get ScaledStdConv2dSame"
-                        "from module timm.layers.std_conv.ScaledStdConv2dSame")
-            return
-        if timm.__version__ != '0.9.16':
-            log.warning("timm.__version__ is not equal to 0.9.16, which may cause error patch.")
-
-        def new_forward(self, x):
-            if self.same_pad:
-                x = pad_same(x, self.kernel_size, self.stride, self.dilation)
-            weight = F.batch_norm(
-                self.weight.reshape(1, self.out_channels, -1), None, None,
-                weight=(self.gain * self.scale).view(-1),
-                training=True, momentum=0., eps=self.eps).reshape_as(self.weight)
-            with torch.npu.amp.autocast(enabled=False):
-                return F.conv2d(x, weight, self.bias, self.stride, self.padding, self.dilation, self.groups)
-
-        ScaledStdConv2dSame.forward = new_forward
-
-    try:
-        from torchbenchmark.models.timm_nfnet import Model
-    except ImportError:
-        log.warning("Import Model failed or could not find timm_nfnet"
-                    "from module torchbenchmark.models.timm_nfnet.Model")
-        return
-
-    def new__init(self, test, device, jit=False, batch_size=None, extra_args=None):
-        super(Model, self).__init__(test=test, model_name='dm_nfnet_f0',
-                                    device=device, batch_size=16, extra_args=extra_args)
-
-    Model.__init__ = new__init
-
-
 @register_patch("nvidia_deeprecommender")
 def _patch_model_10():
     try:
+        import torch
+        from torch._inductor import decomposition as inductor_decomp
         from torch_npu.contrib import transfer_to_npu
         import torch_npu._inductor
     except ImportError:
@@ -358,178 +271,11 @@ def _patch_model_10():
 
     DeepRecommenderTrainBenchmark.__init__ = new_init
 
-
-@register_patch("functorch_dp_cifar10")
-def _patch_model_11():
-    if {"--only", "--amp", "--accuracy"} <= set(sys.argv):
-        try:
-            from torchbenchmark.models.functorch_dp_cifar10 import Model
-            import torchvision.models as models
-        except ImportError:
-            log.warning("import torchvision fail or could not get Model from module "
-                        "torchbenchmark.models.functorch_dp_cifar10")
-            return
-
-        def new_init(self, test, device, batch_size=None, extra_args=None):
-            if extra_args is None:
-                extra_args = []
-            super(Model, self).__init__(test=test, device=device, batch_size=32, extra_args=extra_args)
-            self.model = models.__dict__['resnet18'](
-                pretrained=False, norm_layer=(lambda c: nn.GroupNorm(min(c, 32), c)))
-            self.model = self.model.to(device)
-            self.example_inputs = (
-                torch.randn((self.batch_size, 3, 32, 32), device=self.device),
-            )
-            self.example_target = torch.randint(0, 10, (self.batch_size,), device=self.device)
-            self.optimizer = torch.optim.Adam(self.model.parameters(), lr=0.001)
-            self.criterion = nn.CrossEntropyLoss()
-
-        Model.__init__ = new_init
-
-
-def create_fusion_switch_file():
-    fusion_config = {}
-    fusion_config.setdefault("Switch", {}).setdefault("GraphFusion", {})["AddLayerNormFusionPass"] = "off"
-    fusion_config_file = os.path.join(os.getcwd(), "fusion_switch.cfg")
-    PathManager.check_path_writeable_and_safety(fusion_config_file)
-    with os.fdopen(os.open(fusion_config_file, os.O_WRONLY | os.O_CREAT, mode=600), 'w') as f:
-        json.dump(fusion_config, f)
-    config = torchair.CompilerConfig()
-    config.fusion_config.fusion_switch_file = fusion_config_file
-
-    def clean_fusion_config_file():
-        PathManager.remove_file_safety(fusion_config_file)
-
-    from common import register_callback
-    register_callback(clean_fusion_config_file)
-    return config
-
-
-def close_view_optimise():
-    config = create_fusion_switch_file()
-    config.experimental_config.enable_view_optimize = False
-    npu_backend = torchair.get_npu_backend(compiler_config=config)
-
-    def compile_with_view_switch(args):
-        return torch._dynamo.optimize(npu_backend, nopython=args.nopython)
-    common.compile_with_backend = compile_with_view_switch
-
-
-def close_add_layer_norm_fusion_pass():
-    npu_backend = torchair.get_npu_backend(compiler_config=create_fusion_switch_file())
-
-    def compile_with_fusion_switch(args):
-        return torch._dynamo.optimize(npu_backend, nopython=args.nopython)
-    common.compile_with_backend = compile_with_fusion_switch
-
-
-@register_patch("moco")
-def _patch_model_13():
-    from argparse import Namespace
-    import torch.distributed as dist
-
-    try:
-        from torch_npu.contrib import transfer_to_npu
-    except ImportError:
-        log.warning("NPU_FlAG is False!")
-        return
-
-    try:
-        import torchvision.models as models
-        from torchbenchmark.models.moco import Model
-        from torchbenchmark.models.moco.moco.builder import MoCo
-    except ImportError:
-        log.warning("import torchvision fail or could not get Model,MoCo from module torchbenchmark.models.moco ")
-        return
-
-    def new_init(self, test, device, batch_size=None, extra_args=None):
-        if extra_args is None:
-            extra_args = []
-        super(Model, self).__init__(test=test, device=device, batch_size=batch_size, extra_args=extra_args)
-        self.opt = Namespace(**{
-            "arch": "resnet50", "epochs": 2, "start_epoch": 0, "lr": 0.03, "schedule": [120, 160], "momentum": 0.9,
-            "weight_decay": 1e-4, "gpu": None, "moco_dim": 128, "moco_k": 32000, "moco_m": 0.999, "moco_t": 0.07,
-            "mlp": False, "aug_plus": False, "cos": False, "fake_data": True, "distributed": True,
-        })
-        try:
-            dist.init_process_group(backend="nccl", init_method="tcp://localhost:10001", world_size=1, rank=0)
-        except RuntimeError:
-            pass  # already initialized?
-
-        if device == "cpu":
-            raise NotImplementedError("DistributedDataParallel/allgather requires npu")
-
-        self.model = MoCo(
-            models.__dict__[self.opt.arch],
-            self.opt.moco_dim,
-            self.opt.moco_k,
-            self.opt.moco_m,
-            self.opt.moco_t,
-            self.opt.mlp,
-        )
-        self.model.to(self.device)
-
-        # Define loss function (criterion) and optimizer
-        self.criterion = nn.CrossEntropyLoss().to(self.device)
-
-        self.optimizer = torch.optim.SGD(
-            self.model.parameters(),
-            self.opt.lr,
-            momentum=self.opt.momentum,
-            weight_decay=self.opt.weight_decay,
-        )
-
-        def collate_train_fn(data):
-            ind = data[0]
-            return [batches[2 * ind], batches[2 * ind + 1]], 0
-
-        batches = []
-        for _ in range(4):
-            batches.append(torch.randn(self.batch_size, 3, 224, 224).to(self.device))
-        self.example_inputs = torch.utils.data.DataLoader(range(2), collate_fn=collate_train_fn)
-        if torch.cuda.is_available():
-            for _, (images, _) in enumerate(self.example_inputs):
-                images[0] = images[0].cuda(device=0, non_blocking=True)
-                images[1] = images[1].cuda(device=0, non_blocking=True)
-        else:
-            for _, (images, _) in enumerate(self.example_inputs):
-                images[0] = images[0].npu(device=0, non_blocking=True)
-                images[1] = images[1].npu(device=0, non_blocking=True)
-
-    Model.__init__ = new_init
-
-    if {"--only", "--amp", "--accuracy"} <= set(sys.argv):
-        try:
-            import torchvision
-            from torchvision.models.resnet import ResNet
-        except ImportError:
-            log.warning("Import torchvision failed or could not get ResNet "
-                        "from module torchvision.models.resnet")
-            return
-
-        def _new_forward_impl(self, x):
-            # See note [TorchScript super()]
-            x = self.conv1(x)
-            x = self.bn1(x)
-            x = self.relu(x)
-            x = self.maxpool(x)
-
-            x = self.layer1(x)
-            x = self.layer2(x)
-            x = self.layer3(x)
-            x = self.layer4(x)
-
-            @torch.compiler.disable(recursive=False)
-            def avgpool(x):
-                x = self.avgpool(x)
-                return x
-
-            x = self.avgpool(x)
-            x = torch.flatten(x, 1)
-            x = self.fc(x)
-            return x
-
-        ResNet._forward_impl = _new_forward_impl
+    def expm1(x):
+        tensor = torch.exp(x) - torch.ones_like(x)
+        return tensor
+    
+    inductor_decomp.register_decomposition(torch.ops.aten.expm1)(expm1)
 
 
 @register_patch("timm_vovnet")
@@ -775,7 +521,6 @@ def patch_add_mlir_ops_to_fallback_list(op_names=None):
             anir_config.force_fallback_kernel_names.add(name)
             print(f"[patch] Successfully added {name} to force_fallback_kernel_names.")
 
-
     except Exception as e:
         print(f"[patch] Failed to modify force_fallback_kernel_names: {e}")
 
@@ -784,6 +529,7 @@ def patch_add_mlir_ops_to_fallback_list(op_names=None):
 def _patch_model_21():
     # The current operator suffers from severe performance degradation. 
     # This patch will be removed after the issue is fixed in the future.
+    patch_remove_decomposition(["aten._softmax"])
     patch_add_mlir_ops_to_fallback_list(["mlir_fused_add_lt_neg_where_16"])
 
 
@@ -791,7 +537,18 @@ def _patch_model_21():
 def _patch_model_22():
     # The current operator suffers from severe performance degradation. 
     # This patch will be removed after the issue is fixed in the future.
-    patch_add_mlir_ops_to_fallback_list(["mlir_fused_add_lt_neg_where_17"])
+    patch_remove_decomposition(["aten._softmax"])
+    patch_add_mlir_ops_to_fallback_list(["mlir_fused_add_lt_neg_where_16"])
+
+
+@register_patch("pytorch_unet")
+def _patch_model_23():
+    # Patch to address performance issues in the current network
+    # 1. Prevent aten.constant_pad_nd from participating in fusion.
+    #    This operator will be officially removed from the whitelist in future PTA versions,
+    #    at which point this patch will be deleted.
+    # 2. Disable decomposition for aten.upsample_bilinear2d.default
+    patch_remove_ops_from_generate_list(["aten.constant_pad_nd"])
 
 
 @register_patch("squeezenet1_1")
