@@ -7,6 +7,8 @@ in two separate subprocesses.
 Includes:
   - Individual op correctness (unary, binary, comparison, activation, reduce, matmul, foreach)
   - Edge cases (empty, scalar, non-contiguous, int, large, inplace)
+  - Heterogeneous execution (Ascend -> CPU -> Ascend round-trips, CPU reductions, backward)
+  - Guarded fallbacks (CPU out tensors, unsupported optional inputs)
   - Fusion patterns (chains, RMSNorm, SwiGLU, attention, LayerNorm, Adam)
   - Small network forward+backward (MLP, Transformer FFN, training loop, attention)
   - Op-level flags (disable_ops, enable_ops_only)
@@ -23,7 +25,7 @@ import subprocess
 import tempfile
 
 
-def _run_in_subprocess(code, dvm_enabled, save_path):
+def _run_in_subprocess_raw(code, dvm_enabled, save_path=None):
     """Run code in a subprocess, optionally with DVM enabled."""
     env = os.environ.copy()
     # Remove any existing DVM flags to ensure clean state
@@ -36,12 +38,17 @@ import torch, torch_npu
 torch.manual_seed(42)
 np.random.seed(1)
 {code}
-torch.save(result, "{save_path}")
+{"torch.save(result, " + repr(save_path) + ")" if save_path is not None else ""}
 """
-    r = subprocess.run(
+    return subprocess.run(
         [sys.executable, "-c", full_code],
         env=env, capture_output=True, text=True, timeout=120
     )
+
+
+def _run_in_subprocess(code, dvm_enabled, save_path):
+    """Run code in a subprocess, optionally with DVM enabled, and persist result."""
+    r = _run_in_subprocess_raw(code, dvm_enabled, save_path)
     if r.returncode != 0:
         raise RuntimeError(
             f"Subprocess (dvm={'on' if dvm_enabled else 'off'}) failed:\n{r.stderr[-500:]}"
@@ -59,6 +66,13 @@ def compare_dvm_on_off(code):
         r_off = torch.load(path_off, weights_only=False)
         r_on = torch.load(path_on, weights_only=False)
         return r_off, r_on
+
+
+def compare_dvm_on_off_error(code):
+    """Run code with DVM on and off, return subprocess results for error-path checks."""
+    r_off = _run_in_subprocess_raw(code, dvm_enabled=False)
+    r_on = _run_in_subprocess_raw(code, dvm_enabled=True)
+    return r_off, r_on
 
 
 class _DvmTestBase(unittest.TestCase):
@@ -142,6 +156,43 @@ result = {
     "mul_tensor": (x.npu() * y.npu()).cpu(),
     "div_scalar": (x.npu() / 2.0).cpu(),
     "div_tensor": (x.npu() / y_pos.npu()).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_binary_tensor_with_cpu_zero_dim_tensor(self):
+        """CPU 0-dim tensor operands should follow the BinaryScalar path cleanly."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128, dtype=torch.float32).npu()
+y = (torch.rand(4, 128, dtype=torch.float32) + 0.5).npu()
+cpu_scalar_literal = torch.tensor(0.25, dtype=torch.float32)
+cpu_scalar_from_cpu_op = torch.sigmoid(y.cpu().mean())
+
+literal_mul_inplace = x.clone()
+literal_mul_inplace.mul_(cpu_scalar_literal)
+cpu_op_div_inplace = y.clone()
+cpu_op_div_inplace.div_(cpu_scalar_from_cpu_op)
+
+result = {
+    "literal": {
+        "mul": torch.mul(x, cpu_scalar_literal).cpu(),
+        "div": torch.div(y, cpu_scalar_literal).cpu(),
+        "mul_": literal_mul_inplace.cpu(),
+        "eq": torch.eq(x, cpu_scalar_literal).cpu(),
+        "gt": torch.gt(x, cpu_scalar_literal).cpu(),
+        "maximum": torch.maximum(x, cpu_scalar_literal).cpu(),
+        "minimum": torch.minimum(x, cpu_scalar_literal).cpu(),
+    },
+    "cpu_op": {
+        "scalar": cpu_scalar_from_cpu_op,
+        "mul": torch.mul(x, cpu_scalar_from_cpu_op).cpu(),
+        "div": torch.div(y, cpu_scalar_from_cpu_op).cpu(),
+        "div_": cpu_op_div_inplace.cpu(),
+        "eq": torch.eq(x, cpu_scalar_from_cpu_op).cpu(),
+        "gt": torch.gt(x, cpu_scalar_from_cpu_op).cpu(),
+        "maximum": torch.maximum(x, cpu_scalar_from_cpu_op).cpu(),
+        "minimum": torch.minimum(x, cpu_scalar_from_cpu_op).cpu(),
+    },
 }
 """)
         self._assert_match(r_off, r_on)
@@ -473,6 +524,76 @@ x.relu_()
 result = x.cpu()
 """)
         self._assert_match(r_off, r_on)
+
+
+# =============================================================================
+# Heterogeneous execution scenarios
+# =============================================================================
+
+class TestDvmHeterogeneousExecution(_DvmTestBase):
+    """Ascend <-> CPU round-trip scenarios around DVM eager fusion."""
+
+    def test_ascend_cpu_ascend_chain(self):
+        """A DVM-produced tensor consumed on CPU and moved back to Ascend stays correct."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(8, 32, dtype=torch.float32).npu()
+npu_stage0 = torch.relu(x * 0.5 + 1.0)
+cpu_stage0 = torch.sigmoid(npu_stage0.cpu())
+cpu_stage1 = torch.nn.functional.softplus(cpu_stage0 - 0.25)
+npu_stage1 = cpu_stage1.npu()
+out = torch.sqrt(npu_stage1 + npu_stage0)
+
+result = {
+    "npu_stage0": npu_stage0.cpu(),
+    "cpu_stage0": cpu_stage0,
+    "cpu_stage1": cpu_stage1,
+    "out": out.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_cpu_reduce_scalar_then_back_to_ascend(self):
+        """A CPU reduction result fed back into Ascend broadcast ops should stay correct."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 32, dtype=torch.float32).npu()
+bias = torch.randn(32, dtype=torch.float32).npu()
+npu_stage0 = torch.relu(x + bias)
+cpu_scale = npu_stage0.cpu().mean(dim=1, keepdim=True)
+cpu_gate = torch.tanh(cpu_scale)
+out = npu_stage0 * cpu_gate.npu() + bias
+
+result = {
+    "npu_stage0": npu_stage0.cpu(),
+    "cpu_scale": cpu_scale,
+    "cpu_gate": cpu_gate,
+    "out": out.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_ascend_cpu_ascend_backward(self):
+        """Backward through a CPU/NPU round-trip should stay numerically stable."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(8, 16, dtype=torch.float32)
+w = torch.randn(16, 16, dtype=torch.float32)
+
+xn = x.clone().npu().requires_grad_(True)
+wn = w.clone().npu().requires_grad_(True)
+
+npu_stage0 = torch.relu(torch.mm(xn, wn))
+cpu_stage0 = torch.sigmoid(npu_stage0.cpu())
+out = (cpu_stage0.npu() * npu_stage0).sum()
+out.backward()
+
+result = {
+    "out": out.detach().cpu(),
+    "npu_stage0": npu_stage0.detach().cpu(),
+    "cpu_stage0": cpu_stage0,
+    "x_grad": xn.grad.cpu(),
+    "w_grad": wn.grad.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on, atol=1e-5)
 
 
 # =============================================================================
@@ -1138,6 +1259,26 @@ result = {
 
 
 # =============================================================================
+# Guarded fallbacks
+# =============================================================================
+
+class TestDvmGuardedFallbacks(_DvmTestBase):
+    """Cases that should cleanly fall back instead of entering the DVM path."""
+
+    def test_sum_out_with_cpu_output(self):
+        """A CPU out tensor should raise the same clean error with DVM off and on."""
+        r_off, r_on = compare_dvm_on_off_error("""
+x = torch.randn(4, 16, dtype=torch.float32).npu()
+out = torch.full((4,), -999.0, dtype=torch.float32)
+torch.sum(x, dim=1, out=out)
+""")
+        self.assertNotEqual(r_off.returncode, 0)
+        self.assertEqual(r_off.returncode, r_on.returncode)
+        self.assertIn("output with device cpu doesn't match the desired device NPU", r_off.stderr)
+        self.assertIn("output with device cpu doesn't match the desired device NPU", r_on.stderr)
+
+
+# =============================================================================
 # Op-level flag tests
 # =============================================================================
 
@@ -1334,6 +1475,46 @@ out = torch.batch_norm_backward_elemt(
     mean,
     invstd,
     weight,
+    sum_dy,
+    sum_dy_xmu,
+    count,
+)
+
+result = out.cpu()
+""")
+                self._assert_match(r_off, r_on, atol=1e-4, msg=f" shape={shape}")
+
+    def test_batch_norm_backward_elemt_without_weight(self):
+        shapes = [(1, 32, 2, 4)]
+        for shape in shapes:
+            with self.subTest(shape=shape):
+                r_off, r_on = compare_dvm_on_off(f"""
+shape = {shape}
+rank = 4
+n, c, h, w = shape
+
+dout_np = np.random.normal(0, 1, shape).astype(np.float32)
+x_np = np.random.normal(0, 1, shape).astype(np.float32)
+mean_np = np.random.normal(0, 1, (c,)).astype(np.float32)
+invstd_np = np.abs(np.random.normal(0, 1, (c,)).astype(np.float32)) + 1e-5
+sum_dy_np = np.random.normal(0, 1, (c,)).astype(np.float32)
+sum_dy_xmu_np = np.random.normal(0, 1, (c,)).astype(np.float32)
+count_np = np.array([[(n + i) * h * w] for i in range(rank)], dtype=np.float32)
+
+dout = torch.from_numpy(dout_np).npu()
+x = torch.from_numpy(x_np).npu()
+mean = torch.from_numpy(mean_np).npu()
+invstd = torch.from_numpy(invstd_np).npu()
+sum_dy = torch.from_numpy(sum_dy_np).npu()
+sum_dy_xmu = torch.from_numpy(sum_dy_xmu_np).npu()
+count = torch.from_numpy(count_np).npu()
+
+out = torch.batch_norm_backward_elemt(
+    dout,
+    x,
+    mean,
+    invstd,
+    None,
     sum_dy,
     sum_dy_xmu,
     count,
