@@ -20,6 +20,8 @@
 - Hugging Face 模型：**glm4-9B-chat**  
   https://huggingface.co/zai-org/glm-4-9b-chat
 
+可在链接页面中 `Files and versions` 一栏直接下载。
+
 ### 环境提示
 
 本项目依赖已整理到 `requirements.txt`，可直接安装：
@@ -30,12 +32,12 @@ pip install -r ../utils/requirements.txt
 
 ## 2. 数据获取
 
-训练数据集来自 LlamaFactory 仓库示例数据：
+训练数据集来自 LlamaFactory 仓库示例数据，可直接在如下连接获取：
 
 - `c4_demo.json`  
   https://github.com/hiyouga/LlamaFactory/blob/main/data/c4_demo.jsonl
 
-建议直接下载 raw 文件到本地：
+或直接下载 raw 文件到本地：：
 
 ```bash
 wget -O c4_demo.json \
