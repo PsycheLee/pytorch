@@ -315,7 +315,45 @@ class Clean(distutils.command.clean.clean):
                 os.remove(file_path)
 
 
+def _is_pytorch_built_with_make():
+    try:
+        import torch
+        torch_dir = os.path.dirname(os.path.realpath(torch.__file__))
+        cmake_dir = os.path.join(torch_dir, 'share', 'cmake')
+        for root, dirs, files in os.walk(cmake_dir):
+            for fname in files:
+                if fname.endswith('.cmake'):
+                    fpath = os.path.join(root, fname)
+                    with open(fpath, 'r', errors='replace') as f:
+                        content = f.read()
+                    if '$(notdir' in content or '$(abspath' in content or '$(subst' in content or '$(realpath' in content:
+                        return True
+    except Exception:
+        pass
+    return False
+
+
+USE_NINJA = os.environ["CMAKE_GENERATOR"].lower() == "ninja" if "CMAKE_GENERATOR" in os.environ else shutil.which("ninja")
+
+if USE_NINJA and _is_pytorch_built_with_make():
+    print("Detected PyTorch was built with Make generator, falling back to Unix Makefiles to avoid Ninja incompatibility")
+    USE_NINJA = False
+
+
 class CPPLibBuild(build_clib, object):
+    @staticmethod
+    def _clean_stale_ninja_files(build_dir):
+        cmake_cache = os.path.join(build_dir, "CMakeCache.txt")
+        if os.path.exists(cmake_cache):
+            with open(cmake_cache) as f:
+                if 'CMAKE_GENERATOR:INTERNAL=Ninja' not in f.read():
+                    shutil.rmtree(build_dir, ignore_errors=True)
+                    os.makedirs(build_dir, exist_ok=True)
+                    return
+        build_ninja = os.path.join(build_dir, "build.ninja")
+        if os.path.exists(build_ninja):
+            os.remove(build_ninja)
+
     def run(self):
         cmake = get_cmake_command()
 
@@ -366,19 +404,45 @@ class CPPLibBuild(build_clib, object):
         if os.getenv('_ABI_VERSION') is not None:
             cmake_args.append('-DABI_VERSION=' + os.getenv('_ABI_VERSION'))
 
-        max_jobs = os.getenv("MAX_JOBS", str(multiprocessing.cpu_count()))
-        build_args = ['-j', max_jobs]
+        if USE_NINJA:
+            cmake_args.append("-GNinja")
+            self._clean_stale_ninja_files(build_type_dir)
 
-        subprocess.check_call([self.cmake, BASE_DIR] + cmake_args, cwd=build_type_dir, env=os.environ)
-        for base_dir, dirs, files in os.walk(build_type_dir):
-            for dir_name in dirs:
-                dir_path = os.path.join(base_dir, dir_name)
-                os.chmod(dir_path, mode=BUILD_PERMISSION)
-            for file_name in files:
-                file_path = os.path.join(base_dir, file_name)
-                os.chmod(file_path, mode=BUILD_PERMISSION)
+        max_jobs = os.getenv("MAX_JOBS")
+        if max_jobs is not None or not USE_NINJA:
+            max_jobs = max_jobs or str(multiprocessing.cpu_count())
+            build_args = ['-j', max_jobs]
+        else:
+            build_args = []
 
-        subprocess.check_call(['make'] + build_args, cwd=build_type_dir, env=os.environ)
+        try:
+            result = subprocess.run(
+                [self.cmake, BASE_DIR] + cmake_args,
+                cwd=build_type_dir, env=os.environ,
+                capture_output=True, text=True)
+            if result.returncode != 0:
+                if result.stderr:
+                    print(result.stderr, file=sys.stderr)
+                if result.stdout:
+                    print(result.stdout, file=sys.stderr)
+                ninja_file = os.path.join(build_type_dir, 'build.ninja')
+                if os.path.exists(ninja_file):
+                    with open(ninja_file, 'r', errors='replace') as f:
+                        print(f.read(), file=sys.stderr)
+                raise subprocess.CalledProcessError(result.returncode, result.args)
+        finally:
+            for base_dir, dirs, files in os.walk(build_type_dir):
+                for dir_name in dirs:
+                    dir_path = os.path.join(base_dir, dir_name)
+                    os.chmod(dir_path, mode=BUILD_PERMISSION)
+                for file_name in files:
+                    file_path = os.path.join(base_dir, file_name)
+                    os.chmod(file_path, mode=BUILD_PERMISSION)
+
+        if USE_NINJA:
+            subprocess.check_call(['ninja'] + build_args, cwd=build_type_dir, env=os.environ)
+        else:
+            subprocess.check_call(['make'] + build_args, cwd=build_type_dir, env=os.environ)
 
 
 class Build(build_ext, object):
