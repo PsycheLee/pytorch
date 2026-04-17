@@ -1,0 +1,79 @@
+"""
+New NPU Inductor Backend - Clean extension of PyTorch GPU Triton backend.
+
+Usage:
+    TORCHINDUCTOR_NPU_BACKEND=new python train.py
+"""
+
+import torch
+
+from torch._inductor.codegen.common import (
+    register_backend_for_device,
+    register_device_op_overrides,
+)
+from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
+from torch._inductor.graph import GraphLowering
+
+from .codegen.scheduling import NPUScheduling
+from .codegen.wrapper import NPUWrapperCodegen
+from .device_op_overrides import NPUDeviceOpOverrides
+from .utils import (
+    patch_is_gpu,
+    patch_has_triton,
+    patch_has_triton_package,
+    patch_tuning_process,
+    patch_tuning_process_pool,
+    patch_triton_key,
+    patch_debug_output_code,
+    get_backend_name,
+)
+
+
+# Register device op overrides for NPU
+register_device_op_overrides("npu", NPUDeviceOpOverrides())
+
+
+def _patch_codegen_with_cpp_wrapper():
+    """
+    Patch GraphLowering.codegen_with_cpp_wrapper to support NPU.
+
+    This is needed because the default implementation only handles cuda and xpu.
+    """
+    original_codegen_with_cpp_wrapper = GraphLowering.codegen_with_cpp_wrapper
+
+    def npu_codegen_with_cpp_wrapper(self):
+        # Add "npu" support to the device check
+        if any(device in self.device_types for device in ["cuda", "xpu", "npu"]):
+            return original_codegen_with_cpp_wrapper(self)
+        else:
+            # cpu
+            return self.codegen()
+
+    GraphLowering.codegen_with_cpp_wrapper = npu_codegen_with_cpp_wrapper
+
+
+def register_backend():
+    """
+    Register the new NPU backend.
+
+    This function is called by the old backend __init__.py
+    when TORCHINDUCTOR_NPU_BACKEND=new is set.
+    """
+    # Apply utility patches first (device recognition and autotuning)
+    patch_is_gpu()
+    patch_has_triton()
+    patch_tuning_process()
+    patch_tuning_process_pool()
+    patch_triton_key()
+    patch_debug_output_code()
+
+    # Patch GraphLowering to support NPU
+    _patch_codegen_with_cpp_wrapper()
+
+    # Register backend for NPU device using PyTorch GPU backend components
+    register_backend_for_device(
+        "npu",
+        NPUScheduling,
+        NPUWrapperCodegen,
+        CppWrapperCpu,
+    )
