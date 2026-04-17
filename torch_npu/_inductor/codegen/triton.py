@@ -1495,7 +1495,9 @@ class NPUIndexTritonKernel(TritonKernel):
                         sybol_stride_map[var] = stride
         sorted_items = sorted(sybol_stride_map.items(), key=lambda x: x[1], reverse=False)
         sorted_keys = [key for key, _ in sorted_items]
-        return sorted_keys
+        tiling_syms = {x.symbol() if hasattr(x, 'symbol') else x
+                       for x in self.tiling_axis}
+        return [x for x in sorted_keys if x in tiling_syms]
 
     def get_reduction_layout_var_list(self):
         if self.numof_reduction_axis() > 1:
@@ -1534,12 +1536,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
         if not longest:
             if self.find_reduction_node is not None and self.load_store_index_in_all_tiling_list() is False:
-                tiling_syms = {x.symbol() if hasattr(x, 'symbol') else x
-                               for x in self.tiling_axis}
-                parsed = self.parse_golden_from_load_store_index()
-                self.golden_var_list = tuple(
-                    x for x in parsed if x in tiling_syms
-                )
+                self.golden_var_list = self.parse_golden_from_load_store_index()
             else:
                 self.golden_var_list = tuple([x.symbol() for x in self.tiling_axis]) if self.tiling_axis else []
         else:
