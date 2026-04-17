@@ -2109,6 +2109,8 @@ public:
     // Called by NPUGraph::capture_begin
     void beginAllocateToPool(MempoolId_t mempool_id, std::function<bool(aclrtStream)> filter)
     {
+        ASCEND_LOGI("[NPUGRAPH][Allocator] beginAllocateToPool pool=(%lu,%lu)",
+                    mempool_id.first, mempool_id.second);
         std::lock_guard<std::recursive_mutex> lock(mutex);
         auto it = graph_pools.find(mempool_id);
         if (it == graph_pools.end()) {
@@ -2131,6 +2133,8 @@ public:
     // Called by NPUGraph::capture_end
     void endAllocateToPool(MempoolId_t mempool_id)
     {
+        ASCEND_LOGI("[NPUGRAPH][Allocator] endAllocateToPool pool=(%lu,%lu)",
+                    mempool_id.first, mempool_id.second);
         std::lock_guard<std::recursive_mutex> lock(mutex);
         for (auto it = captures_underway.begin(); it != captures_underway.end(); ++it) {
             if (it->first == mempool_id) {
@@ -2150,6 +2154,8 @@ public:
     // Called by NPUGraph::reset
     void releasePool(MempoolId_t mempool_id)
     {
+        ASCEND_LOGI("[NPUGRAPH][Allocator] releasePool pool=(%lu,%lu)",
+                    mempool_id.first, mempool_id.second);
         std::lock_guard<std::recursive_mutex> lock(mutex);
         // The instantiated npugraphExec_t has been destroyed. We can't blindly
         // delete and npuFree the mempool its capture used, because
