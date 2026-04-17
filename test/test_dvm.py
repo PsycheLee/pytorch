@@ -714,6 +714,43 @@ result = {
 
 
 # =============================================================================
+# Deterministic reduce fusion patterns
+# =============================================================================
+
+class TestDvmDeterministicReduceFusionScenarios(_DvmTestBase):
+    """Deterministic sum-heavy fusion patterns that should not depend on Python temporaries."""
+
+    def test_multi_sum_chain_without_materialized_temporaries(self):
+        """Keep non-return intermediates as temporary expressions to match network-side lazy fusion shape."""
+        r_off, r_on = compare_dvm_on_off("""
+torch.use_deterministic_algorithms(True)
+p0 = torch.randn(512, 3072, dtype=torch.float32).npu()
+p1 = torch.randn(4, 128, 768, dtype=torch.float32).npu()
+p2 = torch.randn(4, 128, 768, dtype=torch.float32).npu()
+p3 = torch.from_numpy(np.random.uniform(0.1, 1.0, size=(4, 128, 1)).astype(np.float32)).npu()
+p4 = torch.randn(768, dtype=torch.float32).npu()
+p5 = torch.randn(4, 128, 768, dtype=torch.float32).npu()
+
+sum0 = torch.sum(p0, [0], True)
+sum1 = torch.sum(p1, [0, 1], True)
+sum2 = torch.sum(torch.neg(p1) * torch.div(torch.div(p2, p3), p3), [2], True)
+mul0 = torch.div(p1, p3) * p4
+sum3 = torch.sum(torch.div(p1, p3) * p5, [0, 1], True)
+sum4 = torch.sum(torch.neg(torch.div(p1, p3) * p4), [2], True)
+
+result = {
+    "sum0": sum0.cpu(),
+    "sum1": sum1.cpu(),
+    "sum2": sum2.cpu(),
+    "mul0": mul0.cpu(),
+    "sum3": sum3.cpu(),
+    "sum4": sum4.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on, atol=1e-3)
+
+
+# =============================================================================
 # Fusion patterns
 # =============================================================================
 
