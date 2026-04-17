@@ -100,7 +100,7 @@ def parse_args():
     p.add_argument("--save_steps", type=int, default=500)
     p.add_argument("--save_total_limit", type=int, default=3)
     p.add_argument("--dataloader_num_workers", type=int, default=0)
-    p.add_argument("--enable_profiler", type=str2bool, default=False,
+    p.add_argument("--enable_profiler", type=str2bool, default=True,
                help="Enable profiler")
     p.add_argument("--profiler_save_path", type=str, default="./profile")
     p.add_argument("--profiler_start_step", type=int, default=5,
@@ -108,6 +108,8 @@ def parse_args():
     p.add_argument("--profiler_end_step", type=int, default=6,
                     help="End step for profiling")
     p.add_argument("--npu-backend", type=str, default="mlir")
+
+    return p.parse_args()
 
 class Qwen2VLDataset(Dataset):
     def __init__(
@@ -310,8 +312,6 @@ def main():
     print(f"Dataset preparation time: {time.time() - t0:.2f}s")
 
     data_collator = Qwen2VLDataCollator(processor=processor)
-    prep_time = time.time() - e2e_start
-    print(f"\nTotal preparation time: {prep_time:.2f}s")
 
     training_args = TrainingArguments(
         output_dir=args.output_dir,

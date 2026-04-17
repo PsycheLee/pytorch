@@ -1,5 +1,12 @@
+
+#!/usr/bin/env bash
+
+export TORCHINDUCTOR_CACHE_DIR="./cache"
 export ASCEND_RT_VISIBLE_DEVICES=0
 export TORCH_COMPILE_DEBUG=1
+
+rm -rf ./cache/*
+mkdir -p ./cache logs
 
 python train_baichuan2_7B.py \
   --model_path "your model path" \
@@ -15,4 +22,5 @@ python train_baichuan2_7B.py \
   --gradient_checkpointing \
   --enable_compile \
   --npu-backend "mlir" \
-  --enable_profiler
+  --enable_profiler \
+  > logs/train_baichuan.log 2>&1
