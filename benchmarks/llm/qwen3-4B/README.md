@@ -17,8 +17,10 @@
 
 ## 1. 模型权重
 
-- Hugging Face 模型：**qwen3-4B-Base**  
+- Hugging Face 模型地址：**qwen3-4B-Base**  
   https://huggingface.co/Qwen/Qwen3-4B-Base
+
+可在链接页面中 `Files and versions` 一栏直接下载。
 
 ### 环境提示
 
@@ -30,12 +32,12 @@ pip install -r ../utils/requirements.txt
 
 ## 2. 数据获取
 
-训练数据集来自 LlamaFactory 仓库示例数据：
+训练数据集来自 LlamaFactory 仓库示例数据，可直接在如下连接获取：
 
 - `c4_demo.json`  
   https://github.com/hiyouga/LlamaFactory/blob/main/data/c4_demo.jsonl
 
-建议直接下载 raw 文件到本地：
+或直接下载 raw 文件到本地：
 
 ```bash
 wget -O c4_demo.json \
