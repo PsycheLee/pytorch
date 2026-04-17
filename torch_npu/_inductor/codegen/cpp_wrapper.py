@@ -1,10 +1,10 @@
-import functools
-import re
 import dataclasses
 import os
+import re
 import sys
 from itertools import chain, count, zip_longest
-from typing import Any, Callable, List, Optional, Tuple, TYPE_CHECKING, Union
+from typing import Any, List, Optional, TYPE_CHECKING
+
 import sympy
 import torch
 from torch import dtype as torch_dtype
@@ -18,11 +18,10 @@ from torch._inductor.codegen.triton_utils import should_unwrap_unspec_arg
 from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
 from torch._inductor.codegen.multi_kernel import MultiKernelCall
 from torch._inductor.codegen.wrapper import PythonWrapperCodegen, SymbolicCallArg
-from torch._inductor.ir import IRNode, TensorBox, GraphPartitionSignature
+from torch._inductor.ir import GraphPartitionSignature, IRNode
 from torch._inductor.runtime.runtime_utils import dynamo_timed
-from torch._inductor.utils import DeferredLineBase, IndentedBuffer
+from torch._inductor.utils import ALIGN_BYTES, IndentedBuffer
 from torch._inductor.virtualized import V
-from torch._inductor.utils import _align, ALIGN_BYTES
 
 from .. import config as npu_config
 from ..config import npu_block as NPU_ALIGN_BYTES
@@ -288,7 +287,8 @@ class CppWrapperNpu(CppWrapperCpu):
             #include <torch_npu/csrc/inductor/aoti_runtime/arrayref_tensor.h>
             #include <torch_npu/csrc/inductor/aoti_runtime/thread_local.h>
             #include <torch_npu/csrc/inductor/aoti_runtime/scalar_to_tensor.h>
-            // Here comment c_shim_npu.h because npu doesn't implement it.
+            #include <torch_npu/csrc/inductor/aoti_runtime/utils_npu.h>
+            // NPU does not provide generated c_shim_npu.h yet.
             // #include <torch_npu/csrc/inductor/aoti_torch/generated/c_shim_{self.device}.h>
 
             #include <c10/util/generic_math.h>
@@ -631,7 +631,10 @@ class CppWrapperNpu(CppWrapperCpu):
                 code.writeline(
                     f"{signature2dtype[arg_signature]} {var_name} = {cexpr(arg)};"
                 )
-                struct_data = f"{signature2dtype[arg_signature]} {var_name} __attribute__((aligned(sizeof({signature2dtype[arg_signature]}))));"
+                struct_data = (
+                    f"{signature2dtype[arg_signature]} {var_name} "
+                    f"__attribute__((aligned(sizeof({signature2dtype[arg_signature]}))));"
+                )
                 arg_data = f"static_cast<{signature2dtype[arg_signature]}>({var_name})"
             else:
                 raise TypeError("Infer arg_type to cpp failed!")
@@ -678,7 +681,7 @@ class CppWrapperNpu(CppWrapperCpu):
             static_cast<int32_t>(grid_1),
             static_cast<int32_t>(grid_2)
         }};
-        
+
         uint32_t block_num = grid_0 * grid_1 * grid_2;
         auto arg_ptr = static_cast<void*>(&kernel_args);
         auto arg_size = sizeof(kernel_args);
