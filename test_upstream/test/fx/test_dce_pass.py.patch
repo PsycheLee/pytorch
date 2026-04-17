@@ -1,0 +1,111 @@
+diff --git a/test/fx/test_dce_pass.py b/test/fx/test_dce_pass.py
+index 8ce1da0c3..64ca8aabf 100644
+--- a/test/fx/test_dce_pass.py
++++ b/test/fx/test_dce_pass.py
+@@ -61,8 +61,8 @@ class TestDCE(TestCase):
+ 
+         traced.recompile()
+         # Make sure we run and get the same results before/after DCE.
+-        inputs = [torch.tensor([1.5])] * new_num_phs
+-        self.assertTrue(torch.equal(m(*inputs), traced(*inputs)))
++        inputs = [torch.tensor([1.5]).npu()] * new_num_phs
++        self.assertTrue(torch.equal(m(*inputs).cpu(), traced(*inputs).cpu()))
+ 
+     def test_simple(self):
+         """
+@@ -72,13 +72,13 @@ class TestDCE(TestCase):
+         class TestModule(torch.nn.Module):
+             def __init__(self):
+                 super().__init__()
+-                self.attr_1 = torch.nn.Parameter(torch.tensor([-0.9]))
++                self.attr_1 = torch.nn.Parameter(torch.tensor([-0.9]).npu())
+ 
+             def forward(self, x):
+                 a = x + 1
+                 return x + self.attr_1
+ 
+-        self._run_dce_and_test(TestModule(), expect_dce_changes=True)
++        self._run_dce_and_test(TestModule().npu(), expect_dce_changes=True)
+ 
+     def test_dead_chain(self):
+         """
+@@ -88,14 +88,14 @@ class TestDCE(TestCase):
+         class TestModule(torch.nn.Module):
+             def __init__(self):
+                 super().__init__()
+-                self.attr_1 = torch.nn.Parameter(torch.tensor([-0.9]))
++                self.attr_1 = torch.nn.Parameter(torch.tensor([-0.9]).npu())
+ 
+             def forward(self, x):
+                 a = x + 1
+                 b = a * 7
+                 return x + self.attr_1
+ 
+-        self._run_dce_and_test(TestModule(), expect_dce_changes=True)
++        self._run_dce_and_test(TestModule().npu(), expect_dce_changes=True)
+ 
+     def test_dead_getattr(self):
+         """
+@@ -105,14 +105,14 @@ class TestDCE(TestCase):
+         class TestModule(torch.nn.Module):
+             def __init__(self):
+                 super().__init__()
+-                self.attr_1 = torch.nn.Parameter(torch.tensor([-0.9]))
++                self.attr_1 = torch.nn.Parameter(torch.tensor([-0.9]).npu())
+ 
+             def forward(self, x):
+                 a = x + 1
+                 b = a * self.attr_1
+                 return x + 11
+ 
+-        self._run_dce_and_test(TestModule(), expect_dce_changes=True)
++        self._run_dce_and_test(TestModule().npu(), expect_dce_changes=True)
+ 
+     def test_dead_placeholder(self):
+         """
+@@ -124,7 +124,7 @@ class TestDCE(TestCase):
+             def forward(self, x, y):
+                 return x + 7
+ 
+-        self._run_dce_and_test(TestModule(), expect_dce_changes=False)
++        self._run_dce_and_test(TestModule().npu(), expect_dce_changes=False)
+ 
+     def test_dead_placeholder_with_user(self):
+         """
+@@ -139,7 +139,7 @@ class TestDCE(TestCase):
+                 a = y + 2
+                 return x + 7
+ 
+-        self._run_dce_and_test(TestModule(), expect_dce_changes=True)
++        self._run_dce_and_test(TestModule().npu(), expect_dce_changes=True)
+ 
+     def test_keep_module_with_side_effects(self):
+         """
+@@ -154,12 +154,12 @@ class TestDCE(TestCase):
+                 super().__init__()
+                 self.relu = ReLUImpure()
+ 
+-            def forward(self, a: torch.Tensor) -> torch.Tensor:
++            def forward(self, a):
+                 r = self.relu(a)
+                 return a * 2
+ 
+         self._run_dce_and_test(
+-            TestModule(), expect_dce_changes=False, modules_to_be_leafs={ReLUImpure}
++            TestModule().npu(), expect_dce_changes=False, modules_to_be_leafs={ReLUImpure}
+         )
+ 
+     def test_keep_torch_assert(self):
+@@ -168,10 +168,10 @@ class TestDCE(TestCase):
+         """
+ 
+         class TestModule(torch.nn.Module):
+-            def forward(self, a: torch.Tensor) -> torch.Tensor:
++            def forward(self, a):
+                 torch._assert(torch.equal(a, a), "a must equal a")
+                 return a * 2
+ 
+         # Note: Don't need to specify torch._assert as having side effects
+         # because it's known to.
+-        self._run_dce_and_test(TestModule(), expect_dce_changes=False)
++        self._run_dce_and_test(TestModule().npu(), expect_dce_changes=False)
