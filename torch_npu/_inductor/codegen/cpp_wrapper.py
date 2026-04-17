@@ -288,7 +288,8 @@ class CppWrapperNpu(CppWrapperCpu):
             #include <torch_npu/csrc/inductor/aoti_runtime/arrayref_tensor.h>
             #include <torch_npu/csrc/inductor/aoti_runtime/thread_local.h>
             #include <torch_npu/csrc/inductor/aoti_runtime/scalar_to_tensor.h>
-            // Here comment c_shim_npu.h because npu doesn't implement it.
+            #include <torch_npu/csrc/inductor/aoti_runtime/utils_npu.h>
+            // NPU does not provide generated c_shim_npu.h yet.
             // #include <torch_npu/csrc/inductor/aoti_torch/generated/c_shim_{self.device}.h>
 
             #include <c10/util/generic_math.h>
