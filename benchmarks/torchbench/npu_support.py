@@ -262,12 +262,27 @@ def _patch_model_7():
 
 
 @register_patch("dcgan", "mobilenet_v2", "phlippe_resnet", "shufflenet_v2_x1_0", "squeezenet1_1", "vgg16",
-                "alexnet", "densenet121", "maml_omniglot")
+                "alexnet", "maml_omniglot")
 def _patch_model_8():
     """
     close conv amp for some model only in accuracy mode.
     This patch would be removed in the near future.
     """
+    if {"--only", "--amp", "--accuracy"} <= set(sys.argv):
+        from torch.nn.modules.conv import Conv2d
+
+        def conv2d_amp_disabled(self, x):
+            with torch.npu.amp.autocast(enabled=False):
+                return self._conv_forward(x, self.weight, self.bias)
+
+        Conv2d.forward = conv2d_amp_disabled
+
+
+@register_patch("densenet121")
+def _patch_model_8_densenet121():
+    patch_remove_decomposition(["aten._native_batch_norm_legit_no_training",
+                                "aten.threshold_backward",
+                                "aten.native_batch_norm_backward"])
     if {"--only", "--amp", "--accuracy"} <= set(sys.argv):
         from torch.nn.modules.conv import Conv2d
 
@@ -684,7 +699,7 @@ def patch_remove_ops_from_generate_list(op_names=None):
 def patch_remove_decomposition(op_names=None):
     try:
         from torch._inductor import decomposition as inductor_decomp
-        from torch.decomp import remove_decompositions
+        from torch._decomp import remove_decompositions
 
         if not op_names:
             print("[patch] No op names provided, nothing to do.")
