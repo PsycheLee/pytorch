@@ -1,11 +1,11 @@
 #include <ATen/TensorUtils.h>
 #include <ATen/ops/empty_strided.h>
+#include <ATen/ops/from_blob.h>
 #include <c10/core/DeviceType.h>
 #include <c10/core/ScalarType.h>
 #include <torch_npu/csrc/core/npu/NPUCachingAllocator.h>
 #include <torch_npu/csrc/core/npu/NPUGuard.h>
 #include <torch_npu/csrc/core/npu/NPUStream.h>
-#include <torch_npu/csrc/aten/common/from_blob.h>
 #include <torch_npu/csrc/inductor/aoti_torch/c/shim.h>
 #include <torch_npu/csrc/inductor/aoti_torch/utils.h>
 #include <torch_npu/csrc/inductor/inductor_ops.h>
@@ -44,7 +44,11 @@ AOTITorchError aoti_torch_create_tensor_from_blob_npu(void* data, int64_t ndim, 
         c10::TensorOptions options = c10::TensorOptions().device(device).dtype(static_cast<c10::ScalarType>(dtype));
         *ret_new_tensor = torch::aot_inductor::new_tensor_handle(
             // data == nullptr can happen for a 0-size tensor
-            (data != nullptr) ? at_npu::native::from_blob(data, sizes, strides, storage_offset, options, device)
+            (data != nullptr) ? at::for_blob(data, sizes)
+                                    .strides(strides)
+                                    .storage_offset(storage_offset)
+                                    .options(options)
+                                    .make_tensor()
                               : at::empty_strided(sizes, strides, options));
     });
 }
