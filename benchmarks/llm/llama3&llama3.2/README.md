@@ -1,6 +1,6 @@
-# llama3-8B 微调训练
+# llama3&llama3.2 微调训练
 
-本 README 说明如何使用 **llama3-8B** 模型权重，结合 **LlamaFactory** 提供的 `c4_demo.jsonl` 示例数据，完成数据下载、预处理与训练启动（含 eager / torch.compile 两种模式）。
+本 README 说明如何使用 **llama3-8B & llama3.2-3B** 模型权重，结合 **LlamaFactory** 提供的 `c4_demo.jsonl` 示例数据，完成数据下载、预处理与训练启动（含 eager / torch.compile 两种模式）。
 
 ---
 
@@ -17,10 +17,24 @@
 
 ## 1. 模型权重
 
-- Hugging Face 模型：**llama3-8B**  
-  https://huggingface.co/meta-llama/Meta-Llama-3-8B
+- ModelScope 模型：**llama3-8B**  
+  https://modelscope.cn/models/LLM-Research/Meta-Llama-3-8B
 
-可在链接页面中 `Files and versions` 一栏直接下载。
+- ModelScope 模型：**llama3.2-3B**  
+  https://modelscope.cn/models/LLM-Research/Llama-3.2-3B
+
+可在链接页面中模型文件一栏直接下载模型，或使用ModelScope官方推荐SDK下载方式：
+
+```bash
+#llama3-8B
+from modelscope import snapshot_download
+model_dir = snapshot_download('LLM-Research/Meta-Llama-3-8B')
+
+
+#llama3.2-3B
+from modelscope import snapshot_download
+model_dir = snapshot_download('LLM-Research/Llama-3.2-3B')
+```
 
 ### 环境提示
 
@@ -46,7 +60,7 @@ https://github.com/hiyouga/LlamaFactory/blob/main/data/c4_demo.jsonl
 
 ## 3. 数据预处理
 
-在`train_llama3_8B.py`中已经对数据进行了处理
+在`train_llama3.py`中已经对数据进行了处理
 
 
 ## 4. 模型训练
