@@ -74,12 +74,18 @@ class _DvmTestBase(unittest.TestCase):
                 self._assert_match(a, b, atol, msg=f" idx={i}")
         elif isinstance(r_off, torch.Tensor):
             if r_off.is_floating_point():
-                diff = (r_off.float() - r_on.float()).abs()
-                max_diff = diff.max().item() if diff.numel() > 0 else 0.0
-                self.assertLessEqual(
-                    max_diff, atol,
-                    f"max_diff={max_diff:.2e} > atol={atol:.2e}{msg}"
-                )
+                try:
+                    torch.testing.assert_close(
+                        r_off,
+                        r_on,
+                        rtol=atol,
+                        atol=atol,
+                        equal_nan=True,
+                    )
+                except Exception as err:
+                    if not msg:
+                        raise
+                    raise type(err)(f"{msg}\n{err}") from err
             else:
                 self.assertTrue(torch.equal(r_off, r_on), f"Mismatch{msg}")
         else:
@@ -747,7 +753,7 @@ result = {
     "sum4": sum4.cpu(),
 }
 """)
-        self._assert_match(r_off, r_on, atol=1e-3)
+        self._assert_match(r_off, r_on, atol=1e-4)
 
 
 # =============================================================================
