@@ -30,6 +30,10 @@ void Aclshmem_free(void *ptr);
 
 void *Aclshmem_ptr(void *ptr, int pe);
 
+void Shmem_putmem(void *dst, void *src, size_t elem_size, int32_t pe);
+
+void Shmem_getmem(void *dst, void *src, size_t elem_size, int32_t pe);
+
 bool Aclshmem_finalize_exist();
 
 int Aclshmem_finalize(void);
