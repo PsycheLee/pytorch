@@ -1534,7 +1534,12 @@ class NPUIndexTritonKernel(TritonKernel):
 
         if not longest:
             if self.find_reduction_node is not None and self.load_store_index_in_all_tiling_list() is False:
-                self.golden_var_list = self.parse_golden_from_load_store_index()
+                tiling_syms = {x.symbol() if hasattr(x, 'symbol') else x
+                               for x in self.tiling_axis}
+                parsed = self.parse_golden_from_load_store_index()
+                self.golden_var_list = tuple(
+                    x for x in parsed if x in tiling_syms
+                )
             else:
                 self.golden_var_list = tuple([x.symbol() for x in self.tiling_axis]) if self.tiling_axis else []
         else:
