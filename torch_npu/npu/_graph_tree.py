@@ -200,22 +200,12 @@ class TreeManagerContainer:
     """
 
     def __init__(self, device_index: int) -> None:
-        # This class keeps a strong reference to tree_manager,
-        # but upon all other strong references to the tree_manager will reset it to None.
-        # We need a strong reference so that we can still access its attributes upon cleanup.
+        log.info("[NPUGRAPH][TreeManager] Creating TreeManager for device %d", device_index)
         self.tree_manager: Optional[NPUGraphTreeManager] = None
-
-        # Number of outstanding references to the current tree manager
         self.live_npugraphify_fns = 0
-
         self.device_index = device_index
-
-        # Following two objects are only set in the case that Tensor outputs outlive
-        # the npugraphify_fns. Reference to the Graph is needed to keep the private pool from
-        # deallocation.
         self.live_storages_count = 0
         self.graph: Optional[torch.npu.NPUGraph] = None
-
         self.lock = threading.Lock()
 
     def _finalize_tensor(self) -> None:
@@ -238,6 +228,11 @@ class TreeManagerContainer:
     def _finalize_tree_manager(self) -> None:
         if not self.lock.locked():
             raise RuntimeError("check self.lock.locked() fail")
+        log.info(
+            "[NPUGRAPH][TreeManager] Finalizing TreeManager for device %d, "
+            "live_fns=%d, live_storages=%d",
+            self.device_index, self.live_npugraphify_fns, self.live_storages_count,
+        )
         self.tree_manager = None
 
     def add_strong_reference(self, fn: Callable[..., Any]) -> None:
@@ -333,8 +328,11 @@ def npugraphify_impl(
     **kwargs: Any,
 ) -> ModelType:
     fn_cache: Dict[Tuple[int, ...], Callable[..., Any]] = {}
-
-    # Detect int inputs: we need to index on these
+    log.info(
+        "[NPUGRAPH][Compile] Starting npugraphify_impl, "
+        "static_input_idxs=%s, input_count=%d",
+        static_input_idxs, len(inputs),
+    )
     int_key = [i for i, v in enumerate(inputs) if isinstance(v, int)]
     get_ints: Any = operator.itemgetter(*int_key) if int_key else lambda _: None
 
@@ -348,6 +346,7 @@ def npugraphify_impl(
         int_key = get_ints(inputs)
         fn = fn_cache.get(int_key)
         if fn is not None:
+            log.debug("[NPUGRAPH][Compile] Using cached graph for symint key %s", int_key)
             return fn(inputs)
 
         if int_key is None:
@@ -367,7 +366,7 @@ def npugraphify_impl(
         fn, out = npugraphify(model, inputs, new_static_input_idxs, *args, **kwargs)
         fn = align_inputs_from_check_idxs(fn, inputs_to_check=check_input_idxs, mutated_input_idxs=OrderedSet())
         fn_cache[int_key] = fn
-
+        log.info("[NPUGRAPH][Compile] Successfully compiled graph, symint_key=%s", int_key)
         return out
 
     return deferred_npugraphify
@@ -1064,6 +1063,7 @@ class NPUGraphNode:
         return outputs
 
     def run(self, new_inputs: List[InputType]) -> OutputType:
+        log.debug("[NPUGRAPH][Node][Run] Executing node id=%d", self.id)
         self.check_static_inputs_are_stable(new_inputs)
         for item in new_inputs:
             if isinstance(item, torch.Tensor) and item.dtype == torch.int32 and item.device.type == "cpu":
@@ -1199,6 +1199,11 @@ class NPUGraphNode:
 
     def _record(self, model: ModelType, inputs: List[InputType]) -> OutputType:
         "Record the model"
+        log.info(
+            "[NPUGRAPH][Node][Record] Starting record, node_id=%d, device=%s, "
+            "input_count=%d",
+            self.id, self.device, len(inputs),
+        )
 
         def static_input_iter() -> Generator[torch.Tensor, None, None]:
             for i in self.wrapped_function.static_input_idxs:
@@ -1262,7 +1267,7 @@ class NPUGraphNode:
             static_outputs = (static_outputs,)
 
         self._add_first_outputs(static_outputs, static_input_persistent_storage_ptrs)
-
+        log.info("[NPUGRAPH][Node][Record] Record completed for node %d", self.id)
         return static_outputs
 
     def _add_first_outputs(

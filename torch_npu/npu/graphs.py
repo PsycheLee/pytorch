@@ -30,6 +30,8 @@ from torch_npu.utils._error_code import ErrCode, pta_error
 from torch_npu._compiler._config import force_npugraph_gc
 from .utils import _dummy_type
 
+log = logging.getLogger("torch_npu.aclgraph")
+
 
 if not hasattr(torch_npu._C, "_NPUStreamBase"):
     # Define dummy base classes
@@ -268,6 +270,10 @@ class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
     # -----------------------------------------------------------------
 
     def update_capture_record(self, cpu_update_input):
+        log.debug(
+            "[NPUGRAPH][Dispatch] update_capture_record, records=%d, update_inputs=%d",
+            len(self.graph_dispatch_records), len(cpu_update_input),
+        )
         if len(cpu_update_input) == 1:
             new_list = [
                 cpu_update_input[0].copy()
@@ -371,6 +377,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
 
     def replay(self):
         r"""Replay the NPU work captured by this graph."""
+        log.debug("[NPUGRAPH][Replay] Replaying graph, pool=%s", self.pool())
         super().replay()
 
     def reset(self):
@@ -386,13 +393,23 @@ class NPUGraph(torch_npu._C._NPUGraph):
         return super().pool()
 
     def update(self, cpu_update_input):
+        log.info(
+            "[NPUGRAPH][Update] Updating graph with %d inputs, auto_dispatch=%s",
+            len(cpu_update_input), self.auto_dispatch_capture,
+        )
         if not self.auto_dispatch_capture:
+            log.error(
+                "[NPUGRAPH][Update] Update not supported. "
+                "auto_dispatch_capture=False. To enable update capability, "
+                "set auto_dispatch_capture=True during capture.",
+            )
             raise RuntimeError(
                 "The current graph configuration does not support update,"
                 "Try to capture by setting auto_dispatch_capture=True during capture",
                 pta_error(ErrCode.PARAM),
             )
         self.graph_dispatch_mode.update_capture_record(cpu_update_input)
+        log.info("[NPUGRAPH][Update] Update completed successfully")
 
     def debug_dump(self, debug_path):
         r"""Calls a function to dump the graph in JSON format.
@@ -544,25 +561,40 @@ class graph:
         self.npu_graph.auto_dispatch_capture = auto_dispatch_capture
 
     def __enter__(self):
+        log.info(
+            "[NPUGRAPH][Capture] Begin capture, pool=%s, stream=%s, "
+            "error_mode=%s, auto_dispatch=%s",
+            self.pool, self.capture_stream, self.capture_error_mode,
+            self.npu_graph.auto_dispatch_capture,
+        )
         torch.npu.synchronize()
         if force_npugraph_gc:
+            log.debug("[NPUGRAPH][GC] Forcing GC collection before capture")
             gc.collect()
         torch.npu.empty_cache()
+        log.debug("[NPUGRAPH][Memory] Emptied cache before capture")
 
-        # Stackoverflow seems comfortable with this pattern
         self.stream_ctx.__enter__()
         if self.npu_graph.auto_dispatch_capture:
             self.npu_graph.graph_dispatch_mode.__enter__()
         self.npu_graph.capture_begin(
             *self.pool, capture_error_mode=self.capture_error_mode
         )
+        log.info("[NPUGRAPH][Capture] Capture begin completed for graph %d", id(self.npu_graph))
 
     def __exit__(self, exc_type, exc_value, traceback):
+        if exc_type is not None:
+            log.error(
+                "[NPUGRAPH][Capture] Capture failed with exception: "
+                "type=%s, msg=%s",
+                exc_type.__name__ if exc_type else None, str(exc_value),
+            )
+        else:
+            log.info("[NPUGRAPH][Capture] Capture end completed for graph %d", id(self.npu_graph))
         self.npu_graph.capture_end()
         if self.npu_graph.auto_dispatch_capture:
             self.npu_graph.graph_dispatch_mode.__exit__(exc_type, exc_value, traceback)
         self.stream_ctx.__exit__(exc_type, exc_value, traceback)
-        # returning None should propagate exceptions from either capture_end or stream_ctx.__exit__()
 
 
 def make_graphed_callables(
