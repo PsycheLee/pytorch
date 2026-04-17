@@ -52,6 +52,38 @@ void LaunchCallFunc(void *userData)
     PyGILState_Release(state);
 }
 
+int PendingCallHandler(void *arg)
+{
+    auto* data = static_cast<PyFuncStruct*>(arg);
+    if (data == nullptr) {
+        return 0;
+    }
+    PyObject* result = PyObject_CallObject(data->pyFunc, data->pyFuncArgs);
+    if (result != nullptr) {
+        Py_XDECREF(result);
+    } else {
+        PyErr_WriteUnraisable(data->pyFunc);
+    }
+    delete data;
+    return 0;
+}
+
+void LaunchCallbackViaPendingCall(void *userData)
+{
+    auto* data = static_cast<PyFuncStruct*>(userData);
+    if (data == nullptr) {
+        return;
+    }
+
+    // Schedule the Python call to run in main thread
+    if (Py_AddPendingCall(PendingCallHandler, userData) != 0) {
+        py::gil_scoped_acquire gil;
+        PyErr_SetString(PyExc_RuntimeError, "Py_AddPendingCall failed in _launch_host_func_pending.");
+        PyErr_WriteUnraisable(data->pyFunc);
+        delete data;
+    }
+}
+
 class AclSkOptionHelper {
 public:
     std::vector<aclskOption> optionsVec;
@@ -206,6 +238,15 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
             PyFuncStruct *data = new(std::nothrow) PyFuncStruct(func, userDataList);
             c10_npu::launch_callback(stream, LaunchCallFunc, data);
             callbacks[stream].emplace_back(data);
+        })
+        .def("_launch_host_func_pending", [](py::object py_stream, py::object py_func, py::object py_data) {
+            auto func = (*py_func).ptr();
+            auto userDataList = (*py_data).ptr();
+            auto stream = THNPUtils_PyObject_to_NPUStream((*py_stream).ptr());
+
+            auto data = std::make_unique<PyFuncStruct>(func, userDataList);
+            c10_npu::launch_host_func(stream, LaunchCallbackViaPendingCall, data.get());
+            (void)data.release();
         })
         .def("_subscribe_report", [](py::object py_stream) {
             auto stream = (*py_stream).ptr();
