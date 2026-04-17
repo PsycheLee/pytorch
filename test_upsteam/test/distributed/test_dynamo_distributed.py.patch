@@ -2,16 +2,32 @@ diff --git a/test/distributed/test_dynamo_distributed.py b/test/distributed/test
 index 57a685e..094550f 100644
 --- a/test/distributed/test_dynamo_distributed.py
 +++ b/test/distributed/test_dynamo_distributed.py
-@@ -1,3 +1,8 @@
+@@ -1,3 +1,19 @@
 +import torch_npu.testing
 +
 +import torch_npu
 +from torch_npu.contrib import transfer_to_npu
 +
++# NPU-adaptation: disable Inductor parallel compile subprocess pool.
++# On NPU, each DDP rank process already holds its NPU device via aclrtSetDevice.
++# When TorchInductor spawns a SubprocPool for parallel compilation, each compile
++# subprocess also imports torch_npu and calls LazySetDevice, which triggers
++# aclrtSetDevice again on the same device. CANN raises E30003
++# ("The number of started NN processes exceeds the limit", error 507033) because
++# the NPU driver enforces a hard per-device process limit. Setting compile_threads
++# to 1 forces in-process (synchronous) compilation, fully avoiding the conflict.
++#
++# NPU-adaptation: extend the multi-proc test timeout to accommodate the slower
++# single-threaded Inductor compilation on NPU (BERT kernel compilation can take
++# several minutes per rank). The default 300-second timeout is too short.
++import os as _os
++_os.environ.setdefault("TORCHINDUCTOR_COMPILE_THREADS", "1")
++_os.environ.setdefault("DISTRIBUTED_TESTS_DEFAULT_TIMEOUT", "1200")
++
  # Owner(s): ["module: dynamo"]
  import contextlib
  import copy
-@@ -47,7 +52,7 @@ from torch.testing._internal.common_distributed import (
+@@ -47,7 +63,7 @@ from torch.testing._internal.common_distributed import (
  )
  from torch.testing._internal.common_utils import requires_cuda
  from torch.testing._internal.inductor_utils import HAS_GPU
@@ -20,7 +36,7 @@ index 57a685e..094550f 100644
  
  def reset_rng_state():
      torch.manual_seed(1337)
-@@ -1225,7 +1230,7 @@ class TestMultiProc(DynamoDistributedMultiProcTestCase):
+@@ -1225,7 +1241,7 @@ class TestMultiProc(DynamoDistributedMultiProcTestCase):
  
  
  @requires_nccl()
@@ -29,12 +45,3 @@ index 57a685e..094550f 100644
  class TestSingleProc(DynamoDistributedSingleProcTestCase):
      """
      Test harness initializes dist process group.
-@@ -1603,6 +1608,8 @@ class TestSingleProc(DynamoDistributedSingleProcTestCase):
-         Explicitly check AotAutograd family of compilers work,
-         since they require example inputs propagated between graph splits.
-         """
-+
-+        print("!!!!!!", self.device_ids)
-         m, inputs, correct_outputs = self.get_model()
-         ddp_m = DDP(m, device_ids=self.device_ids, bucket_cap_mb=25)
- 
