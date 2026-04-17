@@ -186,7 +186,7 @@ class SDXLLoRAFineTuner:
             if not os.path.exists(self.args.profiler_save_path):
                 os.makedirs(self.args.profiler_save_path)
                 
-            mod = 'compile' if self.args.enable_compile else 'trainer'
+            mod = 'compile' if self.args.enable_compile else 'eager'
             profiling_save_path = os.path.join(self.args.profiler_save_path, 'sdxl', mod)
             
             prof = get_profile(
