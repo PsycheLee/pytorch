@@ -2,6 +2,7 @@
 
 export ASCEND_RT_VISIBLE_DEVICES=0
 export TORCHINDUCTOR_CACHE_DIR="./cache"
+export TORCH_COMPILE_DEBUG=1
 
 rm -rf ./cache/*
 mkdir -p ./cache logs
