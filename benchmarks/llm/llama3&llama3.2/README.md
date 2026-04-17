@@ -25,7 +25,7 @@
 
 可在链接页面中模型文件一栏直接下载模型，或使用ModelScope官方推荐SDK下载方式：
 
-```
+```bash
 #llama3-8B
 from modelscope import snapshot_download
 model_dir = snapshot_download('LLM-Research/Meta-Llama-3-8B')
@@ -60,7 +60,7 @@ https://github.com/hiyouga/LlamaFactory/blob/main/data/c4_demo.jsonl
 
 ## 3. 数据预处理
 
-在`train_llama3_8B.py`中已经对数据进行了处理
+在`train_llama3.py`中已经对数据进行了处理
 
 
 ## 4. 模型训练
