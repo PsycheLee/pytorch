@@ -2802,7 +2802,10 @@ class NPUIndexTritonKernel(TritonKernel):
             if sv.statically_known_equals(remaining[i], expr):
                 pass
             elif not sv.statically_known_multiple_of(remaining[i], expr):
-                raise CantSplit
+                hint_remaining = sv.size_hint(remaining[i])
+                hint_expr = sv.size_hint(expr)
+                if hint_remaining > 0 and hint_expr > 0 and hint_remaining % hint_expr != 0:
+                    raise CantSplit
             # guard on the last item out
             remaining[i] = FloorDiv(remaining[i], expr)
             new_ranges[i].append(expr)
@@ -2823,28 +2826,31 @@ class NPUIndexTritonKernel(TritonKernel):
             return sv.size_hint(group)
 
         def add_multiple_range(size, return_getters):
-            # need to break size in multiple
             index_list = []
             stride_list = []
             group = current_group
             remained_size = size
-            # Two checks:
-            # 1. remaining sizes to be merged
-            # 2. remained_size is already divided to 1
             while (
                 group < len(remaining)
-                and sv.statically_known_gt(remaining[group], 1)
-                and sv.statically_known_gt(remained_size, 1)
+                and (
+                    sv.statically_known_gt(remaining[group], 1)
+                    or (sv.size_hint(remaining[group]) > 1 and sv.size_hint(remaining[group]) != 0)
+                )
+                and (
+                    sv.statically_known_gt(remained_size, 1)
+                    or sv.size_hint(remained_size) > 1
+                )
             ):
                 group_size = remaining[group]
-                # size should be divisible by group_size
                 if not sv.statically_known_multiple_of(remained_size, group_size):
                     raise CantSplit
                 index_list.append(add_range(group, group_size))
                 remained_size = FloorDiv(remained_size, group_size)
                 stride_list.append(remained_size)
                 group = group + 1
-            if remained_size != 1:
+
+            hint_remained = sv.size_hint(remained_size)
+            if not (sv.statically_known_equals(remained_size, 1) or (hint_remained > 0 and hint_remained == 1)):
                 raise CantSplit
             return_getters.append(make_combined(stride_list, index_list))
 
@@ -2866,19 +2872,25 @@ class NPUIndexTritonKernel(TritonKernel):
 
                 while (
                     current_group < len(remaining)
-                    and ( 
+                    and (
                         sv.statically_known_equals(remaining[current_group], 1)
                         or safe_size_hint_is_one(remaining[current_group])
                     )
                 ):
                     # scroll to next group with remaining elements
                     current_group += 1
+
+                if current_group >= len(remaining):
+                    raise CantSplit
+
+                hint_size = sv.size_hint(size)
+                hint_remaining = sv.size_hint(remaining[current_group])
+
                 if sv.statically_known_gt(size, remaining[current_group]):
-                    # add multiple ranges (two or more) to the list, as well as the getter funcs
+                    add_multiple_range(size, return_getters)
+                elif hint_size > hint_remaining:
                     add_multiple_range(size, return_getters)
                 else:
-                    if current_group >= len(remaining):
-                        raise CantSplit
                     return_getters.append(
                         operator.itemgetter(add_range(current_group, size))
                     )
