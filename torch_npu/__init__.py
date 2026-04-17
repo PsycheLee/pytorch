@@ -337,3 +337,4 @@ elif _transfer_to_npu_env != "0":
 def _autoload():
     # We should restore this switch as sub processes need to inherit its value
     os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
+    import torch_npu._inductor
