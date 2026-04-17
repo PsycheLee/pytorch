@@ -78,6 +78,8 @@ else:
     )
     from .cpp_builder import patch_get_optimization_cflags
     from torch.nn.attention import flex_attention
+    from .ir import patch_is_triton
+
     flex_attention._validate_device = _validate_device
 
     disable_comprehensive_padding()
@@ -141,6 +143,7 @@ else:
     patch_create_device_properties()
     patch_load_cached_autotuning()
     patch_triton_heuristics_cached_autotune()
+    patch_is_triton()
 
     pre_grad_custom_pass_fuc()
     post_grad_custom_pass_fuc()

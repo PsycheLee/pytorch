@@ -12,7 +12,13 @@ from typing import (
 
 from collections.abc import Sequence
 import torch
-from torch._inductor.ir import (NopKernel, SliceView, IRNode, StorageBox, FlexibleLayout, FixedLayout, NonOwningLayout, Pointwise, TensorBox, ComputedBuffer, View, log, Layout, Scatter)
+from torch._inductor.ir import (
+    NopKernel, SliceView, IRNode, StorageBox,
+    FlexibleLayout, FixedLayout, NonOwningLayout,
+    Pointwise, TensorBox, ComputedBuffer, View,
+    log, Layout, Scatter, is_triton, get_device_type
+)
+from torch._inductor.codegen.common import get_scheduling_for_device
 from torch._inductor.virtualized import ops, OpsValue, V
 from torch._inductor.utils import ir_dataclass
 from torch._inductor import lowering
@@ -48,6 +54,29 @@ def patch_fallback_kernel_codegen():
         origin_fallback_codegen(self, wrapper)
 
     FallbackKernel.codegen = codegen_npu
+
+
+def patch_is_triton():
+    def is_triton_npu(x: Union[IRNode, torch.device, None, str]) -> bool:
+        device = get_device_type(x)
+        # Special case cpu and npu as using the method below
+        # to determine if the scheduler is a triton scheduler subclass
+        # requires instantiating a scheduler for them
+        if device in ["cpu", "npu"]:
+            if getattr(config, f"{device}_backend") == "triton":
+                return True
+            return False
+        if (
+            device is None
+            or (device_scheduling := get_scheduling_for_device(device)) is None
+        ):
+            return False
+        from .codegen.triton import TritonScheduling
+
+        assert isinstance(device_scheduling, type)
+        return issubclass(device_scheduling, TritonScheduling)
+    is_triton = is_triton_npu
+    lowering.is_triton = is_triton_npu
 
 
 class ConcatKernel(NopKernel):
