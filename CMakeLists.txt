@@ -79,6 +79,63 @@ set(TORCHNPU_THIRD_PARTY_ROOT "${PROJECT_SOURCE_DIR}/third_party")
 set(Torch_DIR ${PYTORCH_INSTALL_DIR}/share/cmake/Torch)
 FIND_PACKAGE(Torch REQUIRED)
 
+# Fix for Ninja build: Remove Make-style compile options from imported targets
+# When PyTorch is built with Make generator, its exported CMake config files
+# contain Make-specific syntax like $(notdir $(abspath $<)) and $(subst ...)
+# which causes Ninja "bad $-escape" errors.
+function(_filter_make_style_options _target_name)
+  if(NOT TARGET ${_target_name})
+    return()
+  endif()
+  foreach(_prop INTERFACE_COMPILE_OPTIONS INTERFACE_COMPILE_DEFINITIONS INTERFACE_LINK_OPTIONS)
+    get_target_property(_vals ${_target_name} ${_prop})
+    if(_vals AND NOT "${_vals}" STREQUAL "_vals-NOTFOUND")
+      set(_filtered "")
+      foreach(_val IN LISTS _vals)
+        string(FIND "${_val}" "$(" _pos_paren)
+        string(FIND "${_val}" "$<" _pos_angle)
+        if(_pos_paren LESS 0 AND _pos_angle LESS 0)
+          list(APPEND _filtered "${_val}")
+        else()
+          message(STATUS "NinjaFix: Removed ${_prop} from ${_target_name}: ${_val}")
+        endif()
+      endforeach()
+      set_property(TARGET ${_target_name} PROPERTY ${_prop} ${_filtered})
+    endif()
+  endforeach()
+endfunction()
+
+set(_pytorch_imported_targets
+  torch torch_cpu c10 torch_library torch_cpu_library
+  headeronly c10_cuda c10_hip c10_xpu
+  torch_cuda torch_cuda_library torch_hip torch_hip_library
+  torch_xpu torch_xpu_library
+)
+foreach(_t ${_pytorch_imported_targets})
+  _filter_make_style_options(${_t})
+endforeach()
+
+# Safety net: also clean CMAKE_CXX_FLAGS and CMAKE_C_FLAGS
+foreach(_flags_var CMAKE_CXX_FLAGS CMAKE_C_FLAGS CMAKE_CXX_FLAGS_RELEASE CMAKE_CXX_FLAGS_DEBUG)
+  if(DEFINED ${_flags_var})
+    string(FIND "${${_flags_var}}" "$(" _has_make_paren)
+    string(FIND "${${_flags_var}}" "$<" _has_make_angle)
+    if(_has_make_paren GREATER -1 OR _has_make_angle GREATER -1)
+      separate_arguments(_flags_list UNIX_COMMAND "${${_flags_var}}")
+      set(_clean_flags "")
+      foreach(_f IN LISTS _flags_list)
+        string(FIND "${_f}" "$(" _fp)
+        string(FIND "${_f}" "$<" _fa)
+        if(_fp LESS 0 AND _fa LESS 0)
+          list(APPEND _clean_flags "${_f}")
+        endif()
+      endforeach()
+      string(REPLACE ";" " " ${_flags_var} "${_clean_flags}")
+      message(STATUS "NinjaFix: Cleaned ${_flags_var} -> ${${_flags_var}}")
+    endif()
+  endif()
+endforeach()
+
 set(LINUX TRUE)
 set(CMAKE_INSTALL_MESSAGE NEVER)
 #set(CMAKE_VERBOSE_MAKEFILE ON)

@@ -315,7 +315,31 @@ class Clean(distutils.command.clean.clean):
                 os.remove(file_path)
 
 
+USE_NINJA = os.environ["CMAKE_GENERATOR"].lower() == "ninja" if "CMAKE_GENERATOR" in os.environ else shutil.which("ninja")
+
+
 class CPPLibBuild(build_clib, object):
+    @staticmethod
+    def _clean_stale_ninja_files(build_dir):
+        cmake_cache = os.path.join(build_dir, "CMakeCache.txt")
+        if os.path.exists(cmake_cache):
+            with open(cmake_cache) as f:
+                if 'CMAKE_GENERATOR:INTERNAL=Ninja' not in f.read():
+                    shutil.rmtree(build_dir, ignore_errors=True)
+                    os.makedirs(build_dir, exist_ok=True)
+                    return
+        build_ninja = os.path.join(build_dir, "build.ninja")
+        if os.path.exists(build_ninja):
+            has_make_syntax = False
+            with open(build_ninja, 'r', errors='replace') as f:
+                chunk = f.read(1024 * 1024)
+                if '$(notdir' in chunk or '$(abspath' in chunk or '$(subst' in chunk or '$(realpath' in chunk:
+                    has_make_syntax = True
+            if has_make_syntax and os.path.exists(cmake_cache):
+                print("Detected Make-style syntax in build.ninja, removing CMake cache to force re-configuration")
+                os.remove(cmake_cache)
+            os.remove(build_ninja)
+
     def run(self):
         cmake = get_cmake_command()
 
@@ -366,19 +390,45 @@ class CPPLibBuild(build_clib, object):
         if os.getenv('_ABI_VERSION') is not None:
             cmake_args.append('-DABI_VERSION=' + os.getenv('_ABI_VERSION'))
 
-        max_jobs = os.getenv("MAX_JOBS", str(multiprocessing.cpu_count()))
-        build_args = ['-j', max_jobs]
+        if USE_NINJA:
+            cmake_args.append("-GNinja")
+            self._clean_stale_ninja_files(build_type_dir)
 
-        subprocess.check_call([self.cmake, BASE_DIR] + cmake_args, cwd=build_type_dir, env=os.environ)
-        for base_dir, dirs, files in os.walk(build_type_dir):
-            for dir_name in dirs:
-                dir_path = os.path.join(base_dir, dir_name)
-                os.chmod(dir_path, mode=BUILD_PERMISSION)
-            for file_name in files:
-                file_path = os.path.join(base_dir, file_name)
-                os.chmod(file_path, mode=BUILD_PERMISSION)
+        max_jobs = os.getenv("MAX_JOBS")
+        if max_jobs is not None or not USE_NINJA:
+            max_jobs = max_jobs or str(multiprocessing.cpu_count())
+            build_args = ['-j', max_jobs]
+        else:
+            build_args = []
 
-        subprocess.check_call(['make'] + build_args, cwd=build_type_dir, env=os.environ)
+        try:
+            result = subprocess.run(
+                [self.cmake, BASE_DIR] + cmake_args,
+                cwd=build_type_dir, env=os.environ,
+                capture_output=True, text=True)
+            if result.returncode != 0:
+                if result.stderr:
+                    print(result.stderr, file=sys.stderr)
+                if result.stdout:
+                    print(result.stdout, file=sys.stderr)
+                ninja_file = os.path.join(build_type_dir, 'build.ninja')
+                if os.path.exists(ninja_file):
+                    with open(ninja_file, 'r', errors='replace') as f:
+                        print(f.read(), file=sys.stderr)
+                raise subprocess.CalledProcessError(result.returncode, result.args)
+        finally:
+            for base_dir, dirs, files in os.walk(build_type_dir):
+                for dir_name in dirs:
+                    dir_path = os.path.join(base_dir, dir_name)
+                    os.chmod(dir_path, mode=BUILD_PERMISSION)
+                for file_name in files:
+                    file_path = os.path.join(base_dir, file_name)
+                    os.chmod(file_path, mode=BUILD_PERMISSION)
+
+        if USE_NINJA:
+            subprocess.check_call(['ninja'] + build_args, cwd=build_type_dir, env=os.environ)
+        else:
+            subprocess.check_call(['make'] + build_args, cwd=build_type_dir, env=os.environ)
 
 
 class Build(build_ext, object):
