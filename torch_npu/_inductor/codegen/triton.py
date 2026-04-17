@@ -1495,7 +1495,9 @@ class NPUIndexTritonKernel(TritonKernel):
                         sybol_stride_map[var] = stride
         sorted_items = sorted(sybol_stride_map.items(), key=lambda x: x[1], reverse=False)
         sorted_keys = [key for key, _ in sorted_items]
-        return sorted_keys
+        tiling_syms = {x.symbol() if hasattr(x, 'symbol') else x
+                       for x in self.tiling_axis}
+        return [x for x in sorted_keys if x in tiling_syms]
 
     def get_reduction_layout_var_list(self):
         if self.numof_reduction_axis() > 1:
