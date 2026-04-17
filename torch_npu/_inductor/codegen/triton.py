@@ -1661,11 +1661,15 @@ class NPUIndexTritonKernel(TritonKernel):
     def parse_golden_from_load_store_index(self):
         load_store_indexing = getattr(self, "load_store_indexing", None)
         if load_store_indexing:
-            return collect_stride_sorted_vars_from_indexings(load_store_indexing)
-        return collect_stride_sorted_vars_from_nodes(
-            self.node_schedule,
-            (EnableReduction, DisableReduction),
-        )
+            sorted_vars = collect_stride_sorted_vars_from_indexings(load_store_indexing)
+        else:
+            sorted_vars = collect_stride_sorted_vars_from_nodes(
+                self.node_schedule,
+                (EnableReduction, DisableReduction),
+            )
+        tiling_syms = {x.symbol() if hasattr(x, 'symbol') else x
+                       for x in self.tiling_axis}
+        return [x for x in sorted_vars if x in tiling_syms]
 
     def get_reduction_layout_var_list(self):
         if self.numof_reduction_axis() > 1:
