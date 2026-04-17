@@ -6,6 +6,7 @@
 #include "third_party/acl/inc/acl/error_codes/rt_error_codes.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "torch_npu/csrc/core/npu/npu_log.h"
 
 #include <chrono>
 #include <cstddef>
@@ -160,6 +161,9 @@ void NPUGraph::register_generator_state(const at::Generator& generator)
 
 void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode, bool report_shape)
 {
+    ASCEND_LOGI("[NPUGRAPH][Capture] capture_begin start, pool=(%lu,%lu), mode=%d, report_shape=%d",
+                pool.first, pool.second, static_cast<int>(capture_mode), report_shape);
+
     static const auto _task_queue_enable = c10_npu::option::OptionsManager::GetTaskQueueEnable();
     TORCH_CHECK(_task_queue_enable != 2,
         "Do not support TASK_QUEUE_ENABLE = 2 during NPU graph capture, please "
@@ -177,6 +181,9 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
                 "(However, after capture, it's ok to replay them on the "
                 "default stream.)");
 
+    ASCEND_LOGD("[NPUGRAPH][Capture] Using stream=%p, device=%d",
+                static_cast<void*>(stream.stream(false)), c10_npu::current_device());
+
     apply_cache_op_info(stream, report_shape);
 
     // default generator is always registered
@@ -192,18 +199,15 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
     capture_dev_ = c10_npu::current_device();
 
     if (pool.first != 0 || pool.second != 0) {
-        // Either value being nonzero means the user supplied a pool to share.
-        // But only one should be nonzero.
-        // If pool was created by another graph's capture_begin, first should be nonzero.
-        // If pool was created by graph_pool_handle, second should be nonzero.
         TORCH_INTERNAL_ASSERT(!(pool.first && pool.second));
         mempool_id_ = pool;
+        ASCEND_LOGI("[NPUGRAPH][Memory] Using shared memory pool (%lu,%lu)", pool.first, pool.second);
     } else {
-        // User did not ask us to share a mempool. Create graph pool handle using is_user_created=false.
-        // Sets just the first value, to distinguish it from MempoolId_ts created by graph_pool_handle().
         auto mempool = c10_npu::MemPool({}, false);
         mempool_id_ = mempool.id();
         TORCH_INTERNAL_ASSERT(mempool_id_.first > 0);
+        ASCEND_LOGI("[NPUGRAPH][Memory] Creating new private memory pool, id=(%lu,%lu)",
+                    mempool_id_.first, mempool_id_.second);
     }
 
     // Addendum: beginAllocateStreamToPool is now called before cudaStreamBeginCapture to prevent an
@@ -232,10 +236,16 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
     aclmdlRICaptureStatus status;
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureGetInfo(stream, &status, &model_ri_));
     TORCH_INTERNAL_ASSERT(status == aclmdlRICaptureStatus::ACL_MODEL_RI_CAPTURE_STATUS_ACTIVE);
+
+    ASCEND_LOGI("[NPUGRAPH][Capture] capture_begin completed, model_ri=%p, status=%d",
+                static_cast<void*>(model_ri_), static_cast<int>(status));
 }
 
 void NPUGraph::capture_end()
 {
+    ASCEND_LOGI("[NPUGRAPH][Capture] capture_end start, model_ri=%p",
+                static_cast<void*>(model_ri_));
+
     auto stream = c10_npu::getCurrentNPUStream();
 
     TORCH_CHECK(stream == capture_stream_,
@@ -245,27 +255,22 @@ void NPUGraph::capture_end()
 
     aclmdlRI model_ri;
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureEnd(capture_stream_, &model_ri));
+    ASCEND_LOGI("[NPUGRAPH][Capture] Capture ended successfully, model_ri=%p",
+                static_cast<void*>(model_ri));
 
     c10_npu::NPUCachingAllocator::endAllocateToPool(capture_dev_, mempool_id_);
+    ASCEND_LOGI("[NPUGRAPH][Memory] Memory pool allocation finalized, pool=(%lu,%lu)",
+                mempool_id_.first, mempool_id_.second);
 
     TORCH_CHECK(model_ri == model_ri_, "Invalid end capture model id: ", model_ri);
 
-    // In typical graph usage some tensors (e.g. the tensors used for graph IO) are not freed
-    // between replays.
-    // If Pytorch compiles and runs with a CUDA 11.4+ toolkit, there's a chance the allocator backend
-    // is cudaMallocAsync.
-    // cudaMallocAsync is generally graph-safe, but if some tensors are not freed between replays,
-    // the graph's internal bookkeeping requires that we instantiate with
-    // cudaGraphInstantiateFlagAutoFreeOnLaunch. See
-    // cudaGraphLaunch
-    // cudaGraphInstantiateWithFlags
     has_graph_exec_ = true;
 
     for (auto& [generator_state, wholegraph_increments] : captured_generator_states_) {
         wholegraph_increments = generator_state->capture_epilogue();
     }
 
-    uint32_t num_graph_nodes = 0;
+    ASCEND_LOGI("[NPUGRAPH][Capture] capture_end completed, graph ready for replay");
 }
 
 void NPUGraph::replay()
@@ -275,18 +280,19 @@ void NPUGraph::replay()
 
     c10::OptionalDeviceGuard device_guard{capture_stream_.device()};
 
+    ASCEND_LOGD("[NPUGRAPH][Replay] Replaying graph, model_ri=%p, device=%d",
+                static_cast<void*>(model_ri_), capture_dev_);
+
     for (auto& [generator_state, wholegraph_increments] : captured_generator_states_) {
         generator_state->replay_prologue(wholegraph_increments);
     }
 
-    // model_ri_ may be replayed in any stream.
     auto stream = c10_npu::getCurrentNPUStream();
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIExecuteAsync(model_ri_, stream));
-    // With ASCEND_LAUNCH_BLOCKING enabled, after an aclgraph replay completes,
-    // we need to add an explicit synchronization step.
     if (c10_npu::option::OptionsManager::CheckBlockingEnable()) {
         NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
     }
+    ASCEND_LOGD("[NPUGRAPH][Replay] Replay executed successfully");
 }
 
 void NPUGraph::enable_debug_mode()
@@ -296,11 +302,14 @@ void NPUGraph::enable_debug_mode()
 
 void NPUGraph::debug_dump(const std::string& debug_path)
 {
+    ASCEND_LOGI("[NPUGRAPH][Debug] Dumping graph to %s", debug_path.c_str());
     if (has_graph_exec_) {
         TORCH_WARN("calling NPUGraph::debug_dump() for model id ", model_ri_);
         NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIDebugJsonPrint(model_ri_, debug_path.c_str()));
+        ASCEND_LOGI("[NPUGRAPH][Debug] Graph dumped successfully to %s", debug_path.c_str());
     } else {
         TORCH_WARN("Called NPUGraph::debug_dump without a preceding successful capture.");
+        ASCEND_LOGE("[NPUGRAPH][Debug] Dump failed: no captured graph available");
     }
 }
 

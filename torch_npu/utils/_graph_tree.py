@@ -73,7 +73,8 @@ def check_multiple_devices_or_any_cpu_nodes(
     if cpu_node:
         msg = f"cpu device ({cpu_node.name})"
         stack_trace = _get_use_stack_trace(cpu_node)
-        log.info(f"skip with cpu node, msg is {msg}, stack_trace is {stack_trace}")
+        log.warning("[NPUGRAPH][Skip] Skipping NPUGraph due to CPU node: %s", msg)
+        log.info("[NPUGRAPH][Skip] CPU node stack trace:\n%s", stack_trace)
         if stack_trace:
             return format_default_skip_message(f"{msg}. Found from : \n {stack_trace}")
         return format_default_skip_message(msg)
@@ -85,7 +86,9 @@ def check_multiple_devices_or_any_cpu_nodes(
         return None
 
     keys_repr = (repr(key) for key in device_node_mapping.keys())
-    return format_default_skip_message(f"multiple devices: {', '.join(keys_repr)}")
+    skip_msg = f"multiple devices: {', '.join(keys_repr)}"
+    log.warning("[NPUGRAPH][Skip] Skipping NPUGraph due to %s", skip_msg)
+    return format_default_skip_message(skip_msg)
 
 
 def npugraphify(
@@ -248,6 +251,7 @@ def check_for_skip(aot_model: torch.fx.GraphModule, num_fixed) -> Optional[str]:
             aot_model, num_fixed
         )
         if mut_skip:
+            log.warning("[NPUGRAPH][Skip] Skipping NPUGraph due to mutation: %s", mut_skip)
             return mut_skip
 
     skip = check_multiple_devices_or_any_cpu_nodes(
@@ -258,7 +262,9 @@ def check_for_skip(aot_model: torch.fx.GraphModule, num_fixed) -> Optional[str]:
 
     node = get_first_incompatible_cudagraph_node(aot_model)
     if node:
-        return format_default_skip_message(f"incompatible op ({node.name})")
+        skip_msg = f"incompatible op ({node.name})"
+        log.warning("[NPUGRAPH][Skip] Skipping NPUGraph due to %s", skip_msg)
+        return format_default_skip_message(skip_msg)
 
     return None
 
@@ -276,6 +282,17 @@ def get_device_index(gm) -> int:
 
 def npugraphs(dynamo_model, dynamo_inputs):
     from torch_npu.npu._graph_tree import npugraphify_impl as new_npugraphify_impl
+
+    log.info("=" * 70)
+    log.info("[NPUGRAPH][Summary] NPUGraph Compilation Started")
+    log.info("[NPUGRAPH][Summary] " + "-" * 66)
+    log.info("[NPUGRAPH][Summary] Model type: %s", type(dynamo_model).__name__)
+    log.info("[NPUGRAPH][Summary] Input count: %d", len(dynamo_inputs))
+    if len(dynamo_inputs) > 0 and hasattr(dynamo_inputs[0], 'device'):
+        log.info("[NPUGRAPH][Summary] Device: %s", dynamo_inputs[0].device)
+    if len(dynamo_inputs) > 0 and hasattr(dynamo_inputs[0], 'shape'):
+        log.info("[NPUGRAPH][Summary] Input shape: %s", dynamo_inputs[0].shape)
+    log.info("[NPUGRAPH][Summary] " + "-" * 66)
 
     do_npugraphs = BoxedBool(True)
     boxed_device_index = BoxedDeviceIndex(None)
@@ -355,6 +372,14 @@ def npugraphs(dynamo_model, dynamo_inputs):
         inference_compiler=functools.partial(forward_npugraphs, is_inference=True),
         keep_inference_input_mutations=torch._dynamo.config.cudagraph_backend_keep_input_mutation,
     )
+
+    log.info("=" * 70)
+    log.info("[NPUGRAPH][Summary] NPUGraph Compilation Completed")
+    log.info("[NPUGRAPH][Summary] " + "-" * 66)
+    log.info("[NPUGRAPH][Summary] Forward graph: %s", "enabled" if do_npugraphs else "disabled")
+    log.info("[NPUGRAPH][Summary] " + "-" * 66)
+    log.info("=" * 70)
+
     return aot_npugraphs(dynamo_model, dynamo_inputs)
 
 
