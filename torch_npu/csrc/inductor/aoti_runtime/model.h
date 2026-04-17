@@ -20,10 +20,7 @@
 
 #define AOTI_RUNTIME_CHECK(EXPR, MSG)                                                                                  \
     do {                                                                                                               \
-        bool ok = EXPR;                                                                                                \
-        if (!ok) {                                                                                                     \
-            throw std::runtime_error(MSG);                                                                             \
-        }                                                                                                              \
+        AOTI_TORCH_CHECK((EXPR), MSG);                                                                                 \
     } while (0)
 
 // At codegen time, we write out a binary file called constants.bin.
@@ -45,6 +42,12 @@ using RAIIDataPtr = std::unique_ptr<void, std::function<void(void*)> >;
 
 RAIIDataPtr RAII_npuMalloc(size_t num_bytes)
 {
+#ifdef AOT_INDUCTOR_USE_CACHING_ALLOCATOR
+    void* data_ptr = nullptr;
+    AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_npu_caching_allocator_raw_alloc(num_bytes, &data_ptr));
+    auto deleter = [](void* ptr) { AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_npu_caching_allocator_raw_delete(ptr)); };
+    return RAIIDataPtr(data_ptr, deleter);
+#else
     void* data_ptr;
     // aclrtMalloc doesn't support allocate 0-bytes. In this case,
     // e.g, model has no weight, we should do padding.
@@ -54,6 +57,7 @@ RAIIDataPtr RAII_npuMalloc(size_t num_bytes)
     AOTI_RUNTIME_DEVICE_CHECK(aclrtMalloc((void**)&data_ptr, num_bytes, ACL_MEM_MALLOC_HUGE_FIRST));
     auto deleter = [](void* ptr) { AOTI_RUNTIME_DEVICE_CHECK(aclrtFree(ptr)); };
     return RAIIDataPtr(data_ptr, deleter);
+#endif
 }
 
 #endif // USE_NPU
@@ -61,9 +65,7 @@ RAIIDataPtr RAII_npuMalloc(size_t num_bytes)
 RAIIDataPtr RAII_cpuMalloc(size_t num_bytes)
 {
     void* data_ptr = std::malloc(num_bytes);
-    if (!data_ptr) {
-        throw std::bad_alloc();
-    }
+    AOTI_TORCH_CHECK(data_ptr != nullptr, "Failed to allocate CPU memory");
     auto deleter = [](void* ptr) { std::free(ptr); };
     return RAIIDataPtr(data_ptr, deleter);
 }
@@ -138,7 +140,7 @@ public:
         if (run_finished_) {
             auto code = aclrtDestroyEvent(*run_finished_);
             if (code != ACL_SUCCESS) {
-                std::cerr << "Failed to destroy NPU event in AOTInductor model erorr code: " << code << std::endl;
+                std::cerr << "Failed to destroy NPU event in AOTInductor model error code: " << code << std::endl;
             }
         }
 #endif // USE_NPU
@@ -149,6 +151,20 @@ public:
     AOTInductorModelBase(const AOTInductorModelBase&) = delete;
     AOTInductorModelBase& operator=(const AOTInductorModelBase&) = delete;
 
+#if defined(USE_NPU)
+    DeviceStreamType normalize_run_stream(DeviceStreamType stream) const
+    {
+        if (stream != nullptr) {
+            return stream;
+        }
+
+        DeviceStreamType current_stream = nullptr;
+        AOTI_TORCH_ERROR_CODE_CHECK(
+            aoti_torch_get_current_npu_stream(device_idx_, reinterpret_cast<void**>(&current_stream)));
+        return current_stream;
+    }
+#endif
+
     void run(AtenTensorHandle* input_handles,  // array of input AtenTensorHandle; handles
                                                // are stolen; the array itself is borrowed
              AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle; handles
@@ -157,20 +173,22 @@ public:
              DeviceStreamType stream, AOTIProxyExecutorHandle proxy_executor)
     {
 #if defined(USE_NPU)
+        auto run_stream = normalize_run_stream(stream);
         if (!run_finished_) {
             aclrtEvent run_finished;
             AOTI_RUNTIME_DEVICE_CHECK(aclrtCreateEvent(&run_finished));
             run_finished_.emplace(run_finished);
         }
 #else
+        auto run_stream = stream;
         run_finished_ = false;
 #endif
 
         auto* model = static_cast<Model*>(this);
-        model->run_impl(input_handles, output_handles, stream, proxy_executor);
+        model->run_impl(input_handles, output_handles, run_stream, proxy_executor);
 
 #if defined(USE_NPU)
-        AOTI_RUNTIME_DEVICE_CHECK(aclrtRecordEvent(*run_finished_, stream));
+        AOTI_RUNTIME_DEVICE_CHECK(aclrtRecordEvent(*run_finished_, run_stream));
 #else
         run_finished_ = true;
 #endif
@@ -185,30 +203,37 @@ public:
                                                                // borrowed
                              DeviceStreamType stream, AOTIProxyExecutorHandle proxy_executor)
     {
+#if defined(USE_NPU)
+        auto run_stream = normalize_run_stream(stream);
+#else
+        auto run_stream = stream;
+#endif
         // don't bother with any of the run_finished stuff; this is unsafe to call
         // in a threaded context
         auto* model = static_cast<Model*>(this);
-        model->run_impl(input_handles, output_handles, stream, proxy_executor);
+        model->run_impl(input_handles, output_handles, run_stream, proxy_executor);
     }
 
     std::unordered_map<std::string, AtenTensorHandle>
     run_const_fold(DeviceStreamType stream, AOTIProxyExecutorHandle proxy_executor, bool initialization = false)
     {
 #if defined(USE_NPU)
+        auto run_stream = normalize_run_stream(stream);
         if (!run_finished_) {
             aclrtEvent run_finished;
             AOTI_RUNTIME_DEVICE_CHECK(aclrtCreateEvent(&run_finished));
             run_finished_.emplace(run_finished);
         }
 #else
+        auto run_stream = stream;
         run_finished_ = false;
 #endif
 
         auto* model = static_cast<Model*>(this);
-        auto folded_constants = model->const_run_impl(stream, proxy_executor, initialization);
+        auto folded_constants = model->const_run_impl(run_stream, proxy_executor, initialization);
 
 #if defined(USE_NPU)
-        AOTI_RUNTIME_DEVICE_CHECK(aclrtRecordEvent(*run_finished_, stream));
+        AOTI_RUNTIME_DEVICE_CHECK(aclrtRecordEvent(*run_finished_, run_stream));
 #else
         run_finished_ = true;
 #endif
@@ -437,16 +462,15 @@ public:
         const uint64_t weights_size = reinterpret_cast<const uint64_t*>(_binary_constants_bin_start)[0];
         return weights_size;
 #else
-        throw std::runtime_error{"constant blob size is only available for mmap'd weights"};
+        AOTI_TORCH_CHECK(false, "constant blob size is only available for mmap'd weights");
 #endif
     }
 
     void update_constants_array_from_map()
     {
-        if (!constants_map_) {
-            throw std::runtime_error{
-                "constants_map_ was not ready when constants_ is trying to be constructed from it!"};
-        }
+        AOTI_TORCH_CHECK(
+            constants_map_ != nullptr,
+            "constants_map_ was not ready when constants_ is trying to be constructed from it!");
         if (!constants_) {
             constants_ = std::make_shared<std::vector<ConstantHandle> >(constants_info_.size());
         } else {
@@ -481,9 +505,7 @@ public:
     bool is_finished()
     {
 #if defined(USE_NPU)
-        if (!run_finished_) {
-            throw std::runtime_error{"Model NPU event was not initialized"};
-        }
+        AOTI_TORCH_CHECK(run_finished_.has_value(), "Model NPU event was not initialized");
         aclrtEventRecordedStatus recordStatus = ACL_EVENT_RECORDED_STATUS_NOT_READY;
         AOTI_RUNTIME_DEVICE_CHECK(aclrtQueryEventStatus(*run_finished_, &recordStatus));
 
@@ -504,10 +526,9 @@ protected:
     uint8_t* _get_constants_start()
     {
 #if defined(USE_MMAP_EXTERNAL)
-        if (!user_managed_mmap) {
-            throw std::runtime_error{
-                "Constants are not mmap'd. Use AOTInductorModelUpdateConstantsBlob to initialize the constants first."};
-        }
+        AOTI_TORCH_CHECK(
+            user_managed_mmap != nullptr,
+            "Constants are not mmap'd. Use AOTInductorModelUpdateConstantsBlob to initialize the constants first.");
         // Mapped memory for weights
         return user_managed_mmap;
 #endif
@@ -586,7 +607,7 @@ protected:
     bool include_weights;
 
     // Record if the model finishes an inference run so that its owning
-    // AOTModelContainer can re-use this instance.
+    // AOTModelContainer can reuse this instance.
 #if defined(USE_NPU)
     std::optional<aclrtEvent> run_finished_;
 #else
