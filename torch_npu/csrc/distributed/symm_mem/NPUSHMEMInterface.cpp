@@ -29,6 +29,8 @@ LOAD_FUNCTION(shmem_malloc)
 LOAD_FUNCTION(shmem_free)
 LOAD_FUNCTION(shmem_ptr)
 LOAD_FUNCTION(shmem_finalize)
+LOAD_FUNCTION(shmem_putmem)
+LOAD_FUNCTION(shmem_getmem)
 
 int32_t Aclshmemx_set_conf_store_tls(bool enable, const char *tls_info, const uint32_t tls_info_len)
 {
@@ -160,6 +162,28 @@ void Aclshmem_free(void *ptr)
     TORCH_CHECK(shmem_free_func, "Failed to find function ",
         "aclshmem_free or shmem_free", PTA_ERROR(ErrCode::NOT_FOUND));
     return shmem_free_func(ptr);
+}
+
+void Shmem_putmem(void *dst, void *src, size_t elem_size, int32_t pe)
+{
+    typedef void (*ShmemApiFunc)(void *, void *, size_t, int32_t);
+    static ShmemApiFunc shmem_putmem_func = nullptr;
+    if (shmem_putmem_func == nullptr) {
+        shmem_putmem_func = (ShmemApiFunc)GET_FUNC(shmem_putmem);
+    }
+    TORCH_CHECK(shmem_putmem_func, "Failed to find function ", "shmem_putmem", PTA_ERROR(ErrCode::NOT_FOUND));
+    return shmem_putmem_func(dst, src, elem_size, pe);
+}
+
+void Shmem_getmem(void *dst, void *src, size_t elem_size, int32_t pe)
+{
+    typedef void (*ShmemApiFunc)(void *, void *, size_t, int32_t);
+    static ShmemApiFunc shmem_getmem_func = nullptr;
+    if (shmem_getmem_func == nullptr) {
+        shmem_getmem_func = (ShmemApiFunc)GET_FUNC(shmem_getmem);
+    }
+    TORCH_CHECK(shmem_getmem_func, "Failed to find function ", "shmem_getmem", PTA_ERROR(ErrCode::NOT_FOUND));
+    return shmem_getmem_func(dst, src, elem_size, pe);
 }
 
 void *Aclshmem_ptr(void *ptr, int pe)
