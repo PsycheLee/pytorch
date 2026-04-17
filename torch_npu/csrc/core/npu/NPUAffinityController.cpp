@@ -19,6 +19,7 @@ static pthread_t main_thread;
 static bool start_main_thread_bind = false;
 static std::mutex core_map_mutex;
 static bool lazy_bind = true;
+static bool force_bind = false;
 
 using ThreadCoreMap = std::unordered_map<ThreadType, CoreIdRange>;
 
@@ -97,6 +98,13 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdRange> &ranges)
         if (lazy_bind_val == 0) {
             lazy_bind = false;
         }
+    }
+
+    std::regex pattern_for_force("force:(\\d)");
+    std::smatch match_for_force;
+    if (std::regex_search(inputStr, match_for_force, pattern_for_force)) {
+        force_bind = (std::stoi(match_for_force[1].str()) != 0);
+        ASCEND_LOGI("CPU affinity force mode: %s", force_bind ? "enabled" : "disabled");
     }
 
     // Handle cases where only `mode` is provided, or `mode:` without value
@@ -181,15 +189,39 @@ bool getThreadAffinityInfo()
         return false;
     }
 
+    if (force_bind) {
+        ASCEND_LOGI("CPU affinity force mode enabled, skipping taskset detection, applying CPU_AFFINITY_CONF binding.");
+        return true;
+    }
+
     cpu_set_t mask;
     pthread_getaffinity_np(pthread_self(), sizeof(mask), &mask);
+
+    std::vector<unsigned int> requested_cores;
+    std::vector<unsigned int> conflicting_cores;
     for (auto &range : device_ranges) {
-        for (unsigned int i = range.start; i < range.end; i++) {
+        for (unsigned int i = range.start; i <= range.end; i++) {
+            requested_cores.push_back(i);
             if (!CPU_ISSET(i, &mask)) {
-                ASCEND_LOGW("Thread affinity is already set.");
-                return false;
+                conflicting_cores.push_back(i);
             }
         }
+    }
+
+    if (!conflicting_cores.empty()) {
+        std::ostringstream req_oss, conf_oss;
+        for (size_t i = 0; i < requested_cores.size(); i++) {
+            if (i) req_oss << ",";
+            req_oss << requested_cores[i];
+        }
+        for (size_t i = 0; i < conflicting_cores.size(); i++) {
+            if (i) conf_oss << ",";
+            conf_oss << conflicting_cores[i];
+        }
+        ASCEND_LOGW("CPU affinity binding skipped: requested cores [%s] conflict with taskset-restricted cores [%s]. "
+                    "Please update CPU_AFFINITY_CONF to avoid cores: %s.",
+                    req_oss.str().c_str(), conf_oss.str().c_str(), conf_oss.str().c_str());
+        return false;
     }
     return true;
 }
