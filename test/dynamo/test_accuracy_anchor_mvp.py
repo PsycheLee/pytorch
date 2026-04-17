@@ -1,6 +1,7 @@
 import os
 import sys
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 
 import torch
@@ -10,6 +11,20 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from tools.accuracy_anchor_mvp import AnchorAotEagerBackend, format_report
+
+
+@contextmanager
+def patch_env(**updates):
+    old_values = {key: os.environ.get(key) for key in updates}
+    os.environ.update({key: str(value) for key, value in updates.items()})
+    try:
+        yield
+    finally:
+        for key, old_value in old_values.items():
+            if old_value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = old_value
 
 
 def get_test_device():
@@ -107,6 +122,37 @@ class TestAccuracyAnchorMVP(unittest.TestCase):
         print(format_report(report))
         self.assertGreater(report.stats.dynamo_anchor_count, 0)
         self.assertGreater(report.stats.survived_anchor_count, 0)
+        self.assertEqual(report.failed, [])
+
+    def test_integrated_aot_eager_anchor_pipeline(self):
+        device = get_test_device()
+
+        from torch._dynamo.accuracy_anchor import get_last_report
+
+        def fn(x, y):
+            a = x + y
+            b = torch.relu(a)
+            c = torch.sin(b)
+            return c * 3.0
+
+        x = torch.randn(4, 8, device=device)
+        y = torch.randn(4, 8, device=device)
+
+        with patch_env(
+            TORCH_COMPILE_ACCURACY_ANCHOR="1",
+            TORCH_COMPILE_ACCURACY_ANCHOR_PRINT="0",
+        ):
+            compiled_fn = torch.compile(fn, backend="aot_eager", fullgraph=True)
+            expected = fn(x, y)
+            actual = compiled_fn(x, y)
+
+        self.assertTrue(torch.allclose(expected, actual, rtol=1e-4, atol=1e-5))
+        report = get_last_report()
+        self.assertIsNotNone(report)
+        print(format_report(report))
+        self.assertGreater(report.stats.dynamo_anchor_count, 0)
+        self.assertGreater(report.stats.survived_anchor_count, 0)
+        self.assertGreater(len(report.comparisons), 0)
         self.assertEqual(report.failed, [])
 
 

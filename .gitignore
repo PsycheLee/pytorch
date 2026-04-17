@@ -7,6 +7,12 @@
 # refactoring this file!
 
 /chats
+# !/chats/
+# !/chats/torch/
+# !/chats/torch/_dynamo/
+# !/chats/torch/_dynamo/accuracy_anchor.py
+# !/chats/torch/_dynamo/backends/
+# !/chats/torch/_dynamo/backends/debugging.py
 ## PyTorch
 .coverage
 coverage.xml
