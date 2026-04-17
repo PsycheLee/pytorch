@@ -70,6 +70,8 @@ else:
         _validate_device,
     )
     from torch.nn.attention import flex_attention
+    from .ir import patch_is_triton
+
     flex_attention._validate_device = _validate_device
 
     set_compile_threads()
@@ -148,7 +150,7 @@ else:
     patch_load_cached_autotuning()
     patch_create_device_properties()
     patch_triton_heuristics_cached_autotune()
-
+    patch_is_triton()
 
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
     def _replace_benchmark_all_configs():
@@ -249,6 +251,3 @@ else:
 
     add_additional_op()
 
-
-    from .ir import patch_is_triton
-    patch_is_triton()
