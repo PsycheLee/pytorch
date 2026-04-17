@@ -437,6 +437,79 @@ NPUStream getCurrentNPUStream(c10::DeviceIndex device_index)
     return NPUStream_fromInternals(current_streams[device_index]);
 }
 
+bool tryGetNPUStreamFromAclrtStream(
+    aclrtStream stream,
+    NPUStream* ret_stream,
+    c10::DeviceIndex device_index)
+{
+    initNPUStreamsOnce();
+    TORCH_CHECK(ret_stream != nullptr, "ret_stream is nullptr", PTA_ERROR(ErrCode::PTR));
+    if (stream == nullptr) {
+        return false;
+    }
+
+    auto find_stream_in_device = [stream](c10::DeviceIndex idx) -> const LeakyStreamInternals* {
+        if (default_streams[idx].stream == stream) {
+            return &default_streams[idx];
+        }
+        if (secondary_streams[idx].stream == stream) {
+            return &secondary_streams[idx];
+        }
+        for (const auto priority : c10::irange(kMaxStreamPriorities)) {
+            for (const auto stream_idx : c10::irange(GetStreamsPerPool())) {
+                if (npu_streams[priority][idx][stream_idx].stream == stream) {
+                    return &npu_streams[priority][idx][stream_idx];
+                }
+            }
+        }
+        for (const auto stream_idx : c10::irange(kSyncLaunchStreamsPerPool)) {
+            if (sync_launch_streams[idx][stream_idx].stream == stream) {
+                return &sync_launch_streams[idx][stream_idx];
+            }
+        }
+        return nullptr;
+    };
+
+    if (device_index != -1) {
+        check_npu(device_index);
+        auto ptr = find_stream_in_device(device_index);
+        if (ptr == nullptr) {
+            return false;
+        }
+        *ret_stream = NPUStream_fromInternals(ptr);
+        return true;
+    }
+
+    for (const auto idx : c10::irange(num_npus)) {
+        auto ptr = find_stream_in_device(idx);
+        if (ptr != nullptr) {
+            *ret_stream = NPUStream_fromInternals(ptr);
+            return true;
+        }
+    }
+
+    return false;
+}
+
+NPUStream getNPUStreamFromAclrtStream(aclrtStream stream, c10::DeviceIndex device_index)
+{
+    TORCH_CHECK(stream != nullptr, "stream is nullptr", PTA_ERROR(ErrCode::PTR));
+    NPUStream npu_stream = getDefaultNPUStream();
+    if (tryGetNPUStreamFromAclrtStream(stream, &npu_stream, device_index)) {
+        return npu_stream;
+    }
+
+    if (device_index != -1) {
+        TORCH_CHECK(
+            false,
+            "The aclrtStream is not managed by torch_npu on device ",
+            device_index,
+            PTA_ERROR(ErrCode::VALUE));
+    }
+
+    TORCH_CHECK(false, "The aclrtStream is not managed by torch_npu", PTA_ERROR(ErrCode::VALUE));
+}
+
 NPUStream getCurrentSecondaryStream(c10::DeviceIndex device_index)
 {
     initNPUStreamsOnce();
