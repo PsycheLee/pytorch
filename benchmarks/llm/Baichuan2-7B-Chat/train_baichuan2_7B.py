@@ -291,7 +291,6 @@ def build_argparser():
                        help="Output directory for trained model")
     parser.add_argument("--profiler_end_step", type=int, default=7,
                     help="Output directory for trained model")
-    parser.add_argument("--npu-backend", type=str, default="mlir")
 
     return parser
 
