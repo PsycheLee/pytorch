@@ -138,3 +138,11 @@ else:
     disable_foreach()
     patch_device_override_func()
     patch_get_optimization_cflags()
+
+    def _register_npu_graph_partition_unsafe_ops():
+        from torch._inductor import config as _inductor_config
+        for _op_name in ("prims::device_put", "prims::device_put.default"):
+            if _op_name not in _inductor_config.custom_should_partition_ops:
+                _inductor_config.custom_should_partition_ops.append(_op_name)
+
+    _register_npu_graph_partition_unsafe_ops()

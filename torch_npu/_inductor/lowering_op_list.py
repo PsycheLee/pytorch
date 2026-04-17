@@ -74,6 +74,7 @@ GENERATE_LIST = [
     aten.isnan,
     aten.bitwise_and,
     aten.squeeze,
+    aten.unbind,
     aten.copy,
     aten.reciprocal,
     aten._assert_scalar,
