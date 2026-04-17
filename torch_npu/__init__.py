@@ -77,12 +77,14 @@ from torch_npu.utils._dynamo_device import _dynamo_register_interface_for_device
 from torch_npu.npu._format import _apply_npu_format_patch
 import torch_npu.utils._afd_ops
 import torch_npu.utils.custom_ops
-import torch_npu.distributed.rpc
+# WORKAROUND: Commented out rpc imports due to segfault in rpc_npu_init
+# import torch_npu.distributed.rpc
 import torch_npu.distributed._symmetric_memory
 import torch_npu.op_plugin
 from torch_npu.profiler._add_mstx_patch import _apply_mstx_patch
 from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
-from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
+# WORKAROUND: Commented out rpc backend registry due to c10d initialization crash
+# from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
 from torch_npu.utils import _cann_package_check, _add_intercept_methods
 from torch_npu.utils import _register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
@@ -92,7 +94,8 @@ from torch_npu.utils.hif8_tensor import _HiFloat8Tensor as HiFloat8Tensor
 from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.asd.asd import _asd_patch
 from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
-from torch_npu._C._distributed_c10d import ParallelStore
+# WORKAROUND: Commented out import due to c10d initialization crash
+# from torch_npu._C._distributed_c10d import ParallelStore
 from torch_npu.op_plugin.meta import _meta_registrations
 from torch_npu.dynamo import _patch_npu_trace_rules
 from torch_npu.version import __version__ as __version__
@@ -180,7 +183,8 @@ def _apply_class_patches():
     add_optim_method()
     _apply_sharded_grad_scaler_patch()
     add_perf_dump_patch()
-    _apply_distributed_methods_patch()
+    # WORKAROUND: Commented out due to c10d initialization crash
+    # _apply_distributed_methods_patch()
     _apply_mstx_patch()
     _add_reductions_methods()
     _apply_npu_format_patch()
@@ -189,22 +193,24 @@ def _apply_class_patches():
     npu_patch_meta()
 
 
-def _apply_distributed_methods_patch():
-    torch._C._distributed_c10d._verify_params_across_processes = torch_npu.distributed._verify_params_across_processes
-    torch.distributed.batch_isend_irecv = torch_npu.distributed.distributed_c10d._batch_isend_irecv
-    torch.distributed.distributed_c10d.batch_isend_irecv = torch_npu.distributed.distributed_c10d._batch_isend_irecv
-    torch.distributed.gather = torch_npu.distributed.distributed_c10d._gather
-    torch.distributed.distributed_c10d.gather = torch_npu.distributed.distributed_c10d._gather
-    torch.distributed.gather_object = torch_npu.distributed.distributed_c10d._gather_object
-    torch.distributed.distributed_c10d.gather_object = torch_npu.distributed.distributed_c10d._gather_object
-    torch.distributed.is_hccl_available = torch_npu.distributed.is_hccl_available
-    torch.distributed.reinit_process_group = torch_npu.distributed.reinit_process_group
-    torch.distributed.distributed_c10d.rendezvous = torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(torch.distributed.distributed_c10d.rendezvous)    
-    torch.distributed.launcher.api._get_addr_and_port = torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(torch.distributed.launcher.api._get_addr_and_port)
-    torch._C._distributed_c10d.ProcessGroup._get_sequence_number_for_group = (
-        torch_npu.distributed.distributed_c10d._hccl_get_sequence_number_for_group)
-    torch.distributed._symmetric_memory.enable_symm_mem_for_group = torch_npu.distributed._symmetric_memory._enable_symm_mem_for_group
-    torch.distributed.nn.functional._AllGatherBase.backward = torch_npu.distributed.nn.functional._allgather_base_backward_hccl
+# WORKAROUND: Commented out distributed methods patch due to c10d initialization crash
+# def _apply_distributed_methods_patch():
+#     torch._C._distributed_c10d._verify_params_across_processes = torch_npu.distributed._verify_params_across_processes
+#     torch.distributed.batch_isend_irecv = torch_npu.distributed.distributed_c10d._batch_isend_irecv
+#     torch.distributed.distributed_c10d.batch_isend_irecv = torch_npu.distributed.distributed_c10d._batch_isend_irecv
+#     torch.distributed.gather = torch_npu.distributed.distributed_c10d._gather
+#     torch.distributed.distributed_c10d.gather = torch_npu.distributed.distributed_c10d._gather
+#     torch.distributed.gather_object = torch_npu.distributed.distributed_c10d._gather_object
+#     torch.distributed.distributed_c10d.gather_object = torch_npu.distributed.distributed_c10d._gather_object
+#     torch.distributed.is_hccl_available = torch_npu.distributed.is_hccl_available
+#     torch.distributed.reinit_process_group = torch_npu.distributed.reinit_process_group
+#     torch.distributed.distributed_c10d.rendezvous = torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(torch.distributed.distributed_c10d.rendezvous)
+#     torch.distributed.launcher.api._get_addr_and_port = torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(torch.distributed.launcher.api._get_addr_and_port)
+#     torch._C._distributed_c10d.ProcessGroup._get_sequence_number_for_group = (
+#         torch_npu.distributed.distributed_c10d._hccl_get_sequence_number_for_group)
+#     torch.distributed._symmetric_memory.enable_symm_mem_for_group = torch_npu.distributed._symmetric_memory._enable_symm_mem_for_group
+#     torch.distributed.nn.functional._AllGatherBase.backward = torch_npu.distributed.nn.functional._allgather_base_backward_hccl
+#     torch.distributed.distributed_c10d._add_ephemeral_timeout_for_all_pgs = torch_npu.distributed.distributed_c10d._hccl_add_ephemeral_timeout_for_all_pgs
 
 
 torch.serialization.add_safe_globals([torch_npu.npu._format.Format])
@@ -275,7 +281,7 @@ def _register_distributed_backend_for_npu():
 
 
 # init and register distributed backend
-_register_distributed_backend_for_npu()
+# _register_distributed_backend_for_npu()
 
 
 # set default device type for gradient checkpointing
@@ -298,8 +304,8 @@ def _npu_shutdown():
 # register npu shutdown hook on exit
 atexit.register(_npu_shutdown)
 
-# init and register rpc npu backend
-_rpc_backend_registry()
+# WORKAROUND: Commented out rpc backend registry due to c10d initialization crash
+# _rpc_backend_registry()
 
 # register rules for ops in dtensor
 _register_ops_under_dtensor_rules()
@@ -337,4 +343,4 @@ elif _transfer_to_npu_env != "0":
 def _autoload():
     # We should restore this switch as sub processes need to inherit its value
     os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
-    import torch_npu._inductor
+    import torch_npu._inductor  # noqa: F401

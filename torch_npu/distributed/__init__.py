@@ -20,15 +20,24 @@ def is_available():
     return hasattr(torch_npu._C, "_c10d_npu_init")
 
 
-if is_available() and not torch_npu._C._c10d_npu_init():
-    raise RuntimeError("Failed to initialize torch_npu.distributed" + dist_error(ErrCode.INTERNAL))
+# WORKAROUND: Commented out c10d initialization due to segfault in ProcessGroupHCCL pybind11 binding
+# The crash occurs in pybind11::detail::generic_type::initialize when binding ProcessGroupHCCL class
+# See: torch_npu::distributed::c10d_npu_init -> pybind11::class_<c10d_npu::ProcessGroupHCCL>
+# if is_available() and not torch_npu._C._c10d_npu_init():
+#     raise RuntimeError("Failed to initialize torch_npu.distributed" + dist_error(ErrCode.INTERNAL))
 
 
-from torch_npu._C._distributed_c10d import (
-    ParallelStore,
-    _verify_params_across_processes,
-    _is_support_hccl_comm_name,
-)
+# WORKAROUND: Commented out imports that depend on c10d initialization
+# from torch_npu._C._distributed_c10d import (
+#     ParallelStore,
+#     _verify_params_across_processes,
+#     _is_support_hccl_comm_name,
+# )
+
+# WORKAROUND: Provide stub for ParallelStore to avoid import errors in dependent modules
+class ParallelStore:
+    """Stub for ParallelStore - c10d initialization is disabled due to segfault."""
+    pass
 
 
 from torch_npu.distributed import rendezvous, fsdp, tensor, nn
