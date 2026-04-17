@@ -1,8 +1,11 @@
 #include <ATen/TensorUtils.h>
 #include <ATen/ops/empty_strided.h>
+#include <ATen/ops/from_blob.h>
 #include <c10/core/DeviceType.h>
 #include <c10/core/ScalarType.h>
-#include <torch_npu/csrc/aten/common/from_blob.h>
+#include <torch_npu/csrc/core/npu/NPUCachingAllocator.h>
+#include <torch_npu/csrc/core/npu/NPUGuard.h>
+#include <torch_npu/csrc/core/npu/NPUStream.h>
 #include <torch_npu/csrc/inductor/aoti_torch/c/shim.h>
 #include <torch_npu/csrc/inductor/aoti_torch/utils.h>
 #include <torch_npu/csrc/inductor/inductor_ops.h>
@@ -41,7 +44,11 @@ AOTITorchError aoti_torch_create_tensor_from_blob_npu(void* data, int64_t ndim, 
         c10::TensorOptions options = c10::TensorOptions().device(device).dtype(static_cast<c10::ScalarType>(dtype));
         *ret_new_tensor = torch::aot_inductor::new_tensor_handle(
             // data == nullptr can happen for a 0-size tensor
-            (data != nullptr) ? at_npu::native::from_blob(data, sizes, strides, storage_offset, options, device)
+            (data != nullptr) ? at::for_blob(data, sizes)
+                                    .strides(strides)
+                                    .storage_offset(storage_offset)
+                                    .options(options)
+                                    .make_tensor()
                               : at::empty_strided(sizes, strides, options));
     });
 }
@@ -58,6 +65,76 @@ AOTITorchError aoti_torch_create_tensor_from_blob_npu_v2(void* data, int64_t ndi
         } else {
             aoti_torch_create_tensor_from_blob_npu(data, ndim, sizes_ptr, strides_ptr, storage_offset, dtype,
                                                    device_type, device_index, ret_new_tensor);
+        }
+    });
+}
+
+AOTITorchError aoti_torch_create_npu_guard(int32_t device_index, NPUGuardHandle* ret_guard)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        c10_npu::NPUGuard* guard = new c10_npu::NPUGuard(static_cast<c10::DeviceIndex>(device_index));
+        *ret_guard = reinterpret_cast<NPUGuardHandle>(guard);
+    });
+}
+
+AOTITorchError aoti_torch_delete_npu_guard(NPUGuardHandle guard)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        delete reinterpret_cast<c10_npu::NPUGuard*>(guard);
+    });
+}
+
+AOTITorchError aoti_torch_npu_guard_set_index(NPUGuardHandle guard, int32_t device_index)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        reinterpret_cast<c10_npu::NPUGuard*>(guard)->set_index(static_cast<c10::DeviceIndex>(device_index));
+    });
+}
+
+AOTITorchError aoti_torch_create_npu_stream_guard(void* stream, int32_t device_index, NPUStreamGuardHandle* ret_guard)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        c10_npu::NPUStream npu_stream =
+            c10_npu::getNPUStreamFromAclrtStream(static_cast<aclrtStream>(stream), static_cast<c10::DeviceIndex>(device_index));
+        c10_npu::NPUStreamGuard* guard = new c10_npu::NPUStreamGuard(static_cast<c10::Stream>(npu_stream));
+        *ret_guard = reinterpret_cast<NPUStreamGuardHandle>(guard);
+    });
+}
+
+AOTITorchError aoti_torch_delete_npu_stream_guard(NPUStreamGuardHandle guard)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        delete reinterpret_cast<c10_npu::NPUStreamGuard*>(guard);
+    });
+}
+
+AOTITorchError aoti_torch_get_current_npu_stream(int32_t device_index, void** ret_stream)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        *ret_stream = reinterpret_cast<void*>(
+            c10_npu::getCurrentNPUStream(static_cast<c10::DeviceIndex>(device_index)).stream(false));
+    });
+}
+
+AOTITorchError aoti_torch_npu_caching_allocator_raw_alloc(uint64_t nbytes, void** ret_ptr)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        if (nbytes == 0) {
+            *ret_ptr = nullptr;
+            return AOTI_TORCH_SUCCESS;
+        }
+
+        *ret_ptr = c10_npu::NPUCachingAllocator::raw_alloc(nbytes);
+
+        TORCH_CHECK(*ret_ptr != nullptr, "Failed to allocate ", nbytes, " bytes from NPU caching allocator");
+    });
+}
+
+AOTITorchError aoti_torch_npu_caching_allocator_raw_delete(void* ptr)
+{
+    AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
+        if (ptr != nullptr) {
+            c10_npu::NPUCachingAllocator::raw_delete(ptr);
         }
     });
 }
