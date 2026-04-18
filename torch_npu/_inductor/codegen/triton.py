@@ -18,7 +18,6 @@ import math
 import sympy
 import torch
 from torch._inductor import config, ir
-from torch.fx.immutable_collections import immutable_dict
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.codegen.common import (
     IndentedBuffer,
@@ -312,34 +311,10 @@ def flatten_groups(nums):
     return res
 
 
-@classmethod
-def create_tiling(
-        cls, pw_tiling: Sequence[sympy.Expr], reduction_tiling: Sequence[sympy.Expr]
-) -> Dict[str, sympy.Expr]:
-    """
-    Create a tiling dict from pointwise and reduction splits.
-    """
-
-    pw_tiling = flatten_groups(pw_tiling)
-    pw_prefixes = ["w", "v", "t", "z", "y", "x"][-len(pw_tiling):]
-    if len(reduction_tiling) == 0:
-        reduction_prefixes = []
-    else:
-        reduction_tiling = flatten_groups(reduction_tiling)
-        reduction_tiling = [NumelList(reduction_tiling).numels()]
-        reduction_prefixes = ["r"][: len(reduction_tiling)]
-    tiling = immutable_dict(
-        list(zip(pw_prefixes, pw_tiling))
-        + list(zip(reduction_prefixes, reduction_tiling)))
-    return tiling
-
-
 def patch_triton_scheduling():
     # need to enable this to speedup attn_cp_test
     # triton scheduling
-    TritonScheduling.group_fn = group_fn
     TritonScheduling.select_index_dtype = select_index_dtype
-    TritonScheduling.create_tiling = create_tiling
 
 
 class IterationRangesEntryNPUIndex(IterationRangesEntry):
@@ -872,10 +847,10 @@ class NPUTritonKernelWithLoop(NPUTritonKernel):
 
         split_axis = [tree.tensor_dim for tree in normal_range_trees]
         tiling_axis = [tree.tensor_dim for tree in normal_range_trees]
-        axis_names = [x.name for x in normal_range_trees]
+        axis_names = [tree.prefix for tree in normal_range_trees]
         if self.inside_reduction:
             tiling_axis += [tree.tensor_dim for tree in reduction_range_trees]
-            axis_names += [tree.name for tree in reduction_range_trees]
+            axis_names += [tree.prefix for tree in reduction_range_trees]
 
         inductor_meta = {
             # Triton will not accept an OrderedSet for autotune_hints
@@ -892,17 +867,13 @@ class NPUTritonKernelWithLoop(NPUTritonKernel):
             "split_axis": split_axis,
             "tiling_axis": tiling_axis,
             "low_dims": [tiling_axis[-1]],
-            "split_axis_dtype": "torch.float32",
+            "split_axis_dtype": torch.float32,
             "dual_reduction": False,
+            "axis_names": axis_names,
             **self.inductor_meta_common(),
         }
         if self.cooperative_reduction:
             inductor_meta["persistent_reduction"] = self.persistent_reduction
-
-        num_gb = None
-        if config.benchmark_kernel or config.profile_bandwidth:
-            num_gb = self.estimate_kernel_num_bytes() / 1e9
-            inductor_meta["kernel_num_gb"] = num_gb
 
         return inductor_meta
 
@@ -1079,6 +1050,12 @@ class NPUTritonKernelWithLoop(NPUTritonKernel):
         optimize_mem = V.graph.is_inference or V.graph.is_backward
 
         inductor_meta = self.create_inductor_meta(mutated_args, optimize_mem)
+
+        num_gb = None
+        if config.benchmark_kernel or config.profile_bandwidth:
+            num_gb = self.estimate_kernel_num_bytes() / 1e9
+            inductor_meta["kernel_num_gb"] = num_gb
+
         triton_meta["configs"] = [config_of(signature)]
 
         # Triton compiler includes equal_to_1 args into constants even
@@ -1152,10 +1129,6 @@ class NPUTritonKernelWithLoop(NPUTritonKernel):
             code.splice(self.codegen_kernel_benchmark(num_gb))
 
         return code.getvalue()
-
-def patch_is_compatible():
-    setattr(SIMDKernel, 'is_compatible', is_compatible)
-
 
 class NPUIndexTritonKernel(TritonKernel):
     overrides = NPUTritonKernelOverrides
@@ -1517,7 +1490,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
     # numels sent to autotune configs
     def get_size_hints(self):
-        size_hints = []
+        size_hints = {}
         if (len(self.range_tree_nodes.values()) == 0):
             return [v for _, v in self.numels.items()]
 
@@ -1533,7 +1506,7 @@ class NPUIndexTritonKernel(TritonKernel):
             except Exception:
                 hint_val = 32
 
-            size_hints.append(hint_val)
+            size_hints[node.prefix] = hint_val
         return size_hints
 
     def add_numel_to_call_args(self, name, call_args, arg_types):
