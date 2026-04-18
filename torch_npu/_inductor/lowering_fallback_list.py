@@ -1105,7 +1105,7 @@ TORCH_NATIVE_FALLBACK_LIST = [
 
 FALLBACK_LIST = TORCH_NATIVE_FALLBACK_LIST + NPU_EXTRA_FALLBACK_LIST
 
-if not inductor_indirect_memory_mode:
+if inductor_indirect_memory_mode != 'linear':
     FALLBACK_LIST += [
         aten.isnan,
     ]
