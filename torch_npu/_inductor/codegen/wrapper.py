@@ -11,6 +11,7 @@ from torch._inductor.utils import (
 )
 from torch._inductor.virtualized import V
 from torch._inductor.ir import GraphPartitionSignature
+import sympy
 
 import torch_npu.npu.aclnn
 
@@ -42,9 +43,30 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
                 "import torch_npu._inductor.runtime.triton_heuristics as triton_heuristics"
             )
 
+    def _resolve_precomputed_symbols(self, expr):
+        """Replace precomputed symbols (ps0, ps1, etc.) with their original expressions.
+        
+        This prevents "name 'ps0' is not defined" errors when the generated code
+        contains precomputed size expressions that weren't properly declared.
+        """
+        if not isinstance(expr, sympy.Basic):
+            return expr
+        
+        # Check if expr contains precomputed symbols (ps0, ps1, etc.)
+        if not any(
+            hasattr(s, 'name') and s.name.startswith('ps') 
+            for s in expr.free_symbols
+        ):
+            return expr
+        
+        # Replace precomputed symbols with their original expressions
+        inv_replacements = V.graph.sizevars.inv_precomputed_replacements
+        return expr.xreplace(inv_replacements)
+
     # generate numel expr for range_tree_node
     def generate_node_numel_expr(self, kernel_name: str, node, numel_expr):
         expr = f"{kernel_name}_{node.name}_numel"
+        numel_expr = self._resolve_precomputed_symbols(numel_expr)
         self.writeline(f"{expr} = {pexpr(numel_expr)}")
         # We can get symbolic expressions here, like s0*64
         # It is fine to have them here, but we need to handle them correctly as their own type

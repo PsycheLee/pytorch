@@ -1791,7 +1791,11 @@ class NPUIndexTritonKernel(TritonKernel):
                             continue
                         
                         dims.append(str(sym))
-                        numels.append(int(size))
+                        #dynamo模式下size可能为sympy.Symbol，无法转换为int
+                        if isinstance(size, (int, float)):
+                            numels.append(int(size))
+                        else:
+                            numels.append(size)
                     
                     if len(dims) == len(sorted_strides):
                         result[prefix] = {'dims': dims, 'numels': numels}
