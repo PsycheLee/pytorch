@@ -34,6 +34,14 @@ std::unordered_map<ErrCode, std::string> errCodeMap = {
     {ErrCode::GE, "call ge api failed"}
 };
 
+bool isCannOOMErrorCode(int errorCode)
+{
+    return errorCode == ACL_ERROR_RT_MEMORY_ALLOCATION ||
+        errorCode == 200000 ||
+        errorCode == 207001 ||
+        errorCode == 207005;
+}
+
 std::string getCurrentTimestamp()
 {
     auto now = std::chrono::system_clock::now();
@@ -425,12 +433,27 @@ std::string getDeviceErrorMessage(int errorCode)
 bool isCannOOM(const std::string &errMsg)
 {
     const char *oom_error_msg = "Failed to allocate memory";
+    const char *oom_apply_msg = "Failed to apply for memory";
     const char *oom_error_code = "EL0004";
     // Use OR matching for keyword and error code to be compatible with different CANN versions
-    if (errMsg.find(oom_error_code) != std::string::npos || errMsg.find(oom_error_msg) != std::string::npos) {
+    if (errMsg.find(oom_error_code) != std::string::npos ||
+        errMsg.find(oom_error_msg) != std::string::npos ||
+        errMsg.find(oom_apply_msg) != std::string::npos) {
         return true;
     }
     return false;
+}
+
+bool isCannOOM(int errorCode, const std::string &errMsg)
+{
+    return isCannOOMErrorCode(errorCode) || isCannOOM(errMsg);
+}
+
+void tryTriggerOomSnapshotForError(int errorCode, const std::string &errMsg)
+{
+    if (isCannOOM(errorCode, errMsg) && c10_npu::option::OptionsManager::IsOomSnapshotEnable()) {
+        c10_npu::option::oom_observer();
+    }
 }
 
 } // namespace c10_npu

@@ -127,6 +127,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
     }                                                                        \
     std::string device_error_msg = c10_npu::getDeviceErrorMessage(error_code); \
     if (!device_error_msg.empty()) {                                         \
+        c10_npu::tryTriggerOomSnapshotForError(error_code, device_error_msg); \
         TORCH_CHECK(                                                         \
             false,                                                           \
             __func__,                                                        \
@@ -335,6 +336,10 @@ std::string getDeviceErrorMessage(int errorCode);
 std::string handleSuspectRemoteError(int errorCode);
 
 bool isCannOOM(const std::string &errMsg);
+
+bool isCannOOM(int errorCode, const std::string &errMsg);
+
+void tryTriggerOomSnapshotForError(int errorCode, const std::string &errMsg);
 
 bool ShouldAppendDeviceErrorVerbose();
 
