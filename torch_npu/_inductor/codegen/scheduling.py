@@ -5,7 +5,9 @@ import functools
 import os
 from typing import Dict, Sequence, List, Iterable, Any, Union
 import sympy
+
 import torch
+from torch.fx.immutable_collections import immutable_dict
 from torch._dynamo.utils import counters, preserve_rng_state
 from torch._inductor import scheduler, metrics
 from torch._inductor.codecache import code_hash, PyCodeCache
@@ -14,17 +16,9 @@ from torch._inductor.codegen.simd import DisableReduction, EnableReduction, SIMD
 from torch._inductor.codegen.simd import schedule_log, scheduler, WhyNoFuse, TritonTemplateBuffer
 from torch._inductor.codegen.triton import (TritonScheduling, log, config)
 from torch._inductor.codegen.triton import (
-    TritonScheduling,
-    BaseSchedulerNode,
-    config,
-    schedule_log,
-    get_fused_kernel_name,
-    get_kernel_category_by_source_code,
-    Placeholder,
-    get_kernel_metadata,
-    get_path,
-    IndentedBuffer
-)
+    TritonScheduling, BaseSchedulerNode, config, schedule_log,
+    get_fused_kernel_name, get_kernel_category_by_source_code, Placeholder,
+    get_kernel_metadata, get_path, IndentedBuffer)
 from torch._inductor.runtime.benchmarking import benchmarker
 from torch._inductor.utils import sympy_index_symbol, ModularIndexing, FloorDiv, sympy_product
 from torch._inductor.virtualized import V
@@ -32,19 +26,15 @@ from torch._inductor.dependencies import MemoryDep, StarDep, WeakDep
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.codegen.simd import CandidateTiling
 
-from .triton import NPUIndexTritonKernel, NPUTritonKernel, flatten, NPUTritonKernelWithLoop
+from .triton import NPUIndexTritonKernel, NPUTritonKernel, NPUTritonKernelWithLoop, flatten
 from .kernel_analysis import ReductionAnalysis
 from .npu_kernel_features import NumelList, NPUKernelFeatures
 from .split_tiling import SplitTiling
 from .triton import NPUIndexTritonKernel
 from .. import config as npu_config
-from ..lowering import (
-    create_fx_from_snodes_by_traced_graph,
-    create_compile_kwargs,
-    generate_fx_graph_code,
-    dump_fx_graph_code
-)
-
+from ..lowering import (create_fx_from_snodes_by_traced_graph,
+                        create_compile_kwargs, generate_fx_graph_code,
+                        dump_fx_graph_code)
 from ..config import log
 
 
@@ -62,9 +52,9 @@ class NPUTritonSchedulingNoLinear(TritonScheduling):
     def __init__(self, input_scheduler):
         super().__init__(input_scheduler)
         from ..config import inductor_ascend_linear_mode
-        self.kernel_type = NPUTritonKernel
-        if inductor_ascend_linear_mode == 'no_linear_loop':
-            self.kernel_type = NPUTritonKernelWithLoop
+        self.kernel_type = NPUTritonKernelWithLoop
+        if inductor_ascend_linear_mode == 'no_linear':
+            self.kernel_type = NPUTritonKernel
 
 class NPUTritonScheduling(TritonScheduling):
     def __init__(self, input_scheduler):
@@ -116,19 +106,20 @@ class NPUTritonScheduling(TritonScheduling):
 
     def make_ttir_for_check(self, src_code):
         # 1. use triton_ as tmp kernel name
-        checker_src_code = src_code.replace(str(Placeholder.KERNEL_NAME), "triton_")
+        checker_src_code = src_code.replace(str(Placeholder.KERNEL_NAME),
+                                            "triton_")
         # 2. find inductor_meta str
         inductor_meta_str = next(
-            (line for line in checker_src_code.splitlines() if "inductor_meta" in line),
+            (line for line in checker_src_code.splitlines()
+             if "inductor_meta" in line),
             None,
         )
-        inductor_meta = eval(inductor_meta_str.strip().split("=", 1)[1])[0]
+        inductor_meta = eval(inductor_meta_str.strip().split("=", 1)[1].rstrip(','))
         # 3. disable cache and limit configs count for precompile
         inductor_meta["force_disable_caches"] = True
         inductor_meta["configs_limit"] = 3  # codegen 3 configs for test
         checker_src_code = checker_src_code.replace(
-            inductor_meta_str, f"    inductor_meta={inductor_meta},"
-        )
+            inductor_meta_str, f"    inductor_meta={inductor_meta},")
         mod = PyCodeCache.load(checker_src_code)
         # 4. precompile for dsl check
         mod.triton_._triton_make_ttir()
@@ -601,7 +592,7 @@ class NPUTritonScheduling(TritonScheduling):
                 raise AssertionError
             if numel1 == numel2 * rnumel2:
                 if not all(
-                    SIMDKernel.is_compatible((numel2, rnumel2), n.get_ranges())
+                    NPUIndexTritonKernel.is_compatible((numel2, rnumel2), n.get_ranges())
                     for n in node1.get_nodes()
                 ):
                     why("nodes numel/rnumel incompatibility")
