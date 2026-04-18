@@ -1,5 +1,4 @@
 from __future__ import annotations
-
 from typing import Sequence, Union, TYPE_CHECKING
 
 import torch
@@ -11,9 +10,9 @@ from torch._inductor.scheduler import (
     SchedulerNode,
 )
 
-from ..autotune_process import FusedCATLASSBenchmarkRequest
 from .catlass.catlass_scheduling import CATLASSScheduling
 from .scheduling import NPUTritonScheduling, NPUTritonSchedulingNoLinear
+from ..autotune_process import FusedCATLASSBenchmarkRequest
 from ..config import log, inductor_ascend_linear_mode
 
 if TYPE_CHECKING:
@@ -100,7 +99,7 @@ class NPUCombinedScheduling(BaseScheduling):
             try:
                 return self._triton_scheduling.codegen_node(node)
             except Exception as e:
-                log.info(f"linear codegen for node {node} raise error: {e}, fallback to origin codegen")
+                log.exception(f"linear codegen for node {node} raise error: {e}, fallback to origin codegen")
         # regroup snode
         for snode in node.get_nodes():
             group_fn = self._nolinear_triton_scheduling.group_fn
