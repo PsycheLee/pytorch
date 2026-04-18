@@ -18,7 +18,6 @@ import math
 import sympy
 import torch
 from torch._inductor import config, ir
-from torch.fx.immutable_collections import immutable_dict
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.codegen.common import (
     IndentedBuffer,
@@ -312,34 +311,10 @@ def flatten_groups(nums):
     return res
 
 
-@classmethod
-def create_tiling(
-        cls, pw_tiling: Sequence[sympy.Expr], reduction_tiling: Sequence[sympy.Expr]
-) -> Dict[str, sympy.Expr]:
-    """
-    Create a tiling dict from pointwise and reduction splits.
-    """
-
-    pw_tiling = flatten_groups(pw_tiling)
-    pw_prefixes = ["w", "v", "t", "z", "y", "x"][-len(pw_tiling):]
-    if len(reduction_tiling) == 0:
-        reduction_prefixes = []
-    else:
-        reduction_tiling = flatten_groups(reduction_tiling)
-        reduction_tiling = [NumelList(reduction_tiling).numels()]
-        reduction_prefixes = ["r"][: len(reduction_tiling)]
-    tiling = immutable_dict(
-        list(zip(pw_prefixes, pw_tiling))
-        + list(zip(reduction_prefixes, reduction_tiling)))
-    return tiling
-
-
 def patch_triton_scheduling():
     # need to enable this to speedup attn_cp_test
     # triton scheduling
-    TritonScheduling.group_fn = group_fn
     TritonScheduling.select_index_dtype = select_index_dtype
-    TritonScheduling.create_tiling = create_tiling
 
 
 class IterationRangesEntryNPUIndex(IterationRangesEntry):
@@ -621,6 +596,68 @@ class NPUTritonKernel(TritonKernel):
             **kwargs,
         )
 
+    @staticmethod
+    def inductor_meta_common(self):
+        inductor_meta = {
+            "backend_hash": torch.utils._triton.triton_hash_with_backend(),
+            "are_deterministic_algorithms_enabled": torch.are_deterministic_algorithms_enabled(),
+            "assert_indirect_indexing": config.assert_indirect_indexing,
+            "autotune_local_cache": config.autotune_local_cache,
+            "autotune_pointwise": config.triton.autotune_pointwise,
+            "autotune_remote_cache": config.autotune_remote_cache,
+            "force_disable_caches": config.force_disable_caches,
+            "dynamic_scale_rblock": config.dynamic_scale_rblock,
+            "max_autotune": config.max_autotune,
+            "max_autotune_pointwise": config.max_autotune_pointwise,
+            "min_split_scan_rblock": config.triton.min_split_scan_rblock,
+            "spill_threshold": config.triton.spill_threshold,
+            "store_cubin": config.triton.store_cubin,
+        }
+        if torch.version.hip is not None:
+            inductor_meta["is_hip"] = True
+        if config.is_fbcode():
+            inductor_meta["is_fbcode"] = True
+        if config.profile_bandwidth:
+            inductor_meta["profile_bandwidth"] = config.profile_bandwidth
+            inductor_meta["profile_bandwidth_regex"] = config.profile_bandwidth_regex
+            inductor_meta["profile_bandwidth_output"] = config.profile_bandwidth_output
+            inductor_meta["profile_bandwidth_with_do_bench_using_profiling"] = (
+                config.profile_bandwidth_with_do_bench_using_profiling
+            )
+        if config.coordinate_descent_tuning:
+            inductor_meta["coordinate_descent_tuning"] = (
+                config.coordinate_descent_tuning
+            )
+            inductor_meta["coordinate_descent_search_radius"] = (
+                config.coordinate_descent_search_radius
+            )
+            inductor_meta["coordinate_descent_check_all_directions"] = (
+                config.coordinate_descent_check_all_directions
+            )
+        normal_range_trees = [
+            tree for tree in self.range_trees if not tree.is_reduction
+        ]
+        reduction_range_trees = [tree for tree in self.range_trees if tree.is_reduction]
+
+        split_axis = [tree.tensor_dim for tree in normal_range_trees]
+        tiling_axis = [tree.tensor_dim for tree in normal_range_trees]
+        axis_names = [tree.prefix for tree in normal_range_trees]
+        if self.inside_reduction:
+            tiling_axis += [tree.tensor_dim for tree in reduction_range_trees]
+            axis_names += [tree.prefix for tree in reduction_range_trees]
+
+        # NPU tiling inductor meta
+        from ..config import inductor_ascend_linear_mode
+        inductor_meta["inductor_ascend_linear_mode"] = inductor_ascend_linear_mode,
+        inductor_meta["npu_kernel_type"] = "simt_only"
+        inductor_meta["split_axis"] = split_axis
+        inductor_meta["tiling_axis"] = tiling_axis
+        inductor_meta["low_dims"] = [tiling_axis[-1]]
+        inductor_meta["split_axis_dtype"] = torch.float32
+        inductor_meta["dual_reduction"] = False
+        inductor_meta["axis_names"] = axis_names
+        return inductor_meta
+
 
 class NPUTritonKernelWithLoop(NPUTritonKernel):
     def __init__(
@@ -864,48 +901,6 @@ class NPUTritonKernelWithLoop(NPUTritonKernel):
         self.post_loop_combine.clear()
         self.post_loop_store.clear()
 
-    def create_inductor_meta(self, mutated_args, optimize_mem):
-        normal_range_trees = [
-            tree for tree in self.range_trees if not tree.is_reduction
-        ]
-        reduction_range_trees = [tree for tree in self.range_trees if tree.is_reduction]
-
-        split_axis = [tree.tensor_dim for tree in normal_range_trees]
-        tiling_axis = [tree.tensor_dim for tree in normal_range_trees]
-        axis_names = [x.name for x in normal_range_trees]
-        if self.inside_reduction:
-            tiling_axis += [tree.tensor_dim for tree in reduction_range_trees]
-            axis_names += [tree.name for tree in reduction_range_trees]
-
-        inductor_meta = {
-            # Triton will not accept an OrderedSet for autotune_hints
-            "grid_type": self._get_grid_type().__name__,
-            "autotune_hints": set(self.autotune_hints),  # noqa: set_linter
-            "kernel_name": str(Placeholder.DESCRIPTIVE_NAME),
-            "mutated_arg_names": mutated_args,
-            "optimize_mem": optimize_mem,
-            "no_x_dim": self.no_x_dim,
-            "num_load": self.num_load,
-            "num_reduction": self.num_reduction,
-            "inductor_ascend_linear_mode": "no_linear_loop",
-            "npu_kernel_type": "simt_only",
-            "split_axis": split_axis,
-            "tiling_axis": tiling_axis,
-            "low_dims": [tiling_axis[-1]],
-            "split_axis_dtype": "torch.float32",
-            "dual_reduction": False,
-            **self.inductor_meta_common(),
-        }
-        if self.cooperative_reduction:
-            inductor_meta["persistent_reduction"] = self.persistent_reduction
-
-        num_gb = None
-        if config.benchmark_kernel or config.profile_bandwidth:
-            num_gb = self.estimate_kernel_num_bytes() / 1e9
-            inductor_meta["kernel_num_gb"] = num_gb
-
-        return inductor_meta
-
     def codegen_kernel(self, name=None):
         from torch._inductor.codegen.common import (
             ArgName,
@@ -1078,7 +1073,26 @@ class NPUTritonKernelWithLoop(NPUTritonKernel):
         # introduce a lot of unnecessary cpu copies.
         optimize_mem = V.graph.is_inference or V.graph.is_backward
 
-        inductor_meta = self.create_inductor_meta(mutated_args, optimize_mem)
+        inductor_meta = {
+            # Triton will not accept an OrderedSet for autotune_hints
+            "grid_type": self._get_grid_type().__name__,
+            "autotune_hints": set(self.autotune_hints),  # noqa: set_linter
+            "kernel_name": str(Placeholder.DESCRIPTIVE_NAME),
+            "mutated_arg_names": mutated_args,
+            "optimize_mem": optimize_mem,
+            "no_x_dim": self.no_x_dim,
+            "num_load": self.num_load,
+            "num_reduction": self.num_reduction,
+            **self.inductor_meta_common(),
+        }
+        if self.cooperative_reduction:
+            inductor_meta["persistent_reduction"] = self.persistent_reduction
+
+        num_gb = None
+        if config.benchmark_kernel or config.profile_bandwidth:
+            num_gb = self.estimate_kernel_num_bytes() / 1e9
+            inductor_meta["kernel_num_gb"] = num_gb
+
         triton_meta["configs"] = [config_of(signature)]
 
         # Triton compiler includes equal_to_1 args into constants even
@@ -1152,10 +1166,6 @@ class NPUTritonKernelWithLoop(NPUTritonKernel):
             code.splice(self.codegen_kernel_benchmark(num_gb))
 
         return code.getvalue()
-
-def patch_is_compatible():
-    setattr(SIMDKernel, 'is_compatible', is_compatible)
-
 
 class NPUIndexTritonKernel(TritonKernel):
     overrides = NPUTritonKernelOverrides
@@ -1490,6 +1500,8 @@ class NPUIndexTritonKernel(TritonKernel):
         split_axis = [x.sorted_order for x in self.split_axis]
         axis_names = [x.name for x in self.sorted_axis]
         split_axis_dtype = self.get_axis_dtype(self.split_axis[0]) if self.split_axis else None
+
+        from ..config import inductor_ascend_linear_mode
         inductor_meta = {
             "grid_type": self._get_grid_type().__name__,
             "autotune_hints": set(self.autotune_hints),
@@ -1510,14 +1522,14 @@ class NPUIndexTritonKernel(TritonKernel):
             "traced_graph_hash": "TRACED_GRAPH_HASH",
             "traced_graph_dir": "TRACED_GRAPH_DIR",
             "are_deterministic_algorithms_enabled": torch.are_deterministic_algorithms_enabled(),
-            "inductor_ascend_linear_mode": npu_config.inductor_ascend_linear_mode,
+            "inductor_ascend_linear_mode": inductor_ascend_linear_mode,
             **TritonKernel.inductor_meta_common()
         }
         return inductor_meta
 
     # numels sent to autotune configs
     def get_size_hints(self):
-        size_hints = []
+        size_hints = {}
         if (len(self.range_tree_nodes.values()) == 0):
             return [v for _, v in self.numels.items()]
 
@@ -1533,7 +1545,7 @@ class NPUIndexTritonKernel(TritonKernel):
             except Exception:
                 hint_val = 32
 
-            size_hints.append(hint_val)
+            size_hints[node.prefix] = hint_val
         return size_hints
 
     def add_numel_to_call_args(self, name, call_args, arg_types):
