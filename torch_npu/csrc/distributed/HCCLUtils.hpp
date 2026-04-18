@@ -18,6 +18,7 @@
     do {                                                                     \
         auto Error = err_code;                                               \
         if ((Error) != HCCL_SUCCESS) {                                       \
+            c10d_npu::tryTriggerOomSnapshotForHcclError(Error);              \
             CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(Error);              \
             if (c10_npu::option::OptionsManager::IsCompactErrorOutput()) {   \
                 std::ostringstream oss;                                      \
@@ -50,6 +51,24 @@
 #define ENABLE_HCCL_ERROR_CHECKING
 
 namespace c10d_npu {
+inline bool isHcclOomError(const int errorCode, const std::string& errMsg)
+{
+    return errorCode == 200000 || errorCode == 207001 || errorCode == 207005 || c10_npu::isCannOOM(errMsg);
+}
+
+inline void tryTriggerOomSnapshotForHcclError(const int errorCode)
+{
+    int aclErrorCode = errorCode;
+    auto errorCodePeek = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+    if (errorCodePeek != ACL_ERROR_NONE) {
+        aclErrorCode = errorCodePeek;
+    }
+    std::string deviceErrorMsg = c10_npu::getDeviceErrorMessage(aclErrorCode);
+    if (isHcclOomError(aclErrorCode, deviceErrorMsg) && c10_npu::option::OptionsManager::IsOomSnapshotEnable()) {
+        c10_npu::option::oom_observer();
+    }
+}
+
 extern HcclResult hcclGetCommAsyncError(HcclComm comm, HcclResult* asyncError);
 extern HcclResult hcclCommInitRootInfoConfig(uint32_t nRanks, const HcclRootInfo *rootInfo, uint32_t rank, HcclCommConfig* config, HcclComm *comm);
 extern HcclResult hcclCommInitClusterInfoConfig(const char *clusterInfo, uint32_t rank, HcclCommConfig *config, HcclComm *comm);
