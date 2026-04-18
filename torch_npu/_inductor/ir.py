@@ -1,28 +1,23 @@
 from typing import (
-    Any,
     Callable,
-    ClassVar,
-    Literal,
     Optional,
-    overload,
-    TYPE_CHECKING,
-    TypeVar,
-    Union,
 )
-
-from collections.abc import Sequence
-import torch
-from torch._inductor.ir import (NopKernel, SliceView, IRNode, StorageBox, FlexibleLayout, FixedLayout, NonOwningLayout, Pointwise, Reduction, log,  Scatter, ReductionHint, IRNode, sympy_product)
-from torch._inductor.codegen.common import BackendFeature
-from torch._inductor.virtualized import ops, OpsValue, V
-from torch._inductor.utils import ir_dataclass
-from torch._inductor import lowering
-from torch._inductor import config
-from sympy import Expr, Integer, Symbol
 from typing_extensions import Never
+from collections.abc import Sequence
 
+from sympy import Expr, Integer
+import torch
+from torch._inductor.ir import (NopKernel, SliceView, IRNode, StorageBox,
+                                FlexibleLayout, FixedLayout, NonOwningLayout,
+                                Pointwise, Reduction, log, Scatter,
+                                ReductionHint, IRNode, sympy_product)
+from torch._inductor.codegen.common import BackendFeature
+from torch._inductor.virtualized import ops, V
+from torch._inductor.utils import ir_dataclass
+from torch._inductor import config
 from torch.utils._sympy.functions import Identity
-from torch_npu._inductor import npu_config
+
+from . import config as npu_config
 
 
 def patch_fallback_kernel_codegen():
@@ -284,5 +279,5 @@ def num_splits(
         return ReductionHint.INNER, split
     return ReductionHint.DEFAULT, 1
 
-def patch_lowering_ir():
+def patch_num_splits():
     Reduction.num_splits = num_splits
