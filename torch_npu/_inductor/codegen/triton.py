@@ -337,9 +337,7 @@ def create_tiling(
 def patch_triton_scheduling():
     # need to enable this to speedup attn_cp_test
     # triton scheduling
-    TritonScheduling.group_fn = group_fn
     TritonScheduling.select_index_dtype = select_index_dtype
-    TritonScheduling.create_tiling = create_tiling
 
 
 class IterationRangesEntryNPUIndex(IterationRangesEntry):
@@ -1152,10 +1150,6 @@ class NPUTritonKernelWithLoop(NPUTritonKernel):
             code.splice(self.codegen_kernel_benchmark(num_gb))
 
         return code.getvalue()
-
-def patch_is_compatible():
-    setattr(SIMDKernel, 'is_compatible', is_compatible)
-
 
 class NPUIndexTritonKernel(TritonKernel):
     overrides = NPUTritonKernelOverrides

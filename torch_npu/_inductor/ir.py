@@ -284,5 +284,5 @@ def num_splits(
         return ReductionHint.INNER, split
     return ReductionHint.DEFAULT, 1
 
-def patch_lowering_ir():
+def patch_num_splits():
     Reduction.num_splits = num_splits

@@ -1285,26 +1285,6 @@ def generate_indirect_replacements(self):
         self.indirect_replacements[indirect_var_symbol] = origin_index
 
 
-def patch_loopbody():
-    origin_loopbody_call = LoopBody.__call__
-
-    # select tiling axis, recover missing dimensions,
-    def loopbody__call__(self, *indices):
-        if V.kernel is not None and not isinstance(V.kernel, NPUIndexTritonKernel):
-            return origin_loopbody_call(self, *indices)
-        if self.indexing is None:
-            generate_body_indexing(self, indices)
-        result = self.root_block()
-        self.indexing = None
-        return result
-    LoopBody.__call__ = loopbody__call__
-    setattr(LoopBody, 'transform_dims_in_indexing', transform_dims_in_indexing)
-    setattr(LoopBody, 'substituted_dims_in_indexing', substituted_dims_in_indexing)
-    setattr(LoopBody, 'generate_indirect_replacements', generate_indirect_replacements)
-    setattr(LoopBody, 'generate_masked_indexing', generate_masked_indexing)
-    setattr(LoopBody, 'substitube_indirect_index', substitube_indirect_index)
-
-
 def loop_body_block_index_select(self, name: str, index: sympy.Expr, indirect_var, set_indirect, bound, index_select_type):
     index = self._simplify(index)
     index = self._add_index(index, MemoryUsageType.LOAD, buffer_name=name)
@@ -1360,11 +1340,19 @@ def loop_body_block_cat_store(self, dst, src, size, store_offset_index, output_b
 def simplify_indexing_cat_store(self, dst, src, size, store_offset_index, output_buffer_index):
     return self._inner.cat_store(dst, src, size, self._simplify(store_offset_index), self._simplify(output_buffer_index))
 
-def patch_num_split():
-    Reduction.num_splits = num_splits
-
 def patch_loop_body():
     # todo: move patch function to loop_body.py
+    origin_loopbody_call = LoopBody.__call__
+
+    # select tiling axis, recover missing dimensions,
+    def loopbody__call__(self, *indices):
+        if V.kernel is not None and not isinstance(V.kernel, NPUIndexTritonKernel):
+            return origin_loopbody_call(self, *indices)
+        if self.indexing is None:
+            generate_body_indexing(self, indices)
+        result = self.root_block()
+        self.indexing = None
+        return result
     LoopBody.__call__ = loopbody__call__
 
     setattr(LoopBody, 'transform_dims_in_indexing', transform_dims_in_indexing)
