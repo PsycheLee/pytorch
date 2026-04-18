@@ -107,3 +107,4 @@ def _dynamo_dist_per_rank_init(rank, world_size, init_pg_=True):
         torch._dynamo.utils.counters.clear()
         if init_pg_:
             dist.destroy_process_group()
+# ci test
