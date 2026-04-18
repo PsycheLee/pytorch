@@ -21,8 +21,10 @@ class NPUDeviceOpOverrides(DeviceOpOverrides):
         return "torch.npu.synchronize()"
 
     def device_guard(self, device_idx: int) -> str:
-        """Context manager for device setting."""
-        return f"torch.npu.utils.device({device_idx})"
+        """Context manager for device setting using the standard DeviceGuard."""
+        # Use the standard DeviceGuard from torch._dynamo.device_interface
+        # which works with the NpuInterface registered in torch_npu
+        return f"torch._dynamo.device_interface.DeviceGuard(torch._dynamo.device_interface.get_interface_for_device('npu'), {device_idx})"
 
     def cpp_device_guard(self) -> str:
         """C++ device guard class."""
