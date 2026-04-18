@@ -66,9 +66,30 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
                 V.graph.device_ops.import_get_raw_stream_as("get_raw_stream")
             )
 
+    def _resolve_precomputed_symbols(self, expr):
+        """Replace precomputed symbols (ps0, ps1, etc.) with their original expressions.
+        
+        This prevents "name 'ps0' is not defined" errors when the generated code
+        contains precomputed size expressions that weren't properly declared.
+        """
+        if not isinstance(expr, sympy.Basic):
+            return expr
+        
+        # Check if expr contains precomputed symbols (ps0, ps1, etc.)
+        if not any(
+            hasattr(s, 'name') and s.name.startswith('ps') 
+            for s in expr.free_symbols
+        ):
+            return expr
+        
+        # Replace precomputed symbols with their original expressions
+        inv_replacements = V.graph.sizevars.inv_precomputed_replacements
+        return expr.xreplace(inv_replacements)
+
     # generate numel expr for range_tree_node
     def generate_node_numel_expr(self, kernel_name: str, node, numel_expr):
         expr = f"{kernel_name}_{node.name}_numel"
+        numel_expr = self._resolve_precomputed_symbols(numel_expr)
         if (expr, V.graph) not in self.kernel_numel_expr:
             # declare expr once in each graph (scope)
             self.kernel_numel_expr.add((expr, V.graph))
