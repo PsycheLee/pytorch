@@ -51,7 +51,11 @@ from torch._inductor.runtime.triton_heuristics import (
     config_to_dict,
     config_from_dict,
     FixedGrid,
-    PrecomputedGrid
+    PrecomputedGrid,
+    Grid1D,
+    Grid2D,
+    Grid2DWithYZOverflow,
+    Grid3D
 )
 # used for wrapper codegen, do not remove this
 from torch._inductor.runtime.triton_heuristics import ( # noqa: F401
@@ -222,9 +226,9 @@ class GridNpu(GridExpr):
 
 def is_namedtuple_isinstance(obj):
     return (
-        isinstance(obj, tuple) and 
-        hasattr(obj, '_fields') and 
-        hasattr(obj, '_asdict') and 
+        isinstance(obj, tuple) and
+        hasattr(obj, '_fields') and
+        hasattr(obj, '_asdict') and
         callable(getattr(obj, '_asdict'))
     )
 
@@ -514,15 +518,16 @@ class NPUCachingAutotuner(CachingAutotuner):
             for i in self.fn.constexprs:
                 arg_name = self.fn.arg_names[i]
                 if arg_name not in compile_meta["constants"] and (
-                    arg_name == "num_warps" or arg_name == "num_stages"
-                ):
-                    compile_meta["constants"][arg_name] = getattr(cfg, arg_name)
+                        arg_name == "num_warps" or arg_name == "num_stages"):
+                    compile_meta["constants"][arg_name] = getattr(
+                        cfg, arg_name)
 
             compile_meta["num_warps"] = cfg.num_warps
             compile_meta["num_stages"] = cfg.num_stages
 
             if not ASTSource:
-                raise RuntimeError("Installed triton version too old, please upgrade")
+                raise RuntimeError(
+                    "Installed triton version too old, please upgrade")
 
             compile_configs = [compile_meta.get("configs", None)]
             src = ASTSource(
@@ -545,7 +550,8 @@ class NPUCachingAutotuner(CachingAutotuner):
                 context = ir.context()
                 ir.load_dialects(context)
                 ascend_ir.load_dialects(context)
-                ttir_module = ast_to_ttir(self.fn, src, context, options, {}, {})
+                ttir_module = ast_to_ttir(self.fn, src, context, options, {},
+                                          {})
                 log.debug(
                     "Triton precompile success: %s\n%s\nmodule: %s",
                     self.inductor_meta.get("kernel_name", "triton_"),
@@ -631,7 +637,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         compile_meta["num_warps"] = cfg.num_warps
         compile_meta["num_stages"] = cfg.num_stages
         compile_meta["debug"] = (
-            os.getenv("INDUCTOR_ASCEND_DEBUG", 'false').lower() in ('true', '1') 
+            os.getenv("INDUCTOR_ASCEND_DEBUG", 'false').lower() in ('true', '1')
             and self.inductor_meta.get("assert_indirect_indexing", True)
             and not self.inductor_meta.get("is_hip", False)
         )
@@ -1057,7 +1063,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             if config.triton.cudagraphs:
                 raise RuntimeError(
                     "Accuracy checking tool (INDUCTOR_ASCEND_CHECK_ACCURACY=1) is not compatible with aclgraph.\n"
- 	                 "Please set torch._inductor.config.triton.cudagraphs = False before using accuracy checking tool."
+                   "Please set torch._inductor.config.triton.cudagraphs = False before using accuracy checking tool."
                 )
             _ = self.data_dump(*args)
 
@@ -1086,9 +1092,9 @@ class NPUCachingAutotuner(CachingAutotuner):
                     # 关键：我们只拦截那些明确标识为 0 的标量
                     # 如果发现任何一个 numel 参数为 0，基本可以确定该 kernel 不应启动
                     if not isinstance(arg, (bool, torch.Tensor)) and val == 0:
-                         return
+                        return
                     if hasattr(arg, 'item') and arg.ndim == 0 and val == 0:
-                         return
+                        return
                 except:
                     continue
 
@@ -1358,7 +1364,7 @@ def brutal_prune_tiling_configs_if_fast_run(configs, inductor_meta) -> List[Conf
         max_num = int(max_num_str)
     except ValueError:
         max_num = -1
-    
+
     if max_num > 0 and len(configs) > max_num:
         configs = configs[-1 * max_num:]
         logging.debug("[%s], prune tiling configs to [%s]",
@@ -1437,11 +1443,11 @@ def triton_config_npu_index(
     logging.debug("[%s], generate candidate tiling count: [%s]",
                 inductor_meta["kernel_name"],
                 len(configs))
-    
+
     # if fast run, we prune the configs to the last max_num configs
     configs = brutal_prune_tiling_configs_if_fast_run(configs, inductor_meta)
     return configs
-    
+
 
 from torch._inductor.runtime.triton_heuristics import (
     prefix_is_reduction,
@@ -1588,23 +1594,29 @@ def pointwise(
         "inductor_ascend_linear_mode", "no_linear"
     )
     if inductor_ascend_linear_mode == "no_linear":
-        from torch._inductor.runtime import triton_heuristics
-        return triton_heuristics.pointwise(
-            size_hints,
-            triton_meta,
-            tile_hint=tile_hint,
-            filename=filename,
-            min_elem_per_thread=min_elem_per_thread,
-            inductor_meta=inductor_meta,
-        )
+        inductor_meta["npu_kernel_type"] = "simt_only"
+        configs = triton_config_npu_index(size_hints, inductor_meta, triton_meta)
+        for tiling_cfg in configs:
+            tiling_kwargs = copy.deepcopy(tiling_cfg.kwargs)
+            for tiling, tling_value in enumerate(tiling_kwargs):
+                if tiling.endwith("SUB"):
+                    tiling_cfg.kwargs[tiling.rstrip("_SUB")] = tling_value
+        # TODO: whether use gpu configs
+        # from torch._inductor.runtime import triton_heuristics
+        # return triton_heuristics.pointwise(
+        #     size_hints,
+        #     triton_meta,
+        #     tile_hint=tile_hint,
+        #     filename=filename,
+        #     min_elem_per_thread=min_elem_per_thread,
+        #     inductor_meta=inductor_meta,
+        # )
     else:
-        triton_config_with_settings = functools.partial(
-            triton_config_npu_index, triton_meta=triton_meta
-        )
+        configs = triton_config_npu_index(size_hints, inductor_meta, triton_meta)
 
     return cached_autotune(
         size_hints,
-        triton_config_with_settings(size_hints, inductor_meta=inductor_meta),
+        [*configs],
         triton_meta=triton_meta,
         inductor_meta=inductor_meta,
         heuristic_type=HeuristicType.POINTWISE,
@@ -1735,7 +1747,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
         stream = device_interface.get_raw_stream(device_interface.current_device())
         kernel_call_fn = kernel_call(launcher)
         tilling_kernel_list.append(kernel_call_fn)
-        
+
         # Make sure single tiling run success
         try:
             kernel_call_fn()
