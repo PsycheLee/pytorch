@@ -1,5 +1,4 @@
 from __future__ import annotations
-
 from typing import Sequence, Union, TYPE_CHECKING
 
 import torch
@@ -11,9 +10,9 @@ from torch._inductor.scheduler import (
     SchedulerNode,
 )
 
-from ..autotune_process import FusedCATLASSBenchmarkRequest
 from .catlass.catlass_scheduling import CATLASSScheduling
 from .scheduling import NPUTritonScheduling, NPUTritonSchedulingNoLinear
+from ..autotune_process import FusedCATLASSBenchmarkRequest
 from ..config import log, inductor_ascend_linear_mode
 
 if TYPE_CHECKING:
