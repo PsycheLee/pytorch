@@ -651,6 +651,41 @@ def _patch_model_20():
     patch_remove_ops_from_generate_list(["aten.cat", "aten.full"])
 
 
+@register_patch("BartForCausalLM")
+def _patch_model_22():
+    try:
+        import torch
+        from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
+        
+        ops_to_add = [
+            torch.ops.aten.native_layer_norm,
+            torch.ops.aten.native_layer_norm_backward,
+        ]
+        
+        if hasattr(anir_config, 'decomps_to_exclude_npu') and isinstance(anir_config.decomps_to_exclude_npu, list):
+            for op in ops_to_add:
+                if op not in anir_config.decomps_to_exclude_npu:
+                    anir_config.decomps_to_exclude_npu.append(op)
+    except Exception as e:
+        log.warning(f"import config failed for BartForCausalLM patch: {e}")
+
+
+@register_patch("T5ForConditionalGeneration")
+def _patch_model_21():
+    try:
+        from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
+        
+        if isinstance(anir_config.force_fallback_kernel_names, dict):
+            anir_config.force_fallback_kernel_names['mlir_fused_add_lt_neg_where_13'] = True
+        elif isinstance(anir_config.force_fallback_kernel_names, set):
+            anir_config.force_fallback_kernel_names.add('mlir_fused_add_lt_neg_where_13')
+        elif isinstance(anir_config.force_fallback_kernel_names, list):
+            anir_config.force_fallback_kernel_names.append('mlir_fused_add_lt_neg_where_13')
+        else:
+            anir_config.force_fallback_kernel_names = {'mlir_fused_add_lt_neg_where_13'}
+    except ImportError:
+        log.warning("import config failed for T5ForConditionalGeneration patch")
+
 
 def patch_model(model_name):
     if model_name not in _patch_table.keys():

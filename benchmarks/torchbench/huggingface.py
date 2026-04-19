@@ -441,6 +441,9 @@ def rand_int_tensor(device, low, high, shape):
 EXTRA_MODELS = {
 }
 
+NPU_REQUIRE_LEARNING_RATE = {
+    "T5ForConditionalGeneration",
+}
 
 class HuggingfaceRunner(BenchmarkRunner):
     def __init__(self):
@@ -563,6 +566,8 @@ class HuggingfaceRunner(BenchmarkRunner):
             learning_rate = 1e-2
         if is_training and current_device == "npu":
             learning_rate = 1e-2
+        if is_training and name in NPU_REQUIRE_LEARNING_RATE:
+            learning_rate = 1e-3
         return learning_rate
 
     def get_tolerance_and_cosine_flag(self, is_training, current_device, name):
