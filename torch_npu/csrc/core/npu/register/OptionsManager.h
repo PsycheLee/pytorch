@@ -66,18 +66,6 @@ static std::unordered_map<int32_t, std::string> getLaunchBlockingMode()
     return launchBlockingMode;
 }
 
-static std::unordered_map<int32_t, std::string> getAsyncErrorHandlingMode()
-{
-    std::unordered_map<int32_t, std::string> asyncErrorHandlingMode = {{0, "NoHandling"}, {1, "TearDown"}, {2, "CleanUpOnly"}, {3, "SkipCleanUp"}};
-    return asyncErrorHandlingMode;
-}
-
-static std::unordered_map<int32_t, std::string> getDesyncDebugMode()
-{
-    std::unordered_map<int32_t, std::string> desyncDebugMode = {{0, "close"}, {1, "open"}};
-    return desyncDebugMode;
-}
-
 static std::unordered_map<int32_t, std::string> getLogLevelMode()
 {
     std::unordered_map<int32_t, std::string> logLevelMode = {{0, "debug"}, {1, "info"}, {2, "warning"}, {3, "error"}, {4, "null"}};
@@ -102,6 +90,26 @@ static std::unordered_map<int32_t, std::string> getAclOpInitMode()
     return aclOpInitMode;
 }
 
+static std::unordered_map<int32_t, std::string> getAsyncErrorHandlingMode()
+{
+    std::unordered_map<int32_t, std::string> asyncErrorHandlingMode = {
+        {0, "NoHandling"},
+        {1, "TearDown"},
+        {2, "CleanUpOnly"},
+        {3, "SkipCleanUp"}
+    };
+    return asyncErrorHandlingMode;
+}
+
+static std::unordered_map<int32_t, std::string> getDesyncDebugMode()
+{
+    std::unordered_map<int32_t, std::string> desyncDebugMode = {
+        {0, "close"},
+        {1, "open"}
+    };
+    return desyncDebugMode;
+}
+
 class OptionsManager {
 public:
     static bool IsHcclZeroCopyEnable();
@@ -110,6 +118,8 @@ public:
     static bool CheckInfNanModeEnable();
     static bool CheckInfNanModeForceDisable();
     static bool CheckBlockingEnable();
+    static uint32_t CheckUseHcclAsyncErrorHandleEnable();
+    static uint32_t CheckUseDesyncDebugEnable();
     static bool CheckCombinedOptimizerEnable();
     static bool CheckTriCombinedOptimizerEnable();
     static bool CheckAclDumpDateEnable();
@@ -119,8 +129,6 @@ public:
     static std::string CheckDisableDynamicPath();
     static int32_t GetACLExecTimeout();
     static int32_t GetACLDeviceSyncTimeout();
-    static uint32_t CheckUseHcclAsyncErrorHandleEnable();
-    static uint32_t CheckUseDesyncDebugEnable();
     C10_NPU_API static bool isACLGlobalLogOn(aclLogLevel level);
     static int64_t GetRankId();
     static char *GetNslbPath();
