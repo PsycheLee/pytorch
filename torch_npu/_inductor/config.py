@@ -237,5 +237,6 @@ if "TORCHNPU_PRECOMPILE_THREADS" in os.environ:
 
 lowering_axis_count = None
 
-def disable_comprehensive_padding():
-    torch._inductor.config.comprehensive_padding = False
+torch._inductor.config.comprehensive_padding = (
+    os.environ.get("TORCHINDUCTOR_COMPREHENSIVE_PADDING", "0").lower() in ("1", "true", "yes")
+)
