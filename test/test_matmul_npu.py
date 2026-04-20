@@ -18,14 +18,6 @@ from torch.quantization._quantized_conversions import (
 )
 
 from torch.testing import make_tensor
-from torch.testing._internal.common_cuda import (
-    SM53OrLater,
-    SM89OrLater,
-    SM90OrLater,
-    _get_torch_cuda_version,
-    PLATFORM_SUPPORTS_FP8,
-    PLATFORM_SUPPORTS_MX_GEMM
-)
 import torch_npu
 import torch_npu.testing
 from torch.testing._internal.common_device_type import (
@@ -49,7 +41,11 @@ from torch.testing._internal.common_utils import (
     TestCase,
 )
 from torch_npu.contrib import transfer_to_npu
-
+SM53OrLater = True
+SM89OrLater = True
+SM90OrLater = True
+PLATFORM_SUPPORTS_FP8 =True
+PLATFORM_SUPPORTS_MX_GEMM = True
 _IS_SM8X = False
 # if TEST_CUDA:
 #     _IS_SM8X = torch.cuda.get_device_capability(0)[0] == 8
@@ -1286,9 +1282,6 @@ class TestFP8MatmulCuda(TestCase):
 class TestMixedDtypesLinearCuda(TestCase):
     @dtypes(torch.float16, torch.bfloat16)
     def test_mixed_dtypes_linear(self, dtype: torch.dtype, device: str = "cuda"):
-        version = _get_torch_cuda_version()
-        if version < (11, 8):
-            self.skipTest("_mixed_dtypes_linear only compiled for CUDA 11.8+")
 
         def run_test(
             batch_shape,
