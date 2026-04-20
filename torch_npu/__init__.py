@@ -14,6 +14,8 @@ from functools import wraps
 ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
 os.environ["TORCH_WARM_POOL"] = "0"
+os.environ["TORCHINDUCTOR_COMPREHENSIVE_PADDING"] = "0"
+os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
 
 import torch
 from torch.distributed.fsdp import sharded_grad_scaler
