@@ -1,4 +1,4 @@
-# HCCL\_DESYNC\_DEBUG
+# TORCH\_HCCL\_DESYNC\_DEBUG
 
 ## 功能描述
 
@@ -9,6 +9,8 @@
 
 默认值：0。
 
+兼容旧名：`HCCL_DESYNC_DEBUG`（仅为向后兼容，建议使用新名称）
+
 > [!NOTE]  
 >
 > - 当前版本，仅打印超时分析结果，不会终止进程。
@@ -17,12 +19,12 @@
 ## 配置示例
 
 ```bash
-export HCCL_DESYNC_DEBUG=1
+export TORCH_HCCL_DESYNC_DEBUG=1
 ```
 
 ## 使用约束
 
-PyTorch版本为1.11.0时，此环境变量需要与[HCCL\_ASYNC\_ERROR\_HANDLING](HCCL_ASYNC_ERROR_HANDLING.md)同时使用，即若HCCL\_DESYNC\_DEBUG配置为1，HCCL\_ASYNC\_ERROR\_HANDLING需要同步配置为1。
+PyTorch版本为1.11.0时，此环境变量需要与[TORCH\_HCCL\_ASYNC\_ERROR\_HANDLING](TORCH_HCCL_ASYNC_ERROR_HANDLING.md)同时使用，即若TORCH\_HCCL\_DESYNC\_DEBUG配置为1，TORCH\_HCCL\_ASYNC\_ERROR\_HANDLING需要同步配置为1。
 
 ## 支持的型号
 
