@@ -8,6 +8,7 @@ prims = torch.ops.prims
 
 GENERATE_LIST = [
     prims.iota,
+    prims.device_put,
     aten.full,
     aten.mul,
     aten.add,
