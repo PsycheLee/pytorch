@@ -9,6 +9,7 @@
 #include <sys/prctl.h>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <mutex>
 
 namespace c10_npu {
@@ -20,6 +21,7 @@ static bool start_main_thread_bind = false;
 static std::mutex core_map_mutex;
 static bool lazy_bind = true;
 static bool force_bind = false;
+static std::unordered_set<int> user_configured_devices;
 
 using ThreadCoreMap = std::unordered_map<ThreadType, CoreIdRange>;
 
@@ -142,6 +144,7 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdRange> &ranges)
                                 CoreId start = static_cast<CoreId>(std::stoi(startStr));
                                 CoreId end = static_cast<CoreId>(std::stoi(endStr));
                                 ranges[device_id] = {start, end};
+                                user_configured_devices.insert(device_id);
                             } else {
                                 ASCEND_LOGW("core range is %s-%s, should be all digits", startStr.c_str(), endStr.c_str());
                             }
@@ -149,6 +152,7 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdRange> &ranges)
                             if (isAllDigits(value)) {
                                 CoreId singleCore = static_cast<CoreId>(std::stoi(value));
                                 ranges[device_id] = {singleCore, singleCore};
+                                user_configured_devices.insert(device_id);
                             } else {
                                 ASCEND_LOGW("core range is string : %s, should be all digits", value.c_str());
                             }
@@ -199,11 +203,28 @@ bool getThreadAffinityInfo()
 
     std::vector<unsigned int> requested_cores;
     std::vector<unsigned int> conflicting_cores;
-    for (auto &range : device_ranges) {
+
+    // Only check devices explicitly configured by the user.
+    // Default ranges for unconfigured devices should not trigger conflict detection,
+    // as they are auto-calculated and may exceed the process affinity mask
+    // (e.g., in taskset/cgroup restricted environments).
+    auto check_range = [&](const CoreIdRange &range) {
         for (unsigned int i = range.start; i <= range.end; i++) {
             requested_cores.push_back(i);
             if (!CPU_ISSET(i, &mask)) {
                 conflicting_cores.push_back(i);
+            }
+        }
+    };
+
+    if (user_configured_devices.empty()) {
+        for (auto &range : device_ranges) {
+            check_range(range);
+        }
+    } else {
+        for (auto dev_id : user_configured_devices) {
+            if (dev_id >= 0 && dev_id < static_cast<int>(device_ranges.size())) {
+                check_range(device_ranges[dev_id]);
             }
         }
     }
