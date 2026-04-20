@@ -8,6 +8,7 @@ Add validation cases for torch.fx.Tracer/Transformer APIs on NPU:
    - torch.fx.Tracer.keys
    - torch.fx.Tracer.proxy
    - torch.fx.Tracer.to_bool
+   - torch.fx.Transformer.call_function
    - torch.fx.Transformer.call_module
    - torch.fx.Transformer.get_attr
    - torch.fx.Transformer.placeholder
@@ -152,6 +153,26 @@ class TestTracerToBool(TestCase):
 
         # 验证to_bool抛出TraceError（控制流边界标识）
         self.assertRaises(TraceError, tracer.to_bool, proxy)
+
+
+class TestTransformerCallFunction(TestCase):
+    """Test torch.fx.Transformer.call_function method."""
+
+    def test_call_function(self):
+        """验证Transformer对call_function节点的处理能力"""
+        # 定义使用torch函数的Module
+        class MyModule(torch.nn.Module):
+            def forward(self, x):
+                return torch.relu(x)
+
+        # 符号追踪并转换
+        gm = symbolic_trace(MyModule())
+        transformed = Transformer(gm).transform()
+
+        # 验证转换后输出形状一致
+        input = torch.randn(4, 4)
+        result = transformed(input)
+        self.assertEqual(result.shape, input.shape)
 
 
 class TestTransformerCallModule(TestCase):
