@@ -35,6 +35,21 @@ logger = logging.getLogger(__name__)
 
 model_name = 'GLM4-9B'
 
+class CustomTrainer(Trainer):
+    def compute_loss(
+        self,
+        model: nn.Module,
+        inputs: Dict[str, Union[torch.Tensor, Any]],
+        return_outputs: bool = False,
+        num_items_in_batch: Optional[torch.Tensor] = None, 
+    ):
+        return super().compute_loss(
+            model=model,
+            inputs=inputs,
+            return_outputs=return_outputs,
+            num_items_in_batch=None 
+        )
+
 class GLM4Trainer:
     def __init__(self, args):
         self.args = args
@@ -252,7 +267,7 @@ class GLM4Trainer:
 
         timing_callback = TimingCallback(prof, mod) 
         
-        trainer = Trainer(
+        trainer = CustomTrainer(
             model=self.model,
             args=training_args,
             train_dataset=train_dataset,
