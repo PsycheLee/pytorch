@@ -7,6 +7,49 @@ aten = torch.ops.aten
 prims = torch.ops.prims
 quantized = torch.ops.quantized
 
+decomps_to_exclude_npu = [
+    aten._batch_norm_no_update,
+    aten._batch_norm_with_update,
+    aten._batch_norm_with_update_functional,
+    aten._log_softmax,
+    aten._log_softmax_backward_data,
+    aten._softmax,
+    aten._softmax_backward_data,
+    aten.batch_norm_backward,
+    aten.convolution_backward,
+    aten.embedding,
+    aten.embedding_backward,
+    aten.embedding_dense_backward,
+    aten.gelu.default,
+    aten.gelu_backward.default,
+    aten.grid_sampler_2d,
+    aten.grid_sampler_2d_backward,
+    aten.linalg_vector_norm,
+    aten.max_pool2d_with_indices,
+    aten.max_pool2d_with_indices_backward,
+    aten.native_batch_norm,
+    aten.native_group_norm,
+    aten.native_layer_norm,
+    aten.nll_loss2d_backward,
+    aten.nll_loss2d_forward,
+    aten.nll_loss_backward,
+    aten.nll_loss_forward,
+    aten.reflection_pad2d,
+    aten.reflection_pad2d_backward,
+    aten.rms_norm,
+    aten.slice.Tensor,
+    aten.triu,
+    aten.upsample_bilinear2d,
+    aten.upsample_bilinear2d_backward,
+    aten.upsample_nearest1d,
+    aten.upsample_nearest1d_backward,
+    aten.upsample_nearest2d,
+    aten.upsample_nearest2d_backward,
+    aten.upsample_nearest3d,
+    aten.upsample_nearest3d_backward,
+    torch.ops.npu.npu_rotary_mul,
+    torch.ops.npu.npu_rotary_mul_backward,
+]
 
 def matmul_backward(grad, self, other, mask):
     dim_self = self.dim()
@@ -122,5 +165,6 @@ def fma(a, b, c):
 
 
 def patch_decomp():
+    remove_decompositions(inductor_decomp.decompositions, decomps_to_exclude_npu)
     inductor_decomp.register_decomposition([aten.matmul_backward.default])(matmul_backward)
     inductor_decomp.register_decomposition([prims.fma.default])(fma)
