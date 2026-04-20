@@ -14,6 +14,9 @@ enum class LoggingLevel {
     CRITICAL = 50
 };
 
+// logging level count
+static const int LOGGING_LEVEL_COUNT = 5;
+
 class Logger {
 public:
     Logger() = default;
@@ -45,32 +48,40 @@ private:
 
 } // namespace npu_logging
 
-// public macros for logging normal message
+// public macros for logging normal message, use glog format style, ']' means the end of log prefix
 #define TORCH_NPU_LOGD(module, format, ...)                                     \
     do {                                                                        \
         if (module->getAllowLevel() <= npu_logging::LoggingLevel::DEBUG) {      \
-            module->debug(format, ##__VA_ARGS__);                               \
+            module->debug("%s:%d] "#format,  __FILE__, __LINE__, ##__VA_ARGS__); \
         }                                                                       \
     } while (0);
 
 #define TORCH_NPU_LOGI(module, format, ...)                                     \
     do {                                                                        \
         if (module->getAllowLevel() <= npu_logging::LoggingLevel::INFO) {       \
-            module->info(format, ##__VA_ARGS__);                                \
+            module->info("%s:%d] "#format,  __FILE__, __LINE__, ##__VA_ARGS__); \
         }                                                                       \
     } while (0);
 
 #define TORCH_NPU_LOGW(module, format, ...)                                     \
     do {                                                                        \
         if (module->getAllowLevel() <= npu_logging::LoggingLevel::WARNING) {    \
-            module->warn(format, ##__VA_ARGS__);                                \
+            module->warn("%s:%d] "#format,  __FILE__, __LINE__, ##__VA_ARGS__); \
         }                                                                       \
     } while (0);
 
 #define TORCH_NPU_LOGE(module, format, ...)                                     \
     do {                                                                        \
         if (module->getAllowLevel() <= npu_logging::LoggingLevel::ERROR) {      \
-            module->error(format, ##__VA_ARGS__);                               \
+            module->error("%s:%d] "#format,  __FILE__, __LINE__, ##__VA_ARGS__); \
+        }                                                                       \
+    } while (0);
+
+// public macros for logging long message
+#define TORCH_NPU_LOGIL(module, format, ...)                                    \
+    do {                                                                        \
+        if (module->getAllowLevel() <= npu_logging::LoggingLevel::INFO) {       \
+            module->long_info("%s:%d] "#format,  __FILE__, __LINE__, ##__VA_ARGS__); \
         }                                                                       \
     } while (0);
 
