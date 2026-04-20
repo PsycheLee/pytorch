@@ -220,28 +220,6 @@ int32_t OptionsManager::GetACLDeviceSyncTimeout()
     return static_cast<int32_t>(timeout);
 }
 
-uint32_t OptionsManager::CheckUseHcclAsyncErrorHandleEnable()
-{
-    char* asyncErrorHandling_val = get_and_log_env("HCCL_ASYNC_ERROR_HANDLING");
-    int64_t asyncErrorHandlingFlag =
-        (asyncErrorHandling_val != nullptr) ? strtol(asyncErrorHandling_val, nullptr, 10) : 1;
-    std::unordered_map<int32_t, std::string> asyncErrorHandlingMode = getAsyncErrorHandlingMode();
-    if (asyncErrorHandlingMode.find(asyncErrorHandlingFlag) == asyncErrorHandlingMode.end()) {
-        TORCH_CHECK(false, "HCCL_ASYNC_ERROR_HANDLING should be 0,1,2,3.", PTA_ERROR(ErrCode::VALUE));
-    }
-    return static_cast<uint32_t>(asyncErrorHandlingFlag);
-}
-
-uint32_t OptionsManager::CheckUseDesyncDebugEnable()
-{
-    char* desyncDebug_val = get_and_log_env("HCCL_DESYNC_DEBUG");
-    int64_t desyncDebugFlag = (desyncDebug_val != nullptr) ? strtol(desyncDebug_val, nullptr, 10) : 0;
-    std::unordered_map<int32_t, std::string> desyncDebugMode = getDesyncDebugMode();
-    if (desyncDebugMode.find(desyncDebugFlag) == desyncDebugMode.end()) {
-        TORCH_CHECK(false, "HCCL_DESYNC_DEBUG should be 0 or 1.", PTA_ERROR(ErrCode::VALUE));
-    }
-    return static_cast<uint32_t>(desyncDebugFlag);
-}
 
 bool OptionsManager::isACLGlobalLogOn(aclLogLevel level)
 {
