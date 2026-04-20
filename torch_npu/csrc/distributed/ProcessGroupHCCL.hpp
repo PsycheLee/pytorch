@@ -62,12 +62,17 @@ constexpr const char* HCCL_BACKEND_NAME = "hccl";
 constexpr const char* EXCEPTION_DUMP = "exception_dump";
 
 // Environment variable which controls whether or not we perform Async Error
-// Handling with HCCL.
-constexpr const char* HCCL_ASYNC_ERROR_HANDLING = "HCCL_ASYNC_ERROR_HANDLING";
+// Handling with HCCL. Supports both new TORCH_ prefixed name and legacy name.
+static std::vector<std::string> TORCH_HCCL_ASYNC_ERROR_HANDLING = {
+    "TORCH_HCCL_ASYNC_ERROR_HANDLING",
+    "HCCL_ASYNC_ERROR_HANDLING"};
 
 // Environment Variable to control whether Desync Debug is enabled.
-// This variable must be set together with HCCL_ASYNC_ERROR_HANDLING.
-constexpr const char* HCCL_DESYNC_DEBUG = "HCCL_DESYNC_DEBUG";
+// This variable must be set together with TORCH_HCCL_ASYNC_ERROR_HANDLING.
+// Supports both new TORCH_ prefixed name and legacy name.
+static std::vector<std::string> TORCH_HCCL_DESYNC_DEBUG = {
+    "TORCH_HCCL_DESYNC_DEBUG",
+    "HCCL_DESYNC_DEBUG"};
 
 constexpr const int DEFAULT_TIMEOUT = 30 * 60 * 1000;
 
@@ -112,12 +117,12 @@ static std::vector<std::string> TORCH_HCCL_HIGH_PRIORITY = {
 // A struct to hold the latest status of the process group.
 struct ProcessGroupStatus {
     // the sequential number of the last collective enqueued into workMetaList_
-    // This is useful for indentifying a rank that has not join a collective
+    // This is useful for identifying a rank that has not join a collective
     // initialized to be -1 to indicate no collective has been enqueued
     int64_t lastEnqueuedSeq{-1};
     // the sequential number of the last collective started as the kernel
     int64_t lastStartedSeq{-1};
-    // the sequential number of the last colletive completed marked by
+    // the sequential number of the last collective completed marked by
     // the watchdog thread
     // initialized to be -1 to indicate no collective has been completed
     int64_t lastCompletedSeq{-1};
@@ -256,7 +261,7 @@ enum class WatchdogStatus {
 // specifically, each HCCL call is scheduled on a separate runtime stream that
 // is different from the current runtime stream. This is for the purpose of
 // achieving potentially concurrency and better performance. As a result,
-// it is the callers' responsibilty to make sure that the runtime stream their
+// it is the callers' responsibility to make sure that the runtime stream their
 // code works on needs to wait for the HCCL operation from
 // this class.
 //
@@ -1018,7 +1023,7 @@ protected:
     std::atomic<bool> collectiveDebugInfoMode_;
 
     // This is the signal from watchdog threads to indicate whether the monitor
-    // thread should dump. Making it static so that it is accessiable from all the
+    // thread should dump. Making it static so that it is accessible from all the
     // PGs. With this flag, monitor thread would dump debug info under any one of
     // the 3 conditions: 1: this flag is set to true by the watchdog thread when
     // it detects a timeout. 2: timeout signal is received from
@@ -1052,7 +1057,7 @@ protected:
     // Mutex for watchdog.
     std::mutex watchdogCVMutex_;
 
-    // The NPU steams used by HCCL kernels
+    // The NPU streams used by HCCL kernels
     std::unordered_map<std::string, std::vector<c10_npu::NPUStream>>
         hcclStreams_;
 
@@ -1144,7 +1149,7 @@ protected:
     uint64_t seqP2P_{0};
 
     // Counting for the sequential number of HCCL collective call.
-    // (specfically, how many actual kernels we launched, which differs from)
+    // (specifically, how many actual kernels we launched, which differs from)
     // op_id_ when coalescing is enabled)
     uint64_t seq_{0};
 
