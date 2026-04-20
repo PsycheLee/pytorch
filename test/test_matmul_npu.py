@@ -18,6 +18,14 @@ from torch.quantization._quantized_conversions import (
 )
 
 from torch.testing import make_tensor
+from torch.testing._internal.common_cuda import (
+    SM53OrLater,
+    SM89OrLater,
+    SM90OrLater,
+    _get_torch_cuda_version,
+    PLATFORM_SUPPORTS_FP8,
+    PLATFORM_SUPPORTS_MX_GEMM
+)
 import torch_npu
 import torch_npu.testing
 from torch.testing._internal.common_device_type import (
