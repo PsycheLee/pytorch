@@ -92,7 +92,6 @@ using stream_set = ska::flat_hash_set<c10_npu::NPUStream>;
 constexpr size_t kMinBlockSize = 512;                 // all sizes are rounded to at least 512 bytes
 constexpr size_t kSmallSize = 1048576;                // largest "small" allocation is 1 MiB
 constexpr size_t kExtraLargeBuffer = 1073741824;      // "extra large" allocations may be packed in 1 GB blocks
-constexpr size_t kMinLargeAlloc = 10485760;           // allocations between 1 and 10 MiB may use kLargeBuffer
 constexpr size_t kRoundLarge = 2097152;               // round up large allocs to 2 MiB
 constexpr size_t kAlignRoundLarge = 16384;            // round up large allocs to 16 KB
 constexpr size_t kSmallPoolVirAddrSize = 2147483648;  // 2 GB
@@ -2240,13 +2239,12 @@ private:
                 return c;
             }
         }
-        auto custom_segment_size = CachingAllocatorConfig::segment_size_mb();
         auto segment_size = pool->is_small ?
-                kSmallBuffer : (custom_segment_size > 0 ? custom_segment_size : kLargeBuffer);
+                kSmallBuffer : get_custom_expandable_segment_size(pool->is_small);
         // 此处申请虚拟内存，segment_size是页大小，实际虚拟内存巨大
-        if (IsMallocPage1GMem(pool->is_small)) {
-            segment_size = kExtraLargeBuffer;
-        }
+         if (IsMallocPage1GMem(pool->is_small)) {
+             segment_size = kExtraLargeBuffer;
+         }
         auto segment = new (std::nothrow) ExpandableSegment(device, stream, segment_size);
         if (!segment) {
             TORCH_NPU_MEMORY_LOGE("Failed to allocate ExpandableSegment.");
@@ -2488,12 +2486,22 @@ private:
         }
     }
 
+    static size_t get_custom_expandable_segment_size(bool is_small_pool)
+    {
+        auto large_segment_size = CachingAllocatorConfig::large_segment_size();
+        if (large_segment_size != kLargeBuffer) {  // if large_segment_size_mb is set
+            return large_segment_size;
+        }
+        auto custom_segment_size = CachingAllocatorConfig::segment_size_mb();  // if segment_size_mb is set
+        return custom_segment_size > 0 ? custom_segment_size : kLargeBuffer;
+    }
+
     static size_t get_allocation_size(size_t size)
     {
         if (size <= kSmallSize) {
             return kSmallBuffer;
         } else if (size < kMinLargeAlloc) {
-            return kLargeBuffer;
+            return CachingAllocatorConfig::large_segment_size();
         } else {
             return kRoundLarge * ((size + kRoundLarge - 1) / kRoundLarge);
         }
