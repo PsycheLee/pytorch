@@ -181,6 +181,11 @@ NPU_BATCH_SIZE = {
 }
 
 
+NPU_MFUSION_NO_ACLGRAPH = {
+
+}
+
+
 class TorchBenchmarkRunner(BenchmarkRunner):
     def __init__(self):
         super().__init__()
