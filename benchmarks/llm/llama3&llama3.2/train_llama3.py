@@ -35,8 +35,6 @@ from utils.utils import (
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-model_name = 'Llama3-8B'
-
 class LLama3Trainer:
     def __init__(self, args):
         self.args = args
@@ -245,7 +243,7 @@ class LLama3Trainer:
         prof=None
 
         if self.args.enable_profiler:
-            profiling_save_path = self.args.profiler_save_path + '/' + model_name + '/' + mod
+            profiling_save_path = self.args.profiler_save_path + '/' + self.args.model_name + '/' + mod
             prof = get_profile(self.args.profiler_start_step, self.args.profiler_end_step, profiling_save_path)
 
         timing_callback = TimingCallback(prof, mod) 
@@ -376,13 +374,14 @@ def main():
     parser.add_argument("--profiler_save_path", type=str, default="./profile",
                     help="Output directory for trained model")
     parser.add_argument("--npu-backend", type=str, default="mlir")
+    parser.add_argument("--model_name", type=str, default="llama3-8B", help="your model name")
     
     args = parser.parse_args()
     torch.manual_seed(args.seed)
 
     args.device_type = detect_device_type()
     os.environ['TORCHINDUCTOR_NPU_BACKEND']=args.npu_backend
-    print(f"{args.device_type}  train  {model_name}")
+    print(f"{args.device_type}  train  {args.model_name}")
     
     trainer = LLama3Trainer(args)
     metrics = trainer.train()
