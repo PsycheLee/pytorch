@@ -62,11 +62,20 @@ constexpr const char* HCCL_BACKEND_NAME = "hccl";
 constexpr const char* EXCEPTION_DUMP = "exception_dump";
 
 // Environment variable which controls whether or not we perform Async Error
-// Handling with HCCL.
+// Handling with HCCL. Supports both new TORCH_ prefixed name and legacy name.
+static std::vector<std::string> TORCH_HCCL_ASYNC_ERROR_HANDLING = {
+    "TORCH_HCCL_ASYNC_ERROR_HANDLING",
+    "HCCL_ASYNC_ERROR_HANDLING"};
+// Keep legacy alias for backward compatibility in log messages.
 constexpr const char* HCCL_ASYNC_ERROR_HANDLING = "HCCL_ASYNC_ERROR_HANDLING";
 
 // Environment Variable to control whether Desync Debug is enabled.
-// This variable must be set together with HCCL_ASYNC_ERROR_HANDLING.
+// This variable must be set together with TORCH_HCCL_ASYNC_ERROR_HANDLING.
+// Supports both new TORCH_ prefixed name and legacy name.
+static std::vector<std::string> TORCH_HCCL_DESYNC_DEBUG = {
+    "TORCH_HCCL_DESYNC_DEBUG",
+    "HCCL_DESYNC_DEBUG"};
+// Keep legacy alias for backward compatibility in log messages.
 constexpr const char* HCCL_DESYNC_DEBUG = "HCCL_DESYNC_DEBUG";
 
 constexpr const int DEFAULT_TIMEOUT = 30 * 60 * 1000;
