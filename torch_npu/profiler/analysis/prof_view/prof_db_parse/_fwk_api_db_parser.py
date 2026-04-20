@@ -116,24 +116,42 @@ class FwkApiDbParser(BaseParser):
         enqueue_list = [enqueue for enqueue in task_enqueues if connection_id_manager.get_connection_ids_from_id(enqueue[TaskQueueDataOri.CORRELATION_ID])[0] in matched_corr_ids]
         dequeue_list = [dequeue for dequeue in task_dequeues if connection_id_manager.get_connection_ids_from_id(dequeue[TaskQueueDataOri.CORRELATION_ID])[0] in matched_corr_ids]
 
-        last_dequeue_index = 0
-        last_torch_op_index = 0
-        dequeue_len = len(dequeue_list)
-        for node_launch_api in node_lauch_apis:
-            for idx in range(last_dequeue_index, dequeue_len):
-                if node_launch_api[CannNodeLaunchApiOri.START_NS] > dequeue_list[idx][TaskQueueDataOri.START_NS] and \
-                    node_launch_api[CannNodeLaunchApiOri.END_NS] < dequeue_list[idx][TaskQueueDataOri.END_NS]:
-                    last_dequeue_index = idx
-                    enqeue = enqueue_list[idx]
-                    last_torch_op_index = self.get_torch_op_connection_ids_with_enqueue(torch_op_apis,
-                                                                                        torch_op_len,
-                                                                                        enqeue,
-                                                                                        last_torch_op_index,
-                                                                                        node_launch_api[CannNodeLaunchApiOri.CORRELATION_ID])
-                    break
-                if dequeue_list[idx][TaskQueueDataOri.START_NS] > node_launch_api[CannNodeLaunchApiOri.END_NS]:
-                    last_dequeue_index = idx
-                    break
+        tid_node_lauch_apis = defaultdict(list)
+        tid_dequeue_list = defaultdict(list)
+        tid_torch_op_apis = defaultdict(list)
+        tid_enqueue_list = defaultdict(list)
+        [tid_node_lauch_apis[node_lauch_api[CannNodeLaunchApiOri.GLOBAL_TID]].append(node_lauch_api) for node_lauch_api in node_lauch_apis]
+        [tid_dequeue_list[dequeue[TaskQueueDataOri.GLOBAL_TID]].append(dequeue) for dequeue in dequeue_list]
+        [tid_torch_op_apis[torch_op[TorchOpDataOri.GLOBAL_TID]].append(torch_op) for torch_op in torch_op_apis]
+        [tid_enqueue_list[enqueue[TaskQueueDataOri.GLOBAL_TID]].append(enqueue) for enqueue in enqueue_list]
+        all_tids = set(tid_node_lauch_apis.keys()) | set(tid_dequeue_list.keys())
+        for tid in all_tids:
+            node_lauch_apis = tid_node_lauch_apis.get(tid, [])
+            dequeue_list = tid_dequeue_list.get(tid, [])
+            node_lauch_apis.sort(key=lambda x: x[CannNodeLaunchApiOri.START_NS])
+            dequeue_list.sort(key=lambda x: x[TaskQueueDataOri.START_NS])
+            last_dequeue_index = 0
+            last_torch_op_index_per_tid = defaultdict(int)
+            dequeue_len = len(dequeue_list)
+            for node_launch_api in node_lauch_apis:
+                for idx in range(last_dequeue_index, dequeue_len):
+                    if node_launch_api[CannNodeLaunchApiOri.START_NS] > dequeue_list[idx][TaskQueueDataOri.START_NS] and \
+                        node_launch_api[CannNodeLaunchApiOri.END_NS] < dequeue_list[idx][TaskQueueDataOri.END_NS]:
+                        last_dequeue_index = idx
+                        enqeue = enqueue_list[idx]
+                        enqueue_tid = enqeue[TaskQueueDataOri.GLOBAL_TID]
+                        torch_op_apis = tid_torch_op_apis.get(enqueue_tid, [])
+                        last_torch_op_index_per_tid[enqueue_tid] = self.get_torch_op_connection_ids_with_enqueue(
+                            torch_op_apis,
+                            len(torch_op_apis),
+                            enqeue,
+                            last_torch_op_index_per_tid.get(enqueue_tid, 0),
+                            node_launch_api[CannNodeLaunchApiOri.CORRELATION_ID]
+                        )
+                        break
+                    if dequeue_list[idx][TaskQueueDataOri.START_NS] > node_launch_api[CannNodeLaunchApiOri.END_NS]:
+                        last_dequeue_index = idx
+                        break
 
     def get_torch_op_connection_ids_with_enqueue(self, torch_op_apis: list, torch_op_len: int, enqeue: list, last_torch_op_index: int, connection_id: int) -> int:
         last_op_api = None
