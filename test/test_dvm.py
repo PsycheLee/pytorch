@@ -318,7 +318,7 @@ result = {
 
 
 class TestDvmMatmulOps(_DvmTestBase):
-    """MatMul ops: mm, bmm, matmul."""
+    """MatMul ops: mm, bmm, matmul, addmm."""
 
     def test_matmul_ops(self):
         r_off, r_on = compare_dvm_on_off("""
@@ -335,6 +335,60 @@ result = {
 }
 """)
         self._assert_match(r_off, r_on, atol=1e-3)
+
+    def test_addmm_ops(self):
+        r_off, r_on = compare_dvm_on_off("""
+m, k, n = 512, 2048, 1024
+def np_tensor(shape, np_type):
+    return np.random.normal(0, 0.01, shape).astype(np_type)
+
+def torch_tensor(x, data_type=None):
+    tensor = torch.from_numpy(x)
+    if data_type == "bfloat16":
+        tensor = tensor.bfloat16()
+    return tensor.npu()
+
+x_npu = torch_tensor(np_tensor((m, k), np.float16))
+w_npu = torch_tensor(np_tensor((k, n), np.float16))
+x_nc_npu = torch_tensor(np_tensor((k, m), np.float16)).t()
+wt_npu = torch_tensor(np_tensor((n, k), np.float16)).t()
+bias_1d_npu = torch_tensor(np_tensor((n,), np.float16))
+bias_1d_fp32_npu = torch_tensor(np_tensor((n,), np.float32))
+self_2d_npu = torch_tensor(np_tensor((m, n), np.float16))
+self_2d_fp32_npu = torch_tensor(np_tensor((m, n), np.float32))
+self_row_npu = torch_tensor(np_tensor((1, n), np.float16))
+self_row_fp32_npu = torch_tensor(np_tensor((1, n), np.float32))
+self_col_npu = torch_tensor(np_tensor((m, 1), np.float16))
+self_nc_npu = torch_tensor(np_tensor((n, m), np.float16)).t()
+
+xbf16_npu = torch_tensor(np_tensor((m, k), np.float32), "bfloat16")
+wbf16_npu = torch_tensor(np_tensor((k, n), np.float32), "bfloat16")
+self_bf16_npu = torch_tensor(np_tensor((m, n), np.float32), "bfloat16")
+self_bf16_fp32_npu = torch_tensor(np_tensor((m, n), np.float32))
+
+result = {
+    "fp16_inputs": {
+        "self_1d_same_dtype_alpha1_beta1": torch.addmm(bias_1d_npu, x_npu, w_npu).cpu(),
+        "self_1d_fp32_alpha1_beta1": torch.addmm(bias_1d_fp32_npu, x_npu, w_npu).cpu(),
+        "self_1d_same_dtype_alpha_other_beta0": torch.addmm(bias_1d_npu, x_npu, wt_npu, beta=0, alpha=1.25).cpu(),
+        "self_1d_fp32_alpha_other_beta_other": torch.addmm(bias_1d_fp32_npu, x_npu, w_npu, beta=0.5, alpha=1.25).cpu(),
+        "self_2d_full_same_dtype_alpha1_beta1": torch.addmm(self_2d_npu, x_npu, w_npu).cpu(),
+        "self_2d_full_fp32_alpha_other_beta1": torch.addmm(self_2d_fp32_npu, x_npu, w_npu, beta=1, alpha=1.25).cpu(),
+        "self_2d_row_same_dtype_alpha1_beta0": torch.addmm(self_row_npu, x_npu, wt_npu, beta=0, alpha=1).cpu(),
+        "self_2d_row_fp32_alpha1_beta_other": torch.addmm(self_row_fp32_npu, x_npu, w_npu, beta=2, alpha=1).cpu(),
+        "self_2d_col_same_dtype_alpha_other_beta_other": torch.addmm(self_col_npu, x_npu, wt_npu, beta=2, alpha=1.25).cpu(),
+        "mat1_mat2_noncontiguous": torch.addmm(self_2d_npu, x_nc_npu, wt_npu, beta=0.5, alpha=1.25).cpu(),
+        "self_noncontiguous_2d": torch.addmm(self_nc_npu, x_npu, w_npu, beta=1, alpha=1).cpu(),
+        "relu_chain": torch.relu(torch.addmm(self_row_npu, x_npu, w_npu, beta=1, alpha=1.25)).cpu(),
+    },
+    "bf16_inputs": {
+        "self_bf16_same_dtype_alpha_other_beta_other": torch.addmm(self_bf16_npu, xbf16_npu, wbf16_npu, beta=0.5, alpha=1.25).cpu(),
+        "self_bf16_fp32_alpha1_beta1": torch.addmm(self_bf16_fp32_npu, xbf16_npu, wbf16_npu).cpu(),
+    },
+}
+""")
+        self._assert_match(r_off["fp16_inputs"], r_on["fp16_inputs"], atol=1e-3)
+        self._assert_match(r_off["bf16_inputs"], r_on["bf16_inputs"], atol=4e-3)
 
 
 class TestDvmForeachOps(_DvmTestBase):
