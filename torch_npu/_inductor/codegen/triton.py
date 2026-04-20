@@ -1661,11 +1661,15 @@ class NPUIndexTritonKernel(TritonKernel):
     def parse_golden_from_load_store_index(self):
         load_store_indexing = getattr(self, "load_store_indexing", None)
         if load_store_indexing:
-            return collect_stride_sorted_vars_from_indexings(load_store_indexing)
-        return collect_stride_sorted_vars_from_nodes(
-            self.node_schedule,
-            (EnableReduction, DisableReduction),
-        )
+            sorted_vars = collect_stride_sorted_vars_from_indexings(load_store_indexing)
+        else:
+            sorted_vars = collect_stride_sorted_vars_from_nodes(
+                self.node_schedule,
+                (EnableReduction, DisableReduction),
+            )
+        tiling_syms = {x.symbol() if hasattr(x, 'symbol') else x
+                       for x in self.tiling_axis}
+        return [x for x in sorted_vars if x in tiling_syms]
 
     def get_reduction_layout_var_list(self):
         if self.numof_reduction_axis() > 1:
@@ -1806,8 +1810,9 @@ class NPUIndexTritonKernel(TritonKernel):
             Dict mapping prefix to list of Expansion info if Different Patterns Exist, or None
         """
         expansions = {}  # prefix -> list of {name, dims, numels}
-        
-        for idx, index in enumerate(self.load_store_indexing):
+
+        load_store_indexing = getattr(self, "load_store_indexing", None) or []
+        for idx, index in enumerate(load_store_indexing):
             parsed = self._parse_expansion_from_index(index)
             
             for prefix, info in parsed.items():
@@ -1997,9 +2002,10 @@ class NPUIndexTritonKernel(TritonKernel):
         """
         Log the current load/store indexing state before selecting golden vars.
         """
+        load_store_indexing = getattr(self, "load_store_indexing", None)
         log.debug(
             "select_golden_varlist load_store_indexing=%s",
-            len(self.load_store_indexing),
+            len(load_store_indexing) if load_store_indexing is not None else 0,
         )
 
     def _build_guarded_expansions(self, different_expansions):
@@ -2165,7 +2171,8 @@ class NPUIndexTritonKernel(TritonKernel):
         """
         longest = None
         maximum_length = 0
-        for index in self.load_store_indexing:
+        load_store_indexing = getattr(self, "load_store_indexing", None) or []
+        for index in load_store_indexing:
             index = index.subs(V.graph.sizevars.var_to_val)
             analyze = IndexAnalysis(self, index)
             if len(analyze.var_list) > maximum_length and self.all_tiling_in_var_list(analyze.var_list):
@@ -2173,7 +2180,9 @@ class NPUIndexTritonKernel(TritonKernel):
                 maximum_length = len(longest)
 
         if not longest:
-            if self.find_reduction_node is not None and self.load_store_index_in_all_tiling_list() is False:
+            if (self.find_reduction_node is not None
+                    and load_store_indexing
+                    and self.load_store_index_in_all_tiling_list() is False):
                 self.golden_var_list = self.parse_golden_from_load_store_index()
             else:
                 self.golden_var_list = tuple([x.symbol() for x in self.tiling_axis]) if self.tiling_axis else []
