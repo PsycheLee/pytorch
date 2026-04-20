@@ -122,14 +122,15 @@ class FwkApiDbParser(BaseParser):
         for node_launch_api in node_lauch_apis:
             for idx in range(last_dequeue_index, dequeue_len):
                 if node_launch_api[CannNodeLaunchApiOri.START_NS] > dequeue_list[idx][TaskQueueDataOri.START_NS] and \
-                    node_launch_api[CannNodeLaunchApiOri.END_NS] < dequeue_list[idx][TaskQueueDataOri.END_NS]:
+                        node_launch_api[CannNodeLaunchApiOri.END_NS] < dequeue_list[idx][TaskQueueDataOri.END_NS]:
                     last_dequeue_index = idx
                     enqeue = enqueue_list[idx]
                     last_torch_op_index = self.get_torch_op_connection_ids_with_enqueue(torch_op_apis,
                                                                                         torch_op_len,
                                                                                         enqeue,
                                                                                         last_torch_op_index,
-                                                                                        node_launch_api[CannNodeLaunchApiOri.CORRELATION_ID])
+                                                                                        node_launch_api[
+                                                                                            CannNodeLaunchApiOri.CORRELATION_ID])
                     break
                 if dequeue_list[idx][TaskQueueDataOri.START_NS] > node_launch_api[CannNodeLaunchApiOri.END_NS]:
                     last_dequeue_index = idx
