@@ -1,14 +1,16 @@
 #include <iostream>
+#include <sstream>
+#include <string>
 #include <cstdio>
 #include <ctime>
 #include <unordered_map>
 #include <vector>
 #include <iomanip>
+#include <array>
 #include <sys/syscall.h>
 #include "torch_npu/csrc/logging/Logger.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
-#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
 namespace npu_logging {
 static const int BASE_PRINT_LIMIT = 1024;
@@ -47,19 +49,29 @@ void Logger::log(LoggingLevel level, const std::string& levelStr, const int log_
     struct tm tm = {0};
     localtime_r(&ts.tv_sec, &tm);
 
+    // Get the mapping character for log level
+    // levelChars index mapping: DEBUG(10)->0, INFO(20)->1, WARNING(30)->2, ERROR(40)->3, CRITICAL(50)->4
+    // index calculation: (int)level / 10 - 1
+    static const std::array<char, LOGGING_LEVEL_COUNT> levelChars = {'V', 'I', 'W', 'E', 'F'};
+    char levelChar = levelChars[static_cast<int>(level) / 10 - 1];
+
+    // Format: monthday hour:min:sec.microsecond (e.g., 0421 04:00:01.217000)
     char timeBuffer[64] = {0};
-    std::strftime(timeBuffer, sizeof(timeBuffer), "%Y-%m-%d %H:%M:%S", &tm);
+    std::strftime(timeBuffer, sizeof(timeBuffer), "%m%d %H:%M:%S", &tm);
+    // Convert nanosecond to microsecond (keep 6 digits)
+    long microsecond = ts.tv_nsec / 1000;
 
-    long nowMs = ts.tv_nsec / 1000000;
-
-    auto rank = c10_npu::option::OptionsManager::GetRankId();
+    char* rankId_val = std::getenv("RANK");
+    int64_t rank = (rankId_val != nullptr) ? strtol(rankId_val, nullptr, 10) : -1;
     std::ostringstream oss;
     if (rank != -1) {
         oss << "[rank:" << rank << "]:";
     }
-    // Keep 3 decimal places for milliseconds.
-    oss << "[" << getpid() << "] [" << timeBuffer << ":" << std::setfill('0') << std::setw(3) << nowMs << "] "
-        << name_ << ": [" << levelStr << "] [" << syscall(SYS_gettid) << "] " << buffer << std::endl;
+    // Output format: I0420 14:30:25.123456 12345 torch/_dynamo/compile.py:123] message
+    oss << levelChar 
+        << timeBuffer << "." << std::setfill('0') << std::setw(6) << microsecond << " "
+        << getpid() << " "
+        << buffer << std::endl;
     std::string s = oss.str();
     if (!npu_logging::should_log(s)) {
         return;
