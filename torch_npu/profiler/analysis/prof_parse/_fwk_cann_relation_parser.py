@@ -1,4 +1,5 @@
 import os
+from collections import defaultdict
 
 from ._fwk_file_parser import FwkFileParser
 from .._profiler_config import ProfilerConfig
@@ -20,18 +21,39 @@ class FwkCANNRelationParser:
     def combine_kernel_dict(cls, acl_to_npu_dict: dict, dequeue_data_list: list):
         if not dequeue_data_list:
             return acl_to_npu_dict
+
+        from collections import defaultdict
+
+        # Group by "tid" for dequeue
+        tid_dequeue = defaultdict(list)
+        for d in dequeue_data_list:
+            tid_dequeue[d.tid].append(d)
+
+        # Group ACL by tid ("Value" is a list, it needs to be expanded.)
+        tid_acl_to_npu_dict = defaultdict(list)
+        for acl_start_time, acl_event_list in acl_to_npu_dict.items():
+            for acl_event in acl_event_list:
+                tid_acl_to_npu_dict[acl_event.tid].append((acl_start_time, acl_event))
+
+        # Sort by time
+        for tid in tid_dequeue:
+            tid_dequeue[tid].sort(key=lambda x: x.ts)
+        for tid in tid_acl_to_npu_dict:
+            tid_acl_to_npu_dict[tid].sort(key=lambda x: x[0])
+
         kernel_dict = {}
-        index = 0
-        acl_start_time_list = sorted(list(acl_to_npu_dict.keys()))
-        for acl_start_time in acl_start_time_list:
-            while index < len(dequeue_data_list):
-                if dequeue_data_list[index].ts > acl_start_time:
-                    break
-                if acl_start_time <= dequeue_data_list[index].ts + dequeue_data_list[index].dur:
-                    kernel_dict.setdefault(dequeue_data_list[index].corr_id, []).extend(
-                        acl_to_npu_dict.get(acl_start_time, []))
-                    break
-                index += 1
+        for tid, dequeue_list in tid_dequeue.items():
+            acl_list = tid_acl_to_npu_dict.get(tid, [])
+            index = 0
+            for acl_start, acl_obj in acl_list:
+                while index < len(dequeue_list):
+                    dq = dequeue_list[index]
+                    if dq.ts > acl_start:
+                        break
+                    if acl_start <= dq.ts + dq.dur:
+                        kernel_dict.setdefault(dq.corr_id, []).extend([acl_obj])
+                        break
+                    index += 1
         return kernel_dict
 
     @classmethod
