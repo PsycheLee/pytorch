@@ -164,6 +164,11 @@ NPU_MLIR_NO_ACLGRAPH = {
 }
 
 
+NPU_MFUSION_NO_ACLGRAPH = {
+
+}
+
+
 class TorchBenchmarkRunner(BenchmarkRunner):
     def __init__(self):
         super().__init__()
