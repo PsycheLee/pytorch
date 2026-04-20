@@ -759,7 +759,7 @@
     "signature": "(self, cpu_update_input)"
   },
   "torch_npu.npu.graphs.NPUGraph.debug_dump": {
-    "signature": "(self, debug_path)"
+    "signature": "(self, debug_path, flags=0)"
   },
   "torch_npu.npu.graphs.super_kernel_scope_begin": {
     "signature": "(scope_name: Optional[str] = None)"
@@ -774,7 +774,7 @@
     "signature": "(self, cpu_update_input)"
   },
   "torch_npu.npu.NPUGraph.debug_dump": {
-    "signature": "(self, debug_path)"
+    "signature": "(self, debug_path, flags=0)"
   },
   "torch_npu.npu.super_kernel_scope_begin": {
     "signature": "(scope_name: Optional[str] = None)"
