@@ -225,6 +225,7 @@ size_t CachingAllocatorConfig::parsePageSize(const std::vector<std::string> &con
 
 size_t CachingAllocatorConfig::parseSegmentSizeMb(const std::vector<std::string> &config, size_t i)
 {
+    TORCH_NPU_WARN_ONCE("`segment_size_mb` is deprecated, please use `large_segment_size_mb` instead.");
     consumeToken(config, ++i, ':');
     if (++i < config.size()) {
         TORCH_CHECK(isDigit(config[i]), "CachingAllocator option segment_size_mb is invalid.");
@@ -236,6 +237,27 @@ size_t CachingAllocatorConfig::parseSegmentSizeMb(const std::vector<std::string>
     } else {
         TORCH_CHECK(false, "Error, expecting segment_size_mb value", OPS_ERROR(ErrCode::VALUE));
     }
+    return i;
+}
+
+size_t CachingAllocatorConfig::parseLargeSegmentSize(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+
+    constexpr size_t min_allowed_segment_size_mb = kMinLargeAlloc / kMB;
+    constexpr size_t max_allowed_segment_size_mb =
+        std::numeric_limits<size_t>::max() / kMB;
+
+    TORCH_CHECK(++i < config.size(), "Error, expecting large_segment_size_mb value", OPS_ERROR(ErrCode::VALUE));
+    TORCH_CHECK(isDigit(config[i]), "CachingAllocator option large_segment_size_mb is invalid.", OPS_ERROR(ErrCode::VALUE));
+    size_t val_env = static_cast<size_t>(stoi(config[i]));
+    TORCH_CHECK(val_env > min_allowed_segment_size_mb,
+                "CachingAllocator option large_segment_size_mb must be > ",
+                min_allowed_segment_size_mb,
+                " MB",
+                OPS_ERROR(ErrCode::VALUE));
+    val_env = std::min(val_env, max_allowed_segment_size_mb);
+    large_segment_size_ = val_env * kMB;
     return i;
 }
 
@@ -379,6 +401,8 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
             i = parsePageSize(config, i);
         } else if (config[i] == "segment_size_mb") {
             i = parseSegmentSizeMb(config, i);
+        } else if (config[i] == "large_segment_size_mb") {
+            i = parseLargeSegmentSize(config, i);
         } else if (config[i] == "pinned_reserve_segment_size_mb") {
             // note : this is handled in NPUAllocatorConfig.h (cuda)
             consumeToken(config, ++i, ':');
@@ -427,6 +451,18 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
             m_pinned_mem_register = false;
             TORCH_NPU_WARN_ONCE("pinned_mem_register setting failure, this feature is not supported when pin_memory_expandable_segments is set to `True`,"
                 " now change to `False`.");
+        }
+    }
+
+    if (large_segment_size_ != kLargeBuffer && m_segment_size_mb != 0) {
+        TORCH_NPU_WARN_ONCE("Both `segment_size_mb` and `large_segment_size_mb` are set. "
+            "`large_segment_size_mb` takes priority. It is recommended to use only `large_segment_size_mb`.");
+    }
+
+    if (m_page_size_1g) {
+        if (large_segment_size_ != kLargeBuffer || m_segment_size_mb != 0) {
+            TORCH_NPU_WARN_ONCE("`page_size:1g` is set, which will override `large_segment_size_mb` and `segment_size_mb` "
+                "for large pool allocations (size > 1MB). It is recommended to use only `page_size:1g`.");
         }
     }
 }
