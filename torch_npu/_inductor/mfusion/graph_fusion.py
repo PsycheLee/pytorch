@@ -877,3 +877,5 @@ class MFusionPatch:
     def __exit__(self, exc_type, exc, tb) -> bool:
         MFusionPatch.disable()
         return False
+
+MFusionPatch.enable()
