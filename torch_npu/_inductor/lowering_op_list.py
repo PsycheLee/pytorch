@@ -81,6 +81,7 @@ GENERATE_LIST = [
     aten._assert_scalar,
     triton_kernel_wrapper_mutation,
     torch.ops.higher_order.invoke_subgraph,
+    torch.ops.higher_order.cond,
     torch.ops._inductor_test.realize,
  	torch.ops._inductor_test.realize.default,
 ]
