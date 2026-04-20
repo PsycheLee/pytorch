@@ -1096,13 +1096,19 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         }
     }
 
-    asyncErrorHandling_ =
-        static_cast<ErrorHandlingMode>(c10_npu::option::OptionsManager::CheckUseHcclAsyncErrorHandleEnable());
-    desyncDebug_ = static_cast<bool>(c10_npu::option::OptionsManager::CheckUseDesyncDebugEnable());
+    int asyncErrorHandlingVal = c10d::getCvarInt(TORCH_HCCL_ASYNC_ERROR_HANDLING, 1);
+    TORCH_CHECK(asyncErrorHandlingVal >= 0 && asyncErrorHandlingVal <= 3,
+        "TORCH_HCCL_ASYNC_ERROR_HANDLING should be 0, 1, 2, or 3.", PTA_ERROR(ErrCode::VALUE));
+    asyncErrorHandling_ = static_cast<ErrorHandlingMode>(asyncErrorHandlingVal);
+
+    int desyncDebugVal = c10d::getCvarInt(TORCH_HCCL_DESYNC_DEBUG, 0);
+    TORCH_CHECK(desyncDebugVal == 0 || desyncDebugVal == 1,
+        "TORCH_HCCL_DESYNC_DEBUG should be 0 or 1.", PTA_ERROR(ErrCode::VALUE));
+    desyncDebug_ = static_cast<bool>(desyncDebugVal);
     if (blockingWait_) {
         if (asyncErrorHandling_ != NoHandling || desyncDebug_) {
         LOG(INFO) << "[Rank " << rank_ << "] TORCH_HCCL_BLOCKING_WAIT and "
-                    << "HCCL_ASYNC_ERROR_HANDLING|HCCL_DESYNC_DEBUG"
+                    << "TORCH_HCCL_ASYNC_ERROR_HANDLING|TORCH_HCCL_DESYNC_DEBUG"
                     << "should not both be enabled. "
                     << "Only TORCH_HCCL_BLOCKING_WAIT is being used in this process.";
         asyncErrorHandling_ = NoHandling;
@@ -1113,9 +1119,9 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     } else {
         if (desyncDebug_ && asyncErrorHandling_ == NoHandling) {
         LOG(INFO) << "[Rank " << rank_
-                    << "] HCCL_DESYNC_DEBUG and HCCL_ASYNC_ERROR_HANDLING "
+                    << "] TORCH_HCCL_DESYNC_DEBUG and TORCH_HCCL_ASYNC_ERROR_HANDLING "
                     << "must both be enabled. "
-                    << "Enabling HCCL_ASYNC_ERROR_HANDLING.";
+                    << "Enabling TORCH_HCCL_ASYNC_ERROR_HANDLING.";
         asyncErrorHandling_ = TearDown;
         }
     }
@@ -1132,7 +1138,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
                     hccl_exec_timeout * 1000, "ms! The plog may not be recorded.");
             } else if (hccl_exec_timeout == 0) {
                 TORCH_NPU_WARN("The HCCL execution timeout was set to 0(never timeout), so it is bigger than watchdog timeout ",
-                    (options_->timeout).count(), "ms which is set by init_process_group! The plog may not be recorded. You can disable watchdog by 'export HCCL_ASYNC_ERROR_HANDLING=0'.");
+                    (options_->timeout).count(), "ms which is set by init_process_group! The plog may not be recorded. You can disable watchdog by 'export TORCH_HCCL_ASYNC_ERROR_HANDLING=0'.");
             }
         } else {
             if (hccl_exec_timeout == 0) {
@@ -1802,7 +1808,10 @@ ProcessGroupHCCL::Watchdog::Watchdog(ProcessGroupHCCL *pg)
 {
     pg_ = pg;
     rank_ = pg_->getRank();
-    desyncDebug_ = static_cast<bool>(c10_npu::option::OptionsManager::CheckUseDesyncDebugEnable());
+    int desyncDebugVal = c10d::getCvarInt(TORCH_HCCL_DESYNC_DEBUG, 0);
+    TORCH_CHECK(desyncDebugVal == 0 || desyncDebugVal == 1,
+        "TORCH_HCCL_DESYNC_DEBUG should be 0 or 1.", PTA_ERROR(ErrCode::VALUE));
+    desyncDebug_ = static_cast<bool>(desyncDebugVal);
 }
 
 void ProcessGroupHCCL::Watchdog::notify()
@@ -2137,10 +2146,10 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                         auto desyncMsg = retrieveDesyncReport(pg_->store_, "HCCL", pg_->getRank(), pg_->getSize());
                         LOG(ERROR) << desyncMsg;
                     } catch (const std::exception& e) {
-                        LOG(ERROR) << "Failed to retrieve HCCL_DESYNC_DEBUG report. "
+                        LOG(ERROR) << "Failed to retrieve TORCH_HCCL_DESYNC_DEBUG report. "
                                    << " Please file an issue. Error: " << e.what();
                     } catch (...) {
-                        LOG(ERROR) << "Failed to rerieve HCCL_DESYNC_DEBUG report with unknown error."
+                        LOG(ERROR) << "Failed to rerieve TORCH_HCCL_DESYNC_DEBUG report with unknown error."
                                    << " Please file an issue.";
                     }
                 }
