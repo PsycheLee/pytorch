@@ -1,4 +1,4 @@
-# PyTorch动态Shape符号化特性培训文档
+# PyTorch动态Shape符号化特性分析文档
 
 ## 一、概述
 
@@ -576,29 +576,7 @@ out3 = compiled(x3)
 # 结果：generated_kernel_count = 1（约束允许范围内复用）
 ```
 
-### 4.3 案例三：动态Shape与静态Shape混合
-
-```python
-def model(x, weight):
-    # x: [batch, seq_len, hidden] - 动态
-    # weight: [hidden, output] - 静态
-    
-    # 只对x的动态维度进行符号化
-    return torch.nn.functional.linear(x, weight)
-
-# weight固定为[512, 256]
-weight = torch.randn(512, 256)
-
-compiled = torch.compile(model, backend='inductor', dynamic=True)
-
-# batch和seq_len动态变化
-for batch in [1, 4, 8, 16]:
-    for seq_len in [128, 256, 512]:
-        x = torch.randn(batch, seq_len, 512)
-        out = compiled(x, weight)
-```
-
-### 4.4 案例四：Automatic Dynamic Shapes
+### 4.5 案例五：Automatic Dynamic Shapes
 
 ```python
 # 使用automatic动态模式
