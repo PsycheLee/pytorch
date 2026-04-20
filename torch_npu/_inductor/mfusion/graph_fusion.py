@@ -895,5 +895,4 @@ class MFusionPatch:
         MFusionPatch.disable()
         return False
 
-
-
+MFusionPatch.enable()
