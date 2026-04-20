@@ -192,6 +192,10 @@ def patch_inductor_wrapper():
             from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (
                 npu_inductor_plugin,
             )
+            
+        elif self.config.get("npu_backend") == "default" or torch._inductor.config.npu_backend == "default":
+            os.environ["TORCHINDUCTOR_COMPREHENSIVE_PADDING"] = "0"
+            os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
 
     _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.__init__ = new_init
