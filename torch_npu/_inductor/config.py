@@ -138,12 +138,9 @@ def set_compile_threads():
                     "but currently only support 1. It will be modified to 1.")
 
     os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
-    torch._inductor.config.compile_threads = 1
-
-    def get_env_num_workers():
-        return 1
-    torch._inductor.select_algorithm.get_env_num_workers = get_env_num_workers
+    torch._inductor.config.compile_threads = int(os.environ["TORCHINDUCTOR_COMPILE_THREADS"])
 
 
-def disable_comprehensive_padding():
-    torch._inductor.config.comprehensive_padding = False
+torch._inductor.config.comprehensive_padding = (
+    os.environ.get("TORCHINDUCTOR_COMPREHENSIVE_PADDING", "0").lower() in ("1", "true", "yes")
+)
