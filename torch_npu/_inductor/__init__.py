@@ -10,6 +10,9 @@ os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
 from .codegen.common import register_device_op_overrides_npu
 register_device_op_overrides_npu()
 
+if os.getenv('TORCHINDUCTOR_ENABLE_MFUSION', '0') == '1':
+    from .mfusion import graph_fusion as _mfusion_graph_fusion
+
 if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
     try:
         import torch_mlir
