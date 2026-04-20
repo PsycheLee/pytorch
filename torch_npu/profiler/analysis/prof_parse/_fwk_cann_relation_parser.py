@@ -20,6 +20,7 @@ class FwkCANNRelationParser:
     def combine_kernel_dict(cls, acl_to_npu_dict: dict, dequeue_data_list: list):
         if not dequeue_data_list:
             return acl_to_npu_dict
+
         kernel_dict = {}
         index = 0
         acl_start_time_list = sorted(list(acl_to_npu_dict.keys()))
