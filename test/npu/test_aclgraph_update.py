@@ -1,6 +1,7 @@
 import unittest
 from dataclasses import dataclass
 from itertools import chain
+import json
 import math
 import os
 
@@ -328,6 +329,17 @@ class TestIFAAclgraphUpdate(TestCase):
 
         g.debug_dump(file_path)
         self.assertTrue(os.path.getsize(file_path) > 0, "npugraph debug dump assert error")
+        os.remove(file_path)
+
+        file_path = os.path.join(os.getcwd(), "jsonPrint_flags1.json")
+        if os.path.exists(file_path) and os.path.isfile(file_path):
+            os.remove(file_path)
+        g.debug_dump(file_path, flags=1)
+        self.assertTrue(os.path.getsize(file_path) > 0, "npugraph debug dump with flags=1 failed")
+        with open(file_path, 'r') as f:
+            data_flags1 = json.load(f)
+        for item in data_flags1:
+            self.assertIn("kernelArgs", item["args"], "flags=1 should include kernelArgs")
         os.remove(file_path)
 
     @SupportedDevices(['Ascend910B', 'Ascend910_93'])
