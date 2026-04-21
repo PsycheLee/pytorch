@@ -105,7 +105,11 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdRange> &ranges)
     std::regex pattern_for_force("force:(\\d)");
     std::smatch match_for_force;
     if (std::regex_search(inputStr, match_for_force, pattern_for_force)) {
-        force_bind = (std::stoi(match_for_force[1].str()) != 0);
+        int force_val = std::stoi(match_for_force[1].str());                                                                                                                                                                                              
+        if (force_val != 0 && force_val != 1) {                                                                                                                                                                                                           
+            ASCEND_LOGW("force value must be 0 or 1, got: %d", force_val);                                                                                                                                                                                
+        }                                                                                                                                                                                                                                                 
+        force_bind = (force_val != 0);   
         ASCEND_LOGI("CPU affinity force mode: %s", force_bind ? "enabled" : "disabled");
     }
 
@@ -194,13 +198,24 @@ bool getThreadAffinityInfo()
     }
 
     if (force_bind) {
-        ASCEND_LOGI("CPU affinity force mode enabled, skipping taskset detection, applying CPU_AFFINITY_CONF binding.");
+        ASCEND_LOGI("CPU affinity force mode enabled, skipping affinity conflict detection, applying CPU_AFFINITY_CONF binding."); 
         return true;
     }
 
     cpu_set_t mask;
     pthread_getaffinity_np(pthread_self(), sizeof(mask), &mask);
 
+    std::ostringstream affinity_oss;
+    for (int i = 0; i < CPU_SETSIZE; i++) {
+        if (CPU_ISSET(i, &mask)) {
+            if (affinity_oss.tellp() > 0) {
+                affinity_oss << ",";
+            }
+            affinity_oss << i;
+        }
+    }
+    ASCEND_LOGI("Current thread CPU affinity mask: [%s].", affinity_oss.str().c_str());
+    
     std::vector<unsigned int> requested_cores;
     std::vector<unsigned int> conflicting_cores;
 
