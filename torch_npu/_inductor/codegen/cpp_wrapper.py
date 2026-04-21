@@ -24,7 +24,7 @@ from torch._inductor.utils import IndentedBuffer
 from torch._inductor.virtualized import V
 from torch._inductor.utils import ALIGN_BYTES
 
-from .common import get_device_op_overrides
+from .common import get_device_op_overrides_npu
 from .. import config as npu_config
 from ..runtime.triton_heuristics import GridExprNpu
 from ..utils import triton_support_ffts, NPU_ALIGN_BYTES
@@ -99,7 +99,7 @@ class CppWrapperNpu(CppWrapperGpu):
 
     def __init__(self) -> None:
         self.device = "npu"
-        self.device_codegen = get_device_op_overrides(self.device)
+        self.device_codegen = get_device_op_overrides_npu(self.device)
         super().__init__()
         self.grid_id = count()
         self.visited_raii_handle = set()
