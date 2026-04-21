@@ -95,6 +95,7 @@ class FwkFileParser:
         if enqueue_data is None:
             enqueue_data = []
         result_data = TreeBuilder.build_tree(torch_op_data, enqueue_data)
+        self.logger.warning("1111111111111111111.")
         return result_data
 
     def get_fwk_trace_data(self, torch_op_data: list, enqueue_data_list: list, dequeue_data_list: list) -> list:
