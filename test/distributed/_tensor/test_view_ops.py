@@ -23,6 +23,7 @@ from torch.utils import _pytree as pytree
 
 import torch_npu
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
+npu = torch.ops.npu
 
 
 class TestViewOps(DTensorTestBase):
@@ -355,6 +356,16 @@ class TestViewOps(DTensorTestBase):
         )
         self.dimmap_test(
             torch.permute,
+            (randn(24, 36, 28), (-1, -3, -2)),
+            (InputDim(2), InputDim(0), InputDim(1)),
+        )
+        self.dimmap_test(
+            npu.npu_transpose,
+            (randn(24, 36, 28), (2, 0, 1)),
+            (InputDim(2), InputDim(0), InputDim(1)),
+        )
+        self.dimmap_test(
+            npu.npu_transpose,
             (randn(24, 36, 28), (-1, -3, -2)),
             (InputDim(2), InputDim(0), InputDim(1)),
         )
