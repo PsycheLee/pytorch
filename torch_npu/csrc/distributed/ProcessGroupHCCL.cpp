@@ -612,6 +612,7 @@ ProcessGroupHCCL::WorkHCCL::WorkHCCL(const WorkHCCL& w)
     hcclEndEvents_(w.hcclEndEvents_),
     blockingWait_(w.blockingWait_),
     opTimeout_(w.opTimeout_),
+    ownedEphermeralTimeout_(w.ownedEphermeralTimeout_),
     workStartTime_(w.workStartTime_),
     seq_(w.seq_),
     startTraceUpdated_(w.startTraceUpdated_),
@@ -1066,6 +1067,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     waitTimeoutDumpInMilSec_ = c10d::getCvarInt(TORCH_HCCL_WAIT_TIMEOUT_DUMP_MILSEC, 60 * 1000);  // 60 Sec
     coordCheckIntervalMilSec_ = c10d::getCvarInt(TORCH_HCCL_COORD_CHECK_MILSEC, 1000);
     hcclTraceBufferSize_ = c10d::getCvarInt(TORCH_HCCL_TRACE_BUFFER_SIZE, 0);
+    debugInfoPipeFile_ = c10d::getCvarString({"TORCH_HCCL_DEBUG_INFO_PIPE_FILE"}, "");
 
     // store_ usually is wrapped with PrefixStore and the prefix is different
     // across different ProcessGroupNCCL(PG) instances. We need to get the
@@ -1399,38 +1401,26 @@ void ProcessGroupHCCL::abortAndClearHcclComm(c10::optional<std::string> abortRea
 ProcessGroupHCCL::~ProcessGroupHCCL()
 {
     LOG(INFO) << logPrefix() << "ProcessGroupHCCL destructor entered.";
+    if (windowMem_.has_value()) {
+        std::vector<at::Device> devices = {windowMem_->device()};
+        auto comm = getHcclCommByDevices(devices);
+        if (comm->getHcclComm() != nullptr) {
+            auto ret = hcclCommDeregister(comm->getHcclComm(), windowHandle_);
+            if (ret != HCCL_SUCCESS) {
+                ASCEND_LOGE("Call HcclCommDeregister failed.")
+            }
+        }
+        windowHandle_ = nullptr;
+        windowMem_ = c10::nullopt;
+    }
 
     if (options_->global_ranks_in_group.empty()) {
         global_ = nullptr;
     }
 
-    if (!terminateProcessGroup_.load()) {
-        // User did not explicitly call destroy_process_group
-        // Use shutdown for complete cleanup
-        try {
-            shutdown();
-        } catch (const std::exception& e) {
-            const auto exitMsg = c10::str(
-                logPrefix(),
-                "ProcessGroupHCCL destructor caught shutdown exception: ",
-                e.what());
-            LOG(ERROR) << exitMsg;
-            auto exceptionPtr = std::make_exception_ptr(std::runtime_error(exitMsg));
-            std::rethrow_exception(exceptionPtr);
-        } catch (...) {
-            const auto exitMsg = c10::str(
-                logPrefix(),
-                "ProcessGroupHCCL destructor caught unknown shutdown exception.");
-            LOG(ERROR) << exitMsg;
-            auto exceptionPtr = std::make_exception_ptr(std::runtime_error(exitMsg));
-            std::rethrow_exception(exceptionPtr);
-        }
-    }
-
     terminateProcessGroup_.store(true);
-    watchdog_->notify();
-
     terminateHeartbeatMonitorThread_.store(true);
+    watchdog_->notify();
     monitorWakeUpCV_.notify_one();
 
 #ifdef ENABLE_HCCL_ERROR_CHECKING
@@ -1438,10 +1428,22 @@ ProcessGroupHCCL::~ProcessGroupHCCL()
     if (hcclHeartbeatMonitorThread_.joinable()) {
         hcclHeartbeatMonitorThread_.join();
         LOG(INFO) << logPrefix()
-                  << "Heartbeat monitor thread joined in destructor.";
+                << "ProcessGroupHCCL heart beat monitor thread joined.";
     }
 #endif
+    {
+        // Destropy all HCCL Communicators on Process Group Destruction
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (auto& it : devHCCLCommMap_) {
+            auto& hcclComms = it.second;
 
+            for (const auto& hcclComm : hcclComms) {
+                hcclComm->destroyHcclComm();
+            }
+        }
+        devHCCLCommMap_.clear();
+        p2pSendRecvKeys_.clear();
+    }
     LOG(INFO) << logPrefix() << "ProcessGroupHCCL destructor completed.";
     TORCH_NPU_HCCL_LOGI("process group destroyed, group id is %s.", options_->group_id.c_str());
 }
@@ -1589,7 +1591,7 @@ void ProcessGroupHCCL::heartbeatMonitor()
         // DumpPipe is one per-trainer process, and its convenient to name them
         // after 'global' ranks in the system, So we assume processgroup options_->global_ranks_in_group.empty() is
         // the global PG and has globally unique rank ids across trainers.
-        dumpPipe.emplace(rank_);
+        dumpPipe.emplace(rank_, debugInfoPipeFile_, hcclTraceBufferSize_);
     }
 
     while (true) {
@@ -1985,6 +1987,12 @@ const std::vector<uint32_t>& ProcessGroupHCCL::groupRanks() const
     return options_->global_ranks_in_group;
 }
 
+void ProcessGroupHCCL::addEphemeralTimeout(const std::chrono::milliseconds& timeout)
+{
+    std::lock_guard<std::mutex> timeoutLock(mtxTimeoutExtension_);
+    ephemeralTimeoutActive_ += timeout;
+}
+
 void ProcessGroupHCCL::checkHcclComms()
 {
     if (asyncErrorHandling_ == NoHandling) {
@@ -2011,6 +2019,7 @@ void ProcessGroupHCCL::checkHcclComms()
                 C10_LOG_API_USAGE_ONCE("ProcessGroupHCCL.handleException");
 
                 reportedErrorComms_.insert(name);
+                ProcessGroupHCCL::exceptionMessage_ = getExceptionMsgFromExceptionPtr(exception_ptr);
                 if (SHOULD_TEAR_DOWN(asyncErrorHandling_)) {
                     TORCH_NPU_HCCL_LOGE("To avoid data inconsistency, we are taking the entire process down.");
                     LOG(ERROR) << "To avoid data inconsistency, we are taking the entire process down.";
@@ -2185,7 +2194,17 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                     // minimal
                     pg_->shelvesToUnstash_.push_back(work.stashed_for_allocator_safety_);
                 }
-                if (status_save_enable) {
+
+                {
+                    // Reset the timeout and first work if the work is completed.
+                    std::lock_guard<std::mutex> timeoutLock(pg_->mtxTimeoutExtension_);
+                    if (work.ownedEphermeralTimeout_.count() > 0) {
+                        pg_->ephemeralTimeoutActive_ -= work.ownedEphermeralTimeout_;
+                        pg_->ephemeralTimeoutInflight_ -= work.ownedEphermeralTimeout_;
+                    }
+                }
+
+                if (status_save_enable && !work.exception()) {
                     pg_->is_refreshed = pg_->refreshStatusInfo(work, "end"); // Update Statusinfo，but not write into the map
                 }
                 pg_->pgStatus_->lastCompletedSeq = static_cast<int64_t>(work.seq_);
@@ -2951,6 +2970,25 @@ const at::Tensor& ProcessGroupHCCL::getWindowMem()
 {
     TORCH_CHECK(windowMem_, "window memory must be registered before get.", DIST_ERROR(ErrCode::UNAVAIL))
     return windowMem_.value();
+}
+
+void ProcessGroupHCCL::setTimeout(std::chrono::milliseconds timeout)
+{
+    options_->timeout = timeout;
+    // Optional: Set opTimeout at the same time, options_->opTimeout = timeout;
+}
+
+void ProcessGroupHCCL::assignTimeoutToWork(const c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work,
+    const c10::intrusive_ptr<ProcessGroupHCCL::Options>& option)
+{
+    std::chrono::milliseconds timeout = option->timeout;
+    std::lock_guard<std::mutex> timeoutLock(mtxTimeoutExtension_);
+    if (ephemeralTimeoutActive_.count() > 0) {
+        timeout += ephemeralTimeoutActive_;
+    }
+    work->opTimeout_ = timeout;
+    work->ownedEphermeralTimeout_ = ephemeralTimeoutActive_ - ephemeralTimeoutInflight_;
+    ephemeralTimeoutInflight_ = ephemeralTimeoutActive_;
 }
 
 namespace {
@@ -3977,6 +4015,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     work->blockingWait_ = blockingWait_;
     work->opTimeout_ = options_->timeout;
     work->store_ = store_;
+    assignTimeoutToWork(work, options_);
     // Record size info for debug. We only record the size on the first device as
     // multi-device per process is deprecated
     work->numelIn_ = 0;
@@ -4199,6 +4238,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
     work->blockingWait_ = blockingWait_;
     work->opTimeout_ = options_->timeout;
     work->store_ = store_;
+    assignTimeoutToWork(work, options_);
     // Record size info for debug. We only record the size on the first device as
     // multi-device per process is deprecated
     work->numelIn_ = static_cast<size_t>(inputs[0].numel());
@@ -4455,6 +4495,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
             work->blockingWait_ = blockingWait_;
             work->opTimeout_ = options_->timeout;
             work->store_ = store_;
+            assignTimeoutToWork(work, options_);
             // Record size info for debug. We only record the size on the first device
             // as multi-device per process is deprecated
             work->numelIn_ = work->numelOut_ = static_cast<size_t>(tensors[i].numel());
@@ -5474,6 +5515,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
         }
         // Create a fake_work for python side;
         auto fake_work = initWork(getDeviceList(inputTensors), rank_, c10d::OpType::ALLGATHER);
+        assignTimeoutToWork(fake_work, options_);
         return fake_work;
     }
 }
@@ -5847,6 +5889,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
         }
         // Create a fake_work for python side;
         auto fake_work = initWork(getDeviceList(outputTensors), rank_, c10d::OpType::REDUCE_SCATTER);
+        assignTimeoutToWork(fake_work, options_);
         return fake_work;
     }
 }
