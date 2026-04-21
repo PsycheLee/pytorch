@@ -844,5 +844,7 @@
     "test_allreduce_input_buffer_reuse (__main__.TestCollectivesMultiProc.test_allreduce_input_buffer_reuse)": ["", [""]],
     "test_eager_async_allreduce_inductor_wait (__main__.TestCollectivesMultiProc.test_eager_async_allreduce_inductor_wait)": ["", [""]],
     "test_autocast_sdpa (__main__.CtxManagerTests.test_autocast_sdpa)": ["", [""]],
-    "test_sdpa_dynamic_shapes_cuda (__main__.ReproTestsDeviceCUDA.test_sdpa_dynamic_shapes_cuda)": ["", [""]]
+    "test_sdpa_dynamic_shapes_cuda (__main__.ReproTestsDeviceCUDA.test_sdpa_dynamic_shapes_cuda)": ["", [""]],
+    "test_fused_sdp_choice_type_dense_npu (__main__.TestSDPACudaOnlyPRIVATEUSE1)": ["CUDA-only SDP backend选择逻辑不适用于PrivateUse1后端，NPU应使用TestSDPAXpuOnly中的test_fused_sdp_choice_xpu系列", [""]],
+    "test_fused_sdp_choice_type_nested_npu (__main__.TestSDPACudaOnlyPRIVATEUSE1)": ["CUDA-only SDP backend选择逻辑不适用于PrivateUse1后端，NPU应使用TestSDPAXpuOnly中的test_fused_sdp_choice_xpu系列", [""]]
   }
