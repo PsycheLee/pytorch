@@ -398,7 +398,7 @@ class TestNpuProfiler(TestCase):
     def _has_view_result(self, dir_name: str, worker_name: str, view_name: str) -> bool:
         output_path = self._get_tensorboard_output(dir_name, worker_name)
         if os.path.isdir(output_path):
-            return os.path.isfile(os.path.join(output_path, view_name))
+            return bool(os.path.isfile(os.path.join(output_path, view_name)))
         return False
 
     def _check_trace_view_keywords(self, dir_name: str, worker_name: str, keywords: list) -> bool:
