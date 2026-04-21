@@ -12,7 +12,6 @@ from torch._inductor import config
 from torch._inductor.codecache import CudaKernelParamCache
 from torch._inductor.codecache import get_cpp_wrapper_cubin_path_name
 from torch._inductor.codegen.aoti_hipify_utils import maybe_hipify_code_wrapper
-from torch._inductor.codegen.common import get_device_op_overrides
 from torch._inductor.codegen.cpp_utils import cexpr, DTYPE_TO_CPP, DEVICE_TO_ATEN
 from torch._inductor.codegen.triton_utils import should_unwrap_unspec_arg
 from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
@@ -24,6 +23,7 @@ from torch._inductor.utils import DeferredLineBase, IndentedBuffer
 from torch._inductor.virtualized import V
 from torch._inductor.utils import _align, ALIGN_BYTES
 
+from .common import get_device_op_overrides_npu
 from .. import config as npu_config
 from ..config import npu_block as NPU_ALIGN_BYTES
 
@@ -204,7 +204,7 @@ class CppWrapperNpu(CppWrapperCpu):
 
     def __init__(self) -> None:
         self.device = "npu"
-        self.device_codegen = get_device_op_overrides(self.device)
+        self.device_codegen = get_device_op_overrides_npu(self.device)
         super().__init__()
         self.grid_id = count()
         self.visited_raii_handle = set()
