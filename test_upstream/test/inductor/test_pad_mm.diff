@@ -33,3 +33,4 @@ index ce52376..ac193a0 100644
 -    if HAS_CUDA:
 -        run_tests()
 +    run_tests()
+
