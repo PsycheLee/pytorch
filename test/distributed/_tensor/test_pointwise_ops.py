@@ -22,6 +22,7 @@ from torch.testing._internal.common_utils import run_tests
 import torch_npu
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
+npu = torch.ops.npu
 
 
 def no_op():
@@ -160,6 +161,30 @@ class DistElementwiseOpsTest(NPUDTensorTestBase):
             placements=[Replicate()],
             input_size=(8, 5),
             op=torch.nn.functional.gelu,
+        )
+        self._run_sharded_elementwise_ops(
+            device_mesh=device_mesh,
+            placements=[Shard(0)],
+            input_size=(8, 5),
+            op=npu.fast_gelu,
+        )
+        self._run_sharded_elementwise_ops(
+            device_mesh=device_mesh,
+            placements=[Replicate()],
+            input_size=(8, 5),
+            op=npu.fast_gelu,
+        )
+        self._run_sharded_elementwise_ops(
+            device_mesh=device_mesh,
+            placements=[Shard(0)],
+            input_size=(8, 5),
+            op=npu.npu_fast_gelu,
+        )
+        self._run_sharded_elementwise_ops(
+            device_mesh=device_mesh,
+            placements=[Replicate()],
+            input_size=(8, 5),
+            op=npu.npu_fast_gelu,
         )
         self._run_sharded_elementwise_ops(
             device_mesh=device_mesh,
