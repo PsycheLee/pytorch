@@ -7,10 +7,10 @@ from typing import Optional, Tuple, Type, Union
 
 import torch
 import torch.nn as nn
-import torchair
+# import torchair
 import common
 import torch_npu
-from torch_npu.dynamo.torchair._utils.path_manager import PathManager
+# from torch_npu.dynamo.torchair._utils.path_manager import PathManager
 
 log = logging.getLogger(__name__)
 _patch_table = {}
