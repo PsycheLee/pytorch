@@ -9,6 +9,7 @@
 #include <sys/prctl.h>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <mutex>
 
 namespace c10_npu {
@@ -19,6 +20,8 @@ static pthread_t main_thread;
 static bool start_main_thread_bind = false;
 static std::mutex core_map_mutex;
 static bool lazy_bind = true;
+static bool force_bind = false;
+static std::unordered_set<int> user_configured_devices;
 
 using ThreadCoreMap = std::unordered_map<ThreadType, CoreIdRange>;
 
@@ -99,6 +102,17 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdRange> &ranges)
         }
     }
 
+    std::regex pattern_for_force("force:(\\d)");
+    std::smatch match_for_force;
+    if (std::regex_search(inputStr, match_for_force, pattern_for_force)) {
+        int force_val = std::stoi(match_for_force[1].str());                                                                                                                                                                                              
+        if (force_val != 0 && force_val != 1) {                                                                                                                                                                                                           
+            ASCEND_LOGW("force value must be 0 or 1, got: %d", force_val);                                                                                                                                                                                
+        }                                                                                                                                                                                                                                                 
+        force_bind = (force_val != 0);   
+        ASCEND_LOGI("CPU affinity force mode: %s", force_bind ? "enabled" : "disabled");
+    }
+
     // Handle cases where only `mode` is provided, or `mode:` without value
     if (isAllDigits(inputStr)) {
         mode = static_cast<uint32_t>(std::stoi(inputStr));
@@ -134,6 +148,7 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdRange> &ranges)
                                 CoreId start = static_cast<CoreId>(std::stoi(startStr));
                                 CoreId end = static_cast<CoreId>(std::stoi(endStr));
                                 ranges[device_id] = {start, end};
+                                user_configured_devices.insert(device_id);
                             } else {
                                 ASCEND_LOGW("core range is %s-%s, should be all digits", startStr.c_str(), endStr.c_str());
                             }
@@ -141,6 +156,7 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdRange> &ranges)
                             if (isAllDigits(value)) {
                                 CoreId singleCore = static_cast<CoreId>(std::stoi(value));
                                 ranges[device_id] = {singleCore, singleCore};
+                                user_configured_devices.insert(device_id);
                             } else {
                                 ASCEND_LOGW("core range is string : %s, should be all digits", value.c_str());
                             }
@@ -181,15 +197,71 @@ bool getThreadAffinityInfo()
         return false;
     }
 
+    if (force_bind) {
+        ASCEND_LOGI("CPU affinity force mode enabled, skipping affinity conflict detection, applying CPU_AFFINITY_CONF binding."); 
+        return true;
+    }
+
     cpu_set_t mask;
     pthread_getaffinity_np(pthread_self(), sizeof(mask), &mask);
-    for (auto &range : device_ranges) {
-        for (unsigned int i = range.start; i < range.end; i++) {
+
+    std::ostringstream affinity_oss;
+    for (int i = 0; i < CPU_SETSIZE; i++) {
+        if (CPU_ISSET(i, &mask)) {
+            if (affinity_oss.tellp() > 0) {
+                affinity_oss << ",";
+            }
+            affinity_oss << i;
+        }
+    }
+    ASCEND_LOGI("Current thread CPU affinity mask: [%s].", affinity_oss.str().c_str());
+    
+    std::vector<unsigned int> requested_cores;
+    std::vector<unsigned int> conflicting_cores;
+
+    // Only check devices explicitly configured by the user.
+    // Default ranges for unconfigured devices should not trigger conflict detection,
+    // as they are auto-calculated and may exceed the process affinity mask
+    // (e.g., in taskset/cgroup restricted environments).
+    auto check_range = [&](const CoreIdRange &range) {
+        for (unsigned int i = range.start; i <= range.end; i++) {
+            requested_cores.push_back(i);
             if (!CPU_ISSET(i, &mask)) {
-                ASCEND_LOGW("Thread affinity is already set.");
-                return false;
+                conflicting_cores.push_back(i);
             }
         }
+    };
+
+    if (user_configured_devices.empty()) {
+        for (auto &range : device_ranges) {
+            check_range(range);
+        }
+    } else {
+        for (auto dev_id : user_configured_devices) {
+            if (dev_id >= 0 && dev_id < static_cast<int>(device_ranges.size())) {
+                check_range(device_ranges[dev_id]);
+            }
+        }
+    }
+
+    if (!conflicting_cores.empty()) {
+        std::ostringstream req_oss, conf_oss;
+        for (size_t i = 0; i < requested_cores.size(); i++) {
+            if (i != 0){
+                req_oss << ",";
+            }
+            req_oss << requested_cores[i];
+        }
+        for (size_t i = 0; i < conflicting_cores.size(); i++) {
+            if (i != 0){
+                conf_oss << ",";
+            }
+            conf_oss << conflicting_cores[i];
+        }
+        ASCEND_LOGW("CPU affinity binding skipped: requested cores [%s] conflict with taskset-restricted cores [%s]. "
+                    "Please update CPU_AFFINITY_CONF to avoid cores: %s.",
+                    req_oss.str().c_str(), conf_oss.str().c_str(), conf_oss.str().c_str());
+        return false;
     }
     return true;
 }
