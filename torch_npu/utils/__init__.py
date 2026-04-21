@@ -23,6 +23,7 @@ from .affinity import _reset_thread_affinity as reset_thread_affinity
 from ._graph_tree import _apply_npugraph_tree_methods
 from .dlpack import _apply_dlpack_patch
 from ._npu_meta_registration import npu_patch_meta
+from . import _sdp_utils  # noqa: F401  register _fused_sdp_choice for PrivateUse1
 from torch_npu.utils._error_code import ErrCode, pta_error
 
 
