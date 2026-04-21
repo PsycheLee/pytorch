@@ -1,5 +1,5 @@
 diff --git a/test/test_type_hints.py b/test/test_type_hints.py
-index 0aae54b..36f7fec 100644
+index 0aae54b..1da99d3 100644
 --- a/test/test_type_hints.py
 +++ b/test/test_type_hints.py
 @@ -9,6 +9,7 @@ import unittest
@@ -19,7 +19,7 @@ index 0aae54b..36f7fec 100644
          "",
          "import torch",
          "import torch.nn.functional as F",
-+        "import torch_npu"
++        "import torch_npu # type: ignore[import-untyped]",
          "",
 +        "",
 +        "from torch._subclasses.fake_tensor import FakeTensorMode",
