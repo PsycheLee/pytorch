@@ -8,6 +8,9 @@ import torch_npu
 from torch_npu.utils._error_code import ErrCode, dist_error
 
 
+_DISTRIBUTED_INITIALIZED = False
+
+
 def is_available():
     """
     Returns ``True`` if the distributed package is available. Otherwise,
@@ -20,8 +23,12 @@ def is_available():
     return hasattr(torch_npu._C, "_c10d_npu_init")
 
 
-if is_available() and not torch_npu._C._c10d_npu_init():
-    raise RuntimeError("Failed to initialize torch_npu.distributed" + dist_error(ErrCode.INTERNAL))
+if is_available() and not hasattr(torch_npu._C, "_distributed_c10d"):
+    if not torch_npu._C._c10d_npu_init():
+        raise RuntimeError(
+            "Failed to initialize torch_npu._C._distributed_c10d"
+            + dist_error(ErrCode.INTERNAL)
+        )
 
 
 from torch_npu._C._distributed_c10d import (
@@ -34,4 +41,22 @@ from torch_npu._C._distributed_c10d import (
 from torch_npu.distributed import rendezvous, tensor, nn
 from .distributed_c10d import is_hccl_available, reinit_process_group, _reduce_scatter_tensor_uneven as reduce_scatter_tensor_uneven, _all_gather_into_tensor_uneven as all_gather_into_tensor_uneven
 
-rendezvous._rendezvous_init()
+
+def initialize_distributed(force: bool = False):
+    """
+    Explicit initialization entry for torch_npu.distributed.
+    """
+    global _DISTRIBUTED_INITIALIZED
+
+    if _DISTRIBUTED_INITIALIZED and not force:
+        return
+
+    if is_available() and not hasattr(torch_npu._C, "_distributed_c10d"):
+        if not torch_npu._C._c10d_npu_init():
+            raise RuntimeError(
+                "Failed to initialize torch_npu.distributed"
+                + dist_error(ErrCode.INTERNAL)
+            )
+
+    rendezvous._rendezvous_init()
+    _DISTRIBUTED_INITIALIZED = True
