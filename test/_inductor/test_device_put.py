@@ -1,31 +1,31 @@
 import torch
+import torch._prims as prims
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
 from testutils import TestUtils
 import torch_npu
 
 
 class TestDevicePut(TestUtils):
-    def op_calc(self, input_element1, input_element2):
-        return torch.add(input_element1, input_element2)
+    def op_calc(self, input_element):
+        target_device = torch.device("cpu")
+        output = input_element + 1
+        output = prims.device_put(output, target_device)
+        output = output * 2
+        return output
 
-    @parametrize('shape', [(8, 16, 8)])
-    @parametrize('dtype', ['int32'])
-    def test_cases_shapes(self, shape, dtype):
-        low = 0
-        high = 2
-        dtype = eval('torch.' + dtype)
-        npu_device = torch.device('npu:0')
-        input_element1_tmp = torch.randint(low, high, shape, dtype=dtype).cpu()
-        input_element2_tmp = torch.randint(low, high, shape, dtype=dtype).cpu()
-        input_element1 = torch.ops.prims.device_put(input_element1_tmp, npu_device)
-        input_element2 = torch.ops.prims.device_put(input_element2_tmp, npu_device)
+    @parametrize('shape', TestUtils._pointwise_demo_shapes)
+    @parametrize('dtype', ['float32', 'int64'])
+    def test_pointwise_cases(self, shape, dtype):
+        input_element = self._generate_tensor(shape, dtype)
 
-        std_ret = self.op_calc(input_element1, input_element2)
+        std_result = self.op_calc(input_element)
 
         compiled_op_calc = torch.compile(self.op_calc, backend="inductor")
-        inductor_ret = compiled_op_calc(input_element1, input_element2)
+        inductor_result = compiled_op_calc(input_element)
 
-        self.assertEqual(std_ret, inductor_ret)
+        self.assertEqual(std_result.device, torch.device("cpu"))
+        self.assertEqual(inductor_result.device, torch.device("cpu"))
+        self.assertEqual(std_result, inductor_result)
 
 
 instantiate_parametrized_tests(TestDevicePut)
