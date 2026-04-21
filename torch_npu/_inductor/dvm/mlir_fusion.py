@@ -193,6 +193,29 @@ def _define_dvm_kernel(self, src_code, mlir_kernel, traced_graph, mode=None):
             compile_wrapper.writeline(func_name)
             wrapper.define_kernel(kernel_name, compile_wrapper.getvalue(), func_code)
 
+            if anir_config.online_acc_comp:
+                dump_path = os.path.join(
+                    os.getenv("TORCHINDUCTOR_CACHE_DIR"),
+                    anir_config.traced_graph_cache,
+                    str(current_device.index),
+                    traced_graph_hash,
+                )
+                if not os.path.exists(dump_path):
+                    os.makedirs(dump_path, exist_ok=True)
+                    to_folder(
+                        mlir_kernel._gm,
+                        dump_path,
+                        graph_hash=traced_graph_hash,
+                        module_name=traced_graph_hash,
+                    )
+                wrapper.header.writeline(
+                    f"{kernel_name}._acc_meta = {{"
+                    f"'traced_graph_hash': {traced_graph_hash!r}, "
+                    f"'traced_graph_cache': {anir_config.traced_graph_cache!r}, "
+                    f"'device_index': {current_device.index}, "
+                    f"'num_outputs': {mlir_kernel.num_outputs}}}"
+                )
+                
     return kernel_name
 
 
