@@ -232,11 +232,15 @@ bool getThreadAffinityInfo()
     if (!conflicting_cores.empty()) {
         std::ostringstream req_oss, conf_oss;
         for (size_t i = 0; i < requested_cores.size(); i++) {
-            if (i) req_oss << ",";
+            if (i != 0){
+                req_oss << ",";
+            }
             req_oss << requested_cores[i];
         }
         for (size_t i = 0; i < conflicting_cores.size(); i++) {
-            if (i) conf_oss << ",";
+            if (i != 0){
+                conf_oss << ",";
+            }
             conf_oss << conflicting_cores[i];
         }
         ASCEND_LOGW("CPU affinity binding skipped: requested cores [%s] conflict with taskset-restricted cores [%s]. "
