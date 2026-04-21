@@ -1,0 +1,76 @@
+diff --git a/test/test_jit.py b/test/test_jit.py
+index de35770ee6c..d153772663d 100644
+--- a/test/test_jit.py
++++ b/test/test_jit.py
+@@ -56,7 +56,7 @@ from jit.test_ignorable_args import TestIgnorableArgs  # noqa: F401
+ from jit.test_hooks import TestHooks  # noqa: F401
+ from jit.test_warn import TestWarn  # noqa: F401
+ from jit.test_isinstance import TestIsinstance  # noqa: F401
+-from jit.test_cuda import TestCUDA  # noqa: F401
++# from jit.test_cuda import TestCUDA  # noqa: F401
+ from jit.test_python_builtins import TestPythonBuiltinOP  # noqa: F401
+ from jit.test_typing import TestTyping  # noqa: F401
+ from jit.test_hash import TestHash  # noqa: F401
+@@ -153,6 +153,8 @@ import warnings
+ import zipfile
+ import tracemalloc
+ 
++from torch_npu.utils import _dynamo
++_dynamo.use_jit_script = False
+ 
+ def canonical(graph):
+     return torch._C._jit_pass_canonicalize(graph).str(False)
+@@ -4704,7 +4706,7 @@ def foo(xyz):
+     @unittest.skipIf(not RUN_CUDA, "device tests require CUDA")
+     def test_tensor_to_device(self):
+         def to_device(x):
+-            return x.to(device="cuda").to(device=torch.device("cpu"))
++            return x.to(device="npu").to(device=torch.device("cpu"))
+ 
+         self.checkScript(to_device, (torch.ones(3, 4),))
+ 
+@@ -4720,7 +4722,7 @@ def foo(xyz):
+     @unittest.skipIf(not RUN_CUDA, "device tests require CUDA")
+     def test_tensor_to_cuda(self):
+         def to_cuda(x):
+-            return x.cuda()
++            return x.to(device="npu")
+ 
+         x = torch.ones(3, 4)
+         script_fn = torch.jit.script(to_cuda)
+@@ -7496,11 +7498,11 @@ dedent """
+             self.assertIsNot(t, s(t, 't.to(torch.empty_like(t), non_blocking=non_blocking, copy=True)', non_blocking))
+ 
+             devices = [t.device]
+-            if t.device.type == 'cuda':
++            if t.device.type == 'npu':
+                 if t.device.index == -1:
+-                    devices.append(f'cuda:{torch.cuda.current_device()}')
+-                elif t.device.index == torch.cuda.current_device():
+-                    devices.append('cuda')
++                    devices.append(f'npu:{torch.npu.current_device()}')
++                elif t.device.index == torch.npu.current_device():
++                    devices.append('npu')
+             for device in devices:
+                 self.assertIs(t, s(t, 't.to(device, non_blocking=non_blocking)', non_blocking, device))
+                 self.assertIs(t, s(t, 't.to(device, t.dtype, non_blocking=non_blocking)', non_blocking, device))
+@@ -7522,14 +7524,14 @@ dedent """
+         self.assertNotEqual(t.data_ptr(), s(t, "t.to('cpu', copy=True)").data_ptr())
+ 
+         a = torch.tensor(5)
+-        if torch.cuda.is_available():
++        if torch.npu.is_available():
+             for non_blocking in [True, False]:
+-                for cuda in ['cuda', 'cuda:0' if torch.cuda.device_count() == 1 else 'cuda:1']:
+-                    b = torch.tensor(5., device=cuda)
++                for npu_dev in ['npu', 'npu:0' if torch.npu.device_count() == 1 else 'npu:1']:
++                    b = torch.tensor(5., device=npu_dev)
+                     test_copy_behavior(b, non_blocking)
+-                    self.assertEqual(b.device, s(b, "t.to(cuda, non_blocking=non_blocking).device", cuda=cuda))
++                    self.assertEqual(b.device, s(b, "t.to(cuda, non_blocking=non_blocking).device", cuda=npu_dev))
+                     self.assertEqual(a.device, s(b, "t.to('cpu', non_blocking=non_blocking).device"))
+-                    self.assertEqual(b.device, s(b, "t.to(cuda, non_blocking=non_blocking).device", cuda=cuda))
++                    self.assertEqual(b.device, s(b, "t.to(cuda, non_blocking=non_blocking).device", cuda=npu_dev))
+                     self.assertIs(torch.int32, s(b, "t.to('cpu', dtype=torch.int32, non_blocking=non_blocking)").dtype)
+                     self.assertEqual(a.device, s(b, "t.to('cpu', dtype=torch.int32, non_blocking=non_blocking)").device)
+                     self.assertIs(torch.int32, s(b, "t.to(dtype=torch.int32)").dtype)
