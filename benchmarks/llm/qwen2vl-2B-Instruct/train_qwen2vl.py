@@ -76,7 +76,7 @@ def parse_args():
     p.add_argument("--lora_alpha", type=int, default=16)
     p.add_argument("--lora_dropout", type=float, default=0.1)
     p.add_argument("--freeze_vision_tower", type=str2bool, default=True)
-    p.add_argument("--use_compile", action="store_true",help="Enable torch.compile")
+    p.add_argument("--enable_compile", action="store_true",help="Enable torch.compile")
     p.add_argument("--train_data_path", type=str, default="./train_data.json")
     p.add_argument("--image_folder", type=str, default="./images")
     p.add_argument("--max_length", type=int, default=2048)
@@ -269,7 +269,7 @@ def main():
                 frozen_count += 1
         print(f"  Frozen {frozen_count} vision parameters")
     
-    if args.use_compile:
+    if args.enable_compile:
         torch.autograd.set_detect_anomaly(True)
         print("Enabling torch.compile (dynamic=False) ...")
         model = torch.compile(model, dynamic=False)
@@ -333,7 +333,7 @@ def main():
         ddp_find_unused_parameters=False,
     )
 
-    mode = "compile" if args.use_compile else "eager"
+    mode = "compile" if args.enable_compile else "eager"
     prof=None
 
     if args.enable_profiler:

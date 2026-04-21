@@ -20,7 +20,7 @@ python train_qwen2vl.py \
   --max_length 2048 \
   --use_lora false \
   --freeze_vision_tower true \
-  --use_compile \
+  --enable_compile \
   --bf16 true \
   --data_repeat 1 \
   --min_pixels 200704 \
