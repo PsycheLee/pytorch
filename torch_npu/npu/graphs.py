@@ -394,13 +394,17 @@ class NPUGraph(torch_npu._C._NPUGraph):
             )
         self.graph_dispatch_mode.update_capture_record(cpu_update_input)
 
-    def debug_dump(self, debug_path):
+    def debug_dump(self, debug_path, flags=False):
         r"""Calls a function to dump the graph in JSON format.
 
         Arguments:
             debug_path (required): Path to dump the graph to.
+            flags (optional): bool, control whether to dump Kernel Args.
         """
-        return super().debug_dump(debug_path)
+        if not isinstance(flags, bool):
+            raise TypeError(f"flags must be bool, got {type(flags).__name__}")
+        flags_int = 1 if flags else 0
+        return super().debug_dump(debug_path, flags_int)
 
     def super_kernel_optimize(self, optimize_options=None, debug_options=None):
         r"""Calls a function to optimize graph by super kernel.
