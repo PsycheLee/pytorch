@@ -90,10 +90,11 @@ class NPUCombinedScheduling(BaseScheduling):
         if inductor_ascend_linear_mode != "linear":
             return False
 
-        for n in nodes:
-            for body_index in n._body.indexing_exprs.values():
-                if 'indirect' in str(body_index):
-                    return False
+        # TODO: test for indirect use noliear
+        # for n in nodes:
+        #     for body_index in n._body.indexing_exprs.values():
+        #         if 'indirect' in str(body_index):
+        #             return False
         return True
 
     def codegen_node(self, node: Union[FusedSchedulerNode, SchedulerNode]):
