@@ -19,7 +19,7 @@ from peft import (
     TaskType
 )
 import json
-from typing import Dict, List, Optional
+from typing import Dict, Union, Any, Optional
 import argparse
 import logging
 
