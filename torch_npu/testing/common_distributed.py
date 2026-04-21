@@ -65,8 +65,11 @@ def with_comms(func):
 
         torch.npu.manual_seed(0)
         torch.npu.initial_seed()
-        func(self, *args, **kwargs)  # type: ignore[misc]
-        self.destroy_pg()
+        try:
+            func(self, *args, **kwargs)  # type: ignore[misc]
+        finally:
+            if dist.is_initialized():
+                dist.destroy_process_group()
 
     return wrapper
 
