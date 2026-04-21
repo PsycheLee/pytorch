@@ -108,7 +108,8 @@ def _mfusion_meta_summary(obj: Any, max_list_items: int = 8) -> Any:
 
 
 def _build_fake_inputs_from_meta(meta_vals: list[Any]) -> Optional[list[Any]]:
-    assert all(v is not None for v in meta_vals), "invalid meta_vals"
+    if not all(v is not None for v in meta_vals):
+        raise ValueError("invalid meta_vals: all values must be non-None")
     fake_mode: Optional[FakeTensorMode] = None
     for v in meta_vals:
         if hasattr(v, "fake_mode"):
@@ -231,7 +232,8 @@ def _propagate_subgraph_meta_from_main(gm: GraphModule) -> None:
             else:
                 fake_inputs.append(arg)
         # fake_inputs = _build_fake_inputs_from_meta(fake_inputs)
-        assert fake_inputs is not None, "invalid fake_inputs"
+        if fake_inputs is None:
+            raise RuntimeError("invalid fake_inputs: expected list, got None")
         fake_tensor_propagate_mfusion_subgraph(sub_gm, fake_inputs)
 
 
@@ -567,8 +569,12 @@ def mfusion_graph_fusion(graph: Graph) -> None:
         from mfusion.torch.inductor import fuse_and_optimize
 
         fused_mlir_str = fuse_and_optimize(mlir_str)
-        assert fused_mlir_str is not None, "mfusion fuse output must not be None"
-        assert isinstance(fused_mlir_str, str), "mfusion fuse output must be a string"
+        if fused_mlir_str is None:
+            raise RuntimeError("mfusion fuse output must not be None")
+        if not isinstance(fused_mlir_str, str):
+            raise TypeError(
+                f"mfusion fuse output must be a str, got {type(fused_mlir_str).__name__}"
+            )
 
     # 3.torch-mlir -> fx
     with mlir_ir.Context() as ctx:
@@ -577,7 +583,13 @@ def mfusion_graph_fusion(graph: Graph) -> None:
         out_module = mlir_ir.Module.parse(fused_mlir_str)
     out_gm = export_mlir_module_to_fx(out_module)
 
-    assert out_gm is not None and out_gm is not gm
+    if out_gm is None:
+        raise RuntimeError("mfusion export_mlir_module_to_fx returned None")
+    if out_gm is gm:
+        raise RuntimeError(
+            "mfusion export_mlir_module_to_fx must return a new GraphModule, "
+            "got the same instance as the input graph"
+        )
     gm.graph = out_gm.graph
     # Restore original output count by padding None at positions that were None (AOT backward expects fixed count)
     if original_output_args is not None and valid_positions is not None:
