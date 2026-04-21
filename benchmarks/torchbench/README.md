@@ -40,7 +40,7 @@
     https://ossci-datasets.s3.amazonaws.com/torchbench/data/speech_transformer_inputs.tar.gz
     ```
 
-3. 下载后的数据集放到任意目录下，然后使用环境变量`TORCHBENCH_DATASET_DIR`指定数据集目录，运行测试脚本
+3. 下载后的数据集放到任意目录下，然后使用环境变量`TORCHBENCH_DATA_PATH`指定数据集目录，运行测试脚本
     ```shell
     # 创建数据集./dataset目录
     mkdir ./dataset
@@ -51,7 +51,7 @@
     tar -xvzf speech_transformer_inputs.tar.gz
     
     # 使用环境变量，指定数据集目录
-    export TORCHBENCH_DATASET_DIR="./dataset"
+    export TORCHBENCH_DATA_PATH="./dataset"
     ```
 
 ## 运行测试
