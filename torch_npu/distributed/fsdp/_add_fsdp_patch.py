@@ -188,7 +188,6 @@ def _patched_fsdp_param_group_init(original_func):
         self._flat_param_all_gather_input_dtypes: list[list[torch.dtype]] | None = None
         self._flat_param_all_gather_input_numels: list[list[int]] | None = None
         self._flat_all_gather_input_split_sizes: list[int] | None = None
-        self._flat_ready_event: torch.Event | None = None
         for fsdp_param in self.fsdp_params:
             fsdp_param._flat_owner = self
     return wrapper
@@ -281,9 +280,6 @@ def _invalidate_flat_buffer(param_group: FSDPParamGroup | None) -> None:
     param_group._flat_param_all_gather_input_dtypes = None
     param_group._flat_param_all_gather_input_numels = None
     param_group._flat_all_gather_input_split_sizes = None
-    param_group._flat_ready_event = None
-
-
 def _is_flat_buffer_ready(param_group: FSDPParamGroup) -> bool:
     if not param_group._flat_valid:
         return False
@@ -364,7 +360,6 @@ def _init_flat_buffer(param_group: FSDPParamGroup) -> bool:
     param_group._flat_valid = True
     param_group._flat_checked = True
     param_group._flat_eligible = True
-    param_group._flat_ready_event = param_group.device_handle.current_stream().record_event()
     return True
 
 
@@ -447,9 +442,6 @@ def _patched_foreach_all_gather1(
         if flat_buffer_ready:
             if param_group is None or param_group._flat_param_buffer is None:
                 raise AssertionError("Expected flat buffer owner and buffer for flat all-gather")
-            if param_group._flat_ready_event is not None:
-                all_gather_copy_in_stream.wait_event(param_group._flat_ready_event)
-                param_group._flat_ready_event = None
             (
                 param_all_gather_input_dtypes,
                 param_all_gather_input_numels,
@@ -531,9 +523,6 @@ def _patched_foreach_all_gather2(
         if flat_buffer_ready:
             if param_group is None or param_group._flat_param_buffer is None:
                 raise AssertionError("Expected flat buffer owner and buffer for flat all-gather")
-            if param_group._flat_ready_event is not None:
-                all_gather_copy_in_stream.wait_event(param_group._flat_ready_event)
-                param_group._flat_ready_event = None
             (
                 param_all_gather_input_dtypes,
                 param_all_gather_input_numels,
@@ -610,9 +599,6 @@ def _patched_foreach_all_gather3(
         if flat_buffer_ready:
             if param_group is None or param_group._flat_param_buffer is None:
                 raise AssertionError("Expected flat buffer owner and buffer for flat all-gather")
-            if param_group._flat_ready_event is not None:
-                all_gather_copy_in_stream.wait_event(param_group._flat_ready_event)
-                param_group._flat_ready_event = None
             (
                 param_all_gather_input_dtypes,
                 param_all_gather_input_numels,
@@ -796,12 +782,12 @@ def _apply_fsdp_enhance_patch():
     origin_foreach_reduce = _fsdp_collectives.foreach_reduce
     _fsdp_collectives.foreach_reduce = _patched_foreach_reduce(origin_foreach_reduce)
     # Switch to _patched_foreach_all_gather1/2/3 here when benchmarking.
-    _fsdp_collectives.foreach_all_gather = _patched_foreach_all_gather2
+    _fsdp_collectives.foreach_all_gather = _patched_foreach_all_gather3
     # _fsdp_param_group imported these functions before patching
     _fsdp_param_group.DefaultAllGather.allocate = _patched_all_gather_allocate
     _fsdp_param_group.DefaultReduceScatter.allocate = _patched_reduce_scatter_allocate
     _fsdp_param_group.foreach_reduce = _patched_foreach_reduce(origin_foreach_reduce)
-    _fsdp_param_group.foreach_all_gather = _patched_foreach_all_gather2
+    _fsdp_param_group.foreach_all_gather = _patched_foreach_all_gather3
 
 
     # optimize communication, e.g. removing redundant all-gather when recomputing in backward
