@@ -216,36 +216,11 @@ def _patch_model_7():
     StochasticActor.forward = new_forward
 
 
-@register_patch("dcgan", "mobilenet_v2", "phlippe_resnet", "shufflenet_v2_x1_0", "squeezenet1_1", "vgg16",
-                "alexnet", "maml_omniglot")
-def _patch_model_8():
-    """
-    close conv amp for some model only in accuracy mode.
-    This patch would be removed in the near future.
-    """
-    if {"--only", "--amp", "--accuracy"} <= set(sys.argv):
-        from torch.nn.modules.conv import Conv2d
-
-        def conv2d_amp_disabled(self, x):
-            with torch.npu.amp.autocast(enabled=False):
-                return self._conv_forward(x, self.weight, self.bias)
-
-        Conv2d.forward = conv2d_amp_disabled
-
-
 @register_patch("densenet121")
 def _patch_model_8_densenet121():
     patch_remove_decomposition(["aten._native_batch_norm_legit_no_training",
                                 "aten.threshold_backward",
                                 "aten.native_batch_norm_backward"])
-    if {"--only", "--amp", "--accuracy"} <= set(sys.argv):
-        from torch.nn.modules.conv import Conv2d
-
-        def conv2d_amp_disabled(self, x):
-            with torch.npu.amp.autocast(enabled=False):
-                return self._conv_forward(x, self.weight, self.bias)
-
-        Conv2d.forward = conv2d_amp_disabled
 
 
 @register_patch("nvidia_deeprecommender")
@@ -278,66 +253,11 @@ def _patch_model_10():
     inductor_decomp.register_decomposition(torch.ops.aten.expm1)(expm1)
 
 
-@register_patch("timm_vovnet")
-def _patch_model_14():
-    if {"--only", "--amp", "--accuracy"} <= set(sys.argv):
-        import torch.nn.functional as F
-        from torch.nn.modules.conv import Conv2d
-        from torch.nn.modules.pooling import AdaptiveAvgPool2d
-        from torch.nn.modules.linear import Linear
-
-        def conv2d_amp_disabled(self, x):
-            with torch.npu.amp.autocast(enabled=False):
-                return self._conv_forward(x, self.weight, self.bias)
-        Conv2d.forward = conv2d_amp_disabled
-
-        def adaptive_avgpool_amp_disabled(self, x):
-            with torch.npu.amp.autocast(enabled=False):
-                return F.adaptive_avg_pool2d(x.float(), self.output_size)
-        AdaptiveAvgPool2d.forward = adaptive_avgpool_amp_disabled
-
-        def linear_amp_disabled(self, x):
-            with torch.npu.amp.autocast(enabled=False):
-                return F.linear(x, self.weight, self.bias)
-        Linear.forward = linear_amp_disabled
-
-
 @register_patch("resnet50", "resnet152", "resnext50_32x4d")
 def _patch_model_18():
     patch_remove_decomposition(["aten._native_batch_norm_legit_no_training",
                                 "aten.threshold_backward",
                                 "aten.native_batch_norm_backward"])
-                                
-    if {"--only", "--amp", "--accuracy"} <= set(sys.argv):
-        try:
-            import torchvision.models as models
-        except ImportError:
-            log.warning("Import torchvision failed or could not get models "
-                    "from module torchvision.models")
-            return
-
-        if 'resnet50' in sys.argv:
-            from torchbenchmark.models.resnet50 import Model
-            model = 'resnet50'
-            weight = models.ResNet50_Weights.IMAGENET1K_V1
-        elif 'resnet152' in sys.argv:
-            from torchbenchmark.models.resnet152 import Model
-            model = 'resnet152'
-            weight = models.ResNet152_Weights.IMAGENET1K_V1
-        elif 'resnext50_32x4d' in sys.argv:
-            from torchbenchmark.models.resnext50_32x4d import Model
-            model = 'resnext50_32x4d'
-            weight = models.ResNeXt50_32X4D_Weights.IMAGENET1K_V1
-        else:
-            raise RuntimeError("args.only expect model resnet50, resnet152 or resnext50_32x4d")
-
-        def new_init(self, test, device, batch_size=None, extra_args=None):
-            if extra_args is None:
-                extra_args = []
-            super(Model, self).__init__(model_name=model, test=test, device=device,
-                                        batch_size=32, weights=weight,
-                                        extra_args=extra_args)
-        Model.__init__ = new_init
 
 
 @register_patch("torch_multimodal_clip")
