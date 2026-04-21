@@ -14,8 +14,8 @@ python train_sdxl.py \
     --resolution 1024 \
     --use_bf16 \
     --enable_profiler \
-    --profiler_start_step 20 \
-    --profiler_end_step 25 \
+    --profiler_start_step 5 \
+    --profiler_end_step 7 \
     --profiler_save_path $LOG_DIR \
     --dataloader_num_workers 8 \
     --npu-backend "mlir" \
