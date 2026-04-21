@@ -100,6 +100,7 @@ constexpr size_t kSmallPoolVirAddrSize = 2147483648;  // 2 GB
 constexpr size_t kLargePoolVirAddrSize = 10737418240; // 10 GB
 const std::string kMinCannVersion = "8.1.RC1";        // minimum cann version which supports 1g mem 8.1.RC1
 const std::string kMinDriverVersion = "25.0.RC1";     // minimum driver version which supports 1g mem 25.0.RC1
+const std::string kMinDel32PaddingSizeCannVersion = "9.1.0";// minimum cann version which supports del 32 paddingsize
 const std::string kCannModule = "CANN";               // cann module name
 constexpr int kPrecision = 4;                         // precision of the memory usage information
 constexpr size_t kLazyQuerySize = 512;                // lazy query event size
@@ -180,6 +181,23 @@ bool IsMallocPage1GMem(bool is_small_pool)
     }();
 
     return !is_small_pool && is_support_page_size_1g;
+}
+
+size_t AddPadSize()
+{
+    static size_t add_size = -1;
+    if (add_size == -1) {
+        // 新增cann版本兼容
+        if (GetSocVersion() >= SocVersion::Ascend950 &&
+            IsGteCANNVersion(kMinDel32PaddingSizeCannVersion, kCannModule)) {
+            add_size = 0;
+        } else {
+            TORCH_NPU_WARN_ONCE(
+                    "The current CANN and Soc Version require processing for 32 padding size, with memory allocation.");
+            add_size = 32;
+        }
+    }
+    return add_size;
 }
 
 struct Block;
@@ -2069,9 +2087,7 @@ public:
 
     static size_t round_size(size_t size)
     {
-        constexpr size_t kPadSize = 32;
-        size += kPadSize;
-
+        size += AddPadSize();
         if (size < kMinBlockSize) {
             return kMinBlockSize;
         } else {
@@ -2119,6 +2135,12 @@ public:
             }
         }
         TORCH_CHECK(false, "endAllocatePool: not currently recording to mempool_id");
+    }
+
+    bool hasCapturesUnderway()
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex);
+        return !captures_underway.empty();
     }
 
     // Called by NPUGraph::reset
@@ -3506,6 +3528,12 @@ public:
         device_allocator[device]->releasePool(std::move(mempool_id));
     }
 
+    bool hasCapturesUnderway(c10::DeviceIndex device) override
+    {
+        assertValidDevice(device);
+        return device_allocator[device]->hasCapturesUnderway();
+    }
+
     c10::DataPtr allocate(size_t size) override
     {
         constexpr size_t one_exa_bytes = 1152921504606846976ULL;
@@ -3524,7 +3552,7 @@ public:
         if (size != 0) {
             if (c10_npu::option::OptionsManager::CheckForceUncached()) {
                 deleteFunc = &uncached_delete;
-                size_t alloc_size = size + 32;
+                size_t alloc_size = size + AddPadSize();
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&devPtr, alloc_size,
                     aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
                 TORCH_NPU_MEMORY_LOGD("Without NPUCachingAllocator, malloc by "
@@ -3554,7 +3582,7 @@ public:
         if (size != 0) {
             if (c10_npu::option::OptionsManager::CheckForceUncached()) {
                 deleteFunc = &uncached_delete;
-                size_t alloc_size = size + 32 + aligned;
+                size_t alloc_size = size + AddPadSize() + aligned;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&realPtr, alloc_size,
                                                                  aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
                 TORCH_NPU_MEMORY_LOGD("Without NPUCachingAllocator, malloc by AclrtMallocAlign32: size=%zu", alloc_size);
