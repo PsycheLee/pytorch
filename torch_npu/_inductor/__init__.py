@@ -52,14 +52,11 @@ else:
     )
     from .choices import NPUInductorChoices
     from .utils import (
-        patch_is_gpu,
-        patch_has_triton,
         disable_foreach,
         patch_get_first_incompatible_cudagraph_node
     )
     from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
     from .cpp_builder import patch_get_cpp_torch_device_options
-    from .codegen.cpp_utils import patch_device_to_aten
     from .scheduler import patch_scheduler
     from .shape_handling import NPUShapeHandling, patch_shape_handling
     from .async_compile import patch_async_compile
@@ -98,7 +95,6 @@ else:
 
     patch_codegen_with_cpp_wrapper()
     patch_get_cpp_torch_device_options()
-    patch_device_to_aten()
     patch_constant_fold_uniform_value()
     patch_fallback_kernel_codegen()
     patch_aot_code_compiler_compile()
@@ -170,8 +166,6 @@ else:
     patch_cache_base_get_system()
     patch_count_bytes()
     patch_run_node()
-    patch_is_gpu()
-    patch_has_triton()
     disable_foreach()
     patch_get_first_incompatible_cudagraph_node()
     patch_get_optimization_cflags()

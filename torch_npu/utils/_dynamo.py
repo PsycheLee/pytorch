@@ -2,6 +2,7 @@ import inspect
 import sys
 import os	 
 from typing import Dict, List
+import functools
 
 import torch
 from torch._dynamo.utils import tensortype_to_dtype
@@ -159,14 +160,10 @@ def patch_inductor_wrapper():
     from torch import _TorchCompileInductorWrapper
     from torch.utils._config_module import Config, ConfigModule, _ConfigEntry
 
-    src_call = _TorchCompileInductorWrapper.__call__
     src_apply_options = _TorchCompileInductorWrapper.apply_options
     src_init = _TorchCompileInductorWrapper.__init__
     src_get_config_copy = ConfigModule.get_config_copy
 
-    def new_call(self, model_, inputs_):	 
-        register_inductor_npu() 
-        return src_call(self, model_, inputs_)
      
     def new_apply_options(self, options: Optional[Dict[str, Any]]):
         if options is not None and options.get("enable_shape_handling", False):
@@ -209,21 +206,12 @@ def patch_inductor_wrapper():
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
             device_id = torch_npu.npu.current_device()
             torch_npu._C._recovery_all_npu_stream(device_id)
-            try:
-                import torch_mlir
-                from torch_mlir import ir
-            except ImportError as e:
-                raise ImportError("torch_mlir is not installed, install it first.") from e
-
-            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
-            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import torch_mlir_patch
 
         elif self.config.get("npu_backend") == "dvm" or torch._inductor.config.npu_backend == "dvm":
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'dvm'
-            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
-            from torch_npu._inductor.dvm import mlir_fusion
 
-    _TorchCompileInductorWrapper.__call__ = new_call
+        register_inductor_npu()
+
     _TorchCompileInductorWrapper.apply_options = new_apply_options
     _TorchCompileInductorWrapper.__init__ = new_init
     ConfigModule.get_config_copy = new_get_config_copy
@@ -358,6 +346,56 @@ def patch_event_variable_python_type():
             python_type
         )
 
+def patch_device_to_aten():
+    from torch._inductor import codegen
+    codegen.cpp_utils.DEVICE_TO_ATEN["npu"] = "at::kPrivateUse1"
+
+
+def patch_is_gpu():
+    from torch._inductor.utils import GPU_TYPES
+    GPU_TYPES.append('npu')
+
+
+def patch_has_triton():
+    from torch.utils._triton import has_triton_package
+
+    @functools.lru_cache(None)
+    def has_triton() -> bool:
+        if not has_triton_package():
+            return False
+
+        from torch._dynamo.device_interface import get_interface_for_device
+
+        def cuda_extra_check(device_interface):
+            return True
+
+        def cpu_extra_check(device_interface):
+            import triton.backends
+
+            return "cpu" in triton.backends.backends
+
+        def _return_true(device_interface):
+            return True
+
+        triton_supported_devices = {
+            "cuda": cuda_extra_check,
+            "xpu": _return_true,
+            "cpu": cpu_extra_check,
+            "npu": _return_true
+        }
+
+        def is_device_compatible_with_triton():
+            for device, extra_check in triton_supported_devices.items():
+                device_interface = get_interface_for_device(device)
+                if device_interface.is_available() and extra_check(device_interface):
+                    return True
+            return False
+
+        return is_device_compatible_with_triton()
+
+    torch.utils._triton.has_triton = has_triton
+    torch._inductor.scheduler.has_triton = has_triton
+
 
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
@@ -374,3 +412,6 @@ def add_dynamo_methods():
     patch_event_variable_python_type()
     patch_variable_builder()
     patch_builtin_variable()
+    patch_device_to_aten()
+    patch_is_gpu()
+    patch_has_triton()
