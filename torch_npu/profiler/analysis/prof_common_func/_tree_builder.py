@@ -7,6 +7,7 @@ __all__ = []
 
 
 class TreeBuilder:
+
     @classmethod
     def build_tree(cls, event_list: list, enqueue_list: list) -> TorchOpNode:
         all_node_list = [None] * (len(event_list) + 1)
@@ -28,7 +29,8 @@ class TreeBuilder:
                     index += 1
                     all_node_list[index] = tree_node
                 else:
-                    last_node.update_corr_id(event.corr_id)
+                    if last_node.event.tid == event.tid:
+                        last_node.update_corr_id(event.corr_id)
                 break
         return all_node_list
 
