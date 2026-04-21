@@ -529,23 +529,10 @@ class NPUCachingAutotuner(CachingAutotuner):
                 raise RuntimeError(
                     "Installed triton version too old, please upgrade")
 
-            if compile_meta.get("configs", None):
-                src = (
-                    ASTSource(
-                        self.fn,
-                        compile_meta["signature"],
-                        compile_meta["constants"],
-                        compile_meta["configs"][0],
-                    ),
-                )
-            else:
-                src = (
-                    ASTSource(
-                        self.fn,
-                        compile_meta["signature"],
-                        compile_meta["constants"],
-                    ),
-                )
+            src_attrs = compile_meta["configs"][0] if compile_meta.get(
+                "configs", None) else None
+            src = ASTSource(self.fn, compile_meta["signature"],
+                            compile_meta["constants"], src_attrs)
 
             options = {
                 "num_warps": compile_meta["num_warps"],
