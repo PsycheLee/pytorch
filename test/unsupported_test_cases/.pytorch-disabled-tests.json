@@ -32408,5 +32408,14 @@
   "test_zero_dim_tensorwise_which_dim_zero_1_use_torch_compile_True_npu (__main__.TestFP8MatmulCudaPRIVATEUSE1)": ["", [""]],
   "test_blockwise_mxfp8_numerics_test_case_name_a_ones_b_scale_modified_fast_accum_False_2_1024_128_npu (__main__.TestFP8MatmulCudaPRIVATEUSE1)": ["", [""]],
   "test_blockwise_mxfp8_numerics_test_case_name_data_random_scales_one_fast_accum_False_512_128_256_npu (__main__.TestFP8MatmulCudaPRIVATEUSE1)": ["", [""]],
-  "test_blockwise_mxfp8_numerics_test_case_name_a_ones_b_ones_fast_accum_False_512_128_256_npu (__main__.TestFP8MatmulCudaPRIVATEUSE1)": ["", [""]]
+  "test_blockwise_mxfp8_numerics_test_case_name_a_ones_b_ones_fast_accum_False_512_128_256_npu (__main__.TestFP8MatmulCudaPRIVATEUSE1)": ["", [""]],
+  "test_cublas_addmm_size_10000_npu_bfloat16 (__main__.TestMatmulCudaPRIVATEUSE1)": ["", ["910A"]],
+  "test_cublas_addmm_size_10000_npu_float32 (__main__.TestMatmulCudaPRIVATEUSE1)": ["", ["910A"]],
+  "test_cublas_addmm_size_1000_npu_bfloat16 (__main__.TestMatmulCudaPRIVATEUSE1)": ["", ["910A"]],
+  "test_cublas_addmm_size_1000_npu_float32 (__main__.TestMatmulCudaPRIVATEUSE1)": ["", ["910A"]],
+  "test_cublas_addmm_size_100_npu_float32 (__main__.TestMatmulCudaPRIVATEUSE1)": ["", ["910A"]],
+  "test_cublas_baddbmm_large_input_1_10000_10000_10000_npu_float32 (__main__.TestMatmulCudaPRIVATEUSE1)": ["", ["910A"]],
+  "test_cublas_baddbmm_large_input_1_10000_1000_10000_npu_float32 (__main__.TestMatmulCudaPRIVATEUSE1)": ["", ["910A"]],
+  "test_cublas_baddbmm_large_input_2_1000_1000_1000_npu_float32 (__main__.TestMatmulCudaPRIVATEUSE1)": ["", ["910A"]],
+  "test_cublas_baddbmm_large_input_2_100_100_100_npu_float32 (__main__.TestMatmulCudaPRIVATEUSE1)": ["", ["910A"]]
 }
