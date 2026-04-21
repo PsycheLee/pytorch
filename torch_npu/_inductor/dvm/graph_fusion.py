@@ -22,6 +22,7 @@ from .graph_build import DvmCodegenInterpreter
 from .fx_test import generate_dvm_fx_case
 from .op_emitter import DVM_OP_REGISTRY
 from .fx_pass import (
+    decompose_k1_matmul_to_mul,
     insert_promote_cast_by_pos_prims,
     insert_sum_fp32_prepost_cast_prims,
     expand_to_reshape,
@@ -36,55 +37,9 @@ aten = torch.ops.aten
 prims = torch.ops.prims
 
 GRAPH_FUSION_SUPPORT_OP = [
-    aten.add.Tensor,
-    aten.add.Scalar,
-    aten.sub.Tensor,
-    aten.sub.Scalar,
-    aten.mul.Tensor,
-    aten.mul.Scalar,
-    aten.div.Tensor,
-    aten.div.Scalar,
-    aten.pow.Tensor_Tensor,
-    aten.pow.Tensor_Scalar,
-    aten.pow.Scalar,
-    aten.lt.Tensor,
-    aten.lt.Scalar,
-    aten.le.Tensor,
-    aten.le.Scalar,
-    aten.gt.Tensor,
-    aten.gt.Scalar,
-    aten.ge.Tensor,
-    aten.ge.Scalar,
-    aten.eq.Tensor,
-    aten.eq.Scalar,
-    aten.ne.Tensor,
-    aten.ne.Scalar,
-    aten.maximum.default,
-    aten.minimum.default,
-    aten.sqrt.default,
-    aten.rsqrt.default,
-    aten.abs.default,
-    aten.log.default,
-    aten.exp.default,
-    aten.reciprocal.default,
-    aten.isfinite.default,
-    prims.convert_element_type.default,
-    torch.ops.npu.npu_dtype_cast.default,
-    torch.ops.npu.npu_dtype_cast_backward.default,
-    torch.ops.npu._npu_dtype_cast.default,
-    torch.ops.npu._npu_dtype_cast_backward.default,
-    aten.sum.dim_IntList,
-    aten.sum.default,
-    aten.neg.default,
-    aten.relu.default,
     aten.mm.default,
     aten.bmm.default,
     aten.addmm.default,
-    aten.where.default,
-    aten.where.self,
-    # aten.expand.default,
-    # aten.full.default,
-    # aten.reshape.default,
 ]
 
 
@@ -285,6 +240,7 @@ class GraphFusionPartitioner(CapabilityBasedPartitioner):
             )
 
             # post-processing inside sub graph
+            decompose_k1_matmul_to_mul(sub_gm)
             insert_promote_cast_by_pos_prims(sub_gm)
             insert_sum_fp32_prepost_cast_prims(sub_gm)
             expand_to_reshape(sub_gm)
