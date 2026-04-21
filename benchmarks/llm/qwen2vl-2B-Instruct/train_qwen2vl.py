@@ -76,8 +76,7 @@ def parse_args():
     p.add_argument("--lora_alpha", type=int, default=16)
     p.add_argument("--lora_dropout", type=float, default=0.1)
     p.add_argument("--freeze_vision_tower", type=str2bool, default=True)
-    p.add_argument("--use_compile", type=str2bool, default=True,
-                    help="Whether to use torch.compile")
+    p.add_argument("--use_compile", action="store_true",help="Enable torch.compile")
     p.add_argument("--train_data_path", type=str, default="./train_data.json")
     p.add_argument("--image_folder", type=str, default="./images")
     p.add_argument("--max_length", type=int, default=2048)
@@ -100,8 +99,7 @@ def parse_args():
     p.add_argument("--save_steps", type=int, default=500)
     p.add_argument("--save_total_limit", type=int, default=3)
     p.add_argument("--dataloader_num_workers", type=int, default=0)
-    p.add_argument("--enable_profiler", type=str2bool, default=True,
-               help="Enable profiler")
+    p.add_argument("--enable_profiler", action="store_true", help="Enable profiler")
     p.add_argument("--profiler_save_path", type=str, default="./profile")
     p.add_argument("--profiler_start_step", type=int, default=5,
                        help="Start step for profiling")
