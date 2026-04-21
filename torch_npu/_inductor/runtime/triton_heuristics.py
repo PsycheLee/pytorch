@@ -507,7 +507,8 @@ class NPUCachingAutotuner(CachingAutotuner):
         if not self.configs:
             raise NoTritonConfigsError("No triton configs are available")
 
-        def make_ttir_from_cfg(cfg):
+        def make_ttir_from_cfg(cfg):    
+            """Ahead of time compile a given autotuner config."""
             compile_meta = copy.deepcopy(self.triton_meta)
             cfg_kwargs = cfg.kwargs
             for k, v in cfg_kwargs.items():
@@ -518,29 +519,43 @@ class NPUCachingAutotuner(CachingAutotuner):
             for i in self.fn.constexprs:
                 arg_name = self.fn.arg_names[i]
                 if arg_name not in compile_meta["constants"] and (
-                        arg_name == "num_warps" or arg_name == "num_stages"):
-                    compile_meta["constants"][arg_name] = getattr(
-                        cfg, arg_name)
-
+                    arg_name == "num_warps" or arg_name == "num_stages"
+                ):
+                    compile_meta["constants"][arg_name] = getattr(cfg, arg_name)
             compile_meta["num_warps"] = cfg.num_warps
             compile_meta["num_stages"] = cfg.num_stages
+            compile_meta["debug"] = (
+                os.getenv("INDUCTOR_ASCEND_DEBUG", 'false').lower() in ('true', '1')
+                and self.inductor_meta.get("assert_indirect_indexing", True)
+                and not self.inductor_meta.get("is_hip", False)
+            )
+
+            compile_meta['compile_mode'] = cfg_kwargs.get('compile_mode')
+
+            # device type will be "hip" rather than "cuda" here
+            compile_meta["device_type"] = self.device_props.type
+            compile_meta["cc"] = self.device_props.cc
 
             if not ASTSource:
                 raise RuntimeError(
                     "Installed triton version too old, please upgrade")
 
-            compile_configs = [compile_meta.get("configs", None)]
-            src = ASTSource(
-                self.fn,
-                compile_meta["signature"],
-                compile_meta["constants"],
-                *compile_configs,
-            )
+            src_attrs = compile_meta["configs"][0] if compile_meta.get(
+                "configs", None) else None
+            src = ASTSource(self.fn, compile_meta["signature"],
+                            compile_meta["constants"], src_attrs)
 
             options = {
                 "num_warps": compile_meta["num_warps"],
                 "num_stages": compile_meta["num_stages"],
+                "debug": compile_meta["debug"],
+                "multibuffer": cfg_kwargs.get('multibuffer', False),
+                "compile_mode": compile_meta['compile_mode'],
+                "enable_vf_fusion": cfg_kwargs.get('enable_vf_fusion', False),
             }
+            # pure simt stack overflow check
+            if compile_meta['compile_mode'] == NPUKernelType.SIMT_ONLY.compile_mode():
+                options['simt_stack_limit'] = npu_config.simt_default_warp_stacksize
 
             try:
                 from triton.compiler.code_generator import ast_to_ttir
