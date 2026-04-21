@@ -94,7 +94,16 @@ class FwkFileParser:
             return []
         if enqueue_data is None:
             enqueue_data = []
-        result_data = TreeBuilder.build_tree(torch_op_data, enqueue_data)
+        tid_torch_ops = defaultdict(list)
+        tid_enqueues = defaultdict(list)
+        [tid_torch_ops[torch_op.tid].append(torch_op) for torch_op in torch_op_data]
+        [tid_enqueues[enqueue.tid].append(enqueue) for enqueue in enqueue_data]
+        all_tids = set(tid_torch_ops.keys()) & set(tid_enqueues.keys())
+        result_data = []
+        for tid in all_tids:
+            torch_ops = tid_torch_ops.get(tid, [])
+            enqueues = tid_enqueues.get(tid, [])
+            result_data.extend(TreeBuilder.build_tree(torch_ops, enqueues))
         return result_data
 
     def get_fwk_trace_data(self, torch_op_data: list, enqueue_data_list: list, dequeue_data_list: list) -> list:
