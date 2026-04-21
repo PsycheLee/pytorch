@@ -1,16 +1,13 @@
-__all__ = []
+__all__ = ["initialize_logging"]
 
 import os
-import re
 import logging
 import torch._logging._internal
 from torch_npu import _C
 from ._internal import _logging_patch, _add_logging_module
 
 
-_C._logging_init()
-_logging_patch()
-_add_logging_module()
+_LOGGING_INITIALIZED = False
 
 
 def _update_log_state_from_env():
@@ -22,4 +19,22 @@ def _update_log_state_from_env():
     elif os.environ.get("TORCH_LOGS", None) is not None:
         _C._logging._LogContext.GetInstance().setLogs(torch._logging._internal.log_state.log_qname_to_level)
 
-_update_log_state_from_env()
+
+def initialize_logging(force: bool = False):
+    """
+    Explicit initialization entry for torch_npu logging subsystem.
+
+    This replaces import-time side effects in the old implementation.
+    """
+    global _LOGGING_INITIALIZED
+
+    if _LOGGING_INITIALIZED and not force:
+        _update_log_state_from_env()
+        return
+
+    _C._logging_init()
+    _logging_patch()
+    _add_logging_module()
+    _update_log_state_from_env()
+
+    _LOGGING_INITIALIZED = True

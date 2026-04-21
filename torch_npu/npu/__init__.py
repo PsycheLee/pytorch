@@ -190,9 +190,6 @@ from ._npugraph_handlers import (
     register_npu_graph_handler,
 )
 
-# init profiler
-if not torch_npu._C._profiler_init():
-    raise RuntimeError("proflier initialization failed" + prof_error(ErrCode.UNAVAIL))
 
 config = npu_config._npuConfig()
 
