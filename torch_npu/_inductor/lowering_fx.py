@@ -58,7 +58,6 @@ from torch.utils._sympy.functions import (
     Identity,
     ModularIndexing,
 )
-from torch_npu._inductor import ir as npu_ir
 from .config import log
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 
@@ -217,15 +216,15 @@ def fetch_graphs(inputs: Optional[List[TensorBox]]):
         traced_graph = inp.get_traced_graph()
         if (
             traced_graph is not None
-            and not isinstance(inp, (ir.ConcatKernel, npu_ir.ConcatKernel))
+            and not isinstance(inp, (ir.ConcatKernel))
             and not (
                 hasattr(inp, 'data')
-                and isinstance(inp.data, (ir.ConcatKernel, npu_ir.ConcatKernel))
+                and isinstance(inp.data, (ir.ConcatKernel))
             )
             and not (
                 hasattr(inp, 'data')
                 and hasattr(inp.data, 'data')
-                and isinstance(inp.data.data, (ir.ConcatKernel, npu_ir.ConcatKernel))
+                and isinstance(inp.data.data, (ir.ConcatKernel))
             )
         ):
             input_graphs.append(traced_graph)
