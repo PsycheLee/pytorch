@@ -171,7 +171,7 @@ class Baichuan2Trainer:
             fp16=self.args.use_fp16,
             gradient_checkpointing=self.args.gradient_checkpointing,
             remove_unused_columns=False,
-            report_to="tensorboard",
+            report_to="none",
             dataloader_pin_memory=False,
             optim="adamw_torch",
         )
