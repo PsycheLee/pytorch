@@ -149,6 +149,8 @@ y = torch.randn(4, 128)
 y_pos = torch.rand(4, 128) + 0.1
 
 result = {
+    "add_scalar": torch.add(x.npu(), 1.5).cpu(),
+    "add_scalar_alpha": torch.add(x.npu(), 1.5, alpha=2.0).cpu(),
     "add": (x.npu() + y.npu()).cpu(),
     "add_alpha": torch.add(x.npu(), y.npu(), alpha=2.5).cpu(),
     "sub": (x.npu() - y.npu()).cpu(),
@@ -159,6 +161,76 @@ result = {
 }
 """)
         self._assert_match(r_off, r_on)
+
+    def test_add_scalar_types(self):
+        r_off, r_on = compare_dvm_on_off("""
+x_fp32 = torch.randn(4, 128, dtype=torch.float32).npu()
+x_fp16 = torch.randn(4, 128, dtype=torch.float16).npu()
+x_bf16 = torch.randn(4, 128, dtype=torch.float32).bfloat16().npu()
+x_int = torch.randint(-32, 32, (4, 128), dtype=torch.int32).npu()
+
+result = {
+    "fp32": {
+        "long_long": torch.ops.aten.add.Scalar(x_fp32, 2, 3).cpu(),
+        "double_double": torch.ops.aten.add.Scalar(x_fp32, 1.5, 2.0).cpu(),
+        "long_double": torch.ops.aten.add.Scalar(x_fp32, 2, 2.5).cpu(),
+        "double_long": torch.ops.aten.add.Scalar(x_fp32, 1.5, 2).cpu(),
+    },
+    "fp16": {
+        "long_long": torch.ops.aten.add.Scalar(x_fp16, 2, 3).cpu(),
+        "double_double": torch.ops.aten.add.Scalar(x_fp16, 1.5, 2.0).cpu(),
+        "long_double": torch.ops.aten.add.Scalar(x_fp16, 2, 2.5).cpu(),
+        "double_long": torch.ops.aten.add.Scalar(x_fp16, 1.5, 2).cpu(),
+    },
+    "bf16": {
+        "long_long": torch.ops.aten.add.Scalar(x_bf16, 2, 3).cpu(),
+        "double_double": torch.ops.aten.add.Scalar(x_bf16, 1.5, 2.0).cpu(),
+        "long_double": torch.ops.aten.add.Scalar(x_bf16, 2, 2.5).cpu(),
+        "double_long": torch.ops.aten.add.Scalar(x_bf16, 1.5, 2).cpu(),
+    },
+    "int32": {
+        "long_long": torch.ops.aten.add.Scalar(x_int, 2, 3).cpu(),
+    },
+}
+""")
+        self._assert_match(r_off["fp32"], r_on["fp32"])
+        self._assert_match(r_off["fp16"], r_on["fp16"])
+        self._assert_match(r_off["bf16"], r_on["bf16"])
+        self._assert_match(r_off["int32"], r_on["int32"])
+
+    def test_add_tensor_with_cpu_zero_dim_tensor(self):
+        r_off, r_on = compare_dvm_on_off("""
+x_fp32 = torch.randn(4, 128, dtype=torch.float32).npu()
+x_fp16 = torch.randn(4, 128, dtype=torch.float16).npu()
+x_bf16 = torch.randn(4, 128, dtype=torch.float32).bfloat16().npu()
+x_int = torch.randint(-32, 32, (4, 128), dtype=torch.int32).npu()
+
+cpu_scalar_literal = torch.tensor(0.25, dtype=torch.float32)
+cpu_scalar_from_cpu_op = torch.sigmoid(torch.tensor(-0.7, dtype=torch.float32))
+cpu_int_scalar = torch.tensor(2, dtype=torch.int64)
+
+result = {
+    "fp32": {
+        "literal": torch.ops.aten.add.Tensor(x_fp32, cpu_scalar_literal, alpha=2.0).cpu(),
+        "cpu_op": torch.ops.aten.add.Tensor(x_fp32, cpu_scalar_from_cpu_op, alpha=2.0).cpu(),
+    },
+    "fp16": {
+        "literal": torch.ops.aten.add.Tensor(x_fp16, cpu_scalar_literal, alpha=2.0).cpu(),
+        "cpu_op": torch.ops.aten.add.Tensor(x_fp16, cpu_scalar_from_cpu_op, alpha=2.0).cpu(),
+    },
+    "bf16": {
+        "literal": torch.ops.aten.add.Tensor(x_bf16, cpu_scalar_literal, alpha=2.0).cpu(),
+        "cpu_op": torch.ops.aten.add.Tensor(x_bf16, cpu_scalar_from_cpu_op, alpha=2.0).cpu(),
+    },
+    "int32": {
+        "literal": torch.ops.aten.add.Tensor(x_int, cpu_int_scalar, alpha=3).cpu(),
+    },
+}
+""")
+        self._assert_match(r_off["fp32"], r_on["fp32"])
+        self._assert_match(r_off["fp16"], r_on["fp16"])
+        self._assert_match(r_off["bf16"], r_on["bf16"])
+        self._assert_match(r_off["int32"], r_on["int32"])
 
     def test_binary_tensor_with_cpu_zero_dim_tensor(self):
         """CPU 0-dim tensor operands should follow the BinaryScalar path cleanly."""
