@@ -28,8 +28,8 @@ from torch.testing._internal.common_cuda import (
     IS_SM90,
 )
 import torch_npu
-from torch_npu.contrib import transfer_to_npu
 import torch_npu.testing
+from torch_npu.contrib import transfer_to_npu
 from torch.testing._internal.common_device_type import (
     dtypes,
     instantiate_device_type_tests,
