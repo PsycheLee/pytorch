@@ -3,7 +3,17 @@ from collections import defaultdict
 from pathlib import Path
 import re
 import pandas as pd
+# 1. 强制显示所有列
+pd.set_option('display.max_columns', None)
 
+# 2. 强制显示所有行（如果数据很多）
+pd.set_option('display.max_rows', None)
+
+# 3. 设置显示宽度足够大，防止换行
+pd.set_option('display.width', 2000)
+
+# 4. 设置单元格内容不截断（如果某些列内容很长）
+pd.set_option('display.max_colwidth', None)
 
 def extract_log_info(log_file, profile_dir='./profile', output_file='log_analysis.xlsx'):
     """
