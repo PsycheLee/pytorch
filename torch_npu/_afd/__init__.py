@@ -1,6 +1,9 @@
-__all__ = ["create_schedule_context_holder"]
+__all__ = ["create_schedule_context_holder", "ScheduleContextHolder"]
 
 from ._schedule_context import _create_schedule_context_holder, ScheduleContextHolder
+
+
+_AFD_BINDINGS_INITIALIZED = False
 
 
 def create_schedule_context_holder(
@@ -51,3 +54,14 @@ def create_schedule_context_holder(
         attention_window,
         attention_window_size,
     )
+
+
+def initialize_afd_bindings(force: bool = False):
+    global _AFD_BINDINGS_INITIALIZED
+
+    if _AFD_BINDINGS_INITIALIZED and not force:
+        return
+
+    import torch_npu.utils._afd_ops  # noqa: F401
+
+    _AFD_BINDINGS_INITIALIZED = True

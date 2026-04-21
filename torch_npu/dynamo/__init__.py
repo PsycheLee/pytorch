@@ -11,11 +11,19 @@ from torch_npu.utils.utils import _should_print_warning
 from .trace_rule import _patch_npu_trace_rules
 
 _global_npu_backend = {}
-__all__ = []
+__all__ = [
+    "NPUGRAPH_EX_BACKEND",
+    "register_backends",
+    "patch_trace_rules",
+]
+_global_backend_name = None
+_BACKENDS_REGISTERED = False
+_TRACE_RULES_PATCHED = False
 _global_backend_name = None
 
 
 NPUGRAPH_EX_BACKEND = "npugraph_ex"
+
 
 
 class _ImportError(Exception):
@@ -162,15 +170,32 @@ def _get_npugraph_ex_backend():
     return _exec
 
 
-_global_backend = _get_default_backend(name="npu")
-_npugraph_ex_backend = _get_npugraph_ex_backend()
-
-
 def _register_npu_backend(backend, name="npu"):
     if name in _BACKENDS.keys():
         del _BACKENDS[name]
     _register_backend(backend, name)
 
 
-_register_npu_backend(_global_backend)
-_register_npu_backend(_npugraph_ex_backend, NPUGRAPH_EX_BACKEND)
+def register_backends(force: bool = False):
+    global _BACKENDS_REGISTERED
+
+    if _BACKENDS_REGISTERED and not force:
+        return
+
+    global_backend = _get_default_backend(name="npu")
+    npugraph_ex_backend = _get_npugraph_ex_backend()
+
+    _register_npu_backend(global_backend)
+    _register_npu_backend(npugraph_ex_backend, NPUGRAPH_EX_BACKEND)
+
+    _BACKENDS_REGISTERED = True
+
+
+def patch_trace_rules(force: bool = False):
+    global _TRACE_RULES_PATCHED
+
+    if _TRACE_RULES_PATCHED and not force:
+        return
+
+    _patch_npu_trace_rules()
+    _TRACE_RULES_PATCHED = True

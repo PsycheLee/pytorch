@@ -1,5 +1,5 @@
 __all__ = ["npu_combine_tensors", "get_part_combined_tensor", "is_combined_tensor_valid", "FlopsCounter",
-           "set_thread_affinity", "reset_thread_affinity", "save_async", "get_cann_version"]
+           "set_thread_affinity", "reset_thread_affinity", "save_async", "get_cann_version", "initialize_utils_runtime"]
 
 from torch_npu import _C
 from torch_npu.npu.utils import get_cann_version
@@ -26,6 +26,16 @@ from ._npu_meta_registration import npu_patch_meta
 from torch_npu.utils._error_code import ErrCode, pta_error
 
 
-# init flopcount
-if not _C._flops_count_init():
-    raise RuntimeError("flopcount initialization failed" + pta_error(ErrCode.UNAVAIL))
+_UTILS_RUNTIME_INITIALIZED = False
+
+
+def initialize_utils_runtime(force: bool = False):
+    global _UTILS_RUNTIME_INITIALIZED
+
+    if _UTILS_RUNTIME_INITIALIZED and not force:
+        return
+
+    if not _C._flops_count_init():
+        raise RuntimeError("flopcount initialization failed" + pta_error(ErrCode.UNAVAIL))
+
+    _UTILS_RUNTIME_INITIALIZED = True
