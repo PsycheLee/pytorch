@@ -258,7 +258,7 @@ class _NPUDeformableConv2dOP(torch.autograd.Function):
 class _NPUFormatCastOP(torch.autograd.Function):
 
     @staticmethod
-    def forward(ctx, *args, **kwargs):	 
+    def forward(ctx, *args, **kwargs):
         return torch.ops.npu.npu_format_cast(*args, **kwargs)
 
     @staticmethod
