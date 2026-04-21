@@ -837,11 +837,16 @@ class NPUCachingAutotuner(CachingAutotuner):
         with DeviceGuard(device_interface, self.triton_meta["device"]):
             # need to initialize context
             device_interface.synchronize(device_interface.current_device())
-            for future in as_completed(tasks):
-                compiled_kernel = future.result()
-                if compiled_kernel is None:
-                    continue
-                compile_results.append(compiled_kernel)
+            for i, future in enumerate(tasks):
+                try:
+                    compiled_kernel = future.result(timeout=npu_config.triton_kernel_compile_timeout)
+                    if compiled_kernel is None:
+                        continue
+                    compile_results.append(compiled_kernel)
+                except Exception as e:
+                    logging.debug(f"{self.configs[i]} parallel precompile raise {e}")
+                    compile_exc_results[i] = e
+                    compile_exc_stack_results[i] = e
 
         # first try but return no valid configs
         # so we try tuning more options
@@ -859,11 +864,16 @@ class NPUCachingAutotuner(CachingAutotuner):
             with DeviceGuard(device_interface, self.triton_meta["device"]):
                 # need to initialize context
                 device_interface.synchronize(device_interface.current_device())
-                for future in as_completed(tasks):
-                    compiled_kernel = future.result()
-                    if compiled_kernel is None:
-                        continue
-                    compile_results.append(compiled_kernel)
+                for i, future in enumerate(tasks):
+                    try:
+                        compiled_kernel = future.result(timeout=npu_config.triton_kernel_compile_timeout)
+                        if compiled_kernel is None:
+                            continue
+                        compile_results.append(compiled_kernel)
+                    except Exception as e:
+                        logging.debug(f"{self.configs[i]} parallel precompile raise {e}")
+                        compile_exc_results[i] = e
+                        compile_exc_stack_results[i] = e
 
         if len(compile_results) == 0:
             raise NoTritonConfigsError(

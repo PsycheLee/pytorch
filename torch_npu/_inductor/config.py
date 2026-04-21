@@ -240,3 +240,5 @@ inductor_ascend_linear_mode = "linear"
 
 def disable_comprehensive_padding():
     torch._inductor.config.comprehensive_padding = False
+
+triton_kernel_compile_timeout = 120  # second
