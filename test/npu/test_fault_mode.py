@@ -201,7 +201,7 @@ class TestMode(TestCase):
         self.assertIn(
             "_npu_setDevice",
             message
-        )
+        )   
 
     def test_checkpoint_module(self):
         class Net1(nn.Module):
