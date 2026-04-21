@@ -67,9 +67,6 @@ std::string formatDeviceErrorVerbose(const aclrtErrorInfo& deviceErrInfo, const 
     if (error_detail.empty() && deviceErrInfo.errorType == ACL_RT_NO_ERROR) {
         return "";
     }
-    if (error_detail.empty() && deviceErrInfo.errorType == ACL_RT_NO_ERROR) {
-        return "";
-    }
     if (error_detail.empty()) {
         return "device error type " + formatDeviceErrorType(deviceErrInfo.errorType);
     }
