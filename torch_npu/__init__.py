@@ -330,6 +330,73 @@ elif _transfer_to_npu_env != "0":
     raise ValueError(f"Invalid value for TORCH_TRANSFER_TO_NPU: {_transfer_to_npu_env}. Only '0' or '1' is supported.")
 
 
+# Register aten::quantize_per_tensor_dynamic for PrivateUse1 (NPU) backend.
+# CUDA has a native implementation (dispatch CPU, CUDA: quantize_per_tensor_dynamic in
+# native_functions.yaml), so NPU must also provide a native implementation and must NOT
+# fall back to CPU.
+#
+# Implementation mirrors PyTorch's quantize_per_tensor_dynamic C++ logic
+# (aten/src/ATen/native/quantized/QTensor.cpp):
+#   1. Compute x_min / x_max on NPU
+#   2. Compute scale and zero_point via ChooseQuantizationParams algorithm
+#   3. Call torch.quantize_per_tensor (already registered for NPU PrivateUse1)
+_quantized_pu1_lib = torch.library.Library("aten", "IMPL")
+
+import math as _math
+
+
+@torch.library.impl(_quantized_pu1_lib, "quantize_per_tensor_dynamic", "PrivateUse1")
+def _quantize_per_tensor_dynamic_npu(self, dtype, reduce_range):
+    if dtype == torch.float16:
+        # Half path: simply cast to fp16 (matches C++ Half branch)
+        return self.contiguous().to(torch.float16)
+
+    if dtype == torch.qint8:
+        qmin, qmax = -128, 127
+    elif dtype == torch.quint8:
+        qmin, qmax = 0, 255
+    else:
+        raise RuntimeError(
+            f"aten::quantize_per_tensor_dynamic (PrivateUse1): "
+            f"dtype {dtype} not supported")
+
+    # reduce_range halves the quantization range to avoid overflow on VNNI hardware;
+    # mirrors the C++ QEngine::QNNPACK guard (skip reduce_range for QNNPACK).
+    if reduce_range:
+        if dtype == torch.qint8:
+            qmin, qmax = -64, 63
+        else:
+            qmin, qmax = 0, 127
+
+    # Compute min/max on NPU to avoid CPU fallback for large tensors.
+    input_contig = self.contiguous()
+    x_min = input_contig.min().item()
+    x_max = input_contig.max().item()
+
+    # ChooseQuantizationParams: clamp to include 0 in the range.
+    x_min = min(0.0, x_min)
+    x_max = max(0.0, x_max)
+
+    scale = (x_max - x_min) / float(qmax - qmin)
+    if scale == 0.0 or (not _math.isfinite(1.0 / scale)):
+        scale = 0.1
+        zero_point = 0
+    else:
+        zp_from_min = qmin - x_min / scale
+        zp_from_max = qmax - x_max / scale
+        err_from_min = abs(qmin) - abs(x_min / scale)
+        err_from_max = abs(qmax) - abs(x_max / scale)
+        initial_zp = zp_from_min if err_from_min < err_from_max else zp_from_max
+        if initial_zp < qmin:
+            zero_point = qmin
+        elif initial_zp > qmax:
+            zero_point = qmax
+        else:
+            zero_point = int(round(initial_zp))
+
+    return torch.quantize_per_tensor(input_contig, float(scale), zero_point, dtype)
+
+
 # This function is an entrypoint called by PyTorch
 # when running 'import torch'. There is no need to do anything.
 def _autoload():
