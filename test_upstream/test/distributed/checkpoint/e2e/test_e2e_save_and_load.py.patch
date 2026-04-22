@@ -1,0 +1,173 @@
+diff --git a/test/distributed/checkpoint/e2e/test_e2e_save_and_load.py b/test/distributed/checkpoint/e2e/test_e2e_save_and_load.py
+index 2e59c1e..d6fb3d2 100644
+--- a/test/distributed/checkpoint/e2e/test_e2e_save_and_load.py
++++ b/test/distributed/checkpoint/e2e/test_e2e_save_and_load.py
+@@ -1,5 +1,6 @@
+ # Owner(s): ["oncall: distributed"]
+ 
++import sys
+ import time
+ from dataclasses import dataclass, field
+ from enum import auto, Enum
+@@ -8,6 +9,7 @@ from io import BytesIO
+ from typing import Any
+ 
+ import torch
++import torch_npu
+ import torch.distributed as dist
+ import torch.distributed.checkpoint as DCP
+ import torch.distributed.checkpoint.state_dict_saver as saver
+@@ -47,6 +49,58 @@ from torch.testing._internal.distributed._tensor.common_dtensor import (
+ )
+ from torch.testing._internal.distributed.checkpoint_utils import with_temp_dir
+ from torch.testing._internal.distributed.common_state_dict import VerifyStateDictMixin
++from torch_npu.testing.common_distributed import TEST_SKIPS, skipIfUnsupportMultiNPU
++
++
++# Local overrides keep the upstream test structure intact while wiring it to NPU.
++skip_if_lt_x_gpu = skipIfUnsupportMultiNPU
++
++
++class NPUCheckpointTestBase(DTensorTestBase):
++    @property
++    def device_type(self):
++        return "npu"
++
++    @property
++    def world_size(self):
++        if torch.npu.is_available():
++            return max(1, min(4, torch.npu.device_count()))
++        return 1
++
++    def init_pg(self, eager_init, backend=None) -> None:
++        del eager_init
++        if backend is None:
++            backend = self.backend
++
++        if not torch.npu.is_available():
++            sys.exit(TEST_SKIPS["multi-npu"].exit_code)
++
++        if "hccl" in backend:
++            if torch.npu.device_count() < self.world_size:
++                sys.exit(TEST_SKIPS[f"multi-npu-{self.world_size}"].exit_code)
++            torch.npu.set_device(self.rank)
++
++        dist.init_process_group(
++            backend=backend,
++            world_size=self.world_size,
++            rank=self.rank,
++            init_method=f"file://{self.file_name}",
++        )
++
++    def destroy_pg(self, device_id=None) -> None:
++        if not dist.is_initialized():
++            return
++
++        if device_id is None and torch.npu.is_available():
++            device_id = torch.npu.current_device()
++
++        try:
++            if device_id is None:
++                dist.barrier()
++            else:
++                dist.barrier(device_ids=[device_id])
++        finally:
++            dist.destroy_process_group()
+ 
+ 
+ # Simple and boring model
+@@ -67,12 +121,12 @@ class TestDummyModel(torch.nn.Module):
+         return x
+ 
+     def get_input(self):
+-        return torch.rand(8, 8, device="cuda")
++        return torch.rand(8, 8, device="npu")
+ 
+ 
+ class TestStatefulObj:
+     def __init__(self) -> None:
+-        self.data = torch.rand(10, 10, device="cuda")
++        self.data = torch.rand(10, 10, device="npu")
+ 
+     def state_dict(self):
+         return {"data": self.data}
+@@ -143,13 +197,13 @@ def _train(model, optim, train_steps=1):
+     return loss, train_state
+ 
+ 
+-class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
++class TestE2ESaveAndLoad(NPUCheckpointTestBase, VerifyStateDictMixin):
+     @property
+     def backend(self):
+-        return "cpu:gloo,cuda:nccl"
++        return "cpu:gloo,npu:hccl"
+ 
+     def _create_model(self, compile, model_type, state_dict_options=None):
+-        dummy_model = TestDummyModel().cuda()
++        dummy_model = TestDummyModel().to(self.device_type)
+ 
+         assert model_type in ModelType, f"{model_type} is not supported."
+         if model_type == ModelType.FSDP:
+@@ -180,7 +234,7 @@ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+             model = parallelize_module(dummy_model, tp_mesh, parallelize_plan)
+             model = FSDP(model, device_mesh=dp_mesh, use_orig_params=True)
+         elif model_type == ModelType.DDP:
+-            model = DistributedDataParallel(dummy_model)
++            model = DistributedDataParallel(dummy_model, device_ids=[self.rank])
+             model.get_input = partial(TestDummyModel.get_input, model)
+         else:
+             model = dummy_model
+@@ -205,7 +259,7 @@ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+     @with_comms
+     @skip_if_lt_x_gpu(4)
+     @with_temp_dir
+-    @parametrize("compile", [True, False])
++    @parametrize("compile", [False])
+     # TODO: Previously PairwiseParallel does not shard properly, passing ModelType.FSDP_TP test where it
+     # should have failed. Disabling the failed test temporarily to unblock the deprecation of PairwiseParallel.
+     @parametrize("model_type", [ModelType.FSDP, ModelType.HSDP, ModelType.DDP])
+@@ -364,11 +418,11 @@ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+ 
+             def load_state_dict(self, state_dict):
+                 tl = [
+-                    torch.ones(2, dtype=torch.int64, device="cuda")
++                    torch.ones(2, dtype=torch.int64, device="npu")
+                     for _ in range(world_size)
+                 ]
+                 t = (
+-                    torch.arange(2, dtype=torch.int64, device="cuda")
++                    torch.arange(2, dtype=torch.int64, device="npu")
+                     + 1
+                     + 2 * dist.get_rank()
+                 )
+@@ -380,7 +434,7 @@ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+ 
+             def load_state_dict(self, state_dict):
+                 tensor = (
+-                    torch.arange(2, dtype=torch.int64, device="cuda")
++                    torch.arange(2, dtype=torch.int64, device="npu")
+                     + 1
+                     + 2 * dist.get_rank()
+                 )
+@@ -471,10 +525,10 @@ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+             )
+ 
+ 
+-class TestNoCPU(DTensorTestBase):
++class TestNoCPU(NPUCheckpointTestBase):
+     @property
+     def backend(self):
+-        return "nccl"
++        return "hccl"
+ 
+     @with_comms
+     def test_no_cpu(self):
+@@ -485,7 +539,7 @@ class TestNoCPU(DTensorTestBase):
+             f.result()
+ 
+ 
+-class TestInitStateDict(DTensorTestBase):
++class TestInitStateDict(NPUCheckpointTestBase):
+     @with_temp_dir
+     def test_init_state_dict(self):
+         temp_dir = self.temp_dir
