@@ -11,7 +11,15 @@ from functools import partial
 from typing import Optional
 
 import torch
-
+import torch_npu
+from torch_npu.contrib import transfer_to_npu
+torch._C._cuda_setStream = torch_npu._C._npu_setStream
+torch.cuda.get_device_capability = lambda *args, **kwargs:(10, 0)
+torch._C._cuda_setDevice = torch_npu._C._npu_setDevice
+torch._C._cuda_getCompiledVersion = lambda:11080
+torch.version.cuda = '11.8'
+CUDA_VERSION = 11080
+import torch_npu.testing
 from torch.quantization._quantized_conversions import (
     pack_int4_to_int8,
     quantized_weight_reorder_for_mixed_dtypes_linear_cutlass,
@@ -21,13 +29,8 @@ from torch.testing import make_tensor
 from torch.testing._internal.common_cuda import (
     PLATFORM_SUPPORTS_BF16,
     _get_torch_cuda_version,
-    PLATFORM_SUPPORTS_FP8_GROUPED_GEMM,
-    PLATFORM_SUPPORTS_MXFP8_GROUPED_GEMM,
     IS_SM90,
 )
-import torch_npu
-import torch_npu.testing
-from torch_npu.contrib import transfer_to_npu
 from torch.testing._internal.common_device_type import (
     dtypes,
     instantiate_device_type_tests,
@@ -64,6 +67,9 @@ SM89OrLater = True
 SM90OrLater = True
 PLATFORM_SUPPORTS_FP8 =True
 PLATFORM_SUPPORTS_MX_GEMM = True
+PLATFORM_SUPPORTS_FP8_GROUPED_GEMM = True
+PLATFORM_SUPPORTS_MXFP8_GROUPED_GEMM = True
+IS_SM90 = True
 
 _IS_SM8X = True
 
