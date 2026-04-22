@@ -88,7 +88,7 @@ void Logger::debug(const char* file, uint32_t line, const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::DEBUG, BASE_PRINT_LIMIT, file, line, func, format, args);
+    log(LoggingLevel::DEBUG, BASE_PRINT_LIMIT, file, line,format, args);
     va_end(args);
 }
 
@@ -99,7 +99,7 @@ void Logger::info(const char* file, uint32_t line, const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::INFO, BASE_PRINT_LIMIT, file, line, func, format, args);
+    log(LoggingLevel::INFO, BASE_PRINT_LIMIT, file, line,format, args);
     va_end(args);
 }
 
@@ -110,7 +110,7 @@ void Logger::warn(const char* file, uint32_t line, const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::WARNING, BASE_PRINT_LIMIT, file, line, func, format, args);
+    log(LoggingLevel::WARNING, BASE_PRINT_LIMIT, file, line,format, args);
     va_end(args);
 }
 
@@ -121,7 +121,7 @@ void Logger::error(const char* file, uint32_t line, const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::ERROR, BASE_PRINT_LIMIT, file, line, func, format, args);
+    log(LoggingLevel::ERROR, BASE_PRINT_LIMIT, file, line,format, args);
     va_end(args);
 }
 
@@ -132,7 +132,7 @@ void Logger::critical(const char* file, uint32_t line, const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::CRITICAL, BASE_PRINT_LIMIT, file, line, func, format, args);
+    log(LoggingLevel::CRITICAL, BASE_PRINT_LIMIT, file, line,format, args);
     va_end(args);
 }
 
@@ -143,7 +143,7 @@ void Logger::long_debug(const char* file, uint32_t line, const char* format, ...
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::DEBUG, LONG_PRINT_LIMIT, file, line, func, format, args);
+    log(LoggingLevel::DEBUG, LONG_PRINT_LIMIT, file, line,format, args);
     va_end(args);
 }
 
@@ -154,7 +154,7 @@ void Logger::long_info(const char* file, uint32_t line, const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::INFO, LONG_PRINT_LIMIT, file, line, func, format, args);
+    log(LoggingLevel::INFO, LONG_PRINT_LIMIT, file, line,format, args);
     va_end(args);
 }
 
@@ -165,7 +165,7 @@ void Logger::long_warn(const char* file, uint32_t line, const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::WARNING, LONG_PRINT_LIMIT, file, line, func, format, args);
+    log(LoggingLevel::WARNING, LONG_PRINT_LIMIT, file, line,format, args);
     va_end(args);
 }
 
@@ -176,7 +176,7 @@ void Logger::long_error(const char* file, uint32_t line, const char* format, ...
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::ERROR, LONG_PRINT_LIMIT, file, line, func, format, args);
+    log(LoggingLevel::ERROR, LONG_PRINT_LIMIT, file, line,format, args);
     va_end(args);
 }
 
@@ -187,7 +187,7 @@ void Logger::long_critical(const char* file, uint32_t line, const char* format, 
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::CRITICAL, LONG_PRINT_LIMIT, file, line, func, format, args);
+    log(LoggingLevel::CRITICAL, LONG_PRINT_LIMIT, file, line,format, args);
     va_end(args);
 }
 
