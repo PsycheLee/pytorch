@@ -1,5 +1,5 @@
 import itertools
-
+import os
 import torch
 from torch._inductor import config
 from torch._inductor.ir import ExternKernel, Layout, log
@@ -8,7 +8,48 @@ from torch._inductor.virtualized import V
 from . import config as npu_config
 
 
+_NPU_C_SHIM_OPS = None
+
+
+def _load_npu_c_shim_ops():
+    global _NPU_C_SHIM_OPS
+    if _NPU_C_SHIM_OPS is not None:
+        return _NPU_C_SHIM_OPS
+    _NPU_C_SHIM_OPS = set()
+    try:
+        import torch_npu
+        npu_dir = os.path.dirname(torch_npu.__file__)
+        header_path = os.path.join(
+            npu_dir, "csrc", "inductor", "aoti_torch", "generated", "c_shim_npu.h"
+        )
+        if os.path.exists(header_path):
+            import re
+            with open(header_path, "r") as f:
+                content = f.read()
+            pattern = r'aoti_torch_npu_(\w+)\('
+            for match in re.finditer(pattern, content):
+                func_name = match.group(1)
+                _NPU_C_SHIM_OPS.add(func_name)
+    except Exception:
+        pass
+    return _NPU_C_SHIM_OPS
+
+
+def _is_npu_c_shim_available():
+    try:
+        import torch_npu
+        npu_dir = os.path.dirname(torch_npu.__file__)
+        header_path = os.path.join(
+            npu_dir, "csrc", "inductor", "aoti_torch", "generated", "c_shim_npu.h"
+        )
+        return os.path.exists(header_path)
+    except Exception:
+        return False
+
+
 def patch_fallback_kernel_codegen():
+    npu_c_shim_available = _is_npu_c_shim_available()
+
     def codegen_npu(self, wrapper) -> None:  # type: ignore[no-untyped-def]
         kernel = self.op_overload
         if kernel.namespace == "aten":  # type: ignore[union-attr]
@@ -17,15 +58,17 @@ def patch_fallback_kernel_codegen():
                     f"kernel should be OpOverload, but got {type(kernel)}"
                 )
             if V.graph.cpp_wrapper:
-                # Fallback all npu op to proxy executor and warn when gpu do not.
                 from torchgen.aoti.fallback_ops import inductor_fallback_ops
-
-                self.use_runtime_dispatch = True
-                if str(kernel) in inductor_fallback_ops:
-                    log.warning(
-                        "%s is using proxy executor as fallback instead of aoti shim.",
-                        kernel,
-                    )
+                kernel_str = str(kernel)
+                if npu_c_shim_available and kernel_str not in inductor_fallback_ops:
+                    self.use_runtime_dispatch = False
+                else:
+                    self.use_runtime_dispatch = True
+                    if kernel_str in inductor_fallback_ops:
+                        log.warning(
+                            "%s is using proxy executor as fallback instead of aoti shim.",
+                            kernel,
+                        )
 
         elif kernel.namespace == "_quantized":  # type: ignore[union-attr]
             # Internal Quantized Fallback Ops

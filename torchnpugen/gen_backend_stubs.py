@@ -49,6 +49,7 @@ from torchnpugen.utils import (get_torchgen_dir, rename_privateuse1_dispatch_key
                            DEVICE_NOCHECK_SET)
 from torchnpugen.custom_functions import (parse_custom_yaml, gen_custom_trace, gen_custom_ops_patch,
                                       gen_custom_functions_dispatch)
+from torchnpugen.gen_npu_c_shim import gen_npu_c_shim_files
 
 torchgen.model.dispatch_keys.append(torchgen.model.DispatchKey.AutogradPrivateUse1)
 
@@ -467,14 +468,37 @@ $dispatch_registrations_body
             )
         ),
     )
+
+    namespaced_definitions = list(
+        concatMap(
+            register_dispatch_key_func(
+                backend_index,
+                Target.NAMESPACED_DEFINITION,
+                selector,
+                rocm=False,
+                symint=True,
+                class_method_name=None,
+                skip_dispatcher_op_registration=False,
+            ),
+            grouped_native_functions,
+        )
+    )
+    if native_function_registrations:
+        namespaced_definitions.append(native_function_registrations)
+
+    dispatch_headers_str = dest.gen_registration_headers(
+        backend_index, per_operator_headers=False, rocm=False
+    )
+    if namespaced_definitions:
+        dispatch_ns = dispatch_key.lower()
+        dispatch_headers_str += f"\n#include <torch_npu/csrc/aten/ops/{dispatch_key}Functions_inl.h>"
+
     fm.write_with_template(f'Register{dispatch_key}.cpp', 'RegisterDispatchKey.cpp', lambda: {
         'extra_cuda_headers': '',
         'external_backend_headers': native_func_header,
         'namespaced_headers': '',
         'DispatchKey': dispatch_key,
-        'dispatch_headers': dest.gen_registration_headers(
-            backend_index, per_operator_headers=False, rocm=False
-        ),
+        'dispatch_headers': dispatch_headers_str,
         'ops_headers': '',
         'dispatch_helpers': dest.gen_registration_helpers(backend_index),
         'dispatch_definitions': fm.substitute_with_template(
@@ -485,7 +509,7 @@ $dispatch_registrations_body
                 'static_init_dispatch_registrations': static_init_dispatch_registrations,
                 'deferred_dispatch_registrations': '',
                 'dispatch_namespace': dispatch_key.lower(),
-                'dispatch_namespaced_definitions': native_function_registrations,
+                'dispatch_namespaced_definitions': namespaced_definitions,
                 'dispatch_anonymous_definitions': list(
                     concatMap(
                         register_dispatch_key_func(
@@ -889,6 +913,18 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
             selector,
             native_functions
         )
+
+        aoti_output_dir = os.path.join(output_dir, "../inductor/aoti_torch/generated")
+        if not os.path.exists(aoti_output_dir):
+            os.makedirs(aoti_output_dir, exist_ok=True)
+        aoti_fm = FileManager(install_dir=aoti_output_dir, template_dir=template_dir, dry_run=dry_run)
+
+        ops_output_dir = os.path.join(output_dir, "ops")
+        if not os.path.exists(ops_output_dir):
+            os.makedirs(ops_output_dir, exist_ok=True)
+        ops_fm = FileManager(install_dir=ops_output_dir, template_dir=template_dir, dry_run=dry_run)
+
+        gen_npu_c_shim_files(aoti_fm, ops_fm, native_functions, grouped_native_functions, backend_indices)
 
 
 def apply_torchgen_patch():
