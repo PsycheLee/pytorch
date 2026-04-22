@@ -330,6 +330,98 @@ elif _transfer_to_npu_env != "0":
     raise ValueError(f"Invalid value for TORCH_TRANSFER_TO_NPU: {_transfer_to_npu_env}. Only '0' or '1' is supported.")
 
 
+# Register aten::multilabel_margin_loss_backward for PrivateUse1 (NPU) backend.
+# CUDA has a native implementation (dispatch CUDA: multilabel_margin_loss_backward_cuda
+# in native_functions.yaml), so NPU must also provide a native implementation and must
+# NOT fall back to CPU.
+#
+# CANN does NOT provide an aclnnMultilabelMarginLossGrad API, so we implement the
+# backward in Python using standard PyTorch tensor operations that execute on NPU.
+#
+# Note: NPU's aclnnMultilabelMarginLoss returns is_target with count semantics
+# (how many times each class appears in target), not the 0/1 boolean mask expected
+# by the CPU backward. We therefore reconstruct a proper 0/1 mask from the target
+# indices directly, matching the CPU/CUDA reference implementation.
+#
+# Algorithm mirrors PyTorch's multilabel_margin_loss_backward_out_frame (CPU):
+#   For each frame k and each target class index t (target[k,dt] >= 0):
+#     For each non-target class d (is_target_mask[k,d] == 0):
+#       z = 1 - input[k,t] + input[k,d]
+#       if z > 0: grad_input[k,d] += g;  grad_input[k,t] -= g
+#   Then multiply by grad_output.
+_multilabel_lib = torch.library.Library("aten", "IMPL")
+
+
+@torch.library.impl(_multilabel_lib, "multilabel_margin_loss_backward", "PrivateUse1")
+def _multilabel_margin_loss_backward_npu(
+    grad_output: torch.Tensor,
+    self: torch.Tensor,
+    target: torch.Tensor,
+    reduction: int,
+    is_target: torch.Tensor,
+) -> torch.Tensor:
+    # Normalize to 2-D [nframe, dim]
+    ndim = self.dim()
+    if ndim == 0:
+        self_2d = self.unsqueeze(0).unsqueeze(0)
+        target_2d = target.unsqueeze(0).unsqueeze(0)
+    elif ndim == 1:
+        self_2d = self.unsqueeze(0)
+        target_2d = target.unsqueeze(0)
+    else:
+        self_2d = self
+        target_2d = target
+
+    nframe, dim = self_2d.shape
+
+    # Reconstruct 0/1 is_target mask from target indices.
+    # target_2d: [nframe, dim], class indices; -1 means "stop".
+    valid_mask = (target_2d >= 0)                         # [nframe, dim]
+    clamped_idx = target_2d.clamp(min=0)                  # [nframe, dim]
+    is_target_mask = torch.zeros_like(self_2d)
+    is_target_mask.scatter_(1, clamped_idx * valid_mask.long(), valid_mask.float())
+
+    # Gain factor (matches CPU/CUDA: Mean=1/(nframe*dim), Sum/None=1/dim)
+    if reduction == 1:  # Mean
+        g = 1.0 / (nframe * dim)
+    else:               # Sum or None
+        g = 1.0 / dim
+
+    non_target_mask = (~is_target_mask.bool()).float()   # [nframe, dim]
+    grad_input = torch.zeros_like(self_2d)
+    arange = torch.arange(nframe, device=self_2d.device)
+
+    # Iterate over each potential target slot (vectorised over frames)
+    for dt in range(dim):
+        valid = (target_2d[:, dt] >= 0).float()           # [nframe]
+        t_idx = target_2d[:, dt].clamp(0)                 # [nframe]
+        input_t = self_2d[arange, t_idx]                  # [nframe]
+        z = 1.0 - input_t.unsqueeze(1) + self_2d         # [nframe, dim]
+        margin_pos = (z > 0).float() * non_target_mask   # [nframe, dim]
+        contrib = margin_pos * g * valid.unsqueeze(1)     # [nframe, dim]
+        grad_input = grad_input + contrib
+        # Accumulate negative contribution at target position
+        t_neg = -contrib.sum(dim=1)                       # [nframe]
+        grad_input[arange, t_idx] = grad_input[arange, t_idx] + t_neg
+
+    # Scale by upstream gradient
+    if reduction == 0:  # None — grad_output is [nframe] or scalar (for 1-D input)
+        if grad_output.dim() == 0:
+            grad_input = grad_input * grad_output
+        else:
+            grad_input = grad_input * grad_output.unsqueeze(1)
+    else:               # Mean / Sum — grad_output is scalar
+        grad_input = grad_input * grad_output
+
+    # Restore original shape
+    if ndim == 0:
+        grad_input = grad_input.squeeze(0).squeeze(0)
+    elif ndim == 1:
+        grad_input = grad_input.squeeze(0)
+
+    return grad_input
+
+
 # This function is an entrypoint called by PyTorch
 # when running 'import torch'. There is no need to do anything.
 def _autoload():
