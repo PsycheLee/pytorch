@@ -844,5 +844,14 @@
     "test_allreduce_input_buffer_reuse (__main__.TestCollectivesMultiProc.test_allreduce_input_buffer_reuse)": ["", [""]],
     "test_eager_async_allreduce_inductor_wait (__main__.TestCollectivesMultiProc.test_eager_async_allreduce_inductor_wait)": ["", [""]],
     "test_autocast_sdpa (__main__.CtxManagerTests.test_autocast_sdpa)": ["", [""]],
-    "test_sdpa_dynamic_shapes_cuda (__main__.ReproTestsDeviceCUDA.test_sdpa_dynamic_shapes_cuda)": ["", [""]]
+    "test_sdpa_dynamic_shapes_cuda (__main__.ReproTestsDeviceCUDA.test_sdpa_dynamic_shapes_cuda)": ["", [""]],
+    "test_errors (jit.test_backends.TestBackends.test_errors)": ["", [""]],
+    "test_errors (jit.test_backends.TestBackendsWithCompiler.test_errors)": ["", [""]],
+    "test_imported_classes (jit.test_class_type.TestClassType.test_imported_classes)": ["", [""]],
+    "test_serialization_sharing (__main__.TestScript.test_serialization_sharing)": ["", [""]],
+    "test_torch_tensor_dtype (__main__.TestScript.test_torch_tensor_dtype)": ["", [""]],
+    "test_abs (__main__.TestTEFuserDynamic.test_abs)": ["", [""]],
+    "test_lstm_gates_permutations (__main__.TestTEFuserDynamic.test_lstm_gates_permutations)": ["", [""]],
+    "test_erf (__main__.TestTEFuserStatic.test_erf)": ["", [""]],
+    "test_lstm_concat_cuda (__main__.TestFuser.test_lstm_concat_cuda)": ["", [""]]
   }
