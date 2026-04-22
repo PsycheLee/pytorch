@@ -6,6 +6,7 @@ import struct
 import multiprocessing
 from ...utils._path_manager import PathManager
 from ..analysis.prof_common_func._file_manager import FileManager
+from ..analysis.prof_common_func._utils import no_exception_func
 from ._dynamic_profiler_config_context import ConfigContext
 from ._dynamic_profiler_utils import DynamicProfilerUtils
 from ._dynamic_profiler_monitor_shm import DynamicProfilerShareMemory
@@ -126,7 +127,7 @@ class DynamicProfilerMonitor:
             # daemon need to be set to True, otherwise the process will not be killed when the main process exits.
             ctx = multiprocessing.get_context("fork")
             self._process = ctx.Process(
-                target=worker_func if not self._is_dyno else worker_dyno_func, daemon=True,
+                target=worker_func if not self._is_dyno else worker_dyno_func, daemon=True, name="dynamic_profiler_config_monitor",
                 args=(process_params, ))
             self._process.start()
             DynamicProfilerUtils.out_log("Dynamic monitor process has been created by rank {}.".format(
@@ -143,6 +144,7 @@ class DynamicProfilerMonitor:
             py_dyno_monitor.enable_dyno_npu_monitor(json_data)
 
 
+@no_exception_func()
 def worker_func(params_dict):
     """ Json monitor process worker function python version >= 3.8"""
     loop_flag = params_dict.get("loop_flag")
@@ -168,7 +170,11 @@ def worker_func(params_dict):
     last_file_t = file_stat_time
     while loop_flag.value:
         if os.path.exists(cfg_path):
-            file_t = int(os.path.getmtime(cfg_path))
+            file_t = FileManager.get_file_mtime(cfg_path)
+            if not file_t:
+                DynamicProfilerUtils.out_log("Dynamic profiler process get file {} modify time failed".format(cfg_path),
+                                             DynamicProfilerUtils.LoggerLevelEnum.WARNING, is_monitor_process=True)
+                continue
             if not last_file_t or last_file_t != file_t:
                 last_file_t = file_t
                 try:
@@ -190,7 +196,7 @@ def worker_func(params_dict):
                         max_size), DynamicProfilerUtils.LoggerLevelEnum.WARNING, is_monitor_process=True)
                     continue
                 try:
-                    if is_mmap and mmap is not None:
+                    if is_mmap and mmap_obj is not None:
                         DynamicProfilerShareMemory.write_bytes_py37(mmap_obj, prof_cfg_bytes, max_size)
                     elif shm is not None:
                         shm.write_bytes_over_py38(prof_cfg_bytes)
@@ -200,6 +206,7 @@ def worker_func(params_dict):
         else:
             dynamic_profiler_utils.out_log("Dynamic profiler cfg json not exists",
                                            dynamic_profiler_utils.LoggerLevelEnum.ERROR, is_monitor_process=True)
+            DynamicProfilerShareMemory._create_prof_cfg()
         time.sleep(poll_interval.value)
     dynamic_profiler_utils.out_log("Dynamic profiler process done", dynamic_profiler_utils.LoggerLevelEnum.INFO,
                                    is_monitor_process=True)

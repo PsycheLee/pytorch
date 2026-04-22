@@ -218,3 +218,13 @@ class FileManager:
                 pass
         except Exception as err:
             raise RuntimeError(f"Can't create file: {file_name}" + prof_error(ErrCode.SYSCALL)) from err
+
+    @classmethod
+    def get_file_mtime(cls, file_path, default=0):
+        """
+        Get the file modification time, return default value if the file does not exist
+        """
+        try:
+            return int(os.path.getmtime(file_path))
+        except (FileNotFoundError, OSError):
+            return default
