@@ -29,6 +29,7 @@ import torch
 import yaml
 from torchgen.api import cpp
 from torchgen.api.translate import translate
+<<<<<<< HEAD
 from torchgen.api.types import Binding, CppSignatureGroup, kernel_signature
 from torchgen.api.types.signatures import (
     CppSignature,
@@ -37,6 +38,10 @@ from torchgen.api.types.signatures import (
 )
 from torchgen.code_template import CodeTemplate
 from torchgen.context import native_function_manager
+=======
+from torchgen.api.types import Binding, CppSignature, CppSignatureGroup, kernel_signature
+from torchgen.utils import Target
+>>>>>>> 82fd12b2f (add c_shim_npu)
 from torchgen.dest.register_dispatch_key import RegisterDispatchKey
 from torchgen.model import (
     Argument,
