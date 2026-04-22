@@ -43,7 +43,7 @@ def kernel(
     dyn_shape: bool = False,
     mfusion: bool = False,
 ):
-    r"""kernel(ktype="split", dyn_shape=False)
+    r"""kernel(ktype="split", dyn_shape=False, mfusion=False)
 
     Return a decorator that builds and executes a DVM kernel.
 
@@ -57,6 +57,8 @@ def kernel(
     Args:
         ktype (str, optional): kernel type. Default: ``"split"``.
         dyn_shape (bool, optional): enable dynamic shapes. Default: ``False``.
+        mfusion (bool, optional): mark this kernel as mfusion flow and pass the
+            flag into backend codegen/runtime. Default: ``False``.
 
     Returns:
         Callable: a callable kernel wrapper with a ``run`` method and ``kobj`` attribute.
@@ -65,7 +67,6 @@ def kernel(
     def decorate(builder):
         kobj = KERNEL_FACTORY[(ktype, dyn_shape)]()
         kernel_name = getattr(builder, "__name__", "<unknown>")
-        logger.warning('create dvm kernel: %s, dyn_shape: %s, mfusion: %s, kernel_name: %s', ktype, dyn_shape, mfusion, kernel_name)
 
         builder(kobj)
         kobj.setup()
