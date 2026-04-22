@@ -621,6 +621,7 @@ class TestMatmulCuda(TestCase):
 
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @parametrize("input_dtype", [torch.float32, torch.float16, torch.bfloat16])
     @parametrize("M", [1, 32, 64])
     @parametrize("N", [1, 32, 64])
@@ -676,6 +677,7 @@ class TestMatmulCuda(TestCase):
 
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @parametrize("input_dtype", [torch.float32, torch.float16, torch.bfloat16])
     @parametrize("M", [1, 32, 64])
     @parametrize("N", [1, 32, 64])
@@ -739,6 +741,7 @@ class TestMatmulCuda(TestCase):
 
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @skipIfRocm
     @parametrize("batch_size", [1, 32])
     @parametrize("backend", ["cublas", "cublaslt"])
