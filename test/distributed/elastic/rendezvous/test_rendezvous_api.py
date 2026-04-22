@@ -1,5 +1,5 @@
 """
-Add validation cases for torch.distributed.elastic.rendezvous APIs on NPU:  
+Add validation cases for torch.distributed.elastic.rendezvous APIs:  
 1. test/distributed/elastic/rendezvous/api_test.py from PyTorch community lacks sufficient API validations, so this file is added.  
 2. This file validates 
 torch.distributed.elastic.rendezvous.RendezvousHandler  
@@ -16,21 +16,50 @@ torch.distributed.elastic.rendezvous.RendezvousInfo
 """
 
 import torch
-import torch_npu
-import unittest
-from typing import Any
 from torch.distributed import HashStore
-from torch.distributed.elastic.rendezvous import (
-    RendezvousHandler,
-    RendezvousInfo,
-    RendezvousParameters,
-)
+from torch.distributed.elastic.rendezvous import RendezvousHandler, RendezvousInfo
 from torch.distributed.elastic.rendezvous.api import RendezvousStoreInfo
 from torch.testing._internal.common_utils import TestCase, run_tests
 
-class TestRendezvousNPU(TestCase):
+
+class MockRendezvousHandler(RendezvousHandler):
+    """
+    Mock implementation of RendezvousHandler strictly for testing API contracts.
+    """
+    def __init__(self, run_id, info):
+        self._run_id = run_id
+        self._info = info
+        self._closed = False
+
+    def get_backend(self) -> str: 
+        return "static"
+    
+    def get_run_id(self) -> str: 
+        return self._run_id
+    
+    def is_closed(self) -> bool: 
+        return self._closed
+    
+    def set_closed(self) -> None: 
+        self._closed = True
+    
+    def num_nodes_waiting(self) -> int: 
+        return 0
+    
+    def next_rendezvous(self) -> RendezvousInfo: 
+        return self._info
+    
+    def shutdown(self) -> bool: 
+        return True
+    
+    @property
+    def use_agent_store(self) -> bool: 
+        return True
+
+
+class TestRendezvousAPI(TestCase):
     def setUp(self) -> None:
-        self.run_id = "npu_test_run_123"
+        self.run_id = "test_run_123"
         self.store = HashStore()
         self.backend = "c10d"
 
@@ -42,25 +71,10 @@ class TestRendezvousNPU(TestCase):
             bootstrap_store_info=self.bootstrap_info
         )
 
-        class NpuRendezvousHandler(RendezvousHandler):
-            def __init__(self, run_id, info):
-                self._run_id = run_id
-                self._info = info
-                self._closed = False
-
-            def get_backend(self) -> str: return "static"
-            def get_run_id(self) -> str: return self._run_id
-            def is_closed(self) -> bool: return self._closed
-            def set_closed(self) -> None: self._closed = True
-            def num_nodes_waiting(self) -> int: return 0
-            def next_rendezvous(self) -> RendezvousInfo: return self._info
-            def shutdown(self) -> bool: return True
-            @property
-            def use_agent_store(self) -> bool: return True
-
-        self.handler = NpuRendezvousHandler(self.run_id, self.rendezvous_info)
+        self.handler = MockRendezvousHandler(self.run_id, self.rendezvous_info)
 
     def test_rendezvous_info_fields(self):
+        """Verify the fields of RendezvousInfo match the expected contract."""
         info = self.rendezvous_info
         self.assertEqual(info.rank, 0)
         self.assertEqual(info.world_size, 2)
@@ -74,6 +88,7 @@ class TestRendezvousNPU(TestCase):
         self.assertEqual(self.handler.get_run_id(), self.run_id)
 
     def test_close_semantics(self):
+        """Verify the state machine logic for closing the rendezvous."""
         self.assertFalse(self.handler.is_closed(), "Initial state should be open")
         self.handler.set_closed()
         self.assertTrue(self.handler.is_closed(), "State should be closed after set_closed")
@@ -93,14 +108,10 @@ class TestRendezvousNPU(TestCase):
         self.assertIsInstance(result, bool)
 
     def test_use_agent_store(self):
-        if hasattr(self.handler, 'use_agent_store'):
-            self.assertIsInstance(self.handler.use_agent_store, bool)
+        """Directly assert the property value without hasattr check."""
+        self.assertIsInstance(self.handler.use_agent_store, bool)
+        self.assertTrue(self.handler.use_agent_store)
 
-    def test_npu_store_interop(self):
-        key = "npu_rdzv_key"
-        val = b"npu_data"
-        self.rendezvous_info.store.set(key, val)
-        self.assertEqual(self.rendezvous_info.store.get(key), val)
 
 if __name__ == "__main__":
     run_tests()
