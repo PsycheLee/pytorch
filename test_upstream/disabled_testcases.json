@@ -1011,5 +1011,6 @@
     "test_unsupported_dtypes (__main__.TestTEFuserStatic)": ["", [""]],
     "test_where_and_typing (__main__.TestTEFuserStatic)": ["", [""]],
     "test_where_ops (__main__.TestTEFuserStatic)": ["", [""]],
-    "test_with_strict_fusion (__main__.TestTEFuserStatic)": ["", [""]]
+    "test_with_strict_fusion (__main__.TestTEFuserStatic)": ["", [""]],
+    "test_torchscript_functions_not_supported (__main__.TensorPipeJitRpcTest)": ["transfer_to_npu deliberately disables torch.jit.script and torch.jit.script_method, test premise (ScriptModule methods are not picklable) no longer holds", [""]]
 }
