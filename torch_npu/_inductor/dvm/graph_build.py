@@ -49,7 +49,7 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         self.code = IndentedBuffer()
 
         self.spec_nodes = set()
-        if not self.is_mfusion and self.ktype == "vector" and self.need_spec():
+        if self.ktype == "vector" and self.need_spec():
             self.ktype = "spec"
         self.code.splice(
             f'\n"""\n{self.gm.print_readable(print_output=False)}\n"""')
