@@ -3,6 +3,7 @@
 
 #include <string>
 #include <cstdarg>
+#include <cstdint>
 
 namespace npu_logging {
 
@@ -27,19 +28,20 @@ public:
     void setAllowLevel(LoggingLevel level);
     void setQName(const std::string& qname);
     std::string getQName();
-    void debug(const char* format, ...);
-    void info(const char* format, ...);
-    void warn(const char* format, ...);
-    void error(const char* format, ...);
-    void critical(const char* format, ...);
-    void long_debug(const char* format, ...);
-    void long_info(const char* format, ...);
-    void long_warn(const char* format, ...);
-    void long_error(const char* format, ...);
-    void long_critical(const char* format, ...);
+
+    void debug(const char* file, uint32_t line, const char* format, ...);
+    void info(const char* file, uint32_t line, const char* format, ...);
+    void warn(const char* file, uint32_t line, const char* format, ...);
+    void error(const char* file, uint32_t line, const char* format, ...);
+    void critical(const char* file, uint32_t line, const char* format, ...);
+    void long_debug(const char* file, uint32_t line, const char* format, ...);
+    void long_info(const char* file, uint32_t line, const char* format, ...);
+    void long_warn(const char* file, uint32_t line, const char* format, ...);
+    void long_error(const char* file, uint32_t line, const char* format, ...);
+    void long_critical(const char* file, uint32_t line, const char* format, ...);
 
 private:
-    void log(LoggingLevel level, const std::string& levelStr, const int log_buffer_size, const char* format, va_list args);
+    void log(LoggingLevel level, const int log_buffer_size, const char* file, uint32_t line, const char* format, va_list args);
 
     LoggingLevel allow_level_ = LoggingLevel::WARNING;
     std::string name_;
@@ -48,32 +50,32 @@ private:
 
 } // namespace npu_logging
 
-// public macros for logging normal message, use glog format style, ']' means the end of log prefix
+// public macros for logging message
 #define TORCH_NPU_LOGD(module, format, ...)                                     \
     do {                                                                        \
         if (module->getAllowLevel() <= npu_logging::LoggingLevel::DEBUG) {      \
-            module->debug("%s:%d] " format,  __FILE__, __LINE__, ##__VA_ARGS__); \
+            module->debug(__FILE__, __LINE__, format, ##__VA_ARGS__);           \
         }                                                                       \
     } while (0);
 
 #define TORCH_NPU_LOGI(module, format, ...)                                     \
     do {                                                                        \
         if (module->getAllowLevel() <= npu_logging::LoggingLevel::INFO) {       \
-            module->info("%s:%d] " format,  __FILE__, __LINE__, ##__VA_ARGS__); \
+            module->info(__FILE__, __LINE__, format, ##__VA_ARGS__);            \
         }                                                                       \
     } while (0);
 
 #define TORCH_NPU_LOGW(module, format, ...)                                     \
     do {                                                                        \
         if (module->getAllowLevel() <= npu_logging::LoggingLevel::WARNING) {    \
-            module->warn("%s:%d] " format,  __FILE__, __LINE__, ##__VA_ARGS__); \
+            module->warn(__FILE__, __LINE__, format, ##__VA_ARGS__);            \
         }                                                                       \
     } while (0);
 
 #define TORCH_NPU_LOGE(module, format, ...)                                     \
     do {                                                                        \
         if (module->getAllowLevel() <= npu_logging::LoggingLevel::ERROR) {      \
-            module->error("%s:%d] " format,  __FILE__, __LINE__, ##__VA_ARGS__); \
+            module->error(__FILE__, __LINE__, format, ##__VA_ARGS__);           \
         }                                                                       \
     } while (0);
 
@@ -81,7 +83,7 @@ private:
 #define TORCH_NPU_LOGIL(module, format, ...)                                    \
     do {                                                                        \
         if (module->getAllowLevel() <= npu_logging::LoggingLevel::INFO) {       \
-            module->long_info("%s:%d] " format,  __FILE__, __LINE__, ##__VA_ARGS__); \
+            module->long_info(__FILE__, __LINE__, format, ##__VA_ARGS__);       \
         }                                                                       \
     } while (0);
 
