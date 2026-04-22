@@ -1,8 +1,9 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 #  Copyright (c) Huawei Technologies Co., Ltd. 2024-2024. All rights reserved.
-import logging
-try:
+import importlib.util
+triton_spec = importlib.util.find_spec("triton")
+if triton_spec is not None:
     from torch._inductor import sizevars
     from torch._inductor.codegen.simd import SIMDKernel
     from torch._inductor.codegen.triton import TritonKernel
@@ -33,5 +34,3 @@ try:
 
     # util
     sizevars.SizeVarAllocator.simplify = simplify
-except Exception as e:
-    logging.warning("triton is not installed")
