@@ -4,6 +4,7 @@ import stat
 import time
 import struct
 import multiprocessing
+import torch.multiprocessing as mp
 from ...utils._path_manager import PathManager
 from ..analysis.prof_common_func._file_manager import FileManager
 from ._dynamic_profiler_config_context import ConfigContext
@@ -145,6 +146,7 @@ class DynamicProfilerMonitor:
 
 def worker_func(params_dict):
     """ Json monitor process worker function python version >= 3.8"""
+    mp._set_thread_name("DynMonitorProc")
     loop_flag = params_dict.get("loop_flag")
     poll_interval = params_dict.get("poll_interval")
     shm = params_dict.get("shm")
@@ -168,35 +170,35 @@ def worker_func(params_dict):
     last_file_t = file_stat_time
     while loop_flag.value:
         if os.path.exists(cfg_path):
-            file_t = int(os.path.getmtime(cfg_path))
-            if not last_file_t or last_file_t != file_t:
-                last_file_t = file_t
-                try:
-                    PathManager.check_input_file_path(cfg_path)
-                    PathManager.check_directory_path_readable(cfg_path)
-                    data = FileManager.read_json_file(cfg_path)
-                    # convert json to bytes
-                    data['is_valid'] = True
-                    DynamicProfilerUtils.out_log("Dynamic profiler process load json success",
-                                                 DynamicProfilerUtils.LoggerLevelEnum.INFO, is_monitor_process=True)
-                except Exception as ex:
-                    data = {'is_valid': False}
-                    dynamic_profiler_utils.out_log("Dynamic profiler process load json failed, {} has occur!".format(
-                        str(ex)), dynamic_profiler_utils.LoggerLevelEnum.ERROR, is_monitor_process=True)
-                time_bytes = struct.pack("<I", last_file_t)
-                prof_cfg_bytes = time_bytes + ConfigContext.profiler_cfg_json_to_bytes(data)
-                if len(prof_cfg_bytes) > max_size:
-                    dynamic_profiler_utils.out_log("Load json failed,  because cfg bytes size over {} bytes".format(
-                        max_size), DynamicProfilerUtils.LoggerLevelEnum.WARNING, is_monitor_process=True)
-                    continue
-                try:
-                    if is_mmap and mmap is not None:
-                        DynamicProfilerShareMemory.write_bytes_py37(mmap_obj, prof_cfg_bytes, max_size)
-                    elif shm is not None:
-                        shm.write_bytes_over_py38(prof_cfg_bytes)
-                except Exception as ex:
-                    dynamic_profiler_utils.out_log("Dynamic profiler cfg bytes write failed, {} has occur!".format(
-                        str(ex)), dynamic_profiler_utils.LoggerLevelEnum.ERROR, is_monitor_process=True)
+            try:
+                file_t = FileManager.get_file_mtime(cfg_path)
+                if not last_file_t or last_file_t != file_t:
+                    last_file_t = file_t
+                PathManager.check_input_file_path(cfg_path)
+                PathManager.check_directory_path_readable(cfg_path)
+                data = FileManager.read_json_file(cfg_path)
+                # convert json to bytes
+                data['is_valid'] = True
+                DynamicProfilerUtils.out_log("Dynamic profiler process load json success",
+                                                DynamicProfilerUtils.LoggerLevelEnum.INFO, is_monitor_process=True)
+            except Exception as ex:
+                data = {'is_valid': False}
+                dynamic_profiler_utils.out_log("Dynamic profiler process load json failed, {} has occur!".format(
+                    str(ex)), dynamic_profiler_utils.LoggerLevelEnum.ERROR, is_monitor_process=True)
+            time_bytes = struct.pack("<I", last_file_t)
+            prof_cfg_bytes = time_bytes + ConfigContext.profiler_cfg_json_to_bytes(data)
+            if len(prof_cfg_bytes) > max_size:
+                dynamic_profiler_utils.out_log("Load json failed,  because cfg bytes size over {} bytes".format(
+                    max_size), DynamicProfilerUtils.LoggerLevelEnum.WARNING, is_monitor_process=True)
+                continue
+            try:
+                if is_mmap and mmap_obj is not None:
+                    DynamicProfilerShareMemory.write_bytes_py37(mmap_obj, prof_cfg_bytes, max_size)
+                elif shm is not None:
+                    shm.write_bytes_over_py38(prof_cfg_bytes)
+            except Exception as ex:
+                dynamic_profiler_utils.out_log("Dynamic profiler cfg bytes write failed, {} has occur!".format(
+                    str(ex)), dynamic_profiler_utils.LoggerLevelEnum.ERROR, is_monitor_process=True)
         else:
             dynamic_profiler_utils.out_log("Dynamic profiler cfg json not exists",
                                            dynamic_profiler_utils.LoggerLevelEnum.ERROR, is_monitor_process=True)
@@ -207,6 +209,7 @@ def worker_func(params_dict):
 
 def worker_dyno_func(params_dict):
     """ Json monitor process worker function python version >= 3.8"""
+    mp._set_thread_name("DynMonitorProc")
     loop_flag = params_dict.get("loop_flag")
     poll_interval = params_dict.get("poll_interval")
     shm = params_dict.get("shm")
