@@ -1,0 +1,13 @@
+diff --git a/test/dynamo/test_tree_map.py b/test/dynamo/test_tree_map.py
+index 23a1f7f..dd7e229 100644
+--- a/test/dynamo/test_tree_map.py
++++ b/test/dynamo/test_tree_map.py
+@@ -9,6 +9,8 @@ from collections import namedtuple
+ from typing import NamedTuple
+ 
+ import torch
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
+ import torch._dynamo
+ from torch.testing._internal.common_utils import (
+     instantiate_parametrized_tests,

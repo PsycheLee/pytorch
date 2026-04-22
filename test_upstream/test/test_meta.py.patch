@@ -1,0 +1,70 @@
+diff --git a/test/test_meta.py b/test/test_meta.py
+index 84b8967..61fec19 100644
+--- a/test/test_meta.py
++++ b/test/test_meta.py
+@@ -3,6 +3,9 @@
+ 
+ import itertools
+ import torch
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
++# from torch_npu import testing
+ import os
+ import numpy as np
+ from enum import Enum
+@@ -896,8 +899,8 @@ meta_dispatch_device_expected_failures['cuda'] = {
+     aten._unique2.default: {f16},  # aten::_unique2
+     aten._use_cudnn_ctc_loss.default: {f32, f64},  # aten::_use_cudnn_ctc_loss
+     aten._use_cudnn_ctc_loss.Tensor: {f32, f64},  # aten::_use_cudnn_ctc_loss.Tensor
+-    aten._use_miopen_ctc_loss.default: {f32, f64},  # aten::_use_miopen_ctc_loss
+-    aten._use_miopen_ctc_loss.Tensor: {f32, f64},  # aten::_use_miopen_ctc_loss.Tensor
++    # aten._use_miopen_ctc_loss.default: {f32, f64},  # aten::_use_miopen_ctc_loss
++    # aten._use_miopen_ctc_loss.Tensor: {f32, f64},  # aten::_use_miopen_ctc_loss.Tensor
+     aten.cudnn_grid_sampler.default: {f16, f32, f64},  # aten::cudnn_grid_sampler
+     aten.geqrf.default: {f32, f64},  # aten::geqrf
+     aten.linalg_eigvalsh.out: {f32, f64},  # aten::linalg_eigvalsh.out
+@@ -1272,6 +1275,8 @@ class TestMeta(TestCase):
+     @suppress_warnings
+     @ops(itertools.chain(op_db, foreach_op_db))
+     def test_dispatch_meta_outplace(self, device, dtype, op):
++        torch.npu.init()
++        torch.npu.config.allow_internal_format = False
+         self._run_dispatch_meta_test(device, dtype, op, symbolic_meta=False, inplace=False)
+ 
+     @skipIfCrossRef
+@@ -1298,7 +1303,7 @@ class TestMeta(TestCase):
+     # only test one dtype, as output stride behavior is the same for all dtypes
+     @ops(itertools.chain(op_db, foreach_op_db), dtypes=OpDTypes.any_common_cpu_cuda_one)
+     # Only test on CUDA, as CUDA kernel's stride is the reference
+-    @onlyCUDA
++    # @onlyCUDA
+     def test_dispatch_symbolic_meta_outplace_all_strides(self, device, dtype, op):
+         self._run_dispatch_meta_test(device, dtype, op, symbolic_meta=True, inplace=False, all_stride_variants=True)
+ 
+@@ -1307,7 +1312,7 @@ class TestMeta(TestCase):
+     # only test one dtype, as output stride behavior is the same for all dtypes
+     @ops(itertools.chain(op_db, foreach_op_db), dtypes=OpDTypes.any_common_cpu_cuda_one)
+     # Only test on CUDA, as CUDA kernel's stride is the reference
+-    @onlyCUDA
++    # @onlyCUDA
+     def test_dispatch_symbolic_meta_inplace_all_strides(self, device, dtype, op):
+         self._run_dispatch_meta_test(device, dtype, op, symbolic_meta=True, inplace=True, all_stride_variants=True)
+ 
+@@ -1316,7 +1321,7 @@ class TestMeta(TestCase):
+     # only test one dtype, as output stride behavior is the same for all dtypes
+     @ops(binary_ufuncs, allowed_dtypes=(torch.float32,))
+     # Only test on CUDA, as CUDA kernel's stride is the reference
+-    @onlyCUDA
++    # @onlyCUDA
+     def test_binary_ufuncs_mixed_dtype(self, device, dtype, op):
+         make_arg = partial(
+             make_tensor,
+@@ -1699,7 +1704,7 @@ class TestMeta(TestCase):
+         self.assertEqual(grad_weight.to('meta'), meta_grad_weight)
+ 
+     # opinfo test is using aten.fill_, it's not testing aten.fill
+-    @onlyCUDA
++    # @onlyCUDA
+     def test_fill_stride(self):
+         to_meta = MetaConverter()
+         sample_args = [torch.rand(2, 2, 2, 2), 1.0]

@@ -1,0 +1,13 @@
+diff --git a/test/distributed/_tools/test_fsdp2_mem_tracker.py b/test/distributed/_tools/test_fsdp2_mem_tracker.py
+index c793bc9..fd2606a 100644
+--- a/test/distributed/_tools/test_fsdp2_mem_tracker.py
++++ b/test/distributed/_tools/test_fsdp2_mem_tracker.py
+@@ -1,4 +1,8 @@
+ # Owner(s): ["module: fsdp"]
++import torch_npu.testing
++
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
+ import functools
+ import gc
+ from typing import Union

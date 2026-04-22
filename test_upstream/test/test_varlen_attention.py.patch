@@ -1,0 +1,22 @@
+diff --git a/test/test_varlen_attention.py b/test/test_varlen_attention.py
+index d01578c..959bd8d 100644
+--- a/test/test_varlen_attention.py
++++ b/test/test_varlen_attention.py
+@@ -3,6 +3,8 @@ import unittest
+ from collections import namedtuple
+ 
+ import torch
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
+ import torch.nn as nn
+ import torch.nn.functional as F
+ from torch.nn.attention.varlen import varlen_attn
+@@ -636,7 +638,7 @@ class TestVarlenAttention(NNTestCase):
+                     self.assertEqual(orig_seq_grad, perm_seq_grad)
+ 
+ 
+-device_types = ("cuda",)
++device_types = ("npu",)
+ 
+ instantiate_device_type_tests(TestVarlenAttention, globals(), only_for=device_types)
+ 

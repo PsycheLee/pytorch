@@ -1,0 +1,24 @@
+diff --git a/torch/distributed/distributed_c10d.py b/torch/distributed/distributed_c10d.py
+index f14a24d..6f71169 100644
+--- a/torch/distributed/distributed_c10d.py
++++ b/torch/distributed/distributed_c10d.py
+@@ -293,14 +293,16 @@ class Backend(str):  # noqa: SLOT000
+         "cuda": NCCL,
+         "xpu": XCCL,
+         "mps": GLOO,
++        "npu": HCCL,
+     }
+ 
+     backend_capability: dict[str, list[str]] = {
+-        GLOO: ["cpu", "cuda"],
++        GLOO: ["cpu", "npu"],
+         NCCL: ["cuda"],
++        HCCL: ["npu"],
+         XCCL: ["xpu"],
+-        UCC: ["cpu", "cuda"],
+-        MPI: ["cpu", "cuda"],
++        UCC: ["cpu", "npu"],
++        MPI: ["cpu", "npu"],
+         FAKE: ["cpu", "cuda", "hpu", "xpu"],
+     }
+ 

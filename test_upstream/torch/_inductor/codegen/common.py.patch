@@ -1,0 +1,14 @@
+diff --git a/torch/_inductor/codegen/common.py b/torch/_inductor/codegen/common.py
+index c482d96..4311621 100644
+--- a/torch/_inductor/codegen/common.py
++++ b/torch/_inductor/codegen/common.py
+@@ -641,7 +641,8 @@ def get_device_op_overrides(device: str) -> DeviceOpOverrides:
+ 
+         register_device_op_overrides(device, CpuDeviceOpOverrides())
+ 
+-    return device_op_overrides_dict[device]
++    # return device_op_overrides_dict[device]
++    return device_op_overrides_dict["npu"]
+ 
+ 
+ DTYPE_TO_COMPUTATION_DTYPE: dict[torch.dtype, torch.dtype] = {

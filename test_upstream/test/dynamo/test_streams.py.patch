@@ -1,0 +1,247 @@
+diff --git a/test/dynamo/test_streams.py b/test/dynamo/test_streams.py
+index 2f71d40..71bb190 100644
+--- a/test/dynamo/test_streams.py
++++ b/test/dynamo/test_streams.py
+@@ -18,7 +18,7 @@ from torch.testing._internal.common_utils import requires_cuda
+ 
+ 
+ requires_multigpu = functools.partial(
+-    unittest.skipIf, not TEST_MULTIGPU, "requires multiple cuda devices"
++    unittest.skipIf, not TEST_MULTIGPU, "requires multiple npu devices"
+ )
+ 
+ 
+@@ -124,7 +124,7 @@ class <lambda>(torch.nn.Module):
+             y = z + 2
+             return y, s
+ 
+-        inp = (torch.ones(2, 2) + 1, torch.ones(2, 2), torch.Stream(device="cuda"))
++        inp = (torch.ones(2, 2) + 1, torch.ones(2, 2), torch.Stream(device="npu"))
+         expected = fn(*inp)
+         fn_opt = torch.compile(fn, fullgraph=True)
+         actual = fn_opt(*inp)
+@@ -155,7 +155,7 @@ class <lambda>(torch.nn.Module):
+                 s0 = torch.accelerator.current_stream()
+             return x, s0
+ 
+-        s_inp = torch.Stream(device="cuda")
++        s_inp = torch.Stream(device="npu")
+         inp = (torch.ones(2, 2) + 1, s_inp)
+         fn_opt = torch.compile(fn, fullgraph=True)
+         _, s0 = fn_opt(*inp)
+@@ -169,11 +169,11 @@ class <lambda>(torch.nn.Module):
+         def fn(x, s0, s1):
+             with s1:
+                 with s0:
+-                    s = torch.accelerator.current_stream(torch.device("cuda:1"))
++                    s = torch.accelerator.current_stream(torch.device("npu:1"))
+             return s
+ 
+-        s0 = torch.Stream(device="cuda:0")
+-        s1 = torch.Stream(device="cuda:1")
++        s0 = torch.Stream(device="npu:0")
++        s1 = torch.Stream(device="npu:1")
+         inp = (torch.ones(2, 2) + 1, s0, s1)
+         fn_opt = torch.compile(fn, fullgraph=True)
+         s_act = fn_opt(*inp)
+@@ -186,11 +186,11 @@ class <lambda>(torch.nn.Module):
+         def fn(x, s0, s1):
+             with s1:
+                 with s0:
+-                    s = torch.accelerator.current_stream(torch.device("cuda"))
++                    s = torch.accelerator.current_stream(torch.device("npu"))
+             return s
+ 
+-        s0 = torch.Stream(device="cuda:0")
+-        s1 = torch.Stream(device="cuda:1")
++        s0 = torch.Stream(device="npu:0")
++        s1 = torch.Stream(device="npu:1")
+         inp = (torch.ones(2, 2) + 1, s0, s1)
+         fn_opt = torch.compile(fn, fullgraph=True)
+         s_act = fn_opt(*inp)
+@@ -343,7 +343,7 @@ class <lambda>(torch.nn.Module):
+ 
+         def event_generation_backend(gm, *args, **kwargs):  # type: ignore[no-untyped-def]
+             e0_ind = new_event()
+-            with torch.Stream(device="cuda:1"):
++            with torch.Stream(device="npu:1"):
+                 get_external_object_by_index(e0_ind).record()
+             e1_ind = new_event()
+             self.assertNotEqual(e0_ind, e1_ind)
+@@ -361,7 +361,7 @@ class <lambda>(torch.nn.Module):
+         def fn(x):
+             return x + 1
+ 
+-        fn(torch.ones(2, 2, device="cuda:0"))
++        fn(torch.ones(2, 2, device="npu:0"))
+ 
+     @requires_cuda
+     def test_new_stream_api(self) -> None:
+@@ -386,7 +386,7 @@ class <lambda>(torch.nn.Module):
+         def fn(x):
+             return x + 1
+ 
+-        fn(torch.ones(2, 2, device="cuda:0"))
++        fn(torch.ones(2, 2, device="npu:0"))
+ 
+     @requires_cuda
+     def test_current_stream_api(self) -> None:
+@@ -398,7 +398,7 @@ class <lambda>(torch.nn.Module):
+ 
+         def stream_generation_backend(gm, *args, **kwargs):  # type: ignore[no-untyped-def]
+             nonlocal s0
+-            s0_ind = get_current_stream(torch.device("cuda:0"))
++            s0_ind = get_current_stream(torch.device("npu:0"))
+             self.assertEqual(get_external_object_by_index(s0_ind), cur_stream)
+             with gm.graph.inserting_after(next(iter(gm.graph.nodes))):
+                 gm.graph.call_function(
+@@ -417,7 +417,7 @@ class <lambda>(torch.nn.Module):
+         def fn(x):
+             return x + 1
+ 
+-        fn(torch.ones(2, 2, device="cuda:0"))
++        fn(torch.ones(2, 2, device="npu:0"))
+ 
+     @requires_cuda
+     def test_stream_with_mutation(self):
+@@ -547,8 +547,8 @@ class GraphModule(torch.nn.Module):
+             return y0, z
+ 
+         inp = (
+-            torch.ones(2, 2, device="cuda:0", requires_grad=True) + 1,
+-            torch.ones(2, 2, device="cuda:0", requires_grad=True),
++            torch.ones(2, 2, device="npu:0", requires_grad=True) + 1,
++            torch.ones(2, 2, device="npu:0", requires_grad=True),
+         )
+         expected = fn(*inp)
+         (
+@@ -611,7 +611,7 @@ class GraphModule(torch.nn.Module):
+             x.add_(1)
+             return x
+ 
+-        inp = (torch.ones(2, 2, device="cuda"),)
++        inp = (torch.ones(2, 2, device="npu"),)
+         (
+             _,
+             _,
+@@ -708,18 +708,18 @@ class <lambda>(torch.nn.Module):
+         # synchronizing the first stream w/ the second stream after the second stream is finished
+         def fn(x):
+             e = torch.Event()
+-            with torch.Stream(device="cuda:0"):
+-                y = torch.ones(2, 2, device="cuda:0")
++            with torch.Stream(device="npu:0"):
++                y = torch.ones(2, 2, device="npu:0")
+                 e.record()
+                 z = y * x
+ 
+-            with torch.Stream(device="cuda:0"):
++            with torch.Stream(device="npu:0"):
+                 e.wait()
+                 z0 = y * 2 * x
+ 
+             return z0, z
+ 
+-        inp = (torch.ones(2, 2, device="cuda", requires_grad=True),)
++        inp = (torch.ones(2, 2, device="npu", requires_grad=True),)
+         (
+             actual,
+             _,
+@@ -767,22 +767,22 @@ class GraphModule(torch.nn.Module):
+         # used on the first stream again then finally used on the last stream
+         def fn(x):
+             e = torch.Event()
+-            with torch.Stream(device="cuda:0"):
+-                y = torch.ones(2, 2, device="cuda:0")
++            with torch.Stream(device="npu:0"):
++                y = torch.ones(2, 2, device="npu:0")
+                 z = y * x
+                 e.record()
+ 
+-            with torch.Stream(device="cuda:0"):
++            with torch.Stream(device="npu:0"):
+                 e.wait()
+                 z0 = y * 2 * z
+                 e.record()
+ 
+-            with torch.Stream(device="cuda:0"):
++            with torch.Stream(device="npu:0"):
+                 e.wait()
+                 z1 = y * x * z0
+                 e.record()
+ 
+-            with torch.Stream(device="cuda:0"):
++            with torch.Stream(device="npu:0"):
+                 e.wait()
+                 z2 = y * 4 * z1
+                 e.record()
+@@ -790,7 +790,7 @@ class GraphModule(torch.nn.Module):
+             e.wait()
+             return z, z1, z2
+ 
+-        inp = (torch.ones(2, 2, device="cuda", requires_grad=True),)
++        inp = (torch.ones(2, 2, device="npu", requires_grad=True),)
+         (
+             actual,
+             _,
+@@ -878,13 +878,13 @@ tangents_2: "f32[2, 2]", tangents_3: "f32[2, 2]"):
+     @requires_cuda
+     def test_epilogue_copy_streams_inference(self):
+         def fn(x):
+-            with torch.Stream(device="cuda:0"):
++            with torch.Stream(device="npu:0"):
+                 with torch.no_grad():
+                     x.add_(2)
+ 
+             return x
+ 
+-        x = torch.ones(2, 2, requires_grad=True, device="cuda:0")
++        x = torch.ones(2, 2, requires_grad=True, device="npu:0")
+ 
+         inp = (x,)
+         (
+@@ -911,11 +911,11 @@ class <lambda>(torch.nn.Module):
+     def test_epilogue_copy_streams_external(self):
+         @torch.compile
+         def fn(x):
+-            with torch.Stream(device="cuda:0"):
++            with torch.Stream(device="npu:0"):
+                 x.mul_(3)
+             return x.sin()
+ 
+-        x = torch.ones(2, 2, requires_grad=True, device="cuda:0")
++        x = torch.ones(2, 2, requires_grad=True, device="npu:0")
+         inp = (x.clone(),)
+         with self.assertRaisesRegex(
+             RuntimeError,
+@@ -937,8 +937,8 @@ class <lambda>(torch.nn.Module):
+             @staticmethod
+             def forward(ctx, x, y):
+                 ctx.save_for_backward(x)
+-                ctx.s1 = torch.Stream(device="cuda:0")
+-                ctx.s2 = torch.Stream(device="cuda:0")
++                ctx.s1 = torch.Stream(device="npu:0")
++                ctx.s2 = torch.Stream(device="npu:0")
+                 # Do computation on stream s2
+                 with ctx.s2:
+                     result = x * 2 + y
+@@ -960,8 +960,8 @@ class <lambda>(torch.nn.Module):
+             result = BwMutationWithStream.apply(x, y)
+             return result
+ 
+-        x = torch.ones(2, 2, requires_grad=True, device="cuda:0")
+-        y = torch.ones(2, 2, requires_grad=True, device="cuda:0")
++        x = torch.ones(2, 2, requires_grad=True, device="npu:0")
++        y = torch.ones(2, 2, requires_grad=True, device="npu:0")
+         (
+             actual,
+             _,
+@@ -1015,7 +1015,7 @@ class GraphModule(torch.nn.Module):
+                 e.record()
+                 return x
+ 
+-            inp = (torch.ones(2, 2, device="cuda"),)
++            inp = (torch.ones(2, 2, device="npu"),)
+             fn(*inp)
+ 
+     def test_is_marked_side_effectful(self):

@@ -1,0 +1,11 @@
+diff --git a/test/dynamo/test_exc.py b/test/dynamo/test_exc.py
+index f382c1a..d79f1df 100644
+--- a/test/dynamo/test_exc.py
++++ b/test/dynamo/test_exc.py
+@@ -1,3 +1,6 @@
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
++
+ # Owner(s): ["module: dynamo"]
+ 
+ import unittest

@@ -1,0 +1,115 @@
+diff --git a/test/export/test_export.py b/test/export/test_export.py
+index 7b51cda..9335af4 100755
+--- a/test/export/test_export.py
++++ b/test/export/test_export.py
+@@ -9997,7 +9997,7 @@ def forward(self, b_a_buffer, x):
+     @requires_cuda_and_triton
+     @testing.expectedFailureCppRuntime
+     def test_export_associative_scan_symbol_dim(self):
+-        device = torch.device("cuda")
++        device = torch.device("npu")
+         combine_mode = "pointwise"
+ 
+         dim1 = torch.export.Dim("dim0", min=5, max=15)
+@@ -10022,7 +10022,7 @@ def forward(self, b_a_buffer, x):
+     @requires_cuda_and_triton
+     @testing.expectedFailureCppRuntime
+     def test_export_associative_scan_symbol_scandim(self):
+-        device = torch.device("cuda")
++        device = torch.device("npu")
+         combine_mode = "pointwise"
+ 
+         dim1 = torch.export.Dim("dim0", min=5, max=15)
+@@ -10049,7 +10049,7 @@ def forward(self, b_a_buffer, x):
+         if "cpp_runtime_nonstrict" in self.id():
+             self.skipTest("TODO Unexpected success in OSS but not in fbcode.")
+ 
+-        device = torch.device("cuda")
++        device = torch.device("npu")
+         combine_mode = "pointwise"
+ 
+         class A(torch.nn.Module):
+@@ -11007,9 +11007,9 @@ graph():
+             model = Model()
+ 
+         # Manually set the fake_device of fake tensors.
+-        x.fake_device = torch.device("cuda:0")
++        x.fake_device = torch.device("npu:0")
+         for n, p in model.named_parameters():
+-            p.fake_device = torch.device("cuda:0")
++            p.fake_device = torch.device("npu:0")
+ 
+         # Need to set all the requires_grad of tensors to False, because fake_tensor with CUDA device
+         # doesn't quite work well with aot_autograd right now due to some logic fails
+@@ -14182,7 +14182,7 @@ def forward(self, x, b_t, y):
+         class Model(torch.nn.Module):
+             def forward(self, x):
+                 with torch.autocast(
+-                    device_type="cuda", dtype=torch.int16, enabled=True
++                    device_type="npu", dtype=torch.int16, enabled=True
+                 ):
+                     y = x.sin().sum()
+                 with torch.autocast(
+@@ -16870,7 +16870,7 @@ def forward(self, x):
+         self.assertEqual(x.sin(), ep.module()(x))
+         pytree._deregister_pytree_node(torch.FunctionSchema)
+ 
+-    @unittest.skipIf(not torch.cuda.is_available(), "Test requires CUDA.")
++    @unittest.skipIf(not torch.npu.is_available(), "Test requires NPU.")
+     def test_exception(self):
+         class Model(torch.nn.Module):
+             def __init__(self):
+@@ -16890,7 +16890,7 @@ def forward(self, x):
+                 self.mod = Model()
+ 
+             def forward(self, x):
+-                if "cuda" in str(x.device):
++                if "npu" in str(x.device):
+                     mod = self.mod.to(x.device)
+                     return mod(x)
+                 else:
+@@ -16902,7 +16902,7 @@ def forward(self, x):
+                 self.mod = BarModel()
+ 
+             def forward(self, x):
+-                with torch.amp.autocast(device_type="cuda"):
++                with torch.amp.autocast(device_type="npu"):
+                     y = self.mod(x)
+                 return y
+ 
+@@ -16911,7 +16911,7 @@ def forward(self, x):
+                 _ = torch.export.export(
+                     BarBar(),
+                     (),
+-                    {"x": torch.randn(4, 4, 4, device="cuda")},
++                    {"x": torch.randn(4, 4, 4, device="npu")},
+                     strict=False,
+                 ).module()
+ 
+@@ -17504,9 +17504,9 @@ class TestOneOffModelExportResult(TestCase):
+                 )
+                 return attn_output
+ 
+-        q = torch.randn(1, 16, 16, 64, dtype=torch.bfloat16, device="cuda")
+-        k = torch.randn(1, 16, 16, 64, dtype=torch.bfloat16, device="cuda")
+-        v = torch.randn(1, 16, 16, 64, dtype=torch.bfloat16, device="cuda")
++        q = torch.randn(1, 16, 16, 64, dtype=torch.bfloat16, device="npu")
++        k = torch.randn(1, 16, 16, 64, dtype=torch.bfloat16, device="npu")
++        v = torch.randn(1, 16, 16, 64, dtype=torch.bfloat16, device="npu")
+ 
+         ep = torch.export.export(
+             ScaledDotProductAttention(), (q, k, v)
+@@ -17972,10 +17972,10 @@ def forward(self, x):
+                 y = y.float()
+                 return x + y
+ 
+-        inp = (torch.randn(3, device="cuda"), torch.randn(3, device="cuda"))
++        inp = (torch.randn(3, device="npu"), torch.randn(3, device="npu"))
+         ep = export(N(), inp)
+-        ep = move_to_device_pass(ep, {"cuda:0": "cuda"})
+-        ep.module()(torch.randn(3, device="cuda:0"), torch.randn(3, device="cuda:0"))
++        ep = move_to_device_pass(ep, {"npu:0": "npu"})
++        ep.module()(torch.randn(3, device="npu:0"), torch.randn(3, device="npu:0"))
+ 
+     @unittest.skipIf(not HAS_TORCHREC, "only run when there is torchrec imported")
+     def test_torchrec_jagged_tensor(self):

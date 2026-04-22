@@ -1,0 +1,42 @@
+diff --git a/test/test_multiprocessing.py b/test/test_multiprocessing.py
+index 45a09a9..07e3876 100644
+--- a/test/test_multiprocessing.py
++++ b/test/test_multiprocessing.py
+@@ -1,5 +1,8 @@
+ # Owner(s): ["module: multiprocessing"]
+ # ruff: noqa: F841
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
++
+ import contextlib
+ import copy
+ import gc
+@@ -10,6 +13,7 @@ import unittest
+ from sys import platform
+ 
+ import torch
++torch.cuda.get_device_capability = lambda :(8, 0)
+ import torch.cuda
+ import torch.multiprocessing as mp
+ import torch.utils.hooks
+@@ -650,8 +654,11 @@ class TestMultiprocessing(TestCase):
+         stderr = TestCase.runWithPytorchAPIUsageStderr(
+             """\
+ import torch
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
+ from torch.multiprocessing import Process
+ def run(rank):
++    #torch.cuda.current_device()
+     torch.cuda.set_device(rank)
+ if __name__ == "__main__":
+     size = 2
+@@ -666,7 +673,7 @@ if __name__ == "__main__":
+         p.join()
+ """
+         )
+-        self.assertRegex(stderr, "Cannot re-initialize CUDA in forked subprocess.")
++        self.assertRegex(stderr, "Cannot re-initialize NPU in forked subprocess.")
+ 
+     @unittest.skipIf(not TEST_CUDA_IPC, "CUDA IPC not available")
+     def test_rebuild_cuda_tensor(self):

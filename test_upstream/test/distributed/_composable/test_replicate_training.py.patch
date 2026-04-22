@@ -1,0 +1,22 @@
+diff --git a/test/distributed/_composable/test_replicate_training.py b/test/distributed/_composable/test_replicate_training.py
+index 3dc908a..5087021 100644
+--- a/test/distributed/_composable/test_replicate_training.py
++++ b/test/distributed/_composable/test_replicate_training.py
+@@ -10,6 +10,8 @@ from collections.abc import Iterable
+ from typing import Union
+ 
+ import torch
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
+ import torch.distributed as dist
+ import torch.nn as nn
+ from torch.distributed._composable import checkpoint
+@@ -369,7 +371,7 @@ class TestReplicate1DTrainingCore(FSDPTest):
+             in (2, 3)
+         ):
+             return
+-        assert test_device_type in ("cuda", "hpu", "xpu", "cpu"), f"{test_device_type}"
++        assert test_device_type in ("npu", "hpu", "xpu", "cpu"), f"{test_device_type}"
+         torch.manual_seed(42)
+         vocab_size = 1024
+         model_args = ModelArgs(

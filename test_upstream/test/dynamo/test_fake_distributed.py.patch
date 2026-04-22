@@ -1,0 +1,13 @@
+diff --git a/test/dynamo/test_fake_distributed.py b/test/dynamo/test_fake_distributed.py
+index 4dd8fd8..c99c16c 100644
+--- a/test/dynamo/test_fake_distributed.py
++++ b/test/dynamo/test_fake_distributed.py
+@@ -2,6 +2,8 @@
+ from unittest import skipIf
+ 
+ import torch
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
+ import torch.distributed as dist
+ from torch._dynamo.test_case import TestCase as DynamoTestCase
+ from torch._dynamo.testing import AotEagerAndRecordGraphs, normalize_gm

@@ -1,0 +1,13 @@
+diff --git a/test/export/test_torchbind.py b/test/export/test_torchbind.py
+index adf0986..e113b60 100644
+--- a/test/export/test_torchbind.py
++++ b/test/export/test_torchbind.py
+@@ -927,7 +927,7 @@ def forward(self, token, safe_obj):
+                 super().__init__()
+ 
+             def forward(self, tq, x):
+-                with torch.autocast("cuda", dtype=torch.bfloat16):
++                with torch.autocast("npu", dtype=torch.bfloat16):
+                     torch.ops._TorchScriptTesting.queue_push(tq, x.cos())
+                     torch.ops._TorchScriptTesting.queue_push(tq, x.sin())
+                     x_sin = torch.ops._TorchScriptTesting.queue_pop(
