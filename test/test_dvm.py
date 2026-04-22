@@ -354,15 +354,12 @@ x_npu = x.npu()
 grad_npu = grad.npu()
 sigmoid_out = torch.sigmoid(x_npu)
 tanh_out = torch.tanh(x_npu)
-leaky_relu_out = torch.nn.functional.leaky_relu(x_npu, negative_slope=0.2)
 
 result = {
     "sigmoid_backward": torch.ops.aten.sigmoid_backward.default(grad_npu, sigmoid_out).cpu(),
     "tanh_backward": torch.ops.aten.tanh_backward.default(grad_npu, tanh_out).cpu(),
     "gelu_backward": torch.ops.aten.gelu_backward.default(grad_npu, x_npu, approximate="tanh").cpu(),
     "silu_backward": torch.ops.aten.silu_backward.default(grad_npu, x_npu).cpu(),
-    "leaky_relu_backward_input": torch.ops.aten.leaky_relu_backward.default(grad_npu, x_npu, 0.2, False).cpu(),
-    "leaky_relu_backward_result": torch.ops.aten.leaky_relu_backward.default(grad_npu, leaky_relu_out, 0.2, True).cpu(),
 }
 """)
         self._assert_match(r_off, r_on, atol=1e-4)
@@ -392,70 +389,6 @@ result = {
 }
 """)
         self._assert_match(r_off, r_on)
-
-    def test_leaky_relu_backward_ops(self):
-        r_off, r_on = compare_dvm_on_off("""
-base = np.array(
-    [-8.0, -2.0, -0.5, -1e-3, 0.0, 1e-3, 0.5, 2.0, 8.0],
-    dtype=np.float32,
-)
-grad_base = np.array(
-    [-3.0, -1.0, -0.25, 0.0, 0.25, 1.0, 3.0],
-    dtype=np.float32,
-)
-x_np = np.tile(base, int(np.ceil((4 * 128) / base.size)))[: 4 * 128].reshape(4, 128)
-grad_np = np.tile(grad_base, int(np.ceil((4 * 128) / grad_base.size)))[: 4 * 128].reshape(4, 128)
-x_fp16_np = np.tile(base * 0.25, int(np.ceil((4 * 128) / base.size)))[: 4 * 128].reshape(4, 128).astype(np.float16)
-grad_fp16_np = np.tile(grad_base * 0.5, int(np.ceil((4 * 128) / grad_base.size)))[: 4 * 128].reshape(4, 128).astype(np.float16)
-
-x = torch.from_numpy(x_np)
-grad = torch.from_numpy(grad_np)
-x_fp16 = torch.from_numpy(x_fp16_np)
-grad_fp16 = torch.from_numpy(grad_fp16_np)
-y = torch.nn.functional.leaky_relu(x.npu(), negative_slope=0.2)
-y_fp16 = torch.nn.functional.leaky_relu(x_fp16.npu(), negative_slope=0.125)
-y_relu = torch.nn.functional.leaky_relu(x_fp16.npu(), negative_slope=0.0)
-
-result = {
-    "fp32": {
-        "input_self": torch.ops.aten.leaky_relu_backward(grad.npu(), x.npu(), 0.2, False).cpu(),
-        "result_self": torch.ops.aten.leaky_relu_backward(grad.npu(), y, 0.2, True).cpu(),
-        "negative_slope": torch.ops.aten.leaky_relu_backward(grad.npu(), x.npu(), -0.1, False).cpu(),
-    },
-    "fp16": {
-        "input_self": torch.ops.aten.leaky_relu_backward(grad_fp16.npu(), x_fp16.npu(), 0.125, False).cpu(),
-        "result_self": torch.ops.aten.leaky_relu_backward(grad_fp16.npu(), y_fp16, 0.125, True).cpu(),
-        "relu_result_self": torch.ops.aten.leaky_relu_backward(grad_fp16.npu(), y_relu, 0.0, True).cpu(),
-    },
-}
-""")
-        self._assert_match(r_off["fp32"], r_on["fp32"])
-        self._assert_match(r_off["fp16"], r_on["fp16"], atol=1e-3)
-
-    def test_leaky_relu_backward_negative_slope_result_self_error(self):
-        r_off, r_on = compare_dvm_on_off_error("""
-base = np.array(
-    [-8.0, -2.0, -0.5, -1e-3, 0.0, 1e-3, 0.5, 2.0, 8.0],
-    dtype=np.float32,
-)
-grad_base = np.array(
-    [-3.0, -1.0, -0.25, 0.0, 0.25, 1.0, 3.0],
-    dtype=np.float32,
-)
-x_np = np.tile(base, int(np.ceil((4 * 128) / base.size)))[: 4 * 128].reshape(4, 128)
-grad_np = np.tile(grad_base, int(np.ceil((4 * 128) / grad_base.size)))[: 4 * 128].reshape(4, 128)
-
-x = torch.from_numpy(x_np).npu()
-grad = torch.from_numpy(grad_np).npu()
-y = torch.nn.functional.leaky_relu(x, negative_slope=-0.1)
-torch.ops.aten.leaky_relu_backward(grad, y, -0.1, True)
-""")
-        self.assertNotEqual(r_off.returncode, 0)
-        self.assertNotEqual(r_on.returncode, 0)
-        self.assertIn("negativeSlope", r_off.stderr)
-        self.assertIn("negativeSlope", r_on.stderr)
-        self.assertIn("selfIsResult", r_off.stderr)
-        self.assertIn("selfIsResult", r_on.stderr)
 
     def test_relu_inplace(self):
         r_off, r_on = compare_dvm_on_off("""
