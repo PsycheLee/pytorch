@@ -1,0 +1,13 @@
+diff --git a/test/higher_order_ops/test_invoke_subgraph.py b/test/higher_order_ops/test_invoke_subgraph.py
+index 97d5434..ee616fa 100644
+--- a/test/higher_order_ops/test_invoke_subgraph.py
++++ b/test/higher_order_ops/test_invoke_subgraph.py
+@@ -3,6 +3,8 @@
+ # flake8: noqa: E731
+ 
+ import unittest
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
+ import unittest.mock as mock
+ 
+ from parameterized import parameterized_class

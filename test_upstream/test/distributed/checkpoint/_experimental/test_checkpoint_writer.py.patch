@@ -1,0 +1,13 @@
+diff --git a/test/distributed/checkpoint/_experimental/test_checkpoint_writer.py b/test/distributed/checkpoint/_experimental/test_checkpoint_writer.py
+index 959f1c9..8f3c3c2 100644
+--- a/test/distributed/checkpoint/_experimental/test_checkpoint_writer.py
++++ b/test/distributed/checkpoint/_experimental/test_checkpoint_writer.py
+@@ -7,6 +7,8 @@ from typing import Any, Optional
+ from unittest.mock import MagicMock
+ 
+ import torch
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
+ from torch.distributed.checkpoint._experimental.checkpoint_writer import (
+     CheckpointWriter,
+     CheckpointWriterConfig,

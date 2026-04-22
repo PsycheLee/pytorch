@@ -1,0 +1,49 @@
+diff --git a/test/distributed/_composable/fsdp/test_fully_shard_compile.py b/test/distributed/_composable/fsdp/test_fully_shard_compile.py
+index 257e445..a7feb89 100644
+--- a/test/distributed/_composable/fsdp/test_fully_shard_compile.py
++++ b/test/distributed/_composable/fsdp/test_fully_shard_compile.py
+@@ -1,3 +1,8 @@
++import torch_npu.testing
++
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
++
+ # Owner(s): ["oncall: distributed"]
+ 
+ 
+@@ -38,7 +43,7 @@ from torch.testing._internal.distributed._tensor.common_dtensor import (
+     Transformer,
+ )
+ from torch.testing._internal.inductor_utils import HAS_GPU
+-
++HAS_GPU = True
+ 
+ device_type = torch.device(get_devtype())
+ 
+@@ -134,7 +139,7 @@ class TestFullyShardCompile(FSDPTest):
+             self.rank % torch.get_device_module(device_type).device_count(),
+         )
+         if (
+-            device_type.type == "cuda"
++            device_type.type == "npu"
+             and not torch.version.hip
+             and not sm_is_or_higher_than(device, 8, 0)
+         ):
+@@ -879,7 +884,7 @@ autograd.grad with compiled autograd
+     def test_nested_fully_shard_backend_inductor_fullgraph_True_graph_partition(self):
+         self._test_nested_fully_shard_backend_inductor_fullgraph_True()
+ 
+-    @unittest.skip("TODO: fix fwd_fullgraph=False case")
++    # @unittest.skip("TODO: fix fwd_fullgraph=False case")
+     @unittest.skipIf(not HAS_GPU, "Inductor+gpu needs triton and recent GPU arch")
+     def test_nested_fully_shard_backend_inductor_fullgraph_False(self):
+         self.skipTestForOldSm()
+@@ -1124,7 +1129,7 @@ autograd.grad with compiled autograd
+     def test_transformer_backend_inductor_fullgraph_True_graph_partition(self):
+         self._test_transformer_backend_inductor_fullgraph_True()
+ 
+-    @unittest.skip("TODO: fix fwd_fullgraph=False case")
++    # @unittest.skip("TODO: fix fwd_fullgraph=False case")
+     @unittest.skipIf(not HAS_GPU, "Inductor+gpu needs triton and recent GPU arch")
+     # TODO: native_dropout causes CUDA IMA error, need to figure out why
+     @torch._inductor.config.patch(fallback_random=True)

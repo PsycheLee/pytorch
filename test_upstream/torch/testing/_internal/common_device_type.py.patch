@@ -1,0 +1,73 @@
+diff --git a/torch/testing/_internal/common_device_type.py b/torch/testing/_internal/common_device_type.py
+index 3fe2620..e272a99 100644
+--- a/torch/testing/_internal/common_device_type.py
++++ b/torch/testing/_internal/common_device_type.py
+@@ -746,6 +746,12 @@ def filter_desired_device_types(device_type_test_bases, except_for=None, only_fo
+             f"device ({intersect}) appeared in both except_for and only_for"
+         )
+ 
++    if except_for is not None and isinstance(except_for, str):
++    privateuse1_backend_name = ""
++        except_for = [except_for]
++    if only_for is not None and isinstance(only_for, str):
++        only_for = [only_for]
++
+     # Replace your privateuse1 backend name with 'privateuse1'
+     # This handles the case where PrivateUse1TestBase.device_type has been
+     # changed from "privateuse1" to the actual backend name (e.g., "openreg")
+@@ -778,7 +784,7 @@ def filter_desired_device_types(device_type_test_bases, except_for=None, only_fo
+         )
+     if only_for:
+         device_type_test_bases = filter(
+-            lambda x: func_replace(x.device_type) in only_for,
++            lambda x: x.device_type in only_for or (x.device_type != "" and x.device_type == privateuse1_backend_name),
+             device_type_test_bases,
+         )
+ 
+@@ -1309,7 +1315,7 @@ class skipPRIVATEUSE1If(skipIf):
+ def _has_sufficient_memory(device, size):
+     device_ = torch.device(device)
+     device_type = device_.type
+-    if device_type in ["cuda", "xpu"]:
++    if device_type in ["npu", "xpu"]:
+         acc = torch.accelerator.current_accelerator()
+         # Case 1: no accelerator found
+         if not acc:
+@@ -1327,7 +1333,7 @@ def _has_sufficient_memory(device, size):
+         if device_.index is None:
+             device_ = torch.device(device_type, 0)
+ 
+-        if device_type == "cuda":
++        if device_type == "npu":
+             return (
+                 torch.cuda.memory.mem_get_info(device_)[0]
+                 * torch.cuda.memory.get_per_process_memory_fraction(device_)
+@@ -1390,8 +1396,8 @@ def largeTensorTest(size, device=None, inductor=TEST_WITH_TORCHINDUCTOR):
+             # an additional array of the same size as the input.
+             if inductor and torch._inductor.config.cpp_wrapper and _device != "cpu":
+                 size_bytes *= 2
+-            if not _has_sufficient_memory(_device, size_bytes):
+-                raise unittest.SkipTest(f"Insufficient {_device} memory")
++            # if not _has_sufficient_memory(_device, size_bytes):
++            #     raise unittest.SkipTest(f"Insufficient {_device} memory")
+ 
+             return fn(self, *args, **kwargs)
+ 
+@@ -1638,7 +1644,7 @@ class dtypesIfCPU(dtypes):
+ # Overrides specified dtypes on CUDA.
+ class dtypesIfCUDA(dtypes):
+     def __init__(self, *args):
+-        super().__init__(*args, device_type="cuda")
++        super().__init__(*args, device_type="npu")
+ 
+ 
+ # Overrides specified dtypes on Intel GPU.
+@@ -1669,6 +1675,8 @@ def onlyCPU(fn):
+ def onlyCUDA(fn):
+     return onlyOn("cuda")(fn)
+ 
++def onlyNPU(fn):
++    return onlyOn("npu")(fn)
+ 
+ def onlyMPS(fn):
+     return onlyOn("mps")(fn)

@@ -1,0 +1,13 @@
+diff --git a/test/dynamo/test_guard_serialization.py b/test/dynamo/test_guard_serialization.py
+index 99727bb..808d7a5 100644
+--- a/test/dynamo/test_guard_serialization.py
++++ b/test/dynamo/test_guard_serialization.py
+@@ -12,6 +12,8 @@ from typing import NamedTuple
+ from unittest.mock import patch
+ 
+ import torch
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
+ import torch._dynamo.testing
+ import torch._inductor.config
+ import torch._inductor.test_case

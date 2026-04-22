@@ -1,0 +1,22 @@
+diff --git a/test/distributed/test_nvshmem_triton.py b/test/distributed/test_nvshmem_triton.py
+index 47760cc..405a683 100644
+--- a/test/distributed/test_nvshmem_triton.py
++++ b/test/distributed/test_nvshmem_triton.py
+@@ -17,6 +17,8 @@ if TEST_WITH_ROCM:
+ import triton.language as tl
+ 
+ import torch
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
+ import torch.distributed as dist
+ import torch.distributed._symmetric_memory as symm_mem
+ import torch.distributed._symmetric_memory._nvshmem_triton as nvshmem
+@@ -46,7 +48,7 @@ def requires_h100():
+ 
+ 
+ # So that tests are written in device-agnostic way
+-device_type = "cuda"
++device_type = "npu"
+ device_module = torch.get_device_module(device_type)
+ 
+ 

@@ -1,0 +1,11 @@
+diff --git a/test/test_indexing.py b/test/test_indexing.py
+index 92aece3..55380ef 100644
+--- a/test/test_indexing.py
++++ b/test/test_indexing.py
+@@ -1,4 +1,6 @@
+ # Owner(s): ["module: tests"]
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
+ 
+ import operator
+ import random

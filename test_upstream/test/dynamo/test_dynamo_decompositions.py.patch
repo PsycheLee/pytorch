@@ -1,0 +1,13 @@
+diff --git a/test/dynamo/test_dynamo_decompositions.py b/test/dynamo/test_dynamo_decompositions.py
+index 1140b9b..4c43ccc 100644
+--- a/test/dynamo/test_dynamo_decompositions.py
++++ b/test/dynamo/test_dynamo_decompositions.py
+@@ -1,6 +1,8 @@
+ # Owner(s): ["module: dynamo"]
+ 
+ import torch
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
+ import torch._dynamo.config
+ import torch._dynamo.test_case
+ from torch._dynamo.testing import EagerAndRecordGraphs, normalize_gm

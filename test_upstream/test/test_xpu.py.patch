@@ -1,0 +1,13 @@
+diff --git a/test/test_xpu.py b/test/test_xpu.py
+index 9d54f83..56c0147 100644
+--- a/test/test_xpu.py
++++ b/test/test_xpu.py
+@@ -651,7 +651,7 @@ if __name__ == "__main__":
+         self.assertEqual(torch.accelerator.max_memory_reserved(), prev_max_reserved)
+ 
+     @unittest.skipIf(
+-        int(torch.version.xpu) < 20250000,
++        torch.version.xpu is None or int(torch.version.xpu) < 20250000,
+         "Test requires SYCL compiler version 2025.0.0 or newer.",
+     )
+     def test_mem_get_info(self):

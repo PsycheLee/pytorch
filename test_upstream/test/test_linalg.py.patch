@@ -1,0 +1,12 @@
+diff --git a/test/test_linalg.py b/test/test_linalg.py
+index 346a6c0..cba5551 100644
+--- a/test/test_linalg.py
++++ b/test/test_linalg.py
+@@ -1,5 +1,7 @@
+ # Owner(s): ["module: linear algebra"]
+ # ruff: noqa: F841
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
+ 
+ import torch
+ import torch.nn.functional as F
