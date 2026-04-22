@@ -33,16 +33,20 @@ at::Tensor NPUNativeFunctions::_to_copy(
     bool non_blocking,
     c10::optional<c10::MemoryFormat> optional_memory_format)
 {
+    bool preserve_same_dtype_copy = false;
     if (dtype.has_value() && !layout.has_value() && !device.has_value()) {
         if (self.dtype() == dtype) {
-            return self;
+            // _to_copy is used by to(..., copy=True). Keep copy semantics and
+            // preserve strides for non-contiguous tensors instead of returning self.
+            preserve_same_dtype_copy = true;
+        } else {
+            if (dtype == at::ScalarType::Double) {
+                TORCH_NPU_WARN_ONCE(
+                    "Device do not support double dtype now, "
+                    "dtype cast replace with float.");
+            }
+            dtype = (dtype == at::ScalarType::Double) ? at::ScalarType::Float : dtype;
         }
-        if (dtype == at::ScalarType::Double) {
-            TORCH_NPU_WARN_ONCE(
-                "Device do not support double dtype now, "
-                "dtype cast replace with float.");
-        }
-        dtype = (dtype == at::ScalarType::Double) ? at::ScalarType::Float : dtype;
     }
 
     c10::TensorOptions options_ = c10::TensorOptions()
@@ -73,7 +77,9 @@ at::Tensor NPUNativeFunctions::_to_copy(
             "Only contiguous_format or preserve_format is supported.", OPS_ERROR(ErrCode::NOT_SUPPORT));
         options = options.memory_format(optional_memory_format.value());
     } else {
-        if (torch_npu::utils::is_npu(self)) {
+        if (preserve_same_dtype_copy) {
+            options = options.memory_format(c10::MemoryFormat::Preserve);
+        } else if (torch_npu::utils::is_npu(self)) {
             options = options.memory_format(c10::MemoryFormat::Contiguous);
         } else {
             // keep the same as cpu default memory format: Preserve
