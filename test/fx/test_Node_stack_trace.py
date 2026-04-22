@@ -1,13 +1,14 @@
 """
-Add validation cases for torch.fx.Node.stack_trace API on NPU:
+Add validation cases for torch.fx.Node APIs:
 
-1. test/test_fx.py from PyTorch community lacks direct test cases for:
-    - torch.fx.Node.stack_trace (property getter)
-    - torch.fx.Node.stack_trace (property setter)
+1. PyTorch community lacks sufficient test cases for these APIs:
+    - torch.fx.Node.stack_trace
+    - torch.fx.Node.replace_input_with
+    - torch.fx.Node.update_arg
+    - torch.fx.Node.update_kwarg
 
 2. This file validates the core functionality of torch.fx.Node.stack_trace
-   on NPU environment, including default value, trace recording, source
-   code reference, getter/setter, GraphModule preservation, and format.
+   on NPU environment.
 """
 import torch
 import torch.fx
