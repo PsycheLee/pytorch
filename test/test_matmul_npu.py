@@ -190,6 +190,7 @@ class TestMatmulCuda(InductorTestCase):
         torch.backends.cuda.matmul.allow_fp16_accumulation = orig_fp16_accumulate
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=1e-1, rtol=1e-1),
                         torch.bfloat16: xtol(atol=1e-1, rtol=1e-1),
@@ -205,6 +206,7 @@ class TestMatmulCuda(InductorTestCase):
             self.cublas_addmm(size, dtype, False)
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @xfailIfSM100OrLaterNonRTXAndCondition(lambda params: params.get('dtype') == torch.bfloat16 and params.get('size') == 10000)
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=7e-1, rtol=2e-1),
@@ -218,6 +220,7 @@ class TestMatmulCuda(InductorTestCase):
 
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=1e-3, rtol=1e-4),
                         torch.bfloat16: xtol(atol=1e-3, rtol=1e-4),
@@ -236,6 +239,7 @@ class TestMatmulCuda(InductorTestCase):
 
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @dtypes(torch.float16)
     # m == 4 chooses OUTPUT_TYPE reduction on H200
     # m == 8 chooses OUTPUT_TYPE reduction on A100
@@ -256,6 +260,7 @@ class TestMatmulCuda(InductorTestCase):
             torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = orig_precision
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=7e-1, rtol=2e-1),
                         torch.bfloat16: xtol(atol=1e1, rtol=2e-1)})
@@ -745,6 +750,7 @@ class TestMatmulCuda(InductorTestCase):
             self.assertTrue(uses_ck(collect_kernel_names()))
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @parametrize("input_dtype", [torch.float32, torch.float16, torch.bfloat16])
     @parametrize("M", [1, 32, 64])
     @parametrize("N", [1, 32, 64])
@@ -810,6 +816,7 @@ class TestMatmulCuda(InductorTestCase):
 
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @parametrize("input_dtype", [torch.float32, torch.float16, torch.bfloat16])
     @parametrize("M", [1, 32, 64])
     @parametrize("N", [1, 64])
@@ -897,6 +904,7 @@ class TestMatmulCuda(InductorTestCase):
 
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @parametrize("batch_size", [1, 32])
     @parametrize("backend", ["cublas", "cublaslt"])
     def test_fp16_accum_and_fp32_out_failure(self, batch_size, backend):
