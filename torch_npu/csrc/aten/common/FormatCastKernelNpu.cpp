@@ -16,6 +16,7 @@ namespace native {
 
 static std::unordered_map<int, int> FORMAT_REAL_TO_FAKE {
     { ACL_FORMAT_FRACTAL_NZ_C0_32, ACL_FORMAT_FRACTAL_NZ_C0_16 },
+    { ACL_FORMAT_ND, ACL_FORMAT_ND },
 };
 
 using tensor_list = std::vector<at::Tensor>;
