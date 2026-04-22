@@ -340,6 +340,7 @@ result = {
     "gelu": torch.nn.functional.gelu(x.npu(), approximate="tanh").cpu(),
     "relu": torch.relu(x.npu()).cpu(),
     "silu": torch.nn.functional.silu(x.npu()).cpu(),
+    "tanh": torch.tanh(x.npu()).cpu(),
 }
 """)
         # gelu tanh approximation may differ by ~1 ULP between DVM and non-DVM kernels
@@ -464,6 +465,42 @@ x_npu.relu_()
 result = x_npu.cpu()
 """)
         self._assert_match(r_off, r_on)
+
+    def test_tanh_inplace(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128)
+x_npu = x.clone().npu()
+x_npu.tanh_()
+result = x_npu.cpu()
+""")
+        # tanh decomposition via 1 - 2/(exp(2x)+1) — ~1 ULP drift vs native kernel
+        self._assert_match(r_off, r_on, atol=5e-7)
+
+    def test_tanh_dtypes(self):
+        """tanh is decomposed via exp; verify fp16/bf16 inputs stay within tolerance."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128)
+
+result = {
+    "tanh_fp16": torch.tanh(x.npu().to(torch.float16)).cpu(),
+    "tanh_bf16": torch.tanh(x.npu().to(torch.bfloat16)).to(torch.float32).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on, atol=1e-3)
+
+    def test_tanh_fused(self):
+        """tanh fused with binary ops — a common pattern (e.g. gating)."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128).npu()
+y = torch.randn(4, 128).npu()
+
+result = {
+    "tanh_of_sum": torch.tanh(x + y).cpu(),
+    "mul_tanh": (x * torch.tanh(y)).cpu(),
+}
+""")
+        # tanh decomposition via 1 - 2/(exp(2x)+1) — ~1 ULP drift vs native kernel
+        self._assert_match(r_off, r_on, atol=5e-7)
 
 
 class TestDvmReduceOps(_DvmTestBase):
