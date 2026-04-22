@@ -8,6 +8,15 @@ from functools import partial
 from collections.abc import Callable
 
 import torch
+import torch_npu
+from torch_npu.contrib import transfer_to_npu
+torch._C._cuda_setStream = torch_npu._C._npu_setStream
+torch.cuda.get_device_capability = lambda *args, **kwargs:(10, 0)
+torch._C._cuda_setDevice = torch_npu._C._npu_setDevice
+torch._C._cuda_getCompiledVersion = lambda:11080
+torch.version.cuda = '11.8'
+CUDA_VERSION = 11080
+import torch_npu.testing
 import torch.nn.functional as F
 from torch.profiler import profile, ProfilerActivity
 
@@ -24,9 +33,6 @@ from torch.testing._internal.common_cuda import (
     SM90OrLater,
     SM100OrLater,
 )
-import torch_npu
-from torch_npu.contrib import transfer_to_npu
-import torch_npu.testing
 from torch.testing._internal.common_device_type import (
     dtypes,
     instantiate_device_type_tests,
