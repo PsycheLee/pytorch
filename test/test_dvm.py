@@ -138,6 +138,32 @@ result = x_npu.cpu()
 """)
         self._assert_match(r_off, r_on)
 
+    def test_leaky_relu_ops(self):
+        r_off, r_on = compare_dvm_on_off("""
+base = np.array(
+    [-8.0, -2.0, -0.5, -1e-3, 0.0, 1e-3, 0.5, 2.0, 8.0],
+    dtype=np.float32,
+)
+x_np = np.tile(base, int(np.ceil((4 * 128) / base.size)))[: 4 * 128].reshape(4, 128)
+x_fp16_np = np.tile(base * 0.25, int(np.ceil((4 * 128) / base.size)))[: 4 * 128].reshape(4, 128).astype(np.float16)
+
+x = torch.from_numpy(x_np)
+x_fp16 = torch.from_numpy(x_fp16_np)
+x_inplace = x.clone().npu()
+x_inplace_zero = x_fp16.clone().npu()
+torch.nn.functional.leaky_relu(x_inplace, negative_slope=0.2, inplace=True)
+torch.nn.functional.leaky_relu(x_inplace_zero, negative_slope=0.0, inplace=True)
+
+result = {
+    "default": torch.nn.functional.leaky_relu(x.npu()).cpu(),
+    "slope": torch.nn.functional.leaky_relu(x.npu(), negative_slope=0.2).cpu(),
+    "fp16_slope": torch.nn.functional.leaky_relu(x_fp16.npu(), negative_slope=0.125).cpu(),
+    "inplace": x_inplace.cpu(),
+    "inplace_zero": x_inplace_zero.cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
 
 class TestDvmBinaryOps(_DvmTestBase):
     """Binary ops: add, sub, mul, div (tensor and scalar, normal and inplace)."""
@@ -1462,7 +1488,66 @@ result = (x * 2.0).cpu()
 # =============================================================================
 
 class TestDvmBatchNorm(_DvmTestBase):
-    """BatchNorm ops: stats, gather_stats_with_counts, elemt, backward_elemt."""
+    """BatchNorm ops: native_batch_norm, stats, gather_stats_with_counts, elemt, backward_elemt."""
+
+    def test_native_batch_norm_inference(self):
+        shapes = [(4, 32), (2, 32, 4, 8)]
+        configs = [(True, True), (False, False)]
+        for shape in shapes:
+            for with_weight, with_bias in configs:
+                with self.subTest(shape=shape, with_weight=with_weight, with_bias=with_bias):
+                    r_off, r_on = compare_dvm_on_off(f"""
+shape = {shape}
+with_weight = {with_weight}
+with_bias = {with_bias}
+c = shape[1]
+
+x_np = np.random.normal(0, 1, shape).astype(np.float32)
+weight_np = np.random.normal(0, 1, (c,)).astype(np.float32) if with_weight else None
+bias_np = np.random.normal(0, 1, (c,)).astype(np.float32) if with_bias else None
+running_mean_np = np.random.normal(0, 1, (c,)).astype(np.float32)
+running_var_np = np.abs(np.random.normal(0, 1, (c,)).astype(np.float32)) + 1e-3
+
+x = torch.from_numpy(x_np).npu()
+weight = None if weight_np is None else torch.from_numpy(weight_np).npu()
+bias = None if bias_np is None else torch.from_numpy(bias_np).npu()
+running_mean = torch.from_numpy(running_mean_np).npu()
+running_var = torch.from_numpy(running_var_np).npu()
+
+batch_norm_out = torch.batch_norm(
+    x,
+    weight,
+    bias,
+    running_mean,
+    running_var,
+    False,
+    0.1,
+    1e-5,
+    False,
+)
+native_out, save_mean, save_invstd = torch.ops.aten.native_batch_norm.default(
+    x,
+    weight,
+    bias,
+    running_mean,
+    running_var,
+    False,
+    0.1,
+    1e-5,
+)
+
+result = {{
+    "batch_norm": batch_norm_out.cpu(),
+    "batch_norm_relu": torch.relu(batch_norm_out).cpu(),
+    "native_out": native_out.cpu(),
+    "save_mean": save_mean.cpu(),
+    "save_invstd": save_invstd.cpu(),
+}}
+""")
+                    self._assert_match(
+                        r_off, r_on, atol=1e-4,
+                        msg=f" shape={shape} with_weight={with_weight} with_bias={with_bias}"
+                    )
 
     def test_batch_norm_stats(self):
         shapes = [(1, 32, 2, 4)]
