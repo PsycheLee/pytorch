@@ -454,15 +454,35 @@ class TestDynamicProfiler(TestCase):
             PathManager.remove_path_safety(self.cfg_prof_dir)
         self.assertTrue(has_prof)
 
+    def ps_eT_grep(self, thread_name):
+        proc = subprocess.Popen(
+            ["ps", "-eT"],
+            stdout=subprocess.PIPE,
+            text=True
+        )
+        grep = subprocess.Popen(
+            ["grep", thread_name],
+            stdin=proc.stdout,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True
+        )
+        output, _ = grep.communicate()
+        return output.strip() != ""
+
     def test_dynamic_profiler_default_start(self):
         cfg_json = copy.deepcopy(self.json_sample)
         cfg_json['prof_dir'] = self.default_prof_dir
         cfg_json['start_step'] = TestDynamicProfiler.start_step + 1
+        # 验证删除配置文件不会影响profiler功能
+        os.remove(self.cfg_path)
         with os.fdopen(os.open(self.cfg_path, self.flags, self.mode), 'w') as f:
             time.sleep(1)
             json.dump(cfg_json, f, indent=4)
         time.sleep(3)
         dp.step()
+        # 检查监控进程DynMonitorProc名称是否正确
+        self.assertTrue(self.ps_eT_grep("DynMonitorProc"))
         TestDynamicProfiler.start_step += 1
         self.model_train.train_one_step()
         dp.step()
