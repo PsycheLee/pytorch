@@ -647,8 +647,9 @@ def mfusion_graph_fusion(graph: Graph) -> None:
 def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule, payload) -> None:
     # payload is already passed in from caller
     sub_gm._mfusion = True
-    ktype = "mix" if _mfusion_has_matmul(sub_gm) else "vector"
-    cg = DvmCodegenInterpreter(sub_gm, ktype=ktype, is_dynamic=payload.is_dynamic)
+    # Always start mfusion DVM codegen from vector; DVM internals decide whether
+    # to upgrade to mix/spec based on graph characteristics.
+    cg = DvmCodegenInterpreter(sub_gm, ktype="vector", is_dynamic=payload.is_dynamic)
     cg.run()
     kernel_name = f"mfusion_dvm_{self.next_kernel_suffix()}"
     cg.append_mfusion_kernel_profiling_metadata(
