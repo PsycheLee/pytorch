@@ -158,6 +158,7 @@ class TestMatmulCuda(TestCase):
         torch.backends.cuda.matmul.allow_fp16_accumulation = orig_fp16_accumulate
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @skipIfRocmVersionLessThan((5, 2))
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=1e-1, rtol=1e-1),
@@ -171,6 +172,7 @@ class TestMatmulCuda(TestCase):
             self.cublas_addmm(size, dtype, False)
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @skipIfRocmVersionLessThan((5, 2))
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=7e-1, rtol=2e-1),
@@ -183,6 +185,7 @@ class TestMatmulCuda(TestCase):
             self.cublas_addmm(size, dtype, True)
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @skipIfRocmVersionLessThan((5, 2))
     @dtypes(torch.float16)
     # m == 4 chooses OUTPUT_TYPE reduction on H200
@@ -204,6 +207,7 @@ class TestMatmulCuda(TestCase):
             torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = orig_precision
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @skipIfRocmVersionLessThan((5, 2))
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=7e-1, rtol=2e-1),
