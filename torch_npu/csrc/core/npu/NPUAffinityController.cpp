@@ -104,11 +104,17 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdRange> &ranges)
     std::regex pattern_for_force("force:(\\d)");
     std::smatch match_for_force;
     if (std::regex_search(inputStr, match_for_force, pattern_for_force)) {
-        int force_val = std::stoi(match_for_force[1].str());                                                                                                                                                                                              
-        if (force_val != 0 && force_val != 1) {                                                                                                                                                                                                           
-            ASCEND_LOGW("force value must be 0 or 1, got: %d", force_val);                                                                                                                                                                                
-        }                                                                                                                                                                                                                                                 
+        int force_val = std::stoi(match_for_force[1].str());
+        if (force_val != 0 && force_val != 1) {
+            ASCEND_LOGW("force value must be 0 or 1, got: %d", force_val);
+        }
         force_bind = (force_val != 0);
+    } else {
+        std::regex pattern_for_force_check("force:([^,]+)");
+        std::smatch match_for_force_check;
+        if (std::regex_search(inputStr, match_for_force_check, pattern_for_force_check)) {
+            ASCEND_LOGW("force value must be 0 or 1, got: %s", match_for_force_check[1].str().c_str());
+        }
     }
 
     // Handle cases where only `mode` is provided, or `mode:` without value
@@ -202,22 +208,45 @@ bool getThreadAffinityInfo()
     pthread_getaffinity_np(pthread_self(), sizeof(mask), &mask);
 
     std::ostringstream affinity_oss;
-    for (int i = 0; i < CPU_SETSIZE; i++) {
-        if (CPU_ISSET(i, &mask)) {
-            if (affinity_oss.tellp() > 0) {
-                affinity_oss << ",";
+    affinity_oss << "[";
+    int cpu_count = sysconf(_SC_NPROCESSORS_ONLN);
+    int range_start = -1;
+    bool first_range = true;
+    for (int k = 0; k < cpu_count; ++k) {
+        if (CPU_ISSET(k, &mask)) {
+            if (range_start == -1) {
+                range_start = k;
             }
-            affinity_oss << i;
+        } else {
+            if (range_start != -1) {
+                if (!first_range) affinity_oss << ", ";
+                if (range_start == k - 1) {
+                    affinity_oss << range_start;
+                } else {
+                    affinity_oss << range_start << "-" << (k - 1);
+                }
+                range_start = -1;
+                first_range = false;
+            }
         }
     }
-    ASCEND_LOGI("Current thread CPU affinity mask: [%s].", affinity_oss.str().c_str());
+    if (range_start != -1) {
+        if (!first_range) affinity_oss << ", ";
+        if (range_start == cpu_count - 1) {
+            affinity_oss << range_start;
+        } else {
+            affinity_oss << range_start << "-" << (cpu_count - 1);
+        }
+    }
+    affinity_oss << "]";
+    ASCEND_LOGI("Current thread CPU affinity mask: %s", affinity_oss.str().c_str());
     
     for (auto &range : device_ranges) {
         for (unsigned int i = range.start; i <= range.end; i++) {
             if (!CPU_ISSET(i, &mask)) {
-                ASCEND_LOGW("CPU affinity binding skipped: the configured CPU affinity range conflicts "
-                            "with the current thread affinity mask. "
-                            "Use force:1 to skip this check and force bind.");
+                ASCEND_LOGW("Thread affinity conflict detected! Expected core %u (in config range [%u, %u]) is NOT in current thread affinity mask. %s",
+                            i, range.start, range.end, affinity_oss.str().c_str());
+                ASCEND_LOGW("Thread affinity is already set. Use force:1 to skip this check and force bind.");
                 return false;
             }
         }
