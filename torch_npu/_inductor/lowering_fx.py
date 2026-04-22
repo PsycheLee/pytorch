@@ -302,7 +302,8 @@ def merge_traced_graphs(input_graphs: List[TracedGraph], origin_fn, node_name, *
 
 def merge_fx_graphs(traced_graphs: List[TracedGraph]):
     new_graph = TracedGraph()
-    exist_nodes: Dict[str, torch.fx.Node] = {}
+    shared_placeholders: Dict[str, torch.fx.Node] = {}
+    produced_nodes: Dict[str, torch.fx.Node] = {}
     last_nodes = []
 
     def merge_graph(input_graphs: List[TracedGraph]):
@@ -312,12 +313,35 @@ def merge_fx_graphs(traced_graphs: List[TracedGraph]):
                 continue
             if not isinstance(input_graph, TracedGraph):
                 continue
+            exist_nodes: Dict[torch.fx.Node, torch.fx.Node] = {}
             for node in input_graph.graph.nodes:
-                if node.name in exist_nodes:
+                if node.op == "output":
                     continue
-                new_node = new_graph.graph.node_copy(node, lambda n: exist_nodes[n.name])
-                exist_nodes[node.name] = new_node
-            last_nodes.append(exist_nodes[input_graph.last_node.name])
+                if node.op == "placeholder":
+                    # A placeholder can either be a true external input shared
+                    # across graphs, or an internal dependency on a value
+                    # produced by an earlier traced graph in this fused group.
+                    new_node = produced_nodes.get(node.name)
+                    if new_node is None:
+                        new_node = shared_placeholders.get(node.name)
+                    if new_node is None:
+                        new_node = new_graph.graph.node_copy(
+                            node, lambda n: exist_nodes[n]
+                        )
+                        shared_placeholders[node.name] = new_node
+                        if node.name in input_graph.sym_nodes:
+                            new_graph.sym_nodes[node.name] = new_node
+                else:
+                    new_node = new_graph.graph.node_copy(
+                        node, lambda n: exist_nodes[n]
+                    )
+                    produced_nodes[node.name] = new_node
+                exist_nodes[node] = new_node
+
+            if isinstance(input_graph.last_node, List):
+                last_nodes.extend(exist_nodes[node] for node in input_graph.last_node)
+            else:
+                last_nodes.append(exist_nodes[input_graph.last_node])
 
     merge_graph(traced_graphs)
     new_graph.last_node = last_nodes
