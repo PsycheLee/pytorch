@@ -45,11 +45,11 @@ def parallel_scheduler():
                 ):
                     break
                 key = (frame.filename, frame.lineno)
-                assert key not in seen, (
-                    f"Duplicate stack frame {frame.filename}:{frame.lineno}; "
+
+                if key in seen:
+                    raise AssertionError(f"Duplicate stack frame {frame.filename}:{frame.lineno}; "
                     "did you add a decorator to one of the functions in this stack "
-                    "trace?  If so, try using a context manager instead."
-                )
+                    "trace?  If so, try using a context manager instead.")
                 seen.add(key)
 
         self.current_device = None
@@ -115,7 +115,8 @@ def parallel_scheduler():
                         V.graph.wrapper_code.codegen_device_guard_exit()
                     self.current_device = device
                     if device_need_guard(device.type):
-                        assert device.index is not None
+                        if device.index is None:
+                            raise AssertionError("device.index is None")
                         V.graph.wrapper_code.codegen_device_guard_enter(device.index)
             self.buffer_names_to_free.update(node.last_usage)
             tab_value = current_indent_level * wrapper.wrapper_call.tabwidth
@@ -167,6 +168,8 @@ def parallel_scheduler():
             elif isinstance(node, (FusedSchedulerNode, SchedulerNode)):
                 self.get_backend(device).codegen_node(node)
             else:
+                if not (isinstance(node, NopKernelSchedulerNode)):
+                    raise AssertionError("node type is not NopKernelSchedulerNode")
                 assert isinstance(node, NopKernelSchedulerNode)
                 node.mark_run()
 

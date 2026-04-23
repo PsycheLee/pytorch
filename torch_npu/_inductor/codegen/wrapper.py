@@ -242,18 +242,16 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
                 and kernel_name not in self.kernel_autotune_names
             ):
                 # Create example args for autotune in a separate epilogue
-                assert arg_types is not None and len(call_args) == len(arg_types), (
-                    "call_args and arg_types do not match"
-                )
+                if not (arg_types is not None and len(call_args) == len(arg_types)):
+                    raise AssertionError("call_args and arg_types do not match")
                 tensor_args = {}
                 all_args = []
                 if raw_args is None:
                     # create a dummy raw_args for uniform behavior in the following loop
                     raw_args = [None] * len(call_args)
                 else:
-                    assert len(raw_args) == len(call_args), (
-                        "call_args and raw_args do not match"
-                    )
+                    if not (len(raw_args) == len(call_args)):
+                        raise AssertionError("call_args and raw_args do not match")
 
                 for i, (arg, arg_type, raw_arg) in enumerate(
                     zip(call_args, arg_types, raw_args)
@@ -312,7 +310,8 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
 
     def make_buffer_reuse(self, old: BufferLike, new: BufferLike, delete_old: bool):
         if self.is_multi_stream():
-            assert old.get_dtype() == new.get_dtype()
+            if not (old.get_dtype() == new.get_dtype()):
+                raise AssertionError("old dtype not equels new dtype")
             old_name = old.get_name()
             new_name = new.get_name()
             del_line = ";"
