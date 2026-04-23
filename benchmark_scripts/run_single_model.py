@@ -233,7 +233,7 @@ def move_to_device(obj, device):
 
 
 def copy_inputs(obj):
-    """Recursively deep copy input tensors to prevent inplace modification issues."""
+    """Recursively deep copy input tensors to prevent inplace modification issues and ensure contiguous memory."""
     if isinstance(obj, torch.Tensor):
         return obj.detach().clone()
     elif isinstance(obj, dict):
@@ -298,9 +298,10 @@ def timm_forward(model, inputs, mode="eager", dtype=torch.float32, warmup=WARMUP
         model = compiled_model
 
         # Measure compilation time using torch._dynamo.utils.compile_times()
-        # Copy inputs to prevent modification during compilation
+        # Copy inputs to prevent modifiecation during compilation
         torch._dynamo.reset()
-        _ = model(copy_inputs(inputs))
+        with torch.no_grad():
+            _ = model(copy_inputs(inputs))
         results["compile_time"] = torch._dynamo.utils.compile_times()  # Store as string directly
     else:
         # Eager mode warmup - copy inputs for each run

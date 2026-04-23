@@ -9,6 +9,7 @@ For each input CSV, creates <original_filename>_with_compile_inner.csv
 with compile_inner_time added as the last column.
 """
 
+import csv
 import re
 import sys
 import os
@@ -16,60 +17,34 @@ import os
 
 def process_csv(input_file, output_file):
     """Extract compile_inner_time from CSV and add as new column."""
-    with open(input_file, 'r', encoding='utf-8') as f:
-        content = f.read()
+    # Increase field size limit for large compile_time fields
+    csv.field_size_limit(10 * 1024 * 1024)
 
-    # Determine suite from filename
-    if 'timm' in input_file:
-        suite = 'timm'
-    else:
-        suite = 'torchbench'
+    # Read original CSV
+    with open(input_file, 'r', newline='', encoding='utf-8') as f:
+        reader = csv.DictReader(f)
+        original_fieldnames = reader.fieldnames
+        rows = list(reader)
 
-    mode = 'inference'
-    dtype = 'fp32' if 'fp32' in input_file else 'bf16'
+    print(f"Found {len(rows)} records in {input_file}")
 
-    # Model pattern
-    model_pattern = re.compile(rf'^([A-Za-z][A-Za-z0-9_]*),{suite},{mode},{dtype}')
-
-    # Split into records
-    records = []
-    current_record = []
-    lines = content.split('\n')
-
-    for line in lines:
-        if model_pattern.match(line):
-            if current_record:
-                records.append(current_record)
-            current_record = [line]
-        else:
-            if current_record:
-                current_record.append(line)
-
-    if current_record:
-        records.append(current_record)
-
-    print(f"Found {len(records)} records in {input_file}")
-
-    # Build output
-    output_lines = []
-    header = "model,suite,mode,dtype,status,details,log_path,precision_status,complex_output,output_type,children_pass_count,children_fail_count,children_total_count,max_abs_diff,mean_abs_diff,max_rel_error,mean_rel_error,std_rel_error,cosine_sim,tolerance_abs,effective_tolerance,use_larger_multiplier,eager_avg_time_ms,eager_throughput,inductor_compile_time,inductor_avg_time_ms,inductor_throughput,speedup,compile_inner_time"
-    output_lines.append(header)
+    # Add new column
+    new_fieldnames = list(original_fieldnames) + ['compile_inner_time']
 
     results = []
-    for record in records:
-        if not record:
-            continue
+    for row in rows:
+        model = row['model']
 
-        # Extract all compile_inner values from the record and sum them
-        full_text = '\n'.join(record)
+        # Get inductor_compile_time field
+        compile_time = row.get('inductor_compile_time', '')
 
         # Check if this record has compilation metrics
-        if 'TorchDynamo compilation metrics' not in full_text:
+        if not compile_time or 'TorchDynamo compilation metrics' not in compile_time:
             compile_inner_total = ""
         else:
             compile_inner_total = 0.0
             found = False
-            for line in record:
+            for line in compile_time.split('\n'):
                 if '_compile.compile_inner' in line:
                     found = True
                     match = re.search(r'_compile\.compile_inner\s+(.+)', line)
@@ -85,21 +60,14 @@ def process_csv(input_file, output_file):
             if not found:
                 compile_inner_total = ""
 
-        # Add compile_inner_time at the end of the last line of the record
-        last_line_idx = len(record) - 1
-        last_line = record[last_line_idx]
-        record[last_line_idx] = last_line + "," + str(compile_inner_total)
+        row['compile_inner_time'] = compile_inner_total
+        results.append((model, compile_inner_total))
 
-        output_lines.extend(record)
-
-        if record:
-            first_line = record[0]
-            parts = first_line.split(',')
-            model = parts[0]
-            results.append((model, compile_inner_total))
-
-    with open(output_file, 'w', encoding='utf-8') as f:
-        f.write('\n'.join(output_lines))
+    # Write output CSV
+    with open(output_file, 'w', newline='', encoding='utf-8') as f:
+        writer = csv.DictWriter(f, fieldnames=new_fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
 
     print(f"Saved to {output_file}")
     return results
@@ -142,6 +110,24 @@ def main():
         print(f"Max: {max(values):.2f}s")
     else:
         print("No models with compile_inner data found.")
+
+    # Auto-convert to XLSX
+    print("\nConverting to XLSX...")
+    try:
+        import pandas as pd
+        for input_file in sys.argv[1:]:
+            if not os.path.exists(input_file):
+                continue
+            dir_name = os.path.dirname(input_file)
+            base_name = os.path.basename(input_file)
+            name, ext = os.path.splitext(base_name)
+            xlsx_file = os.path.join(dir_name, f"{name}_with_compile_inner.xlsx")
+            if os.path.exists(input_file.replace('.csv', '_with_compile_inner.csv')):
+                df = pd.read_csv(input_file.replace('.csv', '_with_compile_inner.csv'))
+                df.to_excel(xlsx_file, index=False)
+                print(f"  Saved: {os.path.basename(xlsx_file)}")
+    except Exception as e:
+        print(f"  XLSX conversion skipped: {e}")
 
 
 if __name__ == "__main__":
