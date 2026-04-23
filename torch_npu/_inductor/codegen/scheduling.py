@@ -117,7 +117,6 @@ class NPUTritonScheduling(TritonScheduling):
         inductor_meta = eval(inductor_meta_str.strip().split("=", 1)[1].rstrip(','))
         # 3. disable cache and limit configs count for precompile
         inductor_meta["force_disable_caches"] = True
-        inductor_meta["configs_limit"] = 3  # codegen 3 configs for test
         checker_src_code = checker_src_code.replace(
             inductor_meta_str, f"    inductor_meta={inductor_meta},")
         mod = PyCodeCache.load(checker_src_code)
