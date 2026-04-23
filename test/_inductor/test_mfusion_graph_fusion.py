@@ -9,12 +9,12 @@ from torch.testing._internal.common_utils import (
 )
 from torch_npu._inductor.mfusion.graph_fusion import MFusionPatch
 
-# try:
-#     import mfusion  # noqa: F401
-#     HAS_MFUSION = True
-# except Exception:
-#     HAS_MFUSION = False
-HAS_MFUSION = True
+try:
+    import mfusion  # noqa: F401
+
+    HAS_MFUSION = True
+except ModuleNotFoundError:
+    HAS_MFUSION = False
 
 
 @skipIf(not HAS_MFUSION, "mfusion not installed")
