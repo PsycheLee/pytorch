@@ -10,6 +10,23 @@ else()
   message(STATUS "CMAKE_CXX_COMPILER_LAUNCHER:${CMAKE_CXX_COMPILER_LAUNCHER}")
 endif()
 
+# mold linker detection. GCC < 12.1 does not accept `-fuse-ld=mold`, so we create
+# a symlink named `ld` pointing to mold under the build tree and feed it to the
+# compiler driver via `-B<dir>`. This approach also works for Clang and for
+# GCC >= 12.1, so a single code path covers all supported toolchains.
+find_program(MOLD_LINKER mold)
+if(MOLD_LINKER)
+  set(MOLD_WRAPPER_DIR "${CMAKE_BINARY_DIR}/mold-wrapper")
+  file(MAKE_DIRECTORY "${MOLD_WRAPPER_DIR}")
+  if(NOT EXISTS "${MOLD_WRAPPER_DIR}/ld")
+    file(CREATE_LINK "${MOLD_LINKER}" "${MOLD_WRAPPER_DIR}/ld" SYMBOLIC)
+  endif()
+  add_link_options("-B${MOLD_WRAPPER_DIR}")
+  message(STATUS "Using mold linker via -B wrapper: ${MOLD_LINKER}")
+else()
+  message(STATUS "mold linker not found, using default linker")
+endif()
+
 project(TORCHNPU CXX C)
 add_compile_options(-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=)
 
@@ -39,7 +56,12 @@ option(USE_NPU "Use NPU" ON)
 # LTO&PGO optimization in compile option
 SET(IF_APPEND FALSE)
 if ("${CMAKE_CXX_COMPILER_ID}" MATCHES "Clang")
-  SET(APPEND_FLAGS "-fGNU-compatibility -fuse-ld=lld -Wno-non-pod-varargs")
+  # mold is applied globally via -B wrapper above; only fall back to lld when mold is missing
+  if(MOLD_LINKER)
+    SET(APPEND_FLAGS "-fGNU-compatibility -Wno-non-pod-varargs")
+  else()
+    SET(APPEND_FLAGS "-fGNU-compatibility -fuse-ld=lld -Wno-non-pod-varargs")
+  endif()
   if (DEFINED ENABLE_LTO)
     SET(IF_APPEND TRUE)
     SET(APPEND_FLAGS "${APPEND_FLAGS} -flto=thin")
