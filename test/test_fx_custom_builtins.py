@@ -19,15 +19,21 @@ class TestFxCustomBuiltins(TestCase):
 
     def test_CustomBuiltin_type(self):
         self.assertIsNotNone(_CustomBuiltin)
-        self.assertIs(_CustomBuiltin.__module__, 'torch.fx.graph')
+        self.assertEqual(_CustomBuiltin.__module__, 'torch.fx.graph')
+
+    def test_CustomBuiltin_instance(self):
+        builtin = _custom_builtins['inf']
+        self.assertIsNotNone(builtin)
+        self.assertIsInstance(builtin, _CustomBuiltin)
 
     def test_SymbolicContext_import(self):
         self.assertIsNotNone(SymbolicContext)
-        self.assertIs(SymbolicContext.__module__, 'torch.fx.experimental.symbolic_shapes')
+        self.assertEqual(SymbolicContext.__module__, 'torch.fx.experimental.symbolic_shapes')
 
     def test_SymbolicContext_instance(self):
         ctx = SymbolicContext()
         self.assertIsNotNone(ctx)
+        self.assertIsInstance(ctx, SymbolicContext)
 
 
 if __name__ == "__main__":
