@@ -45,6 +45,7 @@ class _KinetoProfile:
             with_flops: bool = False,
             with_modules: bool = False,
             experimental_config: Optional[_ExperimentalConfig] = None,
+            custom_trace_id_callback: Callable[[], str] | None = None,
     ):
         self.metadata = {}
         self.prof_if = _ProfInterface(
@@ -55,7 +56,8 @@ class _KinetoProfile:
             with_flops=with_flops,
             with_modules=with_modules,
             experimental_config=experimental_config,
-            metadata=self.metadata
+            metadata=self.metadata,
+            custom_trace_id_callback=custom_trace_id_callback
         )
         self.max_meta_size = 50 * 1024
         self.max_str_len = 4096
@@ -198,6 +200,7 @@ class profile(_KinetoProfile):
             with_flops: bool = False,
             with_modules: bool = False,
             experimental_config: Optional[_ExperimentalConfig] = None,
+            custom_trace_id_callback: Optional[Callable[[], str]] = None,
             # deprecated:
             use_cuda: Optional[bool] = None,
     ):
@@ -230,7 +233,8 @@ class profile(_KinetoProfile):
             with_modules=with_modules,
             experimental_config=experimental_config,
             schedule=self.schedule,
-            metadata=self.metadata
+            metadata=self.metadata,
+            custom_trace_id_callback=custom_trace_id_callback,
         )
         self.on_trace_ready = on_trace_ready
         self.step_num = 0
@@ -291,6 +295,14 @@ class profile(_KinetoProfile):
         if self.record_steps:
             self.step_rec_fn = prof.record_function("ProfilerStep#" + str(self.step_num + self._step_num_offset))
             self.step_rec_fn.__enter__()
+
+    @no_exception_func()
+    def set_custom_trace_id_callback(self, callback: Callable[[], str]) -> None:
+        self.prof_if.custom_trace_id_callback = callback
+
+    @no_exception_func()
+    def get_trace_id(self) -> str:
+        return self.prof_if.trace_id
 
     @classmethod
     @no_exception_func()
