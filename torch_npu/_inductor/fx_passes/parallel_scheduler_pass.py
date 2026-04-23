@@ -170,7 +170,6 @@ def parallel_scheduler():
             else:
                 if not (isinstance(node, NopKernelSchedulerNode)):
                     raise AssertionError("node type is not NopKernelSchedulerNode")
-                assert isinstance(node, NopKernelSchedulerNode)
                 node.mark_run()
 
             if config.triton.debug_sync_kernel:
