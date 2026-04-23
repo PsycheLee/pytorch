@@ -80,15 +80,14 @@ class ProfilingParser:
         if len(os.listdir(plt_dir_path)) == 0:
             PathManager.remove_path_safety(plt_dir_path)
             return
-        else:
-            tokens = os.path.basename(os.path.realpath(self._profiler_path)).split("_")
-            if len(tokens) > 2 and tokens[2].isnumeric():
-                ts_profiler_dir = tokens[2]
-                new_plt_name = "{}_{}".format(Constant.PLATFORM_ANALISYS_DIR, ts_profiler_dir)
-                future_plt_path = os.path.join(os.path.dirname(self._profiler_path), new_plt_name)
-                if os.path.exists(future_plt_path):
-                    PathManager.remove_path_safety(future_plt_path)
-                os.replace(plt_dir_path, future_plt_path)
+        tokens = os.path.basename(os.path.realpath(self._profiler_path)).split("_")
+        if len(tokens) > 2 and tokens[2].isnumeric():
+            ts_profiler_dir = tokens[2]
+            new_plt_name = "{}_{}".format(Constant.PLATFORM_ANALISYS_DIR, ts_profiler_dir)
+            future_plt_path = os.path.join(os.path.dirname(self._profiler_path), new_plt_name)
+            if os.path.exists(future_plt_path):
+                PathManager.remove_path_safety(future_plt_path)
+            os.replace(plt_dir_path, future_plt_path)
 
 
     def delete_previous_cann_db_files(self):
