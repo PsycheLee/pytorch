@@ -11,14 +11,14 @@ OpPlugin是Ascend Extension for PyTorch的算子插件，为使用PyTorch框架�
 从技术本质来看，算子适配是连接上层PyTorch框架算子与底层昇腾硬件计算资源的“桥梁”，解决两大核心问题：一是语义兼容，消除跨平台接口差异、数据格式不兼容等问题，确保算子功能可执行；二是能力映射，将PyTorch框架的计算请求转化为昇腾硬件可识别的执行指令，最大化硬件利用率。
 
 > [!NOTE]  
-> Aten IR（Aten Intermediate Representation，Aten中间表示）是PyTorch深度学习框架底层的核心中间表示形式，是连接PyTorch上层用户接口与底层硬件执行逻辑的关键载体。<br>
+> ATen IR（ATen Intermediate Representation，ATen中间表示）是PyTorch深度学习框架底层的核心中间表示形式，是连接PyTorch上层用户接口与底层硬件执行逻辑的关键载体。<br>
 > Aten IR由PyTorch官方定义，封装了算子的核心语义信息（名称、入参/返回值类型、计算逻辑描述），屏蔽了上层API的语法差异和底层硬件的实现细节，是PyTorch框架内算子分发、编译优化、跨硬件适配的统一“语言”。Aten IR接口说明，请参考[pytorch/aten/src/ATen/native](https://github.com/pytorch/pytorch/tree/main/aten/src/ATen/native#readme)。
 
 ## 为什么要做算子适配
 
 算子适配并非单纯的技术改造，而是打通PyTorch生态与昇腾平台协同壁垒、释放硬件潜能并满足多样化业务需求的关键举措，具体核心价值体现在以下几方面：
 
-1. 兼容性保障：实现算子在昇腾平台的功能可执行性，确保算子的输入输出格式、数据类型、计算语义与PyTorch原生算子对齐，消除跨平台接口差异、数据格式不兼容等问题，避免运行时语法错误或计算结果偏差。
+1. 兼容性保障：实现算子在昇腾平台的功能可执行性，确保算子的输入输出格式、数据类型、计算语义与PyTorch原生算子对齐，消除跨平台接口差异、数据格式不兼容等问题，避免运行时错误或计算结果偏差。
 
 2. 生态适配完整性：支撑PyTorch生态与昇腾平台的深度融合，确保基于PyTorch开发的深度学习模型(训练/推理场景)能够无缝迁移至昇腾平台，无需修改模型上层代码即可高效运行，完善昇腾硬件的AI生态支持能力。
 
