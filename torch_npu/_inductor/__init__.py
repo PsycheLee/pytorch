@@ -14,9 +14,6 @@ register_device_op_overrides_npu()
 from .safe_inductor_exc import apply_safe_operator_str_patch_if_enabled
 apply_safe_operator_str_patch_if_enabled()
 
-if os.getenv('TORCHINDUCTOR_ENABLE_MFUSION', '0') == '1':
-    from .mfusion import graph_fusion as _mfusion_graph_fusion
-
 if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
     try:
         import torch_mlir
@@ -226,3 +223,9 @@ else:
 
 
     add_additional_op()
+
+# Optional MFusion integration: patch Inductor fallback / post-grad when explicitly enabled.
+if os.getenv("TORCHINDUCTOR_ENABLE_MFUSION", "0") == "1":
+    from .mfusion.graph_fusion import MFusionPatch
+
+    MFusionPatch.enable()
