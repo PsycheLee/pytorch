@@ -34,10 +34,12 @@ class TestActionController(TestCase):
         ProfPathCreator().init(dir_name=self.prof_dir)
 
     def test_init_trace(self):
+        self.prof_if.custom_trace_id_callback = lambda: "trace_0"
         with mock.patch(self.namespace + "._init_profiler") as mock_func:
             self.prof_if.init_trace()
             self.assertEqual(1, mock_func.call_count)
             self.assertTrue(os.path.exists(self.prof_dir))
+            self.assertEqual("trace_0", self.prof_if.trace_id)
 
     def test_start_trace(self):
         with mock.patch(self.namespace + ".NpuProfilerConfig", return_value="config_obj"), \
