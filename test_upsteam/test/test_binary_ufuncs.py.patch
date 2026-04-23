@@ -1,0 +1,13 @@
+diff --git a/test/test_binary_ufuncs.py b/test/test_binary_ufuncs.py
+index bdc0d7329df..306010ae351 100644
+--- a/test/test_binary_ufuncs.py
++++ b/test/test_binary_ufuncs.py
+@@ -16,6 +16,8 @@ import numpy as np
+ import torch
+ import torch.autograd.forward_ad as fwAD
+ from torch import inf, nan
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
+ from torch.testing import make_tensor
+ from torch.testing._internal.common_device_type import (
+     deviceCountAtLeast,
