@@ -18,12 +18,17 @@ import torch.nn as nn
 from torch.fx.experimental.proxy_tensor import make_fx
 from torch.func import functionalize
 
-from torch_mlir import ir
-from torch_mlir.dialects import torch as torch_d
-from torch_mlir.dialects import func
+try:
+    from torch_mlir import ir
+    from torch_mlir.dialects import torch as torch_d
+    from torch_mlir.dialects import func
+    from torch_npu._inductor.mfusion.fx_mlir_converter import export_mlir_module_to_fx
+    from torch_npu._inductor.mfusion.fx_mlir_converter import import_mlir_module_from_fx
 
-from torch_npu._inductor.mfusion.fx_mlir_converter import export_mlir_module_to_fx
-from torch_npu._inductor.mfusion.fx_mlir_converter import import_mlir_module_from_fx
+    HAS_TORCH_MLIR = True
+except ImportError:
+    # Gate / minimal CI omits optional torch_mlir; skip FX↔MLIR tests (not errors).
+    HAS_TORCH_MLIR = False
 
 
 class TestModule(nn.Module):
@@ -59,120 +64,125 @@ class WrapperModule(torch.nn.Module):
         return res
 
 
-def fuse_mul_add_pass(module: ir.Module):
-    """
-    MLIR pass to fuse mul and add operations into a torch.fused.mul_add op.
-    This creates a private function for the fused subgraph and replaces the
-    original ops with a torch.operator call.
-    """
-    with module.context, ir.Location.unknown():
-        # Scan for pattern: add(mul(a, b), c)
-        main_func = module.body.operations[0]
-        block = main_func.regions[0].blocks[0]
+if HAS_TORCH_MLIR:
 
-        mul_op = None
-        add_op = None
+    def fuse_mul_add_pass(module: ir.Module):
+        """
+        MLIR pass to fuse mul and add operations into a torch.fused.mul_add op.
+        This creates a private function for the fused subgraph and replaces the
+        original ops with a torch.operator call.
+        """
+        with module.context, ir.Location.unknown():
+            # Scan for pattern: add(mul(a, b), c)
+            main_func = module.body.operations[0]
+            block = main_func.regions[0].blocks[0]
 
-        for op in block.operations:
-            if op.operation.name == "torch.aten.mul.Tensor":
-                mul_op = op
-            elif op.operation.name == "torch.aten.add.Tensor" and mul_op:
-                if op.operands[0].owner == mul_op.operation:
-                    add_op = op
+            mul_op = None
+            add_op = None
+
+            for op in block.operations:
+                if op.operation.name == "torch.aten.mul.Tensor":
+                    mul_op = op
+                elif op.operation.name == "torch.aten.add.Tensor" and mul_op:
+                    if op.operands[0].owner == mul_op.operation:
+                        add_op = op
+                        break
+
+            if not (mul_op and add_op):
+                return
+
+            # Build subgraph function
+            sub_name = "fused_mul_add_impl"
+
+            input_types = [
+                mul_op.operands[0].type,
+                mul_op.operands[1].type,
+                add_op.operands[1].type,
+            ]
+            output_types = [add_op.results[0].type]
+
+            with ir.InsertionPoint.at_block_begin(module.body):
+                sub_func = func.FuncOp(
+                    sub_name, (input_types, output_types), visibility="private"
+                )
+                entry_block = sub_func.add_entry_block()
+
+                with ir.InsertionPoint(entry_block):
+                    arg0, arg1, arg2 = entry_block.arguments
+
+                    new_mul = torch_d.AtenMulTensorOp(arg0.type, arg0, arg1)
+                    int_type = ir.IntegerType.get_signless(64)
+                    one = ir.IntegerAttr.get(int_type, 1)
+                    alpha = torch_d.ConstantIntOp(one)
+
+                    new_add = torch_d.AtenAddTensorOp(
+                        output_types[0], new_mul.result, arg2, alpha.result
+                    )
+                    func.ReturnOp([new_add.result])
+
+            # Replace with torch.operator
+            with ir.InsertionPoint(add_op):
+                fused_op = torch_d.OperatorOp(
+                    [add_op.results[0].type],
+                    ir.StringAttr.get("torch.fused.mul_add"),
+                    [mul_op.operands[0], mul_op.operands[1], add_op.operands[1]],
+                    0,
+                )
+                fused_op.operation.attributes["subgraph"] = ir.FlatSymbolRefAttr.get(
+                    sub_name
+                )
+                add_op.results[0].replace_all_uses_with(fused_op.result)
+
+                add_op.operation.erase()
+                mul_op.operation.erase()
+
+    def _run_roundtrip_pass(g: torch.fx.Graph) -> None:
+        """
+        A custom compilation pass that round-trips the FX graph through MLIR.
+        It exports the graph to MLIR and then imports it back to FX, replacing the original graph.
+        It also handles metadata restoration (FakeTensorProp) which is crucial for Inductor.
+        """
+        gm = g.owning_module
+        print("FX Graph Before Import:")
+        gm.print_readable()
+
+        # Extract inputs for metadata restoration
+        example_inputs = []
+        for node in g.nodes:
+            if node.op == "placeholder":
+                example_inputs.append(node.meta.get("val"))
+
+        mlir_module = import_mlir_module_from_fx(gm)
+        print("MLIR Module:")
+        print(mlir_module)
+
+        new_gm = export_mlir_module_to_fx(mlir_module)
+        print("FX Graph After Export:")
+        new_gm.print_readable()
+
+        # Restore metadata using FakeTensorProp
+        if example_inputs and all(x is not None for x in example_inputs):
+            from torch.fx.passes.fake_tensor_prop import FakeTensorProp
+
+            mode = None
+            for x in example_inputs:
+                if hasattr(x, "fake_mode"):
+                    mode = x.fake_mode
                     break
 
-        if not (mul_op and add_op):
-            return
-
-        # Build subgraph function
-        sub_name = "fused_mul_add_impl"
-
-        input_types = [
-            mul_op.operands[0].type,
-            mul_op.operands[1].type,
-            add_op.operands[1].type,
-        ]
-        output_types = [add_op.results[0].type]
-
-        with ir.InsertionPoint.at_block_begin(module.body):
-            sub_func = func.FuncOp(
-                sub_name, (input_types, output_types), visibility="private"
-            )
-            entry_block = sub_func.add_entry_block()
-
-            with ir.InsertionPoint(entry_block):
-                arg0, arg1, arg2 = entry_block.arguments
-
-                new_mul = torch_d.AtenMulTensorOp(arg0.type, arg0, arg1)
-                int_type = ir.IntegerType.get_signless(64)
-                one = ir.IntegerAttr.get(int_type, 1)
-                alpha = torch_d.ConstantIntOp(one)
-
-                new_add = torch_d.AtenAddTensorOp(
-                    output_types[0], new_mul.result, arg2, alpha.result
-                )
-                func.ReturnOp([new_add.result])
-
-        # Replace with torch.operator
-        with ir.InsertionPoint(add_op):
-            fused_op = torch_d.OperatorOp(
-                [add_op.results[0].type],
-                ir.StringAttr.get("torch.fused.mul_add"),
-                [mul_op.operands[0], mul_op.operands[1], add_op.operands[1]],
-                0,
-            )
-            fused_op.operation.attributes["subgraph"] = ir.FlatSymbolRefAttr.get(
-                sub_name
-            )
-            add_op.results[0].replace_all_uses_with(fused_op.result)
-
-            add_op.operation.erase()
-            mul_op.operation.erase()
-
-
-def _run_roundtrip_pass(g: torch.fx.Graph) -> None:
-    """
-    A custom compilation pass that round-trips the FX graph through MLIR.
-    It exports the graph to MLIR and then imports it back to FX, replacing the original graph.
-    It also handles metadata restoration (FakeTensorProp) which is crucial for Inductor.
-    """
-    gm = g.owning_module
-    print("FX Graph Before Import:")
-    gm.print_readable()
-
-    # Extract inputs for metadata restoration
-    example_inputs = []
-    for node in g.nodes:
-        if node.op == "placeholder":
-            example_inputs.append(node.meta.get("val"))
-
-    mlir_module = import_mlir_module_from_fx(gm)
-    print("MLIR Module:")
-    print(mlir_module)
-
-    new_gm = export_mlir_module_to_fx(mlir_module)
-    print("FX Graph After Export:")
-    new_gm.print_readable()
-
-    # Restore metadata using FakeTensorProp
-    if example_inputs and all(x is not None for x in example_inputs):
-        from torch.fx.passes.fake_tensor_prop import FakeTensorProp
-
-        mode = None
-        for x in example_inputs:
-            if hasattr(x, "fake_mode"):
-                mode = x.fake_mode
-                break
-
-        if mode:
-            with mode:
+            if mode:
+                with mode:
+                    FakeTensorProp(new_gm).propagate(*example_inputs)
+            else:
                 FakeTensorProp(new_gm).propagate(*example_inputs)
-        else:
-            FakeTensorProp(new_gm).propagate(*example_inputs)
 
-    gm.graph = new_gm.graph
+        gm.graph = new_gm.graph
 
 
+@unittest.skipUnless(
+    HAS_TORCH_MLIR,
+    "torch_mlir is not installed (optional dependency; gate CI omits it)",
+)
 class TestFxRoundtrip(unittest.TestCase):
     def test_import_mlir_module_from_fx_smoke(self):
         model = TestImportSmokeModule().eval()

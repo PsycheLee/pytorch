@@ -7,17 +7,27 @@ from torch.testing._internal.common_utils import (
     parametrize,
     instantiate_parametrized_tests,
 )
-from torch_npu._inductor.mfusion.graph_fusion import MFusionPatch
 
-# try:
-#     import mfusion  # noqa: F401
-#     HAS_MFUSION = True
-# except Exception:
-#     HAS_MFUSION = False
-HAS_MFUSION = True
+try:
+    import mfusion  # noqa: F401
+
+    HAS_AKG_MFUSION = True
+except ModuleNotFoundError:
+    HAS_AKG_MFUSION = False
+
+try:
+    from torch_npu._inductor.mfusion.graph_fusion import MFusionPatch
+except ImportError:
+    MFusionPatch = None  # type: ignore[misc, assignment]
+
+# Gate omits AKG mfusion; keep module importable even if torch_npu mfusion tree is absent.
+HAS_MFUSION_STACK = HAS_AKG_MFUSION and MFusionPatch is not None
 
 
-@skipIf(not HAS_MFUSION, "mfusion not installed")
+@skipIf(
+    not HAS_MFUSION_STACK,
+    "AKG mfusion and torch_npu._inductor.mfusion.graph_fusion not available",
+)
 class TestMfusionByGraphFusion(TestCase):
     def _compile_and_check(self, model, inputs, *, atol=1e-3, rtol=1e-3):
         expect = model(*inputs)
