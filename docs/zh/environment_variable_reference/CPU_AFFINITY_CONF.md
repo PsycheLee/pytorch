@@ -24,7 +24,7 @@ Ascend Extension for PyTorch可以通过设置环境变量CPU\_AFFINITY\_CONF来
 
 2. force:<value0\>：可选参数，表示是否强制绑核，跳过冲突检测。
     - 不配置该参数（默认）或配置为0：保持原有行为，当配置的绑核范围与进程当前CPU亲和性存在冲突时，跳过绑核并输出WARNING日志。
-    - 1：跳过冲突检测，强制应用绑核配置。适用于容器核隔离（Cgroup（Control Groups，控制组）限制可用核）等场景，避免因Cgroup限制导致冲突检测误判而使绑核配置失效。
+    - 1：跳过冲突检测，强制应用绑核配置。适用于容器核隔离等场景，例如通过Cgroup（Control Groups，控制组）限制可用核，避免因Cgroup对可用CPU核数的限制引发冲突检测误判，导致绑核配置失效。
 
     > [!NOTE]  
     >
