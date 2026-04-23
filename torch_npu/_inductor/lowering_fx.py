@@ -37,6 +37,7 @@ from torch._inductor.ir import (
     validate_ir,
     View,
 )
+from torch._inductor.lowering import mul
 from torch._inductor.scheduler import (
     Dep,
     WeakDep,
