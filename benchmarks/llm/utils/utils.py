@@ -38,10 +38,10 @@ class TimingCallback(TrainerCallback):
                 self.profiler = None
                 print("Profiler done.")
         
-        if torch.npu.is_available():
-            torch.npu.synchronize()
-        elif torch.cuda.is_available():
+        if torch.cuda.is_available():
             torch.cuda.synchronize()
+        elif torch.npu.is_available():
+            torch.npu.synchronize()
 
         print(f"[{self.mod}] step {state.global_step:4d}  "
               f"step_time: {step_time:.3f}ms  "
@@ -56,7 +56,7 @@ class TimingCallback(TrainerCallback):
         if self.profiler is not None:
             self.profiler.stop()
         if self.step_times:
-            valid_steps = self.step_times[10:] if len(self.step_times) > 10 else self.step_times
+            valid_steps = self.step_times[100:] if len(self.step_times) > 100 else self.step_times
             avg_time = sum(valid_steps) / len(valid_steps)
             total_time = sum(valid_steps)
            
@@ -75,6 +75,7 @@ def detect_device_type():
             return "cuda"
         try:
             if torch.npu.is_available():
+                os.environ['TORCH_NPU_USE_COMPATIBLE_IMPL'] = '1'
                 return "npu"
         except ImportError:
             pass

@@ -6,7 +6,7 @@ python train_sd3.py \
     --data_path "/path/to/sdxl/dataset/train-00000-of-00001.parquet" \
     --output_dir "./sd3-finetuned" \
     --num_epochs 1 \
-    --max_steps 100 \
+    --max_steps 200 \
     --batch_size 1 \
     --use_bf16  \
     --enable_profiler \

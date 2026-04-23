@@ -8,7 +8,7 @@ python train_glm4_9B.py \
     --data_path "dataset path" \
     --output_dir "./glm4-finetuned" \
     --num_epochs 3 \
-    --max_steps 100 \
+    --max_steps 200 \
     --batch_size 1 \
     --learning_rate 2e-5 \
     --max_length 512 \

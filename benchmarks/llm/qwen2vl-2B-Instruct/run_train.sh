@@ -26,7 +26,7 @@ python train_qwen2vl.py \
   --min_pixels 200704 \
   --max_pixels 1003520 \
   --enable_profiler \
-  --profiler_start_step 5 \
-  --profiler_end_step 7 \
+  --profiler_start_step 60 \
+  --profiler_end_step 62 \
   --npu-backend "mlir" \
   > logs/train_qwen2vl.log 2>&1

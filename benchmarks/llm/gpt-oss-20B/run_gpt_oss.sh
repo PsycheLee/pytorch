@@ -8,7 +8,7 @@ python train_gpt_oss_20B.py \
     --data_path "dataset path" \
     --output_dir "./gpt-oss-finetuned" \
     --num_epochs 3 \
-    --max_steps 100\
+    --max_steps 200\
     --batch_size 1 \
     --learning_rate 2e-5 \
     --max_length 512 \
