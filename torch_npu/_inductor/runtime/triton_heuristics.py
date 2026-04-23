@@ -596,17 +596,16 @@ class NPUCachingAutotuner(CachingAutotuner):
         compile_results = []
         exc = None
         exc_stack = ""
-        for c in self.configs:
-            try:
-                compile_results.append(make_ttir_from_cfg(c))
-            except Exception as e:
-                import traceback
-
-                exc_stack = traceback.format_exc()
-                exc = e
+        test_config = self.configs[0]
+        try:
+            compile_results.append(make_ttir_from_cfg(test_config))
+        except Exception as e:
+            import traceback
+            exc_stack = traceback.format_exc()
+            exc = e
         if len(compile_results) == 0:
             raise NoTritonConfigsError(
-                f"No valid triton configs for make ttir. {self.fn.__name__}: {exc} \nStack trace:{exc_stack}"
+                f"Failed to compile config {test_config} for make ttir {self.fn.__name__}: {exc} \nStack trace:{exc_stack}"
             )
         self.compile_results = compile_results
 
@@ -1285,11 +1284,6 @@ def cached_autotune(
         raise RuntimeError("assert len(configs) == 1 or filename")
 
     inductor_meta = {} if inductor_meta is None else inductor_meta
-    inductor_configs_limit = inductor_meta.get("configs_limit", None)
-    if inductor_configs_limit:
-        # Use last N configs if configs_limit is set.
-        configs = configs[-inductor_configs_limit:]
-
     disabled = inductor_meta.get("force_disable_caches", False)
 
     # on disk caching logic and/or remote caching
@@ -1622,7 +1616,7 @@ def _benchmark_all_configs(self, *args, **kwargs):
     if not valid_tiling_length:
         raise RuntimeError(f"All tiling for [{self.fn.__name__}] are not runnable.")
 
-    def do_batch_benchmark(tilling_kernel_list):# -> list[float] | list:
+    def do_batch_benchmark(tilling_kernel_list):
 
         def delete_file(base_path):
             if os.path.exists(base_path):

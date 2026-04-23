@@ -86,18 +86,13 @@ class NPUCombinedScheduling(BaseScheduling):
     def node_can_linear(self, node: Union[FusedSchedulerNode, SchedulerNode]):
         # user config use linear scheduling for ascend.
         nodes = node.get_nodes()
-        # indirect_kernel = False
         cat_kernel = False
         for n in nodes:
             for body_index in n._body.indexing_exprs.values():
-                # if 'indirect' in str(body_index):
-                #     indirect_kernel = True
                 if 'cat_store' in str(body_index):
                     cat_kernel = True
         if cat_kernel:
             return True
-        # if indirect_kernel:
-        #     return False
 
         from ..config import inductor_ascend_linear_mode
         if inductor_ascend_linear_mode != "linear":
