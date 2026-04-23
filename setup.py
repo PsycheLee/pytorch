@@ -723,6 +723,31 @@ ext_modules = [CppExtension(
                            ('GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0')]
         )]
 
+# Listing only ["torch_npu", "torchnpugen"] omits nested packages for setuptools; the
+# .py files are copied under build/packages but the wheel omits subpackage metadata,
+# so imports like torch_npu._inductor.mfusion raise ModuleNotFoundError in gate UT.
+_torch_npu_src = os.path.join(BASE_DIR, "torch_npu")
+_torch_npu_pkgs = (
+    ["torch_npu"]
+    + [
+        "torch_npu." + p
+        for p in find_packages(
+            where=_torch_npu_src,
+            # Ensure nested packages under _inductor (e.g. mfusion) are discovered;
+            # some setuptools versions pair poorly with a lone "*" for deep trees.
+            include=["*", "_inductor*"],
+        )
+    ]
+    if os.path.isdir(_torch_npu_src)
+    else ["torch_npu"]
+)
+_torchnpugen_src = os.path.join(BASE_DIR, "torchnpugen")
+_torchnpugen_pkgs = (
+    ["torchnpugen"] + ["torchnpugen." + p for p in find_packages(where=_torchnpugen_src)]
+    if os.path.isdir(_torchnpugen_src)
+    else ["torchnpugen"]
+)
+
 setup(
     name=os.environ.get('TORCH_NPU_PACKAGE_NAME', 'torch_npu'),
     version=VERSION,
@@ -731,7 +756,7 @@ setup(
     long_description_content_type="text/markdown",
     license="BSD License",
     classifiers=classifiers,
-    packages=["torch_npu", "torchnpugen"],
+    packages=_torch_npu_pkgs + _torchnpugen_pkgs,
     libraries=[('torch_npu', {'sources': list()})],
     package_dir={'': os.path.relpath(os.path.join(BASE_DIR, "build/packages"))},
     ext_modules=ext_modules,
