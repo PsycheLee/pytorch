@@ -2,7 +2,7 @@
 
 ## 简介
 
-NPUGraph是一种静态图捕获技术，可以将动态的PyTorch操作转换为固定计算图，提升NPU执行效率。将一系列NPU内核定义并封装为一个单元（即操作图），而非单独启动的一系列操作。它提供了通过单一CPU操作启动多个NPU操作的机制，从而减少了启动开销其核心思想与[CUDAGraphs](https://pytorch.org/blog/accelerating-pytorch-with-cuda-graphs/)一致。
+NPUGraph是一种静态图捕获技术，可以将动态的PyTorch操作转换为固定计算图，提升NPU执行效率。该技术将一系列NPU内核定义并封装为一个单元（即操作图），而非单独启动的一系列操作。它提供了通过单一CPU操作启动多个NPU操作的机制，从而减少了启动开销。其核心思想与[CUDAGraphs](https://pytorch.org/blog/accelerating-pytorch-with-cuda-graphs/)一致。
 
 ### 工作原理
 
