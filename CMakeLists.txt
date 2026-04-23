@@ -213,6 +213,10 @@ include_directories(${PROJECT_SOURCE_DIR}/third_party/hccl/inc)
 include_directories(${PROJECT_SOURCE_DIR}/third_party/acl/inc)
 include_directories(${PROJECT_SOURCE_DIR}/third_party/Tensorpipe)
 include_directories(${PROJECT_SOURCE_DIR}/third_party/nlohmann/include)
+# Vendored upstream PyTorch headers that are missing from CPU wheel
+# (e.g. torch/csrc/distributed/c10d/control_plane/Handlers.hpp).
+# Placed BEFORE PYTORCH_INSTALL_DIR so vendored copy wins when both exist.
+include_directories(BEFORE ${PROJECT_SOURCE_DIR}/patch/include)
 
 # Set installed PyTorch dir
 if(DEFINED PYTORCH_INSTALL_DIR)
