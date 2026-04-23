@@ -1,4 +1,3 @@
-import contextlib
 import functools
 import itertools
 import operator
@@ -18,7 +17,7 @@ from typing import (
 import math
 import sympy
 import torch
-from torch._inductor import config, ir, log
+from torch._inductor import config, ir
 from torch.fx.immutable_collections import immutable_dict
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.codegen.common import (
@@ -33,8 +32,7 @@ from torch._inductor.codegen.triton import (
     IndexingOptions,
     triton_reshape,
     TritonCSEVariable,
-    triton_compute_type,
-    TritonScheduling
+    triton_compute_type, TritonScheduling
 )
 from torch._inductor.ops_handler import OpsHandler
 from torch._inductor.codegen.triton import (
@@ -90,7 +88,6 @@ from .kernel_analysis import (
     collect_stride_sorted_vars_from_nodes,
 )
 from .npu_kernel_features import NumelList
-from .split_tiling import SplitTiling
 from .triton_utils import NPUKernelType
 
 
@@ -371,11 +368,10 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
         self.split_order = None
         self.var_directions = {}
         self.directions = []
-        # don't use functools.lru_cache(None), so that previous indexing_code produced by previous index,
+        # don't use functools.lru_cache(None), so that previous indexing_code produdec by previous index,
         # could be overwritten
         self.codegen = self._codegen
         self.is_no_loop_axis = False
-        self.is_sub_kernel = False
 
     # axis mask
     def _codegen_mask(self):
@@ -481,10 +477,7 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
             dtype_cast_str = ".to(tl.int64)"
 
         if self.is_split_axis:
-            if self.is_sub_kernel:
-                lines.append(f"{self.symbol()}_offset = pid_offset{dtype_cast_str} * {BLOCK_NAME}")
-            else:
-                lines.append(f"{self.symbol()}_offset = tl.program_id({self.split_order}){dtype_cast_str} * {BLOCK_NAME}")
+            lines.append(f"{self.symbol()}_offset = tl.program_id({self.split_order}){dtype_cast_str} * {BLOCK_NAME}")
 
         if self.is_no_loop_axis:
             lines.append(f"base_{self.name}= tl.arange(0, {BLOCK_NAME_SUB}){dtype_cast_str}")
@@ -611,10 +604,6 @@ class IterationRangesRootNPUIndex(IterationRangesRoot):
                     node.symbol(), divisor, length
                 )
 
-            # not a good implement
-            if len(self.pid_cache) > 0:
-                node.is_sub_kernel = True
-
         return self.nodes[expr]
 
     def _find_removed_node(self, divisor, length):
@@ -687,79 +676,10 @@ class NPUIndexTritonKernel(TritonKernel):
         self.load_store_indexing = None
         self.npu_kernel_type = NPUKernelType.SIMD
         self.current_subblock_axis = set()
-        self.node_schedule = self.features.node_schedule
-        self.decide_codegen_dims_in_kernel(self.features.node_schedule, self)
 
     def _get_grid_type(self) -> type[triton_heuristics.GridExpr]:
         return npu_triton_heuristics.GridNpu
 
-    def decide_codegen_dims_in_kernel(self, node_schedule, kernel):
-        def current_reduction_nodes(nodes):
-            return itertools.takewhile(lambda n: n is not DisableReduction, nodes)
-
-        with kernel:
-            # 1. transform dims: create new dims to substitute floor_divide and modular expression
-            stack = contextlib.ExitStack()
-            for _, node in enumerate(node_schedule):
-                if node is DisableReduction:
-                    stack.enter_context(kernel.disable_reduction())
-                elif node is EnableReduction:
-                    stack.close()
-                else:
-                    index_vars = kernel.split_and_set_ranges(node.get_ranges())
-                    node._body.transform_dims_in_indexing(index_vars)
-            # 2. go through range_tree_nodes to findout, to find one axis could be substituted by others
-            self.additional_nodes_to_be_subs(kernel, kernel.range_tree_nodes_substituted)
-            # 3.do the substitution on all indexing
-            for node in node_schedule:
-                if node in (EnableReduction, DisableReduction):
-                    continue
-                indexing = node._body.indexing
-                node._body.substituted_dims_in_indexing(indexing, kernel, kernel.range_tree_nodes_substituted)
-
-            # 4.remove the substituted dims from kernel
-            for var, _ in kernel.range_tree_nodes_substituted.items():
-                if (var in kernel.range_tree_nodes):
-                    root = kernel.range_tree_nodes[var].parent
-                    root.remove_entry(var)
-            # select split and tiling axis
-            split_tiling = SplitTiling(kernel)
-            split_tiling.select_split_tiling_axis()
-            kernel.load_store_indexing = split_tiling.indexing
-            # ReductionAnalysis depends on kernel.load_store_indexing.
-            if kernel.inside_reduction and getattr(kernel, "find_reduction_node", None) is not None:
-                from torch._inductor import ir
-
-                reduction_node = kernel.find_reduction_node()
-                if reduction_node is not None and isinstance(reduction_node, ir.Reduction):
-                    kernel.reduce_analysis = ReductionAnalysis(kernel)
-                    # pure_simt_kernel, high dim reduction don't use persitent reduction
-                    if kernel.is_unified_simt_kernel() and kernel.reduction_dim() != len(kernel.golden_var_list) - 1:
-                        kernel.persistent_reduction = False
-            # no_loop_axis depends on persistent reduction
-            split_tiling.select_no_loop_axis()
-
-
-    def additional_nodes_to_be_subs(self, kernel, node_to_be_substituted):
-        for node in kernel.range_tree_nodes.values():
-            if node.expr != sympy_index_symbol(f"{node.parent.prefix}index") \
-                    or len(node.parent.var_ranges) == 1 \
-                    or node.symbol() in node_to_be_substituted:
-                continue
-            numel = sympy.Integer(1)
-            new_var_expr = sympy.Integer(0)
-            for k, s in node.parent.var_ranges.items():
-                if k == node.symbol():
-                    continue
-                numel = numel * s
-                sub_node = kernel.range_tree_nodes[k]
-                new_var_expr = new_var_expr + sub_node.symbol() * sub_node.divisor
-
-            if numel == node.length:
-                node_to_be_substituted[node.symbol()] = [(node.length, new_var_expr)]
-            else:
-                log.warning("sub nodes (expr%s, numel:%d) can not make up parent node(%s:%d)",
-                            new_var_expr, numel, node.symbol(), node.length)
 
     def scan(
         self,
@@ -1614,6 +1534,22 @@ class NPUIndexTritonKernel(TritonKernel):
 
         if not self.inside_reduction:
             self.outside_loop_vars.add(value)
+
+    def contains_cat_node(self):
+        node = self.current_node
+        if node is not None and isinstance(node, SchedulerNode):
+            cat_node = node.node.data
+            if cat_node is not None and hasattr(cat_node, "inner_fn_str") and "ops.cat" in cat_node.inner_fn_str():
+                return True
+
+        for node in self.node_schedule:
+            if node in (EnableReduction, DisableReduction):
+                continue
+            cat_node = node.node.data
+            if cat_node is not None and hasattr(cat_node, "inner_fn_str") and "ops.cat" in cat_node.inner_fn_str():
+                return True
+
+        return False
 
     def find_reduction_node(self):
         node = self.current_node
@@ -3429,7 +3365,7 @@ class NPUIndexTritonKernel(TritonKernel):
                                         f"tl.reshape({indirect_var}, ({indice_shape}, ))",
                                         dtype=dtype)
                 out_triton_type = triton_type(dtype)
-                if index_select_type == "embedding":
+                if self.contains_cat_node() and index_select_type == "embedding":
                     shape_val = ",".join(value_shapes[:-1] + [str(src_stride[0])])
                 out_var = self.cse.generate(self.compute,
                                         f"tl.full(({shape_val}, ), 0, dtype={out_triton_type})",
@@ -3445,6 +3381,9 @@ class NPUIndexTritonKernel(TritonKernel):
                     BLOCK_NAME_SUB = f"{axis.name.upper()}BLOCK_SUB"
                     output_shapes.append(BLOCK_NAME_SUB)
                 output_shapes_vals = ", ".join(output_shapes)
+                if self.contains_cat_node() and index_select_type == "embedding":
+                    output_shapes_vals = ",".join(output_shapes[:-1] + [str(src_stride[0])])
+
                 line = f"tl.reshape({index_select_var}, ({output_shapes_vals}, ))"
 
                 index_select_var = self.cse.generate(self.compute,
