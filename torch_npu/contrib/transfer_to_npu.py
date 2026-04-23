@@ -264,6 +264,7 @@ def _wrapper_profiler(fn):
 
 
 _real_jit_script = torch.jit.script
+_real_jit_script_method = torch.jit.script_method
 _warned_jit_fallback = False
 
 
@@ -282,7 +283,11 @@ def _jit_script(obj, *args, **kwargs):
 
 
 def _jit_script_method(fn):
-    return fn
+    # Always use the real script_method to preserve ScriptModule semantics
+    # (e.g. non-picklability of ScriptModule methods required by RPC tests).
+    # transfer_to_npu only disables torch.jit.script for function/module
+    # compilation; ScriptModule method registration must remain intact.
+    return _real_jit_script_method(fn)
 
 
 def _patch_jit_script():
