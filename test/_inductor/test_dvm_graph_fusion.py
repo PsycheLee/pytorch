@@ -1,5 +1,7 @@
 from unittest import skip
 import torch
+from torch.fx import Graph, GraphModule
+from torch._subclasses.fake_tensor import FakeTensorMode
 
 from torch.testing._internal.common_utils import TestCase
 from torch.testing._internal.common_utils import (
@@ -8,6 +10,7 @@ from torch.testing._internal.common_utils import (
     instantiate_parametrized_tests,
 )
 from torch_npu._inductor.dvm.graph_fusion import DvmGraphFusionPatch
+from torch_npu._inductor.dvm.fx_pass import decompose_k1_matmul_to_mul
 
 
 class TestModule(torch.nn.Module):
@@ -39,6 +42,23 @@ class K1MatMulModule(torch.nn.Module):
 
 
 class TestDvmByGraphFusion(TestCase):
+    def _build_fake_bmm_graph(self, lhs, rhs):
+        fake_mode = FakeTensorMode(allow_non_fake_inputs=True)
+        fake_lhs = fake_mode.from_tensor(lhs)
+        fake_rhs = fake_mode.from_tensor(rhs)
+        fake_out = fake_mode.from_tensor(torch.bmm(lhs, rhs))
+
+        graph = Graph()
+        lhs_node = graph.placeholder("lhs")
+        rhs_node = graph.placeholder("rhs")
+        lhs_node.meta["val"] = fake_lhs
+        rhs_node.meta["val"] = fake_rhs
+
+        bmm_node = graph.call_function(torch.ops.aten.bmm.default, args=(lhs_node, rhs_node))
+        bmm_node.meta["val"] = fake_out
+        graph.output(bmm_node)
+        return GraphModule(torch.nn.Module(), graph)
+
     @parametrize("dtype", [torch.float16, torch.float32, torch.bfloat16])
     @parametrize("is_dynamic", [True, False])
     def test_basic_partitioning(self, dtype, is_dynamic):
@@ -108,6 +128,29 @@ class TestDvmByGraphFusion(TestCase):
                 expect = model(a, b)
                 result = dvm_compiled_model(a, b)
                 self.assertEqual(expect, result, atol=2e-3, rtol=2e-3)
+
+    def test_k1_bmm_singleton_transpose_to_mul(self):
+        lhs = torch.randn(4096, 1, 1).transpose(-2, -1)
+        rhs = torch.randn(4096, 1, 1024)
+        gm = self._build_fake_bmm_graph(lhs, rhs)
+
+        gm = decompose_k1_matmul_to_mul(gm)
+        targets = [node.target for node in gm.graph.nodes if node.op == "call_function"]
+
+        self.assertIn(torch.ops.aten.mul.Tensor, targets)
+        self.assertNotIn(torch.ops.aten.bmm.default, targets)
+
+    def test_k1_bmm_zero_stride_singleton_to_mul(self):
+        base = torch.randn(4096)
+        lhs = torch.as_strided(base, (4096, 1, 1), (1, 0, 0))
+        rhs = torch.randn(4096, 1, 1024)
+        gm = self._build_fake_bmm_graph(lhs, rhs)
+
+        gm = decompose_k1_matmul_to_mul(gm)
+        targets = [node.target for node in gm.graph.nodes if node.op == "call_function"]
+
+        self.assertIn(torch.ops.aten.mul.Tensor, targets)
+        self.assertNotIn(torch.ops.aten.bmm.default, targets)
 
 
 instantiate_parametrized_tests(TestDvmByGraphFusion)
