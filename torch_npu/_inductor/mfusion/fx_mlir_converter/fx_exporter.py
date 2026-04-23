@@ -471,6 +471,7 @@ class FxExporter:
         target_name = op.attributes["name"].value
         has_mlir_attr = "mfusion.subgraph_mlir" in op.attributes
         has_dynamic_attr = "mfusion.is_dynamic" in op.attributes
+        has_subgraph_symbol = "subgraph" in op.attributes
         if has_mlir_attr or has_dynamic_attr:
             if not (has_mlir_attr and has_dynamic_attr):
                 raise ValueError(
@@ -482,9 +483,63 @@ class FxExporter:
             subgraph_name = mapped_operands[-1]
             logger.debug('op name: %s, subgraph name: %s', target_name, subgraph_name)
             self._register_fused_operator(op, target_name, subgraph_name)
+        elif has_subgraph_symbol:
+            # Generic fused-op path used by fx_mlir_converter UT:
+            # torch.operator "torch.fused.*" {subgraph = @func_symbol}
+            self._register_symbol_subgraph_operator(op, target_name)
 
         target = _get_op_target(target_name)
         self._process_aten_op_with_target(op, target)
+
+    def _register_symbol_subgraph_operator(
+        self, op: ir.Operation, target_name: str
+    ) -> None:
+        """Register torch.operator target from a plain `subgraph = @sym` reference.
+
+        This path is intentionally lightweight and used when operator carries only
+        a symbol reference (without mfusion.subgraph_mlir / mfusion.is_dynamic).
+        It keeps fx_mlir_converter roundtrip tests runnable in eager backends.
+        """
+        if self.module is None:
+            raise RuntimeError("Module not set in FxExporter")
+
+        subgraph_attr = op.attributes["subgraph"]
+        # FlatSymbolRefAttr string form is like "@fused_mul_add_impl".
+        subgraph_name = str(subgraph_attr).lstrip("@")
+        if not subgraph_name:
+            raise ValueError(f"Operator {target_name} has invalid subgraph symbol")
+
+        sub_func = None
+        for o in self.module.body.operations:
+            op_name = o.operation.name if hasattr(o, "operation") else o.name
+            if op_name == "func.func" and o.attributes["sym_name"].value == subgraph_name:
+                sub_func = o
+                break
+        if sub_func is None:
+            raise ValueError(f"Subgraph {subgraph_name} not found")
+
+        # Convert torch.fused.mul_add -> fused::mul_add
+        parts = target_name.split(".")
+        if len(parts) < 3:
+            raise ValueError(f"Malformed fused op name: {target_name}")
+        lib_name = parts[1]
+        op_leaf = "_".join(parts[2:])
+        full_op_name = f"{lib_name}::{op_leaf}"
+
+        try:
+            _get_op_target(target_name)
+            return
+        except NotImplementedError:
+            pass
+
+        sub_exporter = FxExporter()
+        sub_gm = sub_exporter.export_func(sub_func)
+        schema = _get_schema_from_operator(op)
+
+        @torch.library.custom_op(full_op_name, mutates_args=(), schema=schema)
+        def _symbol_subgraph_impl(*args):
+            out = sub_gm(*args)
+            return out
 
     def _register_fused_operator(
         self, op: ir.Operation, target_name: str, subgraph_name: str

@@ -135,9 +135,21 @@ def sigmoid(a: torch.Tensor) -> torch.Tensor:
     return out
 
 
+_dvm_inductor_decomp_patched = False
+
+
 def patch_decomp():
+    """Patch Inductor decomposition for DVM paths (idempotent).
+
+    mfusion_graph_fusion invokes this on every post-grad graph; duplicate
+    register_decomposition calls raise at runtime.
+    """
+    global _dvm_inductor_decomp_patched
+    if _dvm_inductor_decomp_patched:
+        return
     remove_decompositions(inductor_decomp.decompositions, decomps_to_exclude_npu)
     inductor_decomp.register_decomposition([aten.sigmoid.default])(sigmoid)
     inductor_decomp.register_decomposition([aten.gelu_backward.default])(gelu_backward)
     inductor_decomp.register_decomposition([aten.gelu.default])(gelu)
     inductor_decomp.register_decomposition([aten.tanh.default])(tanh)
+    _dvm_inductor_decomp_patched = True

@@ -20,10 +20,10 @@ from torch_npu._inductor.mfusion import subgraph_registry
 from torch_npu._inductor.dvm.fx_pass import (
     expand_dvm_mm_to_explicit_transpose_for_inductor,
 )
-from torch_npu._inductor.mfusion.fx_mlir_converter.fx_exporter import (
-    fake_tensor_propagate_mfusion_subgraph,
-)
 
+# NOTE: Do not import fx_mlir_converter (torch_mlir) at module import time.
+# test_public_bindings.TestPublicBindings.test_modules_can_be_imported requires
+# torch_npu._inductor.mfusion to import without optional torch_mlir / mfusion native deps.
 
 logger = logging.getLogger(__name__)
 
@@ -215,6 +215,10 @@ def _get_mfusion_payload_from_node(node: Node) -> subgraph_registry.Payload:
 
 
 def _propagate_subgraph_meta_from_main(gm: GraphModule) -> None:
+    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_exporter import (
+        fake_tensor_propagate_mfusion_subgraph,
+    )
+
     for node in gm.graph.nodes:
         if node.op != "call_function":
             continue
@@ -520,6 +524,7 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     )
     from torch_npu._inductor.mfusion.fx_mlir_converter.fx_exporter import (
         export_mlir_module_to_fx,
+        fake_tensor_propagate_mfusion_subgraph,
     )
     from torch_mlir import ir as mlir_ir
     from torch_mlir.dialects import torch as torch_d
@@ -562,12 +567,23 @@ def mfusion_graph_fusion(graph: Graph) -> None:
 
     # 2.graph fusion (no longer skip when output has None; SSA dominance fixed in convert-mfuse-to-torch)
     skip_mfusion = os.getenv("MFUSION_SKIP_FUSION", "0") == "1"
-    if skip_mfusion:
-        logger.warning("SKIP mfusion...")
+    fuse_and_optimize = None
+    if not skip_mfusion:
+        try:
+            from mfusion.torch.inductor import fuse_and_optimize as _fuse_and_optimize
+
+            fuse_and_optimize = _fuse_and_optimize
+        except ModuleNotFoundError:
+            logger.warning(
+                "mfusion Python package not found (install AKG mfusion or set PYTHONPATH); "
+                "skipping fuse_and_optimize and using pre-fusion MLIR."
+            )
+
+    if skip_mfusion or fuse_and_optimize is None:
+        if skip_mfusion:
+            logger.warning("SKIP mfusion (MFUSION_SKIP_FUSION=1)...")
         fused_mlir_str = mlir_str
     else:
-        from mfusion.torch.inductor import fuse_and_optimize
-
         fused_mlir_str = fuse_and_optimize(mlir_str)
         if fused_mlir_str is None:
             raise RuntimeError("mfusion fuse output must not be None")
@@ -923,5 +939,3 @@ class MFusionPatch:
     def __exit__(self, exc_type, exc, tb) -> bool:
         MFusionPatch.disable()
         return False
-
-MFusionPatch.enable()
