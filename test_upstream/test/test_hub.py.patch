@@ -1,8 +1,6 @@
-diff --git a/test/test_hub.py b/test/test_hub.py
-index 1447b3d..541aa7a 100644
---- a/test/test_hub.py
-+++ b/test/test_hub.py
-@@ -8,7 +8,10 @@ from unittest.mock import patch
+--- /tmp/original.py	2026-04-23 09:08:48.144000000 +0000
++++ /tmp/modified.py	2026-04-23 09:08:48.152000000 +0000
+@@ -8,7 +8,7 @@
 
  import torch
  import torch.hub as hub
@@ -10,11 +8,11 @@ index 1447b3d..541aa7a 100644
 +from torch.testing._internal.common_utils import IS_SANDCASTLE, retry, TestCase, run_tests
 
 
-@@ -307,3 +310,7 @@ class TestHub(TestCase):
+ def sum_of_state_dict(state_dict):
+@@ -307,3 +307,6 @@
          torch.hub.load("ailzhang/torchhub_example", "mnist_zip_1_6", trust_repo="check")
 
          self._assert_trusted_list_is_empty()
-+
 +
 +if __name__ == "__main__":
 +    run_tests()
