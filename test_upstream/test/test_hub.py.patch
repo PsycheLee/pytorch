@@ -10,6 +10,7 @@ index 1447b3d..541aa7a 100644
 +from torch.testing._internal.common_utils import IS_SANDCASTLE, retry, TestCase, run_tests
 
 
+ def sum_of_state_dict(state_dict):
 @@ -307,3 +310,7 @@ class TestHub(TestCase):
          torch.hub.load("ailzhang/torchhub_example", "mnist_zip_1_6", trust_repo="check")
 
