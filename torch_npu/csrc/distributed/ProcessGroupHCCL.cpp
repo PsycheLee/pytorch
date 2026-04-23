@@ -24,6 +24,7 @@
 #include <c10d/TCPStore.hpp>
 #include <c10d/PrefixStore.hpp>
 #include <torch/csrc/distributed/c10d/PrefixStore.hpp>
+#include <torch/csrc/distributed/c10d/control_plane/Handlers.hpp>
 
 #include <arpa/inet.h>
 
@@ -461,6 +462,97 @@ std::string dump_hccl_trace_json(bool includeCollectives, bool onlyActive)
     return HCCLTraceBuffer::get()->dump_json(
         c10::nullopt, includeCollectives, onlyActive);
 }
+
+static c10d::control_plane::RegisterHandler dumpHcclHandler{
+    "dump_nccl_trace_pickle",
+    [](const c10d::control_plane::Request& req, c10d::control_plane::Response& res) {
+      const auto& params = req.params();
+      size_t validParamCount = 0;
+
+      const std::string includeCollectivesStr = "includecollectives";
+      const std::string includeStackTracesStr = "includestacktraces";
+      const std::string onlyActiveStr = "onlyactive";
+
+      std::unordered_map<std::string, bool> processedParams = {
+          {includeCollectivesStr, true},
+          {includeStackTracesStr, true},
+          {onlyActiveStr, false}};
+
+      for (const auto& [paramName, paramValue] : params) {
+        auto it = processedParams.find(paramName);
+        if (it != processedParams.end()) {
+          validParamCount++;
+          if (paramValue == "true") {
+            it->second = true;
+          } else if (paramValue == "false") {
+            it->second = false;
+          } else {
+            res.setStatus(400);
+            res.setContent(
+                "Invalid value for " + paramName +
+                    " valid values are true or false",
+                "text/plain");
+            return;
+          }
+        }
+      }
+      if (validParamCount < params.size()) {
+        res.setStatus(400);
+        res.setContent(
+            "Invalid parameters - unexpected param passed in", "text/plain");
+        return;
+      }
+      res.setContent(
+          dump_hccl_trace(
+              processedParams[includeCollectivesStr],
+              processedParams[includeStackTracesStr],
+              processedParams[onlyActiveStr]),
+          "application/octet-stream");
+    }};
+
+static c10d::control_plane::RegisterHandler jsonDumpHcclHandler{
+    "dump_nccl_trace_json",
+    [](const c10d::control_plane::Request& req, c10d::control_plane::Response& res) {
+      const auto& params = req.params();
+      size_t validParamCount = 0;
+
+      const std::string includeCollectivesStr = "includecollectives";
+      const std::string onlyActiveStr = "onlyactive";
+
+      std::unordered_map<std::string, bool> processedParams = {
+          {includeCollectivesStr, true}, {onlyActiveStr, false}};
+
+      for (const auto& [paramName, paramValue] : params) {
+        auto it = processedParams.find(paramName);
+        if (it != processedParams.end()) {
+          validParamCount++;
+          if (paramValue == "true") {
+            it->second = true;
+          } else if (paramValue == "false") {
+            it->second = false;
+          } else {
+            res.setStatus(400);
+            res.setContent(
+                "Invalid value for " + paramName +
+                    " valid values are true or false",
+                "text/plain");
+            return;
+          }
+        }
+      }
+      if (validParamCount < params.size()) {
+        res.setStatus(400);
+        res.setContent(
+            "Invalid parameters - unexpected param passed in", "text/plain");
+        return;
+      }
+      res.setStatus(200);
+      res.setContent(
+          dump_hccl_trace_json(
+              processedParams[includeCollectivesStr],
+              processedParams[onlyActiveStr]),
+          "application/json");
+    }};
 
 c10::optional<std::function<void(std::function<void(const std::string &)>)>> &get_cpp_trace_dumper()
 {
@@ -938,7 +1030,8 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
                     rank_,
                     "] Work ",
                     (*this),
-                    " timed out in blocking wait (HCCL_BLOCKING_WAIT=1).");
+                    " timed out in blocking wait "
+                    "(TORCH_HCCL_BLOCKING_WAIT=1 or HCCL_BLOCKING_WAIT=1).");
                 LOG(ERROR) << exceptionMsg;
                 break;
             }
@@ -1047,7 +1140,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     }
     TORCH_NPU_HCCL_LOGI("Set op wait timeout to %u.", kOpWaitTimeout);
     NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpWaitTimeout(kOpWaitTimeout));
-    const char* blockingWait = getenv(HCCL_BLOCKING_WAIT);
+    blockingWait_ = c10d::getCvarBool(TORCH_HCCL_BLOCKING_WAIT, false);
 
     logPrefix_ = createLogPrefix();
     if (options_->global_ranks_in_group.empty()) {
@@ -1086,34 +1179,19 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         }
     }
 
-    try {
-        if (blockingWait != nullptr) {
-            auto val = std::stoi(blockingWait);
-            if (val == 1) {
-                // Make wait() and synchronize() a blocking call.
-                blockingWait_ = true;
-            } else if (val != 0) {
-                throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT)
-                + DIST_ERROR(ErrCode::VALUE));
-            }
-        }
-    } catch (std::exception& e) {
-        throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT)
-        + DIST_ERROR(ErrCode::VALUE));
-    }
     asyncErrorHandling_ =
         static_cast<ErrorHandlingMode>(c10_npu::option::OptionsManager::CheckUseHcclAsyncErrorHandleEnable());
     desyncDebug_ = static_cast<bool>(c10_npu::option::OptionsManager::CheckUseDesyncDebugEnable());
     if (blockingWait_) {
         if (asyncErrorHandling_ != NoHandling || desyncDebug_) {
-        LOG(INFO) << "[Rank " << rank_ << "] HCCL_BLOCKING_WAIT and "
+        LOG(INFO) << "[Rank " << rank_ << "] TORCH_HCCL_BLOCKING_WAIT and "
                     << "HCCL_ASYNC_ERROR_HANDLING|HCCL_DESYNC_DEBUG"
                     << "should not both be enabled. "
-                    << "Only HCCL_BLOCKING_WAIT is being used in this process.";
+                    << "Only TORCH_HCCL_BLOCKING_WAIT is being used in this process.";
         asyncErrorHandling_ = NoHandling;
         desyncDebug_ = false;
         LOG(INFO) << logPrefix()
-        << "HCCL_BLOCKING_WAIT is enabled, NO watchdog thread is created.";
+        << "TORCH_HCCL_BLOCKING_WAIT is enabled, NO watchdog thread is created.";
         }
     } else {
         if (desyncDebug_ && asyncErrorHandling_ == NoHandling) {
