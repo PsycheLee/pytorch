@@ -30,6 +30,14 @@ class MatMulModule(torch.nn.Module):
         return mm + 1
 
 
+class K1MatMulModule(torch.nn.Module):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+    def forward(self, a, b):
+        return torch.mm(a, b) + 1
+
+
 class TestDvmByGraphFusion(TestCase):
     @parametrize("dtype", [torch.float16, torch.float32, torch.bfloat16])
     @parametrize("is_dynamic", [True, False])
@@ -75,6 +83,22 @@ class TestDvmByGraphFusion(TestCase):
         a = torch.normal(0, 0.02, size=(k, n), dtype=dtype).npu()
         b = torch.normal(0, 0.02, size=(k, m), dtype=dtype).npu()
         model = MatMulModule()
+
+        with DvmGraphFusionPatch():
+            dvm_compiled_model = torch.compile(
+                model, backend="inductor", dynamic=is_dynamic
+            )
+            with torch.no_grad():
+                expect = model(a, b)
+                result = dvm_compiled_model(a, b)
+                self.assertEqual(expect, result, atol=2e-3, rtol=2e-3)
+
+    @parametrize("dtype", [torch.float16, torch.bfloat16])
+    @parametrize("is_dynamic", [True, False])
+    def test_k1_matmul_to_mul(self, dtype, is_dynamic):
+        a = torch.normal(0, 0.02, size=(257, 1), dtype=dtype).npu()
+        b = torch.normal(0, 0.02, size=(1, 300), dtype=dtype).npu()
+        model = K1MatMulModule()
 
         with DvmGraphFusionPatch():
             dvm_compiled_model = torch.compile(
