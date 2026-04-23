@@ -288,6 +288,126 @@ result = {
 """)
         self._assert_match(r_off, r_on)
 
+    def test_pow_tensor_scalar(self):
+        r_off, r_on = compare_dvm_on_off("""
+x_fp32 = torch.randn(4, 128, dtype=torch.float32).npu()
+x_fp16 = torch.randn(4, 128, dtype=torch.float16).npu()
+x_bf16 = torch.randn(4, 128, dtype=torch.float32).bfloat16().npu()
+x_pos = (torch.rand(4, 128, dtype=torch.float32) + 0.1).npu()  # for fractional exp
+
+result = {
+    "fp32": {
+        "sq":     torch.pow(x_fp32, 2).cpu(),
+        "cube":   torch.pow(x_fp32, 3).cpu(),
+        "neg1":   torch.pow(x_pos, -1).cpu(),
+        "half":   torch.pow(x_pos, 0.5).cpu(),
+        "double": torch.pow(x_fp32, 2.0).cpu(),
+    },
+    "fp16": {
+        "sq":   torch.pow(x_fp16, 2).cpu(),
+        "cube": torch.pow(x_fp16, 3).cpu(),
+    },
+    "bf16": {
+        "sq":   torch.pow(x_bf16, 2).cpu(),
+        "cube": torch.pow(x_bf16, 3).cpu(),
+    },
+}
+""")
+        self._assert_match(r_off["fp32"], r_on["fp32"], atol=1e-5)
+        # fp16/bf16: order-of-operation rounding drift is normal
+        self._assert_match(r_off["fp16"], r_on["fp16"], atol=1e-2)
+        self._assert_match(r_off["bf16"], r_on["bf16"], atol=1e-1)
+
+    def test_pow_tensor_tensor(self):
+        r_off, r_on = compare_dvm_on_off("""
+x_pos = torch.rand(4, 128, dtype=torch.float32) + 0.5  # positive base to avoid NaN
+e = torch.rand(4, 128, dtype=torch.float32) + 0.5
+
+result = {
+    "fp32": torch.pow(x_pos.npu(), e.npu()).cpu(),
+    "fp16": torch.pow(x_pos.half().npu(), e.half().npu()).cpu(),
+    "bf16": torch.pow(x_pos.bfloat16().npu(), e.bfloat16().npu()).float().cpu(),
+}
+""")
+        self._assert_match(r_off["fp32"], r_on["fp32"], atol=1e-5)
+        self._assert_match(r_off["fp16"], r_on["fp16"], atol=1e-2)
+        self._assert_match(r_off["bf16"], r_on["bf16"], atol=1e-1)
+
+    def test_pow_inplace(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128)
+x_pos = torch.rand(4, 128) + 0.5
+e = torch.rand(4, 128) + 0.5
+
+a = x.clone().npu();     a.pow_(2)
+b = x.clone().npu();     b.pow_(3)
+c = x_pos.clone().npu(); c.pow_(e.npu())
+
+result = {"scalar_sq": a.cpu(), "scalar_cube": b.cpu(), "tensor_exp": c.cpu()}
+""")
+        self._assert_match(r_off, r_on, atol=1e-5)
+
+
+class TestDvmSelectOps(_DvmTestBase):
+    """Select ops: where (GPT2-style causal masking pattern)."""
+
+    def test_where_basic(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128)
+y = torch.full((4, 128), -1e4)
+cond = x > 0
+
+result = {
+    "fp32": torch.where(cond.npu(), x.npu(), y.npu()).cpu(),
+    "fp16": torch.where(cond.npu(), x.half().npu(), y.half().npu()).cpu(),
+    "bf16": torch.where(cond.npu(), x.bfloat16().npu(), y.bfloat16().npu()).float().cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_where_broadcast(self):
+        """0-dim `other` and broadcast cond — the HF GPT2 causal mask pattern."""
+        r_off, r_on = compare_dvm_on_off("""
+b, h, q, k = 2, 4, 8, 8
+scores = torch.randn(b, h, q, k)
+causal = torch.ones(q, k, dtype=torch.bool).tril()  # [q,k] mask broadcasts to [b,h,q,k]
+mask_value_fp32 = torch.tensor(torch.finfo(torch.float32).min, dtype=torch.float32)
+mask_value_fp16 = torch.tensor(torch.finfo(torch.float16).min, dtype=torch.float16)
+
+result = {
+    "fp32": torch.where(causal.npu(), scores.npu(), mask_value_fp32.npu()).cpu(),
+    "fp16": torch.where(causal.npu(), scores.half().npu(), mask_value_fp16.npu()).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_where_fused_with_pow_div(self):
+        """Covers the softmax-prelude fusion path: `where(cond, scores/d, -inf)` with adjacent pow."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(2, 4, 8, 8)
+cond = torch.ones(8, 8, dtype=torch.bool).tril()
+mask_value = torch.tensor(-1e4, dtype=torch.float32)
+result = torch.where(cond.npu(), torch.pow(x.npu(), 2) / 8.0, mask_value.npu()).cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_where_out(self):
+        """where.self_out — user-provided output tensor."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 128)
+y = torch.full((4, 128), -1e4)
+cond = x > 0
+
+out_fp32 = torch.empty(4, 128, dtype=torch.float32).npu()
+torch.where(cond.npu(), x.npu(), y.npu(), out=out_fp32)
+
+out_fp16 = torch.empty(4, 128, dtype=torch.float16).npu()
+torch.where(cond.npu(), x.half().npu(), y.half().npu(), out=out_fp16)
+
+result = {"fp32": out_fp32.cpu(), "fp16": out_fp16.cpu()}
+""")
+        self._assert_match(r_off, r_on)
+
 
 class TestDvmComparisonOps(_DvmTestBase):
     """Comparison ops: eq, ne, gt, ge, lt, le, maximum, minimum."""
