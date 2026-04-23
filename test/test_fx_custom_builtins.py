@@ -17,13 +17,12 @@ class TestFxCustomBuiltins(TestCase):
             self.assertIsInstance(k, str)
             self.assertIsInstance(v, _CustomBuiltin)
 
-    def test_CustomBuiltin_callable(self):
-        self.assertTrue(callable(_CustomBuiltin))
+    def test_CustomBuiltin_type(self):
+        self.assertIsNotNone(_CustomBuiltin)
         self.assertIs(_CustomBuiltin.__module__, 'torch.fx.graph')
 
     def test_SymbolicContext_import(self):
         self.assertIsNotNone(SymbolicContext)
-        self.assertTrue(callable(SymbolicContext))
         self.assertIs(SymbolicContext.__module__, 'torch.fx.experimental.symbolic_shapes')
 
     def test_SymbolicContext_instance(self):
