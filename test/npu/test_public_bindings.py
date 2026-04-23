@@ -654,6 +654,9 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.dvm.graph_fusion",
             "torch_npu._inductor.dvm.mlir_fusion",
             "torch_npu._inductor.dvm.op_emitter",
+            # MFusion FX<->Torch-MLIR: optional torch_mlir + AKG mfusion; gate CI omits them.
+            "torch_npu._inductor.mfusion.fx_mlir_converter.fx_exporter",
+            "torch_npu._inductor.mfusion.fx_mlir_converter.fx_importer",
             "torch_npu.npu.npugraph_ex.inference._cache_compiler",
             "torch_npu._inductor.fx_passes",
             "torch_npu._inductor.fx_passes.graph_match_pass",
