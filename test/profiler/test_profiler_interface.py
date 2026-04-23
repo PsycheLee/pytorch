@@ -34,10 +34,12 @@ class TestActionController(TestCase):
         ProfPathCreator().init(dir_name=self.prof_dir)
 
     def test_init_trace(self):
+        self.prof_if.custom_trace_id_callback = lambda: "trace_0"
         with mock.patch(self.namespace + "._init_profiler") as mock_func:
             self.prof_if.init_trace()
             self.assertEqual(1, mock_func.call_count)
             self.assertTrue(os.path.exists(self.prof_dir))
+            self.assertEqual("trace_0", self.prof_if.trace_id)
 
     def test_start_trace(self):
         with mock.patch(self.namespace + ".NpuProfilerConfig", return_value="config_obj"), \
@@ -57,7 +59,7 @@ class TestActionController(TestCase):
         with mock.patch(self.namespace + "._stop_profiler") as mock_stop:
             self.prof_if.stop_trace()
             mock_stop.assert_called_once()
-    
+
     def test_finalize_trace(self):
         with mock.patch(self.namespace + "._init_profiler"), \
             mock.patch(self.namespace + "._finalize_profiler") as mock_finalize:
@@ -78,6 +80,44 @@ class TestActionController(TestCase):
         self.assertEqual(2, len(activities))
         self.assertTrue(ProfilerActivity.CPU in activities)
         self.assertTrue(ProfilerActivity.NPU in activities)
+
+    def test_create_trace_id_should_return_default_when_callback_is_none(self):
+        self.prof_if.custom_trace_id_callback = None
+        trace_id = self.prof_if.create_trace_id()
+        self.assertIsInstance(trace_id, str)
+        self.assertEqual(32, len(trace_id))
+
+    def test_create_trace_id_should_return_callback_result_when_callback_is_valid(self):
+        self.prof_if.custom_trace_id_callback = lambda: "custom_trace_id"
+        trace_id = self.prof_if.create_trace_id()
+        self.assertEqual("custom_trace_id", trace_id)
+
+    def test_create_trace_id_should_return_default_when_callback_is_not_callable(self):
+        self.prof_if.custom_trace_id_callback = "not_callable"
+        trace_id = self.prof_if.create_trace_id()
+        self.assertIsInstance(trace_id, str)
+        self.assertEqual(32, len(trace_id))
+
+    def test_create_trace_id_should_return_default_when_callback_returns_non_string(self):
+        self.prof_if.custom_trace_id_callback = lambda: 12345
+        trace_id = self.prof_if.create_trace_id()
+        self.assertIsInstance(trace_id, str)
+        self.assertEqual(32, len(trace_id))
+
+    def test_create_trace_id_should_return_default_when_callback_raises_exception(self):
+        def bad_callback():
+            raise RuntimeError("callback error")
+        self.prof_if.custom_trace_id_callback = bad_callback
+        trace_id = self.prof_if.create_trace_id()
+        self.assertIsInstance(trace_id, str)
+        self.assertEqual(32, len(trace_id))
+
+    def test_create_trace_id_should_return_default_when_callback_returns_too_long_string(self):
+        long_str = "a" * (self.prof_if.MAX_TRACE_ID_LEN + 1)
+        self.prof_if.custom_trace_id_callback = lambda: long_str
+        trace_id = self.prof_if.create_trace_id()
+        self.assertIsInstance(trace_id, str)
+        self.assertEqual(32, len(trace_id))
 
     def test_event_record_should_have_return_true_attr_when_enable_record(self):
         _enable_event_record()
