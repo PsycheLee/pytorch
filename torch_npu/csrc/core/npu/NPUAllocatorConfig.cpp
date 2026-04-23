@@ -86,10 +86,11 @@ size_t CachingAllocatorConfig::parseMaxSplitSize(const std::vector<std::string> 
     if (++i < config.size()) {
         TORCH_CHECK(isDigit(config[i]), "CachingAllocator option max_split_size_mb is invalid.");
         size_t val1 = static_cast<size_t>(stoi(config[i]));
-        TORCH_CHECK(val1 > kLargeBuffer / (1024 * 1024),
-            "CachingAllocator option max_split_size_mb too small, must be > ", kLargeBuffer / (1024 * 1024),
+        size_t min_allowed_split_size_mb = large_segment_size_ / kMB;
+        TORCH_CHECK(val1 >= min_allowed_split_size_mb,
+            "CachingAllocator option max_split_size_mb too small, must be >= ", min_allowed_split_size_mb,
             PTA_ERROR(ErrCode::VALUE));
-        val1 = std::max(val1, kLargeBuffer / (1024 * 1024));
+        val1 = std::max(val1, min_allowed_split_size_mb);
         val1 = std::min(val1, (std::numeric_limits<size_t>::max() / (1024 * 1024)));
         m_max_split_size = val1 * 1024 * 1024;
     } else {
@@ -377,6 +378,15 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
     std::vector<std::string> config;
     lexArgs(env, config);
 
+    // large_segment_size_mb should be read first because
+    // max_non_split_rounding_size_ must be >= large_segment_size_.
+    for (size_t i = 0; i < config.size(); i++) {
+        if (config[i] == "large_segment_size_mb") {
+            parseLargeSegmentSize(config, i);
+            break;
+        }
+    }
+
     for (size_t i = 0; i < config.size(); i++) {
         // If supported_settings is not empty,
         // check if the setting is supported by torch_npu.npu.memory._set_allocator_settings().
@@ -402,7 +412,11 @@ void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> su
         } else if (config[i] == "segment_size_mb") {
             i = parseSegmentSizeMb(config, i);
         } else if (config[i] == "large_segment_size_mb") {
-            i = parseLargeSegmentSize(config, i);
+            // skip, handled in first pass
+            consumeToken(config, ++i, ':');
+            if (++i < config.size()) {
+                (void)stoi(config[i]);
+            }
         } else if (config[i] == "pinned_reserve_segment_size_mb") {
             // note : this is handled in NPUAllocatorConfig.h (cuda)
             consumeToken(config, ++i, ':');

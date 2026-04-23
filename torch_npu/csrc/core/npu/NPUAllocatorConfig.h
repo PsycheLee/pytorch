@@ -133,7 +133,7 @@ private:
     size_t m_base_addr_aligned_size = kAlignRoundLarge;
     bool m_page_size_1g = false; // 新增1G页配置标志
     size_t m_segment_size_mb;
-    size_t large_segment_size_;
+    std::atomic<size_t> large_segment_size_{kLargeBuffer};
     std::vector<size_t> m_roundup_power2_divisions;
     std::atomic<bool> m_pinned_use_background_threads; // A flag to enable background thread for processing events.
     bool m_multi_stream_lazy_reclaim = false;
@@ -146,7 +146,6 @@ private:
           m_pinned_mem_register(false),
           m_base_addr_aligned_size(kAlignRoundLarge),
           m_segment_size_mb(0),
-          large_segment_size_(kLargeBuffer),
           m_roundup_power2_divisions(kRoundUpPowerOfTwoIntervals, 0),
           m_pinned_use_background_threads(false)
     {}
