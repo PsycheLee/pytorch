@@ -41,7 +41,34 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
+# Process-local: torch.library.custom_op(full_op_name) must run once per library key.
+_REGISTERED_SYMBOL_SUBGRAPH_CUSTOM_OPS: set[str] = set()
+
 aten = torch.ops.aten
+
+
+def _flat_symbol_ref_attr_to_symbol_name(attr: ir.Attribute) -> str:
+    """Return the referenced symbol name without a leading ``@``.
+
+    Prefer MLIR's ``FlatSymbolRefAttr.value`` instead of ``str(attr)`` so we do not
+    depend on textual forms that may include quotes or dialect-specific prefixes.
+    """
+    FlatSymbolRefAttr = getattr(ir, "FlatSymbolRefAttr", None)
+    if FlatSymbolRefAttr is not None:
+        try:
+            fsr = FlatSymbolRefAttr(attr)
+            return str(fsr.value).strip()
+        except (ValueError, TypeError, AttributeError):
+            try:
+                if isinstance(attr, FlatSymbolRefAttr):
+                    return str(attr.value).strip()
+            except TypeError:
+                pass
+
+    s = str(attr).strip().strip('"').strip("'").strip()
+    if s.startswith("@"):
+        s = s[1:].strip()
+    return s
 
 
 def _infer_aten_mm_2d_output_shape(
@@ -471,6 +498,7 @@ class FxExporter:
         target_name = op.attributes["name"].value
         has_mlir_attr = "mfusion.subgraph_mlir" in op.attributes
         has_dynamic_attr = "mfusion.is_dynamic" in op.attributes
+        has_subgraph_symbol = "subgraph" in op.attributes
         if has_mlir_attr or has_dynamic_attr:
             if not (has_mlir_attr and has_dynamic_attr):
                 raise ValueError(
@@ -482,9 +510,99 @@ class FxExporter:
             subgraph_name = mapped_operands[-1]
             logger.debug('op name: %s, subgraph name: %s', target_name, subgraph_name)
             self._register_fused_operator(op, target_name, subgraph_name)
+        elif has_subgraph_symbol:
+            # Generic fused-op path used by fx_mlir_converter UT:
+            # torch.operator "torch.fused.*" {subgraph = @func_symbol}
+            self._register_symbol_subgraph_operator(op, target_name)
 
         target = _get_op_target(target_name)
         self._process_aten_op_with_target(op, target)
+
+    def _register_symbol_subgraph_operator(
+        self, op: ir.Operation, target_name: str
+    ) -> None:
+        """Register torch.operator target from a plain `subgraph = @sym` reference.
+
+        This path is intentionally lightweight and used when operator carries only
+        a symbol reference (without mfusion.subgraph_mlir / mfusion.is_dynamic).
+        It keeps fx_mlir_converter roundtrip tests runnable in eager backends.
+        """
+        if self.module is None:
+            raise RuntimeError("Module not set in FxExporter")
+
+        subgraph_attr = op.attributes["subgraph"]
+        subgraph_name = _flat_symbol_ref_attr_to_symbol_name(subgraph_attr)
+        if not subgraph_name:
+            raise ValueError(f"Operator {target_name} has invalid subgraph symbol")
+
+        sub_func = None
+        for o in self.module.body.operations:
+            op_name = o.operation.name if hasattr(o, "operation") else o.name
+            if op_name == "func.func" and o.attributes["sym_name"].value == subgraph_name:
+                sub_func = o
+                break
+        if sub_func is None:
+            raise ValueError(f"Subgraph {subgraph_name} not found")
+
+        # Convert torch.fused.mul_add -> fused::mul_add
+        parts = target_name.split(".")
+        if len(parts) < 3:
+            raise ValueError(f"Malformed fused op name: {target_name}")
+        lib_name = parts[1]
+        op_leaf = "_".join(parts[2:])
+        full_op_name = f"{lib_name}::{op_leaf}"
+
+        try:
+            _get_op_target(target_name)
+            return
+        except NotImplementedError:
+            pass
+
+        if full_op_name in _REGISTERED_SYMBOL_SUBGRAPH_CUSTOM_OPS:
+            try:
+                _get_op_target(target_name)
+                return
+            except NotImplementedError as e:
+                raise RuntimeError(
+                    f"Custom op {full_op_name!r} was registered earlier in this process "
+                    f"but {target_name!r} is still not resolvable on torch.ops"
+                ) from e
+
+        sub_exporter = FxExporter()
+        sub_gm = sub_exporter.export_func(sub_func)
+        schema = _get_schema_from_operator(op)
+
+        try:
+
+            @torch.library.custom_op(full_op_name, mutates_args=(), schema=schema)
+            def _symbol_subgraph_impl(*args):
+                out = sub_gm(*args)
+                return out
+
+        except (RuntimeError, ValueError) as e:
+            msg = str(e).lower()
+            if any(
+                x in msg
+                for x in (
+                    "duplicate",
+                    "already",
+                    "exists",
+                    "re-register",
+                    "re_register",
+                )
+            ):
+                _REGISTERED_SYMBOL_SUBGRAPH_CUSTOM_OPS.add(full_op_name)
+                try:
+                    _get_op_target(target_name)
+                    return
+                except NotImplementedError as e2:
+                    raise RuntimeError(
+                        f"torch.library reported a duplicate for {full_op_name!r} but "
+                        f"{target_name!r} is still not resolvable"
+                    ) from e2
+            raise
+        else:
+            _REGISTERED_SYMBOL_SUBGRAPH_CUSTOM_OPS.add(full_op_name)
 
     def _register_fused_operator(
         self, op: ir.Operation, target_name: str, subgraph_name: str
