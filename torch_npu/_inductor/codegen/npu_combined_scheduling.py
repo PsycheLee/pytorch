@@ -13,7 +13,7 @@ from torch._inductor.scheduler import (
 from .catlass.catlass_scheduling import CATLASSScheduling
 from .scheduling import NPUTritonScheduling, NPUNoLinearTritonScheduling
 from ..autotune_process import FusedCATLASSBenchmarkRequest
-from ..config import log
+from ..config import log, is_ascend950
 
 if TYPE_CHECKING:
     from torch._inductor.common import BackendFeature
@@ -100,6 +100,9 @@ class NPUCombinedScheduling(BaseScheduling):
         return True
 
     def codegen_node(self, node: Union[FusedSchedulerNode, SchedulerNode]):
+        if not is_ascend950:
+            return self._triton_scheduling.codegen_node(node)
+
         if self.node_can_linear(node):
             try:
                 return self._triton_scheduling.codegen_node(node)
