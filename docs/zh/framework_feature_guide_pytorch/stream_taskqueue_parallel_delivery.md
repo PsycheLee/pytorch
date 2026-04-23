@@ -32,7 +32,7 @@ export PER_STREAM_QUEUE=1
 ## 约束说明
 
 - 该特性依赖TaskQueue，当TASK\_QUEUE\_ENABLE配置为"1"/"2"时，此特性才能生效。
-- 该特性不支持快恢场景。
+- 该特性不支持[进程级在线恢复](https://www.hiascend.com/document/detail/zh/mindcluster/730/clustersched/dlug/dl_resume_026.html)的场景。
 - 开启此特性时，非默认流的TaskQueue的oom不会立即触发内存快照。
 - 开启此特性时，多流情况下会有多个TaskQueue，对应多个线程，可能存在资源抢占，影响性能。
 - 开启此特性时，如果多流间存在Event交互，为了Event在二级流水保序下发，一级流水可能会有额外耗时，影响性能。
