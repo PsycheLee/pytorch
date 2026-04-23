@@ -164,7 +164,20 @@ def fma(a, b, c):
     return a * b + c
 
 
+_mfusion_inductor_decomp_patched = False
+
+
 def patch_decomp():
+    """Patch Inductor decomposition table for NPU MFusion (idempotent).
+
+    May be invoked from MFusionPatch.enable() more than once in the same
+    process (e.g. multiple unit tests). PyTorch raises on duplicate
+    register_decomposition for the same overload.
+    """
+    global _mfusion_inductor_decomp_patched
+    if _mfusion_inductor_decomp_patched:
+        return
     remove_decompositions(inductor_decomp.decompositions, decomps_to_exclude_npu)
     inductor_decomp.register_decomposition([aten.matmul_backward.default])(matmul_backward)
     inductor_decomp.register_decomposition([prims.fma.default])(fma)
+    _mfusion_inductor_decomp_patched = True
