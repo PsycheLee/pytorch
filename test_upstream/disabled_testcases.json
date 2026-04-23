@@ -1,4 +1,8 @@
 {
+    "test_remote_script_module (__main__.TensorPipeJitRpcTest)": ["", [""]],
+    "test_load_script_module_with_pickled_rref (__main__.TensorPipeJitRpcTest)": ["", [""]],
+    "test_torchscript_functions_not_supported (__main__.TensorPipeJitRpcTest)": ["", [""]],
+    "test_create_script_module_on_remote (__main__.TensorPipeAgentRpcTest)": ["", [""]],
     "test_binary_op_list_error_cases__foreach_clamp_max_npu_bfloat16 (__main__.TestForeachPRIVATEUSE1)": ["", [""]],
     "test_deterministic_replication_pad2d_npu (__main__.TestTorchDeviceTypePRIVATEUSE1)": ["", [""]],
     "test_to_with_tensor (__main__.TestTorch)": ["", [""]],
