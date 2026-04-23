@@ -208,6 +208,7 @@ class profile(_KinetoProfile):
                         with_flops=with_flops,
                         with_modules=with_modules,
                         experimental_config=experimental_config)
+        self._is_env_not_valid = self._check_pre_env()
         activities_set = set(activities) if activities else supported_activities()
         if schedule and isinstance(schedule, Callable):
             self.schedule = schedule
@@ -262,6 +263,8 @@ class profile(_KinetoProfile):
 
     @no_exception_func()
     def start(self):
+        if self._is_env_not_valid:
+            return
         self.stopped = False
         if not self.on_trace_ready:
             ProfPathCreator().init(export_only_mode=True)
@@ -272,6 +275,8 @@ class profile(_KinetoProfile):
 
     @no_exception_func()
     def stop(self):
+        if self._is_env_not_valid:
+            return
         if self.record_steps and self.step_rec_fn:
             self.step_rec_fn.__exit__(None, None, None)
         self.action_controller.transit_action(self.current_action, None)
@@ -279,6 +284,8 @@ class profile(_KinetoProfile):
 
     @no_exception_func()
     def step(self):
+        if self._is_env_not_valid:
+            return
         if self.stopped:
             print_warn_msg("Profiler is stopped, step takes no effect!")
             return
@@ -321,6 +328,16 @@ class profile(_KinetoProfile):
     def disable_profiler_in_child_thread(cls):
         torch_npu.npu.synchronize()
         _disable_profiler_in_child_thread()
+
+    def _check_pre_env() -> bool:
+        """Check if msprof environment variables are set."""
+        if os.getenv(Constant.MSPROF_STATIC_ENV) or os.getenv(Constant.MSPROF_DYNAMIC_ENV):
+            print_warn_msg(
+                f"Environment variable '{Constant.MSPROF_STATIC_ENV}' or '{Constant.MSPROF_DYNAMIC_ENV}' is set. "
+                f"Please execute 'unset {Constant.MSPROF_STATIC_ENV}' or 'unset {Constant.MSPROF_DYNAMIC_ENV}'."
+            )
+            return True
+        return False
 
 
 @no_exception_func()
