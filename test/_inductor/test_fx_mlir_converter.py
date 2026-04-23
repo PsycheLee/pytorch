@@ -65,8 +65,7 @@ class WrapperModule(torch.nn.Module):
 
 
 if HAS_TORCH_MLIR:
-
-  def fuse_mul_add_pass(module: ir.Module):
+    def fuse_mul_add_pass(module: ir.Module):
         """
         MLIR pass to fuse mul and add operations into a torch.fused.mul_add op.
         This creates a private function for the fused subgraph and replaces the
