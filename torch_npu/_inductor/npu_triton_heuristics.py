@@ -1055,17 +1055,11 @@ class NPUCachingAutotuner(CachingAutotuner):
                 # 这里的 val 通常是 int，如果是 0-d Tensor，直接比较也会返回 True
                 if val == 0:
                     return
-                # 既然找到了 numel 且不为 0，说明有活干，直接打破循环不再检查 args
                 break
         else:
             # 2. 只有当 kwargs 里没找到 numel 相关参数时，才检查 args
-            # 移除 print 打印，因为它在每秒数千次的 kernel launch 中非常慢
             for arg in args:
-                # 优化逻辑：
-                # 我们只拦截 Python 原生的 int/float 且值为 0 的情况
-                # 避免调用 arg.item()，因为它会触发 Host-Device 同步
-                if isinstance(arg, (int, float)) and not isinstance(arg, bool):
-                    if arg == 0:
+                if isinstance(arg, (int, float)) and arg == 0:
                         return
                     
         if self.triton_interpret:
