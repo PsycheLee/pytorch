@@ -281,16 +281,19 @@ def _jit_script(obj, *args, **kwargs):
         return obj
 
 
-def _jit_script_method(fn):
-    return fn
-
-
 def _patch_jit_script():
-    msg = ('torch.jit.script and torch.jit.script_method will be disabled by transfer_to_npu, '
-           'which currently does not support them, if you need to enable them, please do not use transfer_to_npu.')
+    # Only disable torch.jit.script (it conflicts with replaced builtins
+    # like torch.ones). torch.jit.script_method must remain the real
+    # implementation: wrapping it breaks the frames_up=2 assumption inside
+    # script_method (ScriptModule metaclass frame resolution) and can
+    # trigger "TypeError: module, class, method, function, traceback, frame,
+    # or code object was expected" from inspect.getsourcefile when fn is
+    # not a plain Python function. Keeping the real script_method also
+    # preserves ScriptModule method non-picklability required by RPC tests.
+    msg = ('torch.jit.script will be disabled by transfer_to_npu, '
+           'which currently does not support it, if you need to enable it, please do not use transfer_to_npu.')
     warnings.warn(msg, RuntimeWarning)
     torch.jit.script = _jit_script
-    torch.jit.script_method = _jit_script_method
 
 
 def _patch_has_triton():
