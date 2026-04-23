@@ -55,8 +55,15 @@ void Logger::log(LoggingLevel level, const int log_buffer_size, const char* file
     std::string rank_str = (rank != -1) ? "[rank:" + std::to_string(rank) + "] " : "";
 
     char prefix[PREFIX_MAX_LEN] = {0};
-    int prefix_len = snprintf(prefix, PREFIX_MAX_LEN, "%c%02d%02d %02d:%02d:%02d.%06ld %d %s:%d] %s", levelChar,
-        tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, microsecond, getpid(), file, line, rank_str.c_str());
+    int prefix_len = 0;
+    if (file == nullptr || line <= 0) {
+        prefix_len = snprintf(prefix, PREFIX_MAX_LEN, "%c%02d%02d %02d:%02d:%02d.%06ld %d] %s", levelChar,
+            tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, microsecond, getpid(), rank_str.c_str());
+    } else {
+        prefix_len = snprintf(prefix, PREFIX_MAX_LEN, "%c%02d%02d %02d:%02d:%02d.%06ld %d %s:%d] %s", levelChar,
+            tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, microsecond, getpid(), file, line, rank_str.c_str());
+    }
+
     if (prefix_len < 0 || prefix_len >= PREFIX_MAX_LEN) {
         TORCH_NPU_WARN_ONCE("Failed to generate log prefix.");
         return;
@@ -81,114 +88,40 @@ void Logger::log(LoggingLevel level, const int log_buffer_size, const char* file
     std::cerr.flush();
 }
 
-void Logger::debug(const char* file, uint32_t line, const char* format, ...)
-{
-    if (allow_level_ > LoggingLevel::DEBUG) {
-        return;
+// Define the basic logging function macro
+#define DEFINE_LOG_FUNCTION(func_name, level_enum, buffer_size)                      \
+    void Logger::func_name(const char* file, uint32_t line, const char* format, ...) \
+    {                                                                                \
+        if (allow_level_ > level_enum) {                                             \
+            return;                                                                  \
+        }                                                                            \
+        va_list args;                                                                \
+        va_start(args, format);                                                      \
+        log(level_enum, buffer_size, file, line, format, args);                      \
+        va_end(args);                                                                \
+    }                                                                                \
+    void Logger::func_name(const char* format, ...)                                  \
+    {                                                                                \
+        if (allow_level_ > level_enum) {                                             \
+            return;                                                                  \
+        }                                                                            \
+        va_list args;                                                                \
+        va_start(args, format);                                                      \
+        log(level_enum, buffer_size, nullptr, 0, format, args);                      \
+        va_end(args);                                                                \
     }
-    va_list args;
-    va_start(args, format);
-    log(LoggingLevel::DEBUG, BASE_PRINT_LIMIT, file, line,format, args);
-    va_end(args);
-}
 
-void Logger::info(const char* file, uint32_t line, const char* format, ...)
-{
-    if (allow_level_ > LoggingLevel::INFO) {
-        return;
-    }
-    va_list args;
-    va_start(args, format);
-    log(LoggingLevel::INFO, BASE_PRINT_LIMIT, file, line,format, args);
-    va_end(args);
-}
+// Define short format logging functions (using BASE_PRINT_LIMIT buffer size)
+DEFINE_LOG_FUNCTION(debug,    LoggingLevel::DEBUG,     BASE_PRINT_LIMIT)
+DEFINE_LOG_FUNCTION(info,     LoggingLevel::INFO,      BASE_PRINT_LIMIT)
+DEFINE_LOG_FUNCTION(warn,     LoggingLevel::WARNING,   BASE_PRINT_LIMIT)
+DEFINE_LOG_FUNCTION(error,    LoggingLevel::ERROR,     BASE_PRINT_LIMIT)
+DEFINE_LOG_FUNCTION(critical, LoggingLevel::CRITICAL,  BASE_PRINT_LIMIT)
 
-void Logger::warn(const char* file, uint32_t line, const char* format, ...)
-{
-    if (allow_level_ > LoggingLevel::WARNING) {
-        return;
-    }
-    va_list args;
-    va_start(args, format);
-    log(LoggingLevel::WARNING, BASE_PRINT_LIMIT, file, line,format, args);
-    va_end(args);
-}
-
-void Logger::error(const char* file, uint32_t line, const char* format, ...)
-{
-    if (allow_level_ > LoggingLevel::ERROR) {
-        return;
-    }
-    va_list args;
-    va_start(args, format);
-    log(LoggingLevel::ERROR, BASE_PRINT_LIMIT, file, line,format, args);
-    va_end(args);
-}
-
-void Logger::critical(const char* file, uint32_t line, const char* format, ...)
-{
-    if (allow_level_ > LoggingLevel::CRITICAL) {
-        return;
-    }
-    va_list args;
-    va_start(args, format);
-    log(LoggingLevel::CRITICAL, BASE_PRINT_LIMIT, file, line,format, args);
-    va_end(args);
-}
-
-void Logger::long_debug(const char* file, uint32_t line, const char* format, ...)
-{
-    if (allow_level_ > LoggingLevel::DEBUG) {
-        return;
-    }
-    va_list args;
-    va_start(args, format);
-    log(LoggingLevel::DEBUG, LONG_PRINT_LIMIT, file, line,format, args);
-    va_end(args);
-}
-
-void Logger::long_info(const char* file, uint32_t line, const char* format, ...)
-{
-    if (allow_level_ > LoggingLevel::INFO) {
-        return;
-    }
-    va_list args;
-    va_start(args, format);
-    log(LoggingLevel::INFO, LONG_PRINT_LIMIT, file, line,format, args);
-    va_end(args);
-}
-
-void Logger::long_warn(const char* file, uint32_t line, const char* format, ...)
-{
-    if (allow_level_ > LoggingLevel::WARNING) {
-        return;
-    }
-    va_list args;
-    va_start(args, format);
-    log(LoggingLevel::WARNING, LONG_PRINT_LIMIT, file, line,format, args);
-    va_end(args);
-}
-
-void Logger::long_error(const char* file, uint32_t line, const char* format, ...)
-{
-    if (allow_level_ > LoggingLevel::ERROR) {
-        return;
-    }
-    va_list args;
-    va_start(args, format);
-    log(LoggingLevel::ERROR, LONG_PRINT_LIMIT, file, line,format, args);
-    va_end(args);
-}
-
-void Logger::long_critical(const char* file, uint32_t line, const char* format, ...)
-{
-    if (allow_level_ > LoggingLevel::CRITICAL) {
-        return;
-    }
-    va_list args;
-    va_start(args, format);
-    log(LoggingLevel::CRITICAL, LONG_PRINT_LIMIT, file, line,format, args);
-    va_end(args);
-}
-
+// Define long format logging functions (using LONG_PRINT_LIMIT buffer size)
+DEFINE_LOG_FUNCTION(long_debug,    LoggingLevel::DEBUG,     LONG_PRINT_LIMIT)
+DEFINE_LOG_FUNCTION(long_info,     LoggingLevel::INFO,      LONG_PRINT_LIMIT)
+DEFINE_LOG_FUNCTION(long_warn,     LoggingLevel::WARNING,   LONG_PRINT_LIMIT)
+DEFINE_LOG_FUNCTION(long_error,    LoggingLevel::ERROR,     LONG_PRINT_LIMIT)
+DEFINE_LOG_FUNCTION(long_critical, LoggingLevel::CRITICAL,  LONG_PRINT_LIMIT)
 }

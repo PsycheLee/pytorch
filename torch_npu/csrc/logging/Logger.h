@@ -29,6 +29,19 @@ public:
     void setQName(const std::string& qname);
     std::string getQName();
 
+    // For compatibility with older versions, these functions are temporarily retained but may be removed in the future.
+    void debug(const char* format, ...);
+    void info(const char* format, ...);
+    void warn(const char* format, ...);
+    void error(const char* format, ...);
+    void critical(const char* format, ...);
+    void long_debug(const char* format, ...);
+    void long_info(const char* format, ...);
+    void long_warn(const char* format, ...);
+    void long_error(const char* format, ...);
+    void long_critical(const char* format, ...);
+
+    // New log functions that include the file name and line number
     void debug(const char* file, uint32_t line, const char* format, ...);
     void info(const char* file, uint32_t line, const char* format, ...);
     void warn(const char* file, uint32_t line, const char* format, ...);
