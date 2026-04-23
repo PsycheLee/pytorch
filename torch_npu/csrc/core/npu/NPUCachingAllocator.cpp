@@ -1044,6 +1044,7 @@ private:
 public:
     DeviceCachingAllocator() : large_blocks(false), small_blocks(true), alloc_trace(new std::vector<TraceEntry>())
     {
+        setMemoryFraction(CachingAllocatorConfig::per_process_memory_fraction());
         stats.max_split_size = static_cast<int64_t>(CachingAllocatorConfig::max_split_size());
         context_recorder_.store(nullptr);
     }
