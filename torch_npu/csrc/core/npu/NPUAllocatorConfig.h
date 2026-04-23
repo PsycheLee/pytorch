@@ -110,6 +110,11 @@ public:
         return instance().m_pinned_use_background_threads;
     }
 
+    static double per_process_memory_fraction()
+    {
+        return instance().m_per_process_memory_fraction;
+    }
+
     static CachingAllocatorConfig &instance()
     {
         static CachingAllocatorConfig *s_instance = ([]() {
@@ -133,10 +138,11 @@ private:
     size_t m_base_addr_aligned_size = kAlignRoundLarge;
     bool m_page_size_1g = false; // 新增1G页配置标志
     size_t m_segment_size_mb;
-    size_t large_segment_size_;
+    std::atomic<size_t> large_segment_size_{kLargeBuffer};
     std::vector<size_t> m_roundup_power2_divisions;
     std::atomic<bool> m_pinned_use_background_threads; // A flag to enable background thread for processing events.
     bool m_multi_stream_lazy_reclaim = false;
+    double m_per_process_memory_fraction = 1.0;
 
     CachingAllocatorConfig()
         : m_max_split_size(std::numeric_limits<size_t>::max()),
@@ -146,7 +152,6 @@ private:
           m_pinned_mem_register(false),
           m_base_addr_aligned_size(kAlignRoundLarge),
           m_segment_size_mb(0),
-          large_segment_size_(kLargeBuffer),
           m_roundup_power2_divisions(kRoundUpPowerOfTwoIntervals, 0),
           m_pinned_use_background_threads(false)
     {}
@@ -165,6 +170,7 @@ private:
     size_t parseRoundUpPower2Divisions(const std::vector<std::string> &config, size_t i);
     size_t parsePinnedUseBackgroundThreads(const std::vector<std::string> &config, size_t i);
     size_t parseMultiStreamLazyReclaim(const std::vector<std::string> &config, size_t i);
+    size_t parsePerProcessMemoryFraction(const std::vector<std::string> &config, size_t i);
 };
 
 } // namespace NPUCachingAllocator
