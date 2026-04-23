@@ -52,7 +52,7 @@ PGO_MODE = 0
 if os.environ.get("PGO_MODE") is not None:
     PGO_MODE = int(os.environ.get("PGO_MODE"))
 
-# change to use cxx11.abi in default since 2.7
+    # change to use cxx11.abi in default since 2.7
 USE_CXX11_ABI = True
 if os.environ.get("_GLIBCXX_USE_CXX11_ABI") is not None and os.environ.get("_GLIBCXX_USE_CXX11_ABI") == "0":
     USE_CXX11_ABI = False
@@ -284,7 +284,7 @@ class Clean(distutils.command.clean.clean):
                 if match.group(1):
                     # Marker is found and stop reading .gitignore.
                     break
-                # Ignore lines which begin with '#'.
+                    # Ignore lines which begin with '#'.
             else:
                 for filename in glob.glob(wildcard):
                     if os.path.islink(filename):
@@ -427,7 +427,7 @@ def add_ops_python_files(ret_list):
             ret_list.append((src, dst))
     return
 
-            
+
 def get_src_py_and_dst():
     ret = []
     generated_python_files = glob.glob(
@@ -535,11 +535,11 @@ def get_src_py_and_dst():
         # 按原目录结构复制到目标路径
         for src in codegen_files:
             # 仅过滤指定目录下的根级__init__.py
-            if (exclude_root_init is not None and 
-                os.path.basename(src) == '__init__.py' and 
-                os.path.dirname(src) == exclude_root_init):
+            if (exclude_root_init is not None and
+                    os.path.basename(src) == '__init__.py' and
+                    os.path.dirname(src) == exclude_root_init):
                 continue  # 跳过op-plugin/codegen根目录的__init__.py
-            
+
             # 计算目标路径（保留原目录层级）
             dst = os.path.join(
                 codegen_dst_dir,
@@ -551,7 +551,7 @@ def get_src_py_and_dst():
             # 加入文件复制列表
             ret.append((src, dst))
 
-    # 新增：提前创建 torchnpugen 根目录
+            # 新增：提前创建 torchnpugen 根目录
     torchnpugen_root = os.path.join(BASE_DIR, "build/packages/torchnpugen")
     os.makedirs(torchnpugen_root, exist_ok=True)
     # 将codegen复制到package路径
@@ -626,7 +626,7 @@ if build_mode not in ['clean']:
         build_stub(Path(BASE_DIR).joinpath("third_party/Tensorpipe"))
     build_stub(BASE_DIR)
 
-# Setup include directories folders.
+    # Setup include directories folders.
 include_directories = [
     BASE_DIR,
     os.path.join(BASE_DIR, 'patch/include'),
@@ -658,7 +658,7 @@ else:
     extra_compile_args += ['-DNDEBUG']
     extra_link_args += ['-Wl,-z,now']
 
-# valid manylinux tags
+    # valid manylinux tags
 manylinux_tags = [
     "manylinux1_x86_64",
     "manylinux2010_x86_64",
@@ -711,17 +711,42 @@ classifiers = [
 requirements = ['torch==2.7.1+cpu' if platform.machine() == 'x86_64' else 'torch==2.7.1']
 
 ext_modules = [CppExtension(
-            'torch_npu._C',
-            sources=["torch_npu/csrc/InitNpuBindings.cpp"],
-            libraries=["torch_npu"],
-            include_dirs=include_directories,
-            extra_compile_args=extra_compile_args + ['-fstack-protector-all'] + [
-                '-D__FILENAME__=\"InitNpuBindings.cpp\"'],
-            library_dirs=["lib"],
-            extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib', '-Wl,-Bsymbolic-functions'],
-            define_macros=[('_GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0'),
-                           ('GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0')]
-        )]
+    'torch_npu._C',
+    sources=["torch_npu/csrc/InitNpuBindings.cpp"],
+    libraries=["torch_npu"],
+    include_dirs=include_directories,
+    extra_compile_args=extra_compile_args + ['-fstack-protector-all'] + [
+        '-D__FILENAME__=\"InitNpuBindings.cpp\"'],
+    library_dirs=["lib"],
+    extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib', '-Wl,-Bsymbolic-functions'],
+    define_macros=[('_GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0'),
+                   ('GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0')]
+)]
+
+# Listing only ["torch_npu", "torchnpugen"] omits nested packages for setuptools; the
+# .py files are copied under build/packages but the wheel omits subpackage metadata,
+# so imports like torch_npu._inductor.mfusion raise ModuleNotFoundError in gate UT.
+_torch_npu_src = os.path.join(BASE_DIR, "torch_npu")
+_torch_npu_pkgs = (
+    ["torch_npu"]
+    + [
+        "torch_npu." + p
+        for p in find_packages(
+            where=_torch_npu_src,
+            # Ensure nested packages under _inductor (e.g. mfusion) are discovered;
+            # some setuptools versions pair poorly with a lone "*" for deep trees.
+            include=["*", "_inductor*"],
+        )
+    ]
+    if os.path.isdir(_torch_npu_src)
+    else ["torch_npu"]
+)
+_torchnpugen_src = os.path.join(BASE_DIR, "torchnpugen")
+_torchnpugen_pkgs = (
+    ["torchnpugen"] + ["torchnpugen." + p for p in find_packages(where=_torchnpugen_src)]
+    if os.path.isdir(_torchnpugen_src)
+    else ["torchnpugen"]
+)
 
 setup(
     name=os.environ.get('TORCH_NPU_PACKAGE_NAME', 'torch_npu'),
@@ -731,7 +756,7 @@ setup(
     long_description_content_type="text/markdown",
     license="BSD License",
     classifiers=classifiers,
-    packages=["torch_npu", "torchnpugen"],
+    packages=_torch_npu_pkgs + _torchnpugen_pkgs,
     libraries=[('torch_npu', {'sources': list()})],
     package_dir={'': os.path.relpath(os.path.join(BASE_DIR, "build/packages"))},
     ext_modules=ext_modules,
