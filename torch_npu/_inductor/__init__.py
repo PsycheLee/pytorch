@@ -208,3 +208,9 @@ else:
         register_op_dtype_propagation_rules("scatter_template", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
 
     add_additional_op()
+
+# Optional MFusion integration: patch Inductor fallback / post-grad when explicitly enabled.
+if os.getenv("TORCHINDUCTOR_ENABLE_MFUSION", "0") == "1":
+    from .mfusion.graph_fusion import MFusionPatch
+
+    MFusionPatch.enable()
