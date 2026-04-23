@@ -282,6 +282,7 @@ class CATLASSTemplateKernel(Kernel):
     def call_kernel(
         self,
         name: str,
+        origin_node,
         node: CATLASSTemplateBuffer,
     ) -> None:
         """
@@ -334,7 +335,7 @@ class CATLASSTemplateKernel(Kernel):
                 zero_mode=WorkspaceZeroMode.UNINITIALIZED,
                 outer_name=WorkspaceArg.unique_name(),
             )
-            wrapper.generate_workspace_allocation(ws)
+            wrapper.generate_workspace_allocation(ws, origin_node)
             workspace = str(ws.outer_name)
             call_args.append(
                 workspace
@@ -350,11 +351,12 @@ class CATLASSTemplateKernel(Kernel):
         wrapper.generate_kernel_call(
             name,
             call_args,
+            origin_node,
             triton=False,
             arg_types=arg_types,
         )
         if ws:
-            wrapper.generate_workspace_deallocation(ws)
+            wrapper.generate_workspace_deallocation(ws, origin_node)
 
     def dtype(self, node: IRNode) -> Optional[str]:
         """
