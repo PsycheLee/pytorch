@@ -40,3 +40,4 @@ cd test_upstream
 - 所有补丁仅适配 PyTorch tags/v2.8.0，其他版本可能导致应用失败，务必提前校验版本。
 - test_upstream 目录需整体复制至 PyTorch 根目录。
 - 生成 .rej 冲突文件时，需手动解决冲突后重新执行脚本。
+ci test
