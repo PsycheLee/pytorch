@@ -925,6 +925,7 @@ class TestMatmulCuda(InductorTestCase):
 
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @parametrize("batch_size", [1, 32])
     @parametrize("backend", ["cublas", "cublaslt"])
     def test_fp16_accum_and_fp32_out_failure(self, batch_size, backend):
