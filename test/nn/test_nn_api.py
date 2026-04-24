@@ -62,6 +62,9 @@ class TestNPUParameterBuffer(TestCase):
         
         # 验证Buffer在state_dict中的值正确
         self.assertEqual(state_dict['persistent_buf'].device, device)
+    
+    def aaa():
+        pass
 
 
 if __name__ == "__main__":
