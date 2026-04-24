@@ -430,7 +430,7 @@ def get_profile(profiler_start_step: int, profiler_end_step: int, profiling_save
             profile_memory=False,
         )
     else:
-        print(f"警告: 未检测到支持的加速设备 (CUDA/NPU), profiler将被禁用")
+        print(f"[Warning]: No supported acceleration device (CUDA/NPU) detected, profiler will be disabled")
         return None
 
 
@@ -489,7 +489,7 @@ def evaluate_op(model: ETA, dataloader, device, args):
         prof.stop()   
     if exec_times:
         avg_time = sum(exec_times) / len(exec_times)
-        print("Step 耗时统计(除去前10个step)")
+        print("Step time consumption statistics (excluding the first 10 steps)")
         print(f"\n>>> [{mod}] avg e2e: {avg_time:.3f} ms <<<")
 
 def main(args):

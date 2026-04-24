@@ -26,11 +26,9 @@ fields = data.max().max()
 data_X = data.iloc[:,:-1]
 data_y = data.label.values
 
-#train, validation, test 集合
 tmp_X, test_X, tmp_y, test_y = train_test_split(data_X, data_y, test_size = 0.2, random_state=42, stratify=data_y)
 train_X, val_X, train_y, val_y = train_test_split(tmp_X, tmp_y, test_size = 0.25, random_state=42, stratify=tmp_y)
 
-# 数据量小, 可以直接读
 train_X = torch.from_numpy(train_X.values).long()
 val_X = torch.from_numpy(val_X.values).long()
 test_X = torch.from_numpy(test_X.values).long()
@@ -87,7 +85,7 @@ def get_profile(profiler_start_step: int, profiler_end_step: int, profiling_save
             profile_memory=False,
         )
     else:
-        print(f"警告: 未检测到支持的加速设备 (CUDA/NPU), profiler将被禁用")
+        print(f"[Warning]: No supported acceleration device (CUDA/NPU) detected, profiler will be disabled")
         return None
 
 def detect_device_type():
@@ -156,7 +154,7 @@ def eval_op_prof(model: nn.Module, device, mod, args):
 
 parser = argparse.ArgumentParser(description=MODEL_NAME + " infernece")
 parser.add_argument("--max_steps", type=int, default=200,  
-                    help="Total training steps (优先级高于num_epochs，-1表示使用num_epochs控制)")
+                    help="Total training steps")
 parser.add_argument("--enable_compile", action="store_true",
                         help="Enable torch.compile and Inductor backend")
 parser.add_argument("--enable_profiler", action="store_true",

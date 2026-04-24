@@ -19,3 +19,4 @@
          
          # embeded dense vector
          embeded_x = self.embedding(tmp).view(-1, self.embedding_out_dim)
+        
