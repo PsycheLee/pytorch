@@ -77,6 +77,8 @@ class ProfilingParser:
 
     def update_platform_analisys_dir(self):
         plt_dir_path = ProfilerPathManager.get_plt_dir_path(self._profiler_path)
+        if len(plt_dir_path) == 0:
+            return
         if len(os.listdir(plt_dir_path)) == 0:
             PathManager.remove_path_safety(plt_dir_path)
             return
