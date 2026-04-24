@@ -1361,3 +1361,4 @@ def _add_onnx_ops():
     torch_npu.npu_moe_compute_expert_tokens = _wrapper_npu_moe_compute_expert_tokens
     torch_npu.npu_moe_finalize_routing = _wrapper_npu_moe_finalize_routing
     torch_npu.npu_gelu = _wrapper_npu_gelu
+# ci test
