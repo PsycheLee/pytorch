@@ -6,7 +6,7 @@ import torch_npu
 
 def hccl_timeout():
     os.environ["HCCL_WHITELIST_DISABLE"] = "1"
-    os.environ["HCCL_EXEC_TIMEOUT"] = "5"
+    os.environ["HCCL_EXEC_TIMEOUT"] = "180"
     backend = "hccl"
     dist.init_process_group(backend)
     rank = dist.get_rank()
