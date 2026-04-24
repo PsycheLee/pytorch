@@ -27,7 +27,6 @@ from torch.quantization._quantized_conversions import (
 
 from torch.testing import make_tensor
 from torch.testing._internal.common_cuda import (
-    blas_library_context,
     PLATFORM_SUPPORTS_BF16,
     SM80OrLater,
     SM90OrLater,
@@ -69,6 +68,15 @@ SM53OrLater = True
 SM89OrLater = True
 SM90OrLater = True
 _IS_SM8X = True
+
+@contextlib.contextmanager
+def blas_library_context(backend):
+    prev_backend = torch.backends.cuda.preferred_blas_library()
+    torch.backends.cuda.preferred_blas_library(backend)
+    try:
+        yield
+    finally:
+        torch.backends.cuda.preferred_blas_library(prev_backend)
 
 # Protects against includes accidentally setting the default dtype
 if torch.get_default_dtype() is not torch.float32:
@@ -183,6 +191,7 @@ class TestMatmulCuda(InductorTestCase):
         torch.backends.cuda.matmul.allow_fp16_accumulation = orig_fp16_accumulate
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @dtypes(torch.cfloat, torch.cdouble)
     @parametrize("backend", ["cublas", "cublaslt"])
     def test_mm_with_mH_args(self, dtype, backend):
@@ -205,6 +214,7 @@ class TestMatmulCuda(InductorTestCase):
             self.assertEqual(torch.corrcoef(x), ref_corrcoef)
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=1e-4, rtol=1e-4),
                         torch.bfloat16: xtol(atol=1e-4, rtol=1e-4),
@@ -220,6 +230,7 @@ class TestMatmulCuda(InductorTestCase):
             self.cublas_addmm(size, dtype, False)
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=2e-3, rtol=2e-3),
                         torch.bfloat16: xtol(atol=2e-3, rtol=2e-3)})
@@ -232,6 +243,7 @@ class TestMatmulCuda(InductorTestCase):
 
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=1e-4, rtol=1e-4),
                         torch.bfloat16: xtol(atol=1e-4, rtol=1e-4),
@@ -272,6 +284,7 @@ class TestMatmulCuda(InductorTestCase):
             torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = orig_precision
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=1e-4, rtol=1e-4),
                         torch.bfloat16: xtol(atol=1e-4, rtol=1e-4)})
@@ -773,6 +786,7 @@ class TestMatmulCuda(InductorTestCase):
             self.assertTrue(has_ck_kernel(ck_unequal_kernels, CK_UNEQUAL_K_HINT))
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @parametrize("input_dtype", [torch.float32, torch.float16, torch.bfloat16])
     @parametrize("M", [1, 32, 64])
     @parametrize("N", [1, 32, 64])
@@ -838,6 +852,7 @@ class TestMatmulCuda(InductorTestCase):
 
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @parametrize("input_dtype", [torch.float32, torch.float16, torch.bfloat16])
     @parametrize("M", [1, 32, 64])
     @parametrize("N", [1, 64])
@@ -925,6 +940,7 @@ class TestMatmulCuda(InductorTestCase):
 
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @parametrize("batch_size", [1, 32])
     @parametrize("backend", ["cublas", "cublaslt"])
     def test_fp16_accum_and_fp32_out_failure(self, batch_size, backend):
