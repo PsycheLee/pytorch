@@ -78,6 +78,16 @@ bool IsCurrentStreamCapturing()
     return static_cast<int>(c10_npu::currentStreamCaptureStatusMayInitCtx()) != 0;
 }
 
+void CheckTensorContiguity(const at::Tensor& tensor, bool expect_contiguous, size_t index, size_t output_start,
+                           const std::string& op_fullname)
+{
+    const bool is_contiguous = tensor.is_contiguous();
+    TORCH_CHECK(expect_contiguous == is_contiguous, "DVM kernel ", op_fullname, " expects a ",
+                expect_contiguous ? "contiguous" : "non-contiguous", " tensor at arg[", index, "]",
+                index < output_start ? " (input)" : " (output)", ", but got a ",
+                is_contiguous ? "contiguous" : "non-contiguous", " tensor.");
+}
+
 class FakeWsAllocator : public WsAllocator {
 public:
     explicit FakeWsAllocator(TorchKernelPy* kernel_py) : kernel_py_(kernel_py) {}
@@ -249,6 +259,8 @@ py::object TorchKernelPy::Run(py::args args)
     const auto num_outputs = stores_.size();
     TORCH_CHECK(args.size() == num_inputs + num_outputs, "DVM kernel run expects ", num_inputs + num_outputs,
                 " tensors, got ", args.size());
+    TORCH_CHECK(contiguity_flags_.empty() || contiguity_flags_.size() == args.size(), "DVM kernel ", op_fullname_,
+                " expects ", args.size(), " contiguity flags, got ", contiguity_flags_.size());
     std::vector<at::Tensor> tensor_list;
     std::vector<std::pair<at::Tensor, at::Tensor> > out_refs;
     auto addr = std::make_shared<std::vector<void*> >();
@@ -257,6 +269,10 @@ py::object TorchKernelPy::Run(py::args args)
     addr->resize(num_inputs + num_outputs);
     for (size_t i = 0; i < args.size(); i++) {
         auto tensor = args[i].cast<at::Tensor>();
+        if (!contiguity_flags_.empty()) {
+            const bool expect_contiguous = contiguity_flags_[i];
+            CheckTensorContiguity(tensor, expect_contiguous, i, num_inputs, op_fullname_);
+        }
         if (!contiguity_flags_.empty() && !contiguity_flags_[i]) {
             if (i < num_inputs) {
                 tensor = tensor.contiguous();
@@ -656,6 +672,8 @@ py::object DynKernelPy::Run(py::args args)
     const auto num_sym = sym_scalar_input_.size();
     TORCH_CHECK(args.size() == num_inputs + num_outputs + num_sym, "DynKernel expects ",
                 num_inputs + num_outputs + num_sym, " args, got ", args.size());
+    TORCH_CHECK(contiguity_flags_.empty() || contiguity_flags_.size() == args.size(), "DVM kernel ", op_fullname_,
+                " expects ", args.size(), " contiguity flags, got ", contiguity_flags_.size());
     std::vector<at::Tensor> tensor_list;
     std::vector<std::pair<at::Tensor, at::Tensor> > out_refs;
 
@@ -669,6 +687,10 @@ py::object DynKernelPy::Run(py::args args)
     for (size_t i = 0; i < args.size(); i++) {
         if (THPVariable_Check(args[i].ptr())) {
             auto tensor = args[i].cast<at::Tensor>();
+            if (!contiguity_flags_.empty()) {
+                const bool expect_contiguous = contiguity_flags_[i];
+                CheckTensorContiguity(tensor, expect_contiguous, i, num_inputs + num_sym, op_fullname_);
+            }
             if (!contiguity_flags_.empty() && !contiguity_flags_[i]) {
                 if (i < num_inputs + num_sym) {
                     tensor = tensor.contiguous();
