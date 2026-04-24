@@ -28,7 +28,6 @@ fields = data_X.max().values + 1
 # data_X = data.iloc[:,:-1]
 # data_y = data.label.values
 
-#train, validation, test 集合
 tmp_X, test_X, tmp_y, test_y = train_test_split(data_X, data_y, test_size = 0.2, random_state=42, stratify=data_y)
 train_X, val_X, train_y, val_y = train_test_split(tmp_X, tmp_y, test_size = 0.25, random_state=42, stratify=tmp_y)
 
@@ -111,7 +110,7 @@ def get_profile(profiler_start_step: int, profiler_end_step: int, profiling_save
             profile_memory=False,
         )
     else:
-        print(f"警告: 未检测到支持的加速设备 (CUDA/NPU), profiler将被禁用")
+        print(f"[Warning]: No supported acceleration device (CUDA/NPU) detected, profiler will be disabled")
         return None
 
 def detect_device_type():

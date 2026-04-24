@@ -183,7 +183,6 @@ class TorchMmoeModel(nn.Module):
     def __init__(self, params) -> None:
         super().__init__()
         self.params = params
-        # 获取数据结构配置，处理数据集自动生成
         self.spec = json_file_load("spec", os.path.join(self.params.data_dir, "spec.json"))
         self.embedding_layers = self.build_embedding_layers()
         self.experts = self.build_experts()
@@ -500,7 +499,7 @@ def get_profile(profiler_start_step: int, profiler_end_step: int, profiling_save
             profile_memory=False,
         )
     else:
-        print(f"警告: 未检测到支持的加速设备 (CUDA/NPU), profiler将被禁用")
+        print(f"[Warning]: No supported acceleration device (CUDA/NPU) detected, profiler will be disabled")
         return None
 
 
@@ -553,7 +552,7 @@ def evaluate_op(model: TorchMmoeModel, te_files, device, args):
         prof.stop()   
     if exec_times:
         avg_time = sum(exec_times) / len(exec_times)
-        print("Step 耗时统计(除去前10个step)")
+        print("Step time consumption statistics (excluding the first 10 steps)")
         print(f"\n>>> [{mod}] avg e2e: {avg_time:.3f} ms <<<")
 
 
