@@ -80,3 +80,4 @@ index 0ee1015..c185bb9 100644
          prefix_store_class_mock.return_value = prefix_store
          tcp_store = Mock(spec=dist.TCPStore)
          original_addr = "original_addr"
+# ci test
