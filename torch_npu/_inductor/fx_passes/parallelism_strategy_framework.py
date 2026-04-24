@@ -17,16 +17,14 @@ class ParallelStrategy:
 parallel_strategys: Dict[str, Type[ParallelStrategy]] = {}
 
 
-def register_custom_parallel_strategy(strategy_name: str, strategy: ParallelStrategyBase, aic_num: int=0, aiv_num: int=0) -> None:
-    parallel_strategys[strategy_name] = ParallelStrategy(strategy, aic_num, aiv_num)
+def register_custom_parallel_strategy(strategy_name: str, strategy: ParallelStrategyBase) -> None:
+    parallel_strategys[strategy_name] = ParallelStrategy(strategy)
 
 
 class ParallelGroupingStrategy:
     
     def __init__(self):
-        self.aic_num = 0
-        self.aiv_num = 0
-        register_custom_parallel_strategy("default", CVParallelismStrategy, 28, 56)
+        register_custom_parallel_strategy("default", CVParallelismStrategy)
     
     
     def execute_strategy(self, nodes: List[BaseSchedulerNode]) -> Dict[str, List[BaseSchedulerNode]]:
@@ -39,6 +37,4 @@ class ParallelGroupingStrategy:
             parallel_strategy = parallel_strategys["default"]
         strategy_cls = parallel_strategy.strategy
         strategy = strategy_cls()
-        self.aic_num = parallel_strategy.aic_num
-        self.aiv_num = parallel_strategy.aiv_num
         return strategy.assign_parallel_groups(nodes)
