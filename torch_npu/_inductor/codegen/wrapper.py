@@ -100,9 +100,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
 
 
     def is_multi_stream(self):
-        if os.environ.get("PARALLEL_SCHEDULER_OPTIMIZER") == "1":
-            return True
-        return False
+        return os.environ.get("PARALLEL_SCHEDULER_OPTIMIZAR", "false").lower() == "true"
 
 
     def get_buffer_define_multi_stream_by_name(self, name):

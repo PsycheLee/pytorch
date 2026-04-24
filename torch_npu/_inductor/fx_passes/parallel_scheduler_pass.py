@@ -77,7 +77,7 @@ def parallel_scheduler():
             key: f"event_group_{key.lower()}" 
             for key in list(groups.keys())
         }
-        calculate_stream_aicore(wrapper, groups, stream_vars, event_vars, parallel_strategy)
+        stream_codegen(wrapper, groups, stream_vars, event_vars)
 
         node_to_group_id = {}
         for group_id, group in groups.items():
@@ -226,7 +226,7 @@ def parallel_scheduler():
     torch._inductor.ir.ExternKernel.codegen_size_asserts = patched_codegen_size_asserts
 
 
-def calculate_stream_aicore(wrapper, groups, stream_vars, event_vars, parallel_strategy):
+def stream_codegen(wrapper, groups, stream_vars, event_vars):
     groups_keys = list(groups.keys())
     wrapper.writeline("import torch_npu")
     wrapper.writeline("main_stream = torch_npu.npu.current_stream()")
@@ -236,33 +236,6 @@ def calculate_stream_aicore(wrapper, groups, stream_vars, event_vars, parallel_s
         if i != GroupType.MAIN.name:
             wrapper.writeline(f"{stream_vars[i]} = torch_npu.npu.Stream()")
             wrapper.writeline(f"{event_vars[i]} = torch_npu.npu.Event()")
-    if parallel_strategy.aic_num == 0 and parallel_strategy.aiv_num == 0:
-        return
-
-    sub_nodes_dict = {}
-    for group_id, node_list in groups.items():
-        if group_id != GroupType.MAIN.name and group_id in (GroupType.CUBE.name, GroupType.VECTOR.name):
-            sub_nodes_dict[group_id] = len(node_list)
-
-    for i in groups_keys:
-        if i == GroupType.MAIN.name:
-            wrapper.writeline(f"torch.npu.set_stream_limit(main_stream, {parallel_strategy.aic_num}, {parallel_strategy.aiv_num})")
-        elif i == GroupType.CUBE.name:
-            if i in sub_nodes_dict and sub_nodes_dict[i] > sub_nodes_dict[GroupType.VECTOR.name]:
-                log.info(f"cube group bind core num:【{parallel_strategy.aic_num}, {parallel_strategy.aiv_num // 2}】")
-                wrapper.writeline(f"torch.npu.set_stream_limit({stream_vars[i]}, {parallel_strategy.aic_num}, {parallel_strategy.aiv_num // 2})")
-            else:
-                log.info(f"cube group bind core num:【{parallel_strategy.aic_num // 2}, {parallel_strategy.aiv_num // 2}】")
-                wrapper.writeline(f"torch.npu.set_stream_limit({stream_vars[i]}, {parallel_strategy.aic_num // 2}, {parallel_strategy.aiv_num // 2})")
-        elif i == GroupType.VECTOR.name:
-            if i in sub_nodes_dict and sub_nodes_dict[i] < sub_nodes_dict[GroupType.CUBE.name]:
-                log.info(f"vector group bind core num:【0, {parallel_strategy.aiv_num // 2}】")
-                wrapper.writeline(f"torch.npu.set_stream_limit({stream_vars[i]}, 0, {parallel_strategy.aiv_num // 2})")
-            else:
-                log.info(f"vector group bind core num:【{parallel_strategy.aic_num // 2}, {parallel_strategy.aiv_num // 2}】")
-                wrapper.writeline(f"torch.npu.set_stream_limit({stream_vars[i]}, {parallel_strategy.aic_num // 2}, {parallel_strategy.aiv_num // 2})")
-        elif i in (GroupType.MIX_01.name, GroupType.MIX_02.name):
-            wrapper.writeline(f"torch.npu.set_stream_limit({stream_vars[i]}, {parallel_strategy.aic_num // 2}, {parallel_strategy.aiv_num // 2})")
 
 
 def add_need_pre_buf_define(group_to_buffer, group_id, wrapper):

@@ -164,10 +164,10 @@ class CVParallelismStrategy(ParallelStrategyBase):
         if len(groups) < 3:
             return {}
         groups_keys = list(groups.keys())
-        
+        # 计算每个汇聚节点分组结果中计算单元相同的子组
         cube0, vec0 = self.extract_special_groups(groups[groups_keys[0]], nodes)
         cube1, vec1 = self.extract_special_groups(groups[groups_keys[1]], nodes)
-
+        # 获取最大的分组结果
         if len(cube0) >= len(cube1):
             final_cube = cube0
         else:
@@ -178,10 +178,11 @@ class CVParallelismStrategy(ParallelStrategyBase):
         else:
             final_vec = vec1
         invalidate_all = False
+        # 判断cv分组结果是否存在依赖关系
         if final_cube and final_vec:
             if self.check_dependency(nodes, final_vec[-1], final_cube[0]) or self.check_dependency(nodes, final_cube[-1], final_vec[0]):
                 invalidate_all = True
-
+        # 计算每个分组中node节点数量，如果小于最小值则不分组
         vector_group_len = self.calculate_group_len(final_vec)
         cube_group_len = self.calculate_group_len(final_cube)
         
