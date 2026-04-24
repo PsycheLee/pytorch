@@ -1,4 +1,4 @@
-# Baichuan2-7B-Chat 微调训练（Alpaca-ZH Demo）
+# Baichuan2-7B-Chat 微调训练
 
 本 README 说明如何使用 **Baichuan2-7B-Chat** 模型权重，结合 **LlamaFactory** 提供的 `alpaca_zh_demo.json` 示例数据，完成数据下载、预处理与训练启动（含 eager / torch.compile 两种模式）。
 
@@ -15,18 +15,25 @@
 
 ---
 
-## 1. 模型权重
-
-- Hugging Face 模型：**baichuan-inc/Baichuan2-7B-Chat**  
-  https://huggingface.co/baichuan-inc/Baichuan2-7B-Chat
-
-### 环境提示
+### 环境配置
 
 本项目依赖已整理到 `requirements.txt`，可直接安装：
 
 ```bash
 pip install -r ../utils/requirements.txt
 ```
+
+## 1. 模型权重
+
+- Hugging Face 模型：**baichuan-inc/Baichuan2-7B-Chat**  
+  https://huggingface.co/baichuan-inc/Baichuan2-7B-Chat
+
+- 可使用如下的自定义脚本下载
+
+```bash
+python ../utils/download_hf.py --model baichuan-inc/Baichuan2-7B-Chat --save_path ./Baichuan2-7B-Chat
+```
+
 
 ## 2. 数据获取
 
@@ -69,9 +76,36 @@ bash run_baichuan2_7B.sh
 
 ### 4.2 启用 `torch.compile`（可选）
 
-脚本已支持 `--enable_compile` 这样的开关，开启方式为：
+脚本支持通过参数选择 NPU 后端，可选 mlir / dvm，其中默认是 mlir。如需启用 torch.compile，使用 --enable_compile 开关即可。
 
+**默认后端（mlir，可不写 --npu-backend）：**
 ```bash
 bash run_baichuan2_7B.sh \
   --enable_compile
 ```
+
+**显式指定后端为 mlir：**
+```bash
+bash run_baichuan2_7B.sh \
+  --enable_compile \
+  --npu-backend mlir
+```
+
+**切换后端为 dvm：：**
+```bash
+bash run_baichuan2_7B.sh \
+  --enable_compile \
+  --npu-backend dvm
+```
+
+### 4.3 采集profile文件（可选）
+
+脚本已支持 `--enable_profiler` 这样的开关，开启方式为：
+
+```bash
+bash run_baichuan2_7B.sh \
+  --enable_profiler \
+  --profiler_start_step 5 \
+  --profiler_end_step 6 \
+```
+可以通过 `--profiler_start_step ` 和 `--profiler_end_step` 分别设置profile开始和结束步数。

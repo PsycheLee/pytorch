@@ -1,11 +1,12 @@
-export ASCEND_RT_VISIBLE_DEVICES=3
+#!/bin/bash
+export ASCEND_RT_VISIBLE_DEVICES=0
 export TORCH_COMPILE_DEBUG=1
 export TORCHINDUCTOR_CACHE_DIR='./cache'
 rm -rf ./cache/*
 
 python train_gpt_oss_20B.py \
-    --model_path "your model path" \
-    --data_path "dataset path" \
+    --model_path $MODEL_PATH \
+    --data_path $DATA_PATH \
     --output_dir "./gpt-oss-finetuned" \
     --num_epochs 3 \
     --max_steps 200\
@@ -14,8 +15,5 @@ python train_gpt_oss_20B.py \
     --max_length 512 \
     --use_lora \
     --use_bf16 \
-    --enable_compile \
-    --npu-backend "mlir" \
-    --enable_profiler \
     --gradient_checkpointing \
     --pad_to_max_length  > logs/train_gpt-oss.log 2>&1

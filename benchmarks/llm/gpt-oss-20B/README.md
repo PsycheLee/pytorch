@@ -15,19 +15,23 @@
   - [4.3 采集profile文件（可选）](#43-采集profile文件可选)
 ---
 
-## 1. 模型权重
-
-- Hugging Face 模型地址：**gpt-oss-20B**  
-  https://huggingface.co/openai/gpt-oss-20b
-
-可在链接页面中 `Files and versions` 一栏直接下载。
-
-### 环境提示
+### 环境配置
 
 本项目依赖已整理到 `requirements.txt`，可直接安装：
 
 ```bash
 pip install -r ../utils/requirements.txt
+```
+
+## 1. 模型权重
+
+- Hugging Face 模型地址：**gpt-oss-20B**  
+  https://huggingface.co/openai/gpt-oss-20b
+
+- 可使用如下的自定义脚本下载
+
+```bash
+python ../utils/download_hf.py --model openai/gpt-oss-20b --save_path ./gpt-oss-20b
 ```
 
 ## 2. 数据获取
@@ -65,11 +69,26 @@ bash run_gpt-oss.sh
 
 ### 4.2 启用 `torch.compile`（可选）
 
-脚本已支持 `--enable_compile` 这样的开关，开启方式为：
+脚本支持通过参数选择 NPU 后端，可选 mlir / dvm，其中默认是 mlir。如需启用 torch.compile，使用 --enable_compile 开关即可。
 
+**默认后端（mlir，可不写 --npu-backend）：**
 ```bash
 bash run_gpt-oss.sh \
   --enable_compile
+```
+
+**显式指定后端为 mlir：**
+```bash
+bash run_gpt-oss.sh \
+  --enable_compile \
+  --npu-backend mlir
+```
+
+**切换后端为 dvm：：**
+```bash
+bash run_gpt-oss.sh \
+  --enable_compile \
+  --npu-backend dvm
 ```
 
 ### 4.3 采集profile文件（可选）
