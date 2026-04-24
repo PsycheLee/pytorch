@@ -10,6 +10,9 @@ else()
   message(STATUS "CMAKE_CXX_COMPILER_LAUNCHER:${CMAKE_CXX_COMPILER_LAUNCHER}")
 endif()
 
+project(TORCHNPU CXX C)
+add_compile_options(-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=)
+
 find_program(MOLD_LINKER mold)
 if(MOLD_LINKER)
   add_link_options(-fuse-ld=mold)
@@ -17,9 +20,6 @@ if(MOLD_LINKER)
 else()
   message(STATUS "mold linker not found, using default linker")
 endif()
-
-project(TORCHNPU CXX C)
-add_compile_options(-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=)
 
 set(LINUX TRUE)
 set(CMAKE_INSTALL_MESSAGE NEVER)
