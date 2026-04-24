@@ -61,7 +61,7 @@ class TimingCallback(TrainerCallback):
             total_time = sum(valid_steps)
            
             print(f"\n{'='*60}")
-            print("Step time consumption statistics (excluding the first 10 steps)")
+            print("Step time consumption statistics (keeping only the last 100 steps)")
             print(f"[{self.mod}] total step:{len(valid_steps)}"
                   f" total steps time:{total_time:.2f}ms,"
                   f" avg step time:{avg_time:.3f}ms")
