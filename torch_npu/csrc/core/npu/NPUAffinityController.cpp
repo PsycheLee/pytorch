@@ -106,14 +106,15 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdRange> &ranges)
     if (std::regex_search(inputStr, match_for_force, pattern_for_force)) {
         int force_val = std::stoi(match_for_force[1].str());
         if (force_val != 0 && force_val != 1) {
-            ASCEND_LOGW("force value must be 0 or 1, got: %d", force_val);
+            ASCEND_LOGE("force value must be 0 or 1, got: %d", force_val);
+        } else {
+            force_bind = (force_val != 0);
         }
-        force_bind = (force_val != 0);
     } else {
         std::regex pattern_for_force_check("force:([^,]+)");
         std::smatch match_for_force_check;
         if (std::regex_search(inputStr, match_for_force_check, pattern_for_force_check)) {
-            ASCEND_LOGW("force value must be 0 or 1, got: %s", match_for_force_check[1].str().c_str());
+            ASCEND_LOGE("force value must be 0 or 1, got: %s", match_for_force_check[1].str().c_str());
         }
     }
 
