@@ -8,7 +8,6 @@ import logging
 from typing import Dict, List, Optional
 
 import torch
-import torch_npu
 from datasets import Dataset, load_dataset
 
 from transformers import (

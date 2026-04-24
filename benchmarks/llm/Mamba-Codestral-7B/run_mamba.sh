@@ -8,8 +8,8 @@ rm -rf ./cache/*
 mkdir -p ./cache logs
 
 python train_mamba2.py \
-  --model_path "pathto/Mamba-Codestral-7B-v0.1" \
-  --data_file "./c4_demo.jsonl" \
+  --model_path $MODEL_PATH \
+  --data_file $DATA_PATH \
   --output_dir "./mamba_codestral_lora" \
   --epochs 3 \
   --batch_size 1 \
@@ -20,9 +20,4 @@ python train_mamba2.py \
   --lora_alpha 32 \
   --lora_dropout 0.1 \
   --max_steps 200 \
-  --enable_compile \
-  --enable_profiler \
-  --profiler_start_step 5 \
-  --profiler_end_step 7 \
-  --npu-backend "mlir" \
   > logs/train_mamba2.log 2>&1

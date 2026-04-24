@@ -15,19 +15,23 @@
   - [4.3 采集profile文件（可选）](#43-采集profile文件可选)
 ---
 
-## 1. 模型权重
-
-- Hugging Face 模型地址：**gpt-oss-20B**  
-  https://huggingface.co/openai/gpt-oss-20b
-
-可在链接页面中 `Files and versions` 一栏直接下载。
-
-### 环境提示
+### 环境配置
 
 本项目依赖已整理到 `requirements.txt`，可直接安装：
 
 ```bash
 pip install -r ../utils/requirements.txt
+```
+
+## 1. 模型权重
+
+- Hugging Face 模型地址：**gpt-oss-20B**  
+  https://huggingface.co/openai/gpt-oss-20b
+
+- 可使用如下的自定义脚本下载
+
+```bash
+python ../utils/download_hf.py --model openai/gpt-oss-20b --save_path ./gpt-oss-20b
 ```
 
 ## 2. 数据获取
@@ -50,7 +54,7 @@ https://github.com/hiyouga/LlamaFactory/blob/main/data/c4_demo.jsonl
 
 ## 4. 模型训练
 
-训练脚本：`run_gpt-oss.sh`
+训练脚本：`run_gpt-oss.sh`，脚本支持在 GPU 和 NPU 训练
 
 开始训练前，请修改脚本中的路径参数：
 
@@ -65,11 +69,27 @@ bash run_gpt-oss.sh
 
 ### 4.2 启用 `torch.compile`（可选）
 
-脚本已支持 `--enable_compile` 这样的开关，开启方式为：
+可通过添加 `--enable_compile` 选项运行图模式
+当在 GPU 上训练时，默认后端使用triton；当在 NPU 上训练时，可进一步指定后端为 mlir 或 dvm，默认使用 mlir。
 
+**默认后端（mlir，可不写 --npu-backend）：**
 ```bash
 bash run_gpt-oss.sh \
   --enable_compile
+```
+
+**显式指定后端为 mlir：**
+```bash
+bash run_gpt-oss.sh \
+  --enable_compile \
+  --npu-backend mlir
+```
+
+**切换后端为 dvm：：**
+```bash
+bash run_gpt-oss.sh \
+  --enable_compile \
+  --npu-backend dvm
 ```
 
 ### 4.3 采集profile文件（可选）

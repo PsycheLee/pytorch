@@ -90,10 +90,7 @@ def main():
     patch_remove_ops_from_generate_list(["aten.permute"])
     seed = 2
     torch.manual_seed(seed)
-    torch.npu.manual_seed(seed)
-    s = torch_npu.npu.get_rng_state()
 
-    torch_npu.npu.set_rng_state(s)
     setup_environment()
     print("Environment setup complete")
     
@@ -114,7 +111,6 @@ def main():
         args.model_path,
         torch_dtype=torch.bfloat16,  # Use bfloat16 precision
         trust_remote_code=True,
-        # device_map="auto",
         use_cache=False,  # Disable cache to save memory
     )
     
