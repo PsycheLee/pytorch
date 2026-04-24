@@ -129,3 +129,4 @@ index dd1e79f..caf52f9 100644
          with self.assertRaisesRegex(RuntimeError, "Expected error"):
              then_fut.wait()
  
+# ci test
