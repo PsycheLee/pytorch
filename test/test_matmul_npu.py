@@ -191,6 +191,7 @@ class TestMatmulCuda(InductorTestCase):
         torch.backends.cuda.matmul.allow_fp16_accumulation = orig_fp16_accumulate
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @dtypes(torch.cfloat, torch.cdouble)
     @parametrize("backend", ["cublas", "cublaslt"])
     def test_mm_with_mH_args(self, dtype, backend):
@@ -213,6 +214,7 @@ class TestMatmulCuda(InductorTestCase):
             self.assertEqual(torch.corrcoef(x), ref_corrcoef)
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=1e-4, rtol=1e-4),
                         torch.bfloat16: xtol(atol=1e-4, rtol=1e-4),
@@ -228,6 +230,7 @@ class TestMatmulCuda(InductorTestCase):
             self.cublas_addmm(size, dtype, False)
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=2e-3, rtol=2e-3),
                         torch.bfloat16: xtol(atol=2e-3, rtol=2e-3)})
@@ -240,6 +243,7 @@ class TestMatmulCuda(InductorTestCase):
 
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=1e-4, rtol=1e-4),
                         torch.bfloat16: xtol(atol=1e-4, rtol=1e-4),
@@ -278,6 +282,7 @@ class TestMatmulCuda(InductorTestCase):
             torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = orig_precision
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=1e-4, rtol=1e-4),
                         torch.bfloat16: xtol(atol=1e-4, rtol=1e-4)})
@@ -766,6 +771,7 @@ class TestMatmulCuda(InductorTestCase):
             self.assertTrue(uses_ck(collect_kernel_names()))
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @parametrize("input_dtype", [torch.float32, torch.float16, torch.bfloat16])
     @parametrize("M", [1, 32, 64])
     @parametrize("N", [1, 32, 64])
@@ -831,6 +837,7 @@ class TestMatmulCuda(InductorTestCase):
 
 
     @onlyCUDA
+    @unittest.skip("cublas is not supported")
     @parametrize("input_dtype", [torch.float32, torch.float16, torch.bfloat16])
     @parametrize("M", [1, 32, 64])
     @parametrize("N", [1, 64])
