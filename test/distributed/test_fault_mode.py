@@ -81,11 +81,6 @@ class TestMode(TestCase):
         path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_diff_dtype.py')
         process = subprocess.Popen(["torchrun", "--master_port=8080", "--nproc-per-node=2", f"{path}"], shell=False, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, text=True, errors='ignore')
-        # try:
-        #     stdout_msg, stderr_msg = process.communicate(timeout=15)
-        # except subprocess.TimeoutExpired:
-        #     process.kill()
-        #     stdout_msg, stderr_msg = process.communicate()
         message = process.stderr.read()
         process.stderr.close()
         process.stdout.close()
