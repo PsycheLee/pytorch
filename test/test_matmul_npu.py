@@ -65,6 +65,7 @@ from torch._inductor.test_case import TestCase as InductorTestCase
 SM53OrLater = True
 SM89OrLater = True
 SM90OrLater = True
+SM100OrLater = True
 _IS_SM8X = True
 
 # Protects against includes accidentally setting the default dtype
