@@ -354,10 +354,6 @@ void NPUGraph::reset()
     if (has_graph_exec_) {
         // notifyCaptureDestroy may throw. How should we handle this?
         c10_npu::NPUCachingAllocator::releasePool(capture_dev_, mempool_id_);
-        // Release host allocator's private pool. Note: this only runs if has_graph_exec_ is true,
-        // matching the CUDA behavior in CUDAGraph.cpp. If capture_begin() succeeded but capture_end()
-        // did not complete (e.g., exception during capture), the host private pool will leak until
-        // process exit. Fixing this requires tracking a separate "capture_ended_" state.
         at::getHostAllocator(at::kPrivateUse1)->release_pool(mempool_id_);
         if (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
             NPU_CHECK_WARN(c10_npu::acl::AclmdlRIDestroy(model_ri_));
