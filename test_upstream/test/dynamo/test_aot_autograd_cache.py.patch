@@ -1,0 +1,6 @@
+diff --git a/test/dynamo/test_aot_autograd_cache.py b/test/dynamo/test_aot_autograd_cache.py
+index 40b8b1a5b6c7102c5f1cb7f8b8f629adc35cfa8f..01f20cf2c7ab11c2a23647ca95ee608b72257a92 100644
+--- a/test/dynamo/test_aot_autograd_cache.py
++++ b/test/dynamo/test_aot_autograd_cache.py
+@@ -10,0 +11 @@ import torch
++import torch._inductor.codegen.cpu_device_op_overrides  # noqa: F401
