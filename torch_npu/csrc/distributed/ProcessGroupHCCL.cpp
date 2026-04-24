@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <functional>
 #include <cstdlib>
 #include <linux/limits.h>
@@ -6642,6 +6643,17 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
 {
     check_npu_single_tensor(outputTensor);
     check_npu_single_tensor(inputTensor);
+    {
+        std::ostringstream oss;
+        oss << "[DEBUG][alltoall_base] inputSplitSizes (function param): [";
+        for (size_t i = 0; i < inputSplitSizes.size(); i++) {
+            if (i > 0) oss << ", ";
+            oss << inputSplitSizes[i];
+        }
+        oss << "], inputRowSize will be: "
+            << (inputTensor.size(0) != 0 ? inputTensor.numel() / inputTensor.size(0) : 1);
+        TORCH_NPU_WARN(oss.str());
+    }
     int ranks = getSize();
     TORCH_CHECK(ranks > 0, "Invalid rank count within current process group", ranks, DIST_ERROR(ErrCode::PARAM));
     std::vector<at::Tensor> inputTensors = {inputTensor};
@@ -6769,6 +6781,16 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                 inputSpl.push_back(inputSpl[i - 1] + inputCounts[i - 1]);
             }
         }
+        {
+            std::ostringstream oss;
+            oss << "[DEBUG][alltoall_base] inputCounts built from inputSplitSizes * inputRowSize(" << inputRowSize << "): [";
+            for (size_t i = 0; i < inputCounts.size(); i++) {
+                if (i > 0) oss << ", ";
+                oss << inputCounts[i];
+            }
+            oss << "]";
+            TORCH_NPU_WARN(oss.str());
+        }
         check_npu_tensors_different_devices(inputTensors);
         check_npu_tensors_different_devices(outputTensors);
         return collective(
@@ -6776,6 +6798,16 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
             outputTensors_,
             [&](at::Tensor& input, at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream, std::shared_ptr<bool> is_dispatched) {
                 RECORD_FUNCTION("HcclAlltoAllV", std::vector<c10::IValue>({input}));
+                {
+                    std::ostringstream oss;
+                    oss << "[DEBUG][alltoall_base] Before hcclAlltoAllV, inputCounts: [";
+                    for (size_t idx = 0; idx < inputCounts.size(); idx++) {
+                        if (idx > 0) oss << ", ";
+                        oss << inputCounts[idx];
+                    }
+                    oss << "]";
+                    TORCH_NPU_WARN(oss.str());
+                }
                 auto inputDataPtr = input.data_ptr();
                 auto outputDataPtr = output.data_ptr();
                 auto inputhcclDataType = getHcclDataType(input.scalar_type());
@@ -6909,6 +6941,17 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
             }
         }
 
+        {
+            std::ostringstream oss;
+            oss << "[DEBUG][alltoall] input_split_sizes (from input_tensors[i].numel()): [";
+            for (size_t i = 0; i < input_split_sizes.size(); i++) {
+                if (i > 0) oss << ", ";
+                oss << input_split_sizes[i];
+            }
+            oss << "]";
+            TORCH_NPU_WARN(oss.str());
+        }
+
         std::vector<at::Tensor> in_tensors = {at::cat(input_tensors_flattened, 0)};
         std::vector<at::Tensor> out_tensors = {at::cat(output_tensors_flattened, 0)};
 
@@ -6945,6 +6988,16 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
         for (int i = 1; i < inputsize; i++) {
             input_counts.push_back(static_cast<uint64_t>(input_split_sizes[i]));
             input_spl.push_back(input_spl[i - 1] + static_cast<uint64_t>(input_split_sizes[i - 1]));
+        }
+        {
+            std::ostringstream oss;
+            oss << "[DEBUG][alltoall] input_counts built from input_split_sizes(numel of input_tensors): [";
+            for (size_t i = 0; i < input_counts.size(); i++) {
+                if (i > 0) oss << ", ";
+                oss << input_counts[i];
+            }
+            oss << "]";
+            TORCH_NPU_WARN(oss.str());
         }
     }
 
@@ -7016,6 +7069,16 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
             } else {
                 // Default Mode: use hcclAlltoAllV with flattened tensors
                 RECORD_FUNCTION("HcclAlltoAllV", std::vector<c10::IValue>({input}));
+                {
+                    std::ostringstream oss;
+                    oss << "[DEBUG][alltoall] Before hcclAlltoAllV, input_counts: [";
+                    for (size_t idx = 0; idx < input_counts.size(); idx++) {
+                        if (idx > 0) oss << ", ";
+                        oss << input_counts[idx];
+                    }
+                    oss << "]";
+                    TORCH_NPU_WARN(oss.str());
+                }
                 auto inputDataPtr = input.data_ptr();
                 auto outputDataPtr = output.data_ptr();
                 auto inputhcclDataType = getHcclDataType(input.scalar_type());
