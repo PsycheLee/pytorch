@@ -21,6 +21,7 @@
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 #include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
+#include "torch_npu/csrc/core/npu/NPUStreamUtils.h"
 #include "torch_npu/csrc/core/npu/NPURecovery.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "NPUBlockHandle.h"
@@ -3363,6 +3364,7 @@ public:
 
     void recordStream(const c10::DataPtr &ptr, c10_npu::NPUStream stream) override
     {
+        c10_npu::detail::checkNotExternalStream(stream, "NPUCachingAllocator::recordStream");
         // Empty tensor's storage().data() might be a null ptr. As there is no
         // blocks associated with those tensors, it is fine to do nothing here.
         if (!ptr.get()) {
@@ -3550,6 +3552,7 @@ public:
         int device = 0;
         NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
         LazySetDevice(device);
+        c10_npu::detail::checkCurrentStreamNotExternal(device, "NPUCachingAllocator::allocate");
         void *devPtr = nullptr;
         void (*deleteFunc)(void *) = &local_raw_delete;
 
@@ -3579,6 +3582,7 @@ public:
         }
         int device = 0;
         NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+        c10_npu::detail::checkCurrentStreamNotExternal(device, "NPUCachingAllocator::allocate_with_aligned");
         void *realPtr = nullptr;
         void (*deleteFunc)(void *) = &local_raw_delete;
 
@@ -3645,6 +3649,7 @@ public:
         }
         int device = 0;
         NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+        c10_npu::detail::checkCurrentStreamNotExternal(device, "NPUCachingAllocator::raw_alloc");
         void *r = nullptr;
         malloc(&r, device, nbytes, c10_npu::getCurrentNPUStreamNoWait(device));
         return r;
@@ -3657,6 +3662,10 @@ public:
         }
         int device;
         NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+        TORCH_CHECK(!c10_npu::detail::isExternalStream(stream, device),
+            "External NPU stream is not supported in NPUCachingAllocator::raw_alloc_with_stream. "
+            "Allocator-managed memory currently requires a torch_npu-managed stream.",
+            PTA_ERROR(ErrCode::NOT_SUPPORT));
         void *r = nullptr;
         malloc(&r, device, nbytes, stream);
         return r;

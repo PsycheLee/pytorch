@@ -1,6 +1,7 @@
 #include "torch_npu/csrc/core/npu/NPUGraph.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/NPUStreamUtils.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "third_party/acl/inc/acl/error_codes/rt_error_codes.h"
@@ -48,11 +49,13 @@ MempoolId_t graph_pool_handle()
 
 void graph_task_group_begin(c10_npu::NPUStream stream)
 {
+    c10_npu::detail::checkNotExternalStream(stream, "graph_task_group_begin");
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskGrpBegin(stream));
 }
 
 NPUTaskGroupHandle graph_task_group_end(c10_npu::NPUStream stream)
 {
+    c10_npu::detail::checkNotExternalStream(stream, "graph_task_group_end");
     aclrtTaskGrp group;
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskGrpEnd(stream, &group));
     NPUTaskGroupHandle handle;
@@ -171,6 +174,7 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
                 "To capture a new graph, create a new instance.");
 
     auto stream = c10_npu::getCurrentNPUStream();
+    c10_npu::detail::checkNotExternalStream(stream, "NPUGraph::capture_begin");
 
     TORCH_CHECK(stream != c10_npu::getDefaultNPUStream(),
                 "NPU graphs must be captured on a non-default stream. "

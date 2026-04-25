@@ -9,6 +9,7 @@
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/NPUStreamUtils.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
 #include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 
@@ -22,6 +23,10 @@ namespace native {
 
 at::Tensor allocate_workspace(uint64_t workspace_size, aclrtStream stream)
 {
+    TORCH_CHECK(!c10_npu::detail::isExternalStream(stream),
+        "External NPU stream is not supported in allocate_workspace. "
+        "Workspace allocation currently requires a torch_npu-managed stream.",
+        PTA_ERROR(ErrCode::NOT_SUPPORT));
     return at_npu::native::OpPreparation::unsafe_empty_workspace(workspace_size, stream);
 }
 
@@ -591,6 +596,10 @@ void init()
 
 c10::DataPtr malloc_with_stream(size_t size, aclrtStream stream)
 {
+    TORCH_CHECK(!c10_npu::detail::isExternalStream(stream),
+        "External NPU stream is not supported in NPUWorkspaceAllocator::malloc_with_stream. "
+        "Workspace allocation currently requires a torch_npu-managed stream.",
+        PTA_ERROR(ErrCode::NOT_SUPPORT));
     return workspace_allocator.allocate_with_stream(size, stream);
 }
 
