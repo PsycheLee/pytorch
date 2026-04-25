@@ -4024,44 +4024,44 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
         tensors_tmp,
         [&](at::Tensor& input, at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream, std::shared_ptr<bool> is_dispatched) {
             RECORD_FUNCTION("HcclBatchSendRecv", std::vector<c10::IValue>({input}));
-			auto itemNum = static_cast<uint32_t>(op_type.size());
-			std::vector<void *> tensor_ptr_list;
-			std::vector<uint64_t> numel_list;
-			std::vector<HcclDataType> type_list;
-			for (size_t i = 0; i < op_type.size(); ++i) {
-			    tensor_ptr_list.push_back(tensors[i].data_ptr());
-			    numel_list.push_back(getNumelForHCCL(tensors[i]));
-			    type_list.push_back(getHcclDataType(tensors[i].scalar_type()));
-			}
-			auto hccl_call = [tensor_ptr_list, numel_list, type_list, remote_rank_list, op_type, itemNum, comm, stream, is_dispatched]() -> int {
-			    HcclSendRecvItem sendRecvInfo[itemNum];
-			    HcclSendRecvType currType;
-			    for (size_t i = 0; i < op_type.size(); ++i) {
-			        if (op_type[i] == "isend") {
-			            currType = HcclSendRecvType::HCCL_SEND;
-			        } else if (op_type[i] == "irecv") {
-			            currType = HcclSendRecvType::HCCL_RECV;
-			        } else {
-			            currType = HcclSendRecvType::HCCL_SEND_RECV_RESERVED;
-			        }
-			        sendRecvInfo[i] = HcclSendRecvItem{currType,
-			                                           tensor_ptr_list[i],
-			                                           numel_list[i],
-			                                           type_list[i],
-			                                           remote_rank_list[i]
-			                                           };
-			    }
+            auto itemNum = static_cast<uint32_t>(op_type.size());
+            std::vector<void *> tensor_ptr_list;
+            std::vector<uint64_t> numel_list;
+            std::vector<HcclDataType> type_list;
+            for (size_t i = 0; i < op_type.size(); ++i) {
+                tensor_ptr_list.push_back(tensors[i].data_ptr());
+                numel_list.push_back(getNumelForHCCL(tensors[i]));
+                type_list.push_back(getHcclDataType(tensors[i].scalar_type()));
+            }
+            auto hccl_call = [tensor_ptr_list, numel_list, type_list, remote_rank_list, op_type, itemNum, comm, stream, is_dispatched]() -> int {
+                HcclSendRecvItem sendRecvInfo[itemNum];
+                HcclSendRecvType currType;
+                for (size_t i = 0; i < op_type.size(); ++i) {
+                    if (op_type[i] == "isend") {
+                        currType = HcclSendRecvType::HCCL_SEND;
+                    } else if (op_type[i] == "irecv") {
+                        currType = HcclSendRecvType::HCCL_RECV;
+                    } else {
+                        currType = HcclSendRecvType::HCCL_SEND_RECV_RESERVED;
+                    }
+                    sendRecvInfo[i] = HcclSendRecvItem{currType,
+                                                       tensor_ptr_list[i],
+                                                       numel_list[i],
+                                                       type_list[i],
+                                                       remote_rank_list[i]
+                                                       };
+                }
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclBatchSendRecv", sendRecvInfo[0].count, sendRecvInfo[0].dataType, comm, stream.id(), -1, -1),
                     stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
-			    auto hccl_result = hcclBatchIsendIrecv(sendRecvInfo, itemNum, comm, stream.stream(false));
+                auto hccl_result = hcclBatchIsendIrecv(sendRecvInfo, itemNum, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
-			};
+            };
             at_npu::native::OpCommand::RunOpApiV3("HcclBatchSendRecv", hccl_call, false, &stream);
             return HCCL_SUCCESS;
         },
-        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {
             // No need to detect recv.
             if (c10_npu::model_state().get_model_mode() == c10_npu::ModelMode::L_TRAIN
                 && c10_npu::option::OptionsManager::GetSilenceCheckFlag() != c10_npu::option::CHECK_CLOSE) {
@@ -4069,6 +4069,30 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
                     if (op_type[i] != "irecv") {
                         c10_npu::NPUStreamGuard guard(hcclStreams[0]);
                         silenceCheck(tensors[i], c10d::OpType::SEND);
+                    }
+                }
+            }
+            // collective() only records tensors_tmp={tensors[0]} via its input loop.
+            // tensors[1..n] also participate in HCCL DMA but are invisible to the
+            // allocator — record them here to prevent use-after-free across streams.
+            auto mode = c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse();
+            for (size_t i = 1; i < tensors.size(); ++i) {
+                if (mode == c10_npu::option::AVOID_RECORD_STREAM) {
+                    work->stashed_for_allocator_safety_.push_back(tensors[i]);
+                } else {
+                    c10_npu::NPUCachingAllocator::recordStream(
+                        tensors[i].storage().data_ptr(), hcclStreams[0]);
+                    if (mode == c10_npu::option::ERASE_RECORD_STREAM ||
+                        mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
+                        work->recorded_inputs_.push_back(
+                            std::make_pair(tensors[i].storage().getWeakStorageImpl(), hcclStreams[0]));
+                        if (mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
+                            auto block_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(
+                                tensors[i].storage().data_ptr());
+                            work->recorded_block_ptr_for_inputs_.push_back(block_ptr);
+                            c10_npu::NPUCachingAllocator::recordHcclWorkForBlock(
+                                block_ptr, static_cast<void*>(work.get()));
+                        }
                     }
                 }
             }
