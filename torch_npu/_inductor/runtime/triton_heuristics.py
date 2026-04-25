@@ -51,13 +51,14 @@ from torch._inductor.runtime.triton_heuristics import (
     config_to_dict,
     config_from_dict,
     FixedGrid,
-    PrecomputedGrid
+    PrecomputedGrid,
+    SequentialComboKernelGrid,
+    ComboKernelGrid
 )
 # used for wrapper codegen, do not remove this
 from torch._inductor.runtime.triton_heuristics import ( # noqa: F401
     fixed_config,
     user_autotune,
-    foreach,
     template
 )
 
@@ -1426,6 +1427,23 @@ def persistent_reduction(
         heuristic_type=HeuristicType.PERSISTENT_REDUCTION,
     )
 
+def foreach(size_hints, triton_meta, num_warps, filename=None, inductor_meta=None):
+    """
+    Compile a triton foreach kernel
+    """
+    inductor_meta = {} if inductor_meta is None else inductor_meta
+    triton_config_with_settings = functools.partial(
+        triton_config_npu_index,
+        triton_meta=triton_meta
+    )
+    return cached_autotune(
+        size_hints,
+        triton_config_with_settings(size_hints, inductor_meta=inductor_meta),
+        triton_meta=triton_meta,
+        inductor_meta=inductor_meta,
+        heuristic_type=HeuristicType.TEMPLATE,
+        filename=filename,
+    )
 
 def benchmark_all_configs(self, *args, **kwargs):
     with dynamo_timed("benchmark_all_configs"):
