@@ -29,6 +29,16 @@ from .utils import (
 )
 
 
+# Pre-load standard device op overrides (cpu, cuda, xpu, mps) before registering NPU.
+# Without this, device_op_overrides_dict becomes non-empty after our registration,
+# causing get_device_op_overrides() to skip its lazy import of CPU/CUDA/XPU overrides,
+# which leads to KeyError when fallback code paths request those devices.
+from torch._inductor.codegen.common import device_op_overrides_dict as _doo_dict
+if not _doo_dict:
+    from torch._inductor.codegen import cpu_device_op_overrides, mps_device_op_overrides  # noqa: F401
+    from torch._inductor.codegen.cuda import device_op_overrides as _cuda_doo  # noqa: F401
+    from torch._inductor.codegen.xpu import device_op_overrides as _xpu_doo  # noqa: F401
+
 # Register device op overrides for NPU
 register_device_op_overrides("npu", NPUDeviceOpOverrides())
 
