@@ -97,6 +97,11 @@ class _npugraph_trees:
 
 npugraph_trees = _npugraph_trees()
 
+# NPU_INDUCTOR_FALLBACK_ALL=1 forces ops entering the NPU inductor lowering
+# path to register fallback lowerings, so optimized/fused lowerings are not
+# used. User-defined Triton kernel wrappers are still allowed to keep
+# handwritten kernels runnable.
+enable_full_lowering_fallback = os.environ.get("NPU_INDUCTOR_FALLBACK_LIST", "")
 traced_fx_graph_cache = os.environ.get("INDUCTOR_ASCEND_FX_GRAPH_CACHE", None)
 check_accuracy = os.environ.get("INDUCTOR_ASCEND_CHECK_ACCURACY", False)
 auto_fallback = os.environ.get("INDUCTOR_ASCEND_AUTO_FALLBACK", True)
@@ -167,7 +172,7 @@ if Ascend910B1 <= get_soc_version() < Ascend310B1 or get_soc_version() >= Ascend
 
 use_store_in_cat = os.environ.get("USE_STORE_IN_CAT", False)
 max_cat_size_in_per_kernel = 4 * 1024
-max_cat_count_in_per_kernel = 10
+max_cat_count_in_per_kernel = None
 inductor_indirect_memory_mode = None
 if is_ascend950:
     # A5 INDUCTOR_INDIRECT_MEMORY_MODE: fallback, simt_template, simt_only, simd_simt_mix

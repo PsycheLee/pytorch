@@ -521,7 +521,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 exc = e
         if len(compile_results) == 0:
             raise NoTritonConfigsError(
-                f"No valid triton configs. {type(compile_exc_results[0]).__name__}: {compile_exc_results[0]} \nStack trace:{compile_exc_stack_results[0]}"
+                f"No valid triton configs. {type(exc).__name__}: {exc} \nStack trace:{exc_stack}"
             )
         log.info(f"kernel: {self.get_fn_name()} compile cost time: {time.perf_counter() - compile_start_time}s")
         self.compile_results = compile_results
@@ -590,6 +590,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             "debug": compile_meta["debug"],
             "multibuffer": cfg_kwargs.get('multibuffer', False),
             "compile_mode": compile_meta['compile_mode'],
+            "enable_vf_fusion": cfg_kwargs.get('enable_vf_fusion', False),
         }
         # pure simt stack overflow check
         if compile_meta['compile_mode'] == NPUKernelType.SIMT_ONLY.compile_mode():
@@ -695,7 +696,14 @@ class NPUCachingAutotuner(CachingAutotuner):
             "triton_meta": self.triton_meta,
             "def_args": input_launcher.def_args,
             "call_args": input_launcher.call_args,
+            "mix_mode": input_launcher.bin.metadata.mix_mode,
+            "parallel_mode": input_launcher.bin.metadata.parallel_mode,
+            "force_simt_only": input_launcher.bin.metadata.force_simt_only
         }
+        enable_simt = ("simt" in params["parallel_mode"]) or params["force_simt_only"]
+        if npu_config.is_ascend950 and enable_simt:
+            params["shared_mem_dynamic_size"] = input_launcher.bin.metadata.shared_mem_dynamic_size
+
         from torch._inductor.codecache import CudaKernelParamCache
 
         bin_type = "npubin"
@@ -750,9 +758,31 @@ class NPUCachingAutotuner(CachingAutotuner):
                     continue
                 compile_results.append(compiled_kernel)
 
+        # first try but return no valid configs
+        # so we try tuning more options
+        if len(compile_results) == 0:
+            # set up new configs
+            for i in range(len(self.configs)):
+                # in future, adjust more options
+                self.configs[i].kwargs["enable_vf_fusion"] = True
+            # start compilation tasks
+            tasks = []
+            for i, c in enumerate(self.configs):
+                task_handler = compile_thread_pool.submit(worker, i, c)
+                tasks.append(task_handler)
+            # collect compiled results
+            with DeviceGuard(device_interface, self.triton_meta["device"]):
+                # need to initialize context
+                device_interface.synchronize(device_interface.current_device())
+                for future in as_completed(tasks):
+                    compiled_kernel = future.result()
+                    if compiled_kernel is None:
+                        continue
+                    compile_results.append(compiled_kernel)
+
         if len(compile_results) == 0:
             raise NoTritonConfigsError(
-                f"No valid triton configs. {type(compile_exc_results[0]).__name__}: {compile_exc_results[0]} \nStack trace:{compile_exc_stack_results[0]}"
+                f"No valid triton configs for kernel {self.get_fn_name()}. {type(compile_exc_results[0]).__name__}: {compile_exc_results[0]} \nStack trace:{compile_exc_stack_results[0]}"
             )
         self.compile_results = compile_results
         self.configs = None
@@ -932,7 +962,6 @@ class NPUCachingAutotuner(CachingAutotuner):
                     rel_diff.masked_fill_(matches, 0)
                     log.warning(f"CHECK ACCURACY FAILED! Greatest Relative Difference: {rel_diff.max().item()}, "
                                 f"Kernel Name: {kernel_name}, Dump Path: {dump_path}")
-                    actual.copy_(expected)
                 del matches
         for arg in fx_args:
             del arg
@@ -946,6 +975,11 @@ class NPUCachingAutotuner(CachingAutotuner):
         kernel_name = self.get_fn_name()
         log.info(f"Try to run debug mode for kernel {kernel_name}.")
         if npu_config.dump_fx_graph:
+            if config.triton.cudagraphs:
+                raise RuntimeError(
+                    "Accuracy checking tool (INDUCTOR_ASCEND_CHECK_ACCURACY=1) is not compatible with aclgraph.\n"
+ 	                 "Please set torch._inductor.config.triton.cudagraphs = False before using accuracy checking tool."
+                )
             _ = self.data_dump(*args)
 
         if npu_config.check_accuracy:
@@ -958,26 +992,21 @@ class NPUCachingAutotuner(CachingAutotuner):
     def run(
         self, *args, stream, benchmark_run=False, **kwargs
     ):  # type:ignore[override]
-        xnumel_names = ['x0_numel', 'xnumel', 'r0_numel', 'y0_numel', 'rnumel', 'n_elements']
-        xnumel_val = None
-        for name in xnumel_names:
-            if name in kwargs:
-                xnumel_val = kwargs[name]
+        xnumel_names = {'x0_numel', 'xnumel', 'r0_numel', 'y0_numel', 'rnumel', 'n_elements'}
+        
+        # 1. 优先检查 kwargs（最快路径）
+        # 2. 只有当 kwargs 里没找到 numel 相关参数时，才检查 args
+        for name, val in kwargs.items():
+            if name in xnumel_names:
+                # 只有当明确的 numel 为 0 时才拦截
+                # 这里的 val 通常是 int，如果是 0-d Tensor，直接比较也会返回 True
+                if val == 0:
+                    return
                 break
-
-        if xnumel_val is None:
+        else:
             for arg in args:
-                # 检查是否为值为 0 的标量 (int, float, 或 0-d Tensor)
-                try:
-                    val = arg.item() if hasattr(arg, 'item') else int(arg)
-                    # 关键：我们只拦截那些明确标识为 0 的标量
-                    # 如果发现任何一个 numel 参数为 0，基本可以确定该 kernel 不应启动
-                    if not isinstance(arg, (bool, torch.Tensor)) and val == 0:
-                         return
-                    if hasattr(arg, 'item') and arg.ndim == 0 and val == 0:
-                         return
-                except:
-                    continue
+                if isinstance(arg, (int, float)) and arg == 0:
+                    return
 
         if self.triton_interpret:
             args, grid = self._interpret_args_grid(args, self.configs[0])
