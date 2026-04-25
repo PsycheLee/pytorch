@@ -85,11 +85,73 @@ at::Generator createNPUGenerator(c10::DeviceIndex device_index)
 } // namespace detail
 
 /**
+ * Allocate device tensors that hold graph-local seed and offset.
+ */
+void NPUGeneratorCaptureState::initialize()
+{
+    if (seed_extragraph_.defined()) {
+        return;
+    }
+
+    auto options = at::TensorOptions().device(at::kPrivateUse1).dtype(at::kLong);
+    seed_extragraph_ = at::empty({1}, options);
+    offset_extragraph_ = at::empty({1}, options);
+}
+
+void NPUGeneratorCaptureState::setup_for_capture(
+    uint64_t seed,
+    bool secondary_stream_capture_state)
+{
+    initialize();
+    secondary_stream_capture_state_ = secondary_stream_capture_state;
+    offset_intragraph_ = 0;
+    seed_extragraph_.fill_(int64_t(seed));
+    offset_extragraph_.fill_(int64_t(0));
+}
+
+void NPUGeneratorCaptureState::increase(uint64_t increment)
+{
+    TORCH_INTERNAL_ASSERT(
+        offset_intragraph_ % 4 == 0, "RNG offset must be a multiple of 4.");
+    TORCH_INTERNAL_ASSERT(
+        offset_intragraph_ <= std::numeric_limits<uint32_t>::max() - increment,
+        "Increment causes overflow in the offset value.");
+    offset_intragraph_ += increment;
+}
+
+uint64_t NPUGeneratorCaptureState::finalize()
+{
+    uint64_t result = offset_intragraph_;
+    offset_intragraph_ = 0;
+    secondary_stream_capture_state_ = false;
+    return result;
+}
+
+void NPUGeneratorCaptureState::setup_for_replay(
+    uint64_t seed,
+    uint64_t philox_offset)
+{
+    initialize();
+    seed_extragraph_.fill_(int64_t(seed));
+    offset_extragraph_.fill_(int64_t(philox_offset));
+}
+
+/**
  * Creates a clone of this NPU Generator State.
  */
 c10::intrusive_ptr<NPUGeneratorState> NPUGeneratorState::clone()
 {
-    return c10::make_intrusive<NPUGeneratorState>(seed_, philox_offset_per_thread_, offset_intragraph_);
+    return c10::make_intrusive<NPUGeneratorState>(seed_, philox_offset_per_thread_);
+}
+
+NPUGeneratorCaptureState* NPUGeneratorState::get_capture_state(c10_npu::CaptureId_t capture_id)
+{
+    std::lock_guard<std::mutex> lock(capture_states_mutex_);
+    auto it = capture_states_.find(capture_id);
+    if (it != capture_states_.end()) {
+        return it->second.get();
+    }
+    return nullptr;
 }
 
 /**
@@ -97,32 +159,18 @@ c10::intrusive_ptr<NPUGeneratorState> NPUGeneratorState::clone()
  */
 void NPUGeneratorState::increase(uint64_t increment)
 {
-    // Rounds increment up to the nearest multiple of 4 to meet alignment
-    // requirements.
-    // see Note [Why enforce RNG offset % 4 == 0?]
     increment = ((increment + 3) / 4) * 4;
-    // Handling different behaviors based on whether capturing is active.
-    if (c10_npu::currentStreamCaptureStatus() != c10_npu::CaptureStatus::None) {
-        // Ensures that the state is actually capturing.
+
+    auto capture_id = c10_npu::currentStreamCaptureId();
+    if (capture_id.has_value()) {
+        auto* capture_state = get_capture_state(capture_id.value());
         TORCH_CHECK(
-            capturing_,
-            "Attempt to increase offset for a NPU generator not in capture mode.");
-        // Ensures the offset is a multiple of 4
-        // see Note [Why enforce RNG offset % 4 == 0?]
-        TORCH_INTERNAL_ASSERT(
-            offset_intragraph_ % 4 == 0, "RNG offset must be a multiple of 4.");
-        // Ensures the increment does not cause overflow.
-        TORCH_INTERNAL_ASSERT(
-            offset_intragraph_ <= std::numeric_limits<uint32_t>::max() - increment,
-            "Increment causes overflow in the offset value.");
-        offset_intragraph_ += increment;
+            capture_state != nullptr,
+            "RNG op during graph capture but generator is not registered with "
+            "the capturing graph. Call graph.register_generator_state() before "
+            "capture_begin().");
+        capture_state->increase(increment);
     } else {
-        // Checks that the increment is expected outside graph capturing.
-        TORCH_CHECK(
-            !capturing_,
-            "Offset increment outside graph capture encountered unexpectedly.");
-        // Ensures the offset is a multiple of 4
-        // see Note [Why enforce RNG offset % 4 == 0?]
         TORCH_INTERNAL_ASSERT(
             philox_offset_per_thread_ % 4 == 0,
             "RNG offset must be a multiple of 4.");
@@ -130,87 +178,52 @@ void NPUGeneratorState::increase(uint64_t increment)
     }
 }
 
-/**
- * Registers this state to a NPU graph to manage within the graph.
- */
-void NPUGeneratorState::register_graph(c10_npu::NPUGraph* graph)
+c10::intrusive_ptr<NPUGeneratorCaptureState> NPUGeneratorState::create_capture_state()
 {
-    // Ensures that the RNG state is not currently being captured.
-    c10_npu::assertNotCapturing("Cannot register the state during capturing stage.");
+    c10_npu::assertNotCapturing("Cannot initialize generator capture state during capturing stage.");
 
-    // If this is the first graph to be registered, allocate memory for the seed
-    // and offset on the GPU.
-    if (registered_graphs_.empty()) {
-        auto options = at::TensorOptions().device(at::kPrivateUse1).dtype(at::kLong);
-        seed_extragraph_ = at::empty({1}, options);
-        offset_extragraph_ = at::empty({1}, options);
-    }
-
-    // Insert the graph into the set of registered graphs if it's not already
-    // registered.
-    if (registered_graphs_.find(graph) == registered_graphs_.end()) {
-        registered_graphs_.insert(graph);
-    }
+    auto capture_state = c10::make_intrusive<NPUGeneratorCaptureState>();
+    capture_state->setup_for_capture(seed_, secondary_stream_capture_state_);
+    return capture_state;
 }
 
-/**
- * Unregisters a NPU graph from the RNG state.
- */
-void NPUGeneratorState::unregister_graph(c10_npu::NPUGraph* graph)
+void NPUGeneratorState::init_capture_state(
+    c10_npu::CaptureId_t capture_id,
+    c10::intrusive_ptr<NPUGeneratorCaptureState> capture_state)
 {
-    // Verify the graph was previously registered.
-    TORCH_CHECK(registered_graphs_.find(graph) != registered_graphs_.end(),
-                "The graph should be registered to the state");
+    TORCH_CHECK(capture_state != nullptr, "Capture state must be initialized before binding to a capture id");
+    std::lock_guard<std::mutex> lock(capture_states_mutex_);
+    capture_states_[capture_id] = std::move(capture_state);
+}
 
-    // Remove the graph from the set of registered graphs.
-    registered_graphs_.erase(graph);
-
-    // If no more graphs are registered, deallocate the GPU memory for the seed
-    // and offset.
-    if (registered_graphs_.empty()) {
-        seed_extragraph_.reset();
-        offset_extragraph_.reset();
+uint64_t NPUGeneratorState::capture_epilogue(c10_npu::CaptureId_t capture_id)
+{
+    auto* capture_state = get_capture_state(capture_id);
+    if (capture_state) {
+        return capture_state->finalize();
     }
+    return 0;
 }
 
-/**
- * Performs the prologue steps for capturing a NPU graph state.
- * This method is intended to reset graph-related state variables before capturing begins.
- */
-void NPUGeneratorState::capture_prologue()
+void NPUGeneratorState::replay_prologue(c10_npu::CaptureId_t capture_id, uint64_t wholegraph_increment)
 {
-    capturing_ = true;
-    offset_intragraph_ = 0;
-    seed_extragraph_.fill_(int64_t(seed_));
-    offset_extragraph_.fill_(int64_t(0));
-}
-
-/**
- * Ends the capturing phase and resets related variables, returning the whole
- * graph increment.
- */
-uint64_t NPUGeneratorState::capture_epilogue()
-{
-    capturing_ = false;
-    return offset_intragraph_;
-}
-
-/**
- * Prepares the state for replay by setting initial state tensors and applying
- * total increment.
- */
-void NPUGeneratorState::replay_prologue(uint64_t wholegraph_increment)
-{
-    // Ensures the generator is not in capturing mode.
-    c10_npu::assertNotCapturing(
-        "Cannot prepare for replay during capturing stage.");
-    if (wholegraph_increment) {
-        seed_extragraph_.fill_(int64_t(seed_));
-        offset_extragraph_.fill_(int64_t(philox_offset_per_thread_));
-        // Applies the total increment achieved during previous captures to update the
-        // offset.
-        increase(wholegraph_increment);
+    c10_npu::assertNotCapturing("Cannot prepare for replay during capturing stage.");
+    if (!wholegraph_increment) {
+        return;
     }
+
+    auto* capture_state = get_capture_state(capture_id);
+    TORCH_INTERNAL_ASSERT(
+        capture_state != nullptr,
+        "replay_prologue called but no capture state found for this capture_id");
+    capture_state->setup_for_replay(seed_, philox_offset_per_thread_);
+    philox_offset_per_thread_ += wholegraph_increment;
+}
+
+void NPUGeneratorState::remove_capture_state(c10_npu::CaptureId_t capture_id)
+{
+    std::lock_guard<std::mutex> lock(capture_states_mutex_);
+    capture_states_.erase(capture_id);
 }
 
 /**
@@ -396,10 +409,17 @@ void NPUGeneratorImpl::set_philox_offset_per_thread(uint64_t offset)
 {
     // see Note [Why enforce RNG offset % 4 == 0?]
     TORCH_CHECK(offset % 4 == 0, "offset must be a multiple of 4", PTA_ERROR(ErrCode::VALUE));
-    if (C10_LIKELY(c10_npu::currentStreamCaptureStatus() == c10_npu::CaptureStatus::None)) {
+    auto capture_id = c10_npu::currentStreamCaptureId();
+    if (C10_LIKELY(!capture_id.has_value())) {
         state_->philox_offset_per_thread_ = offset;
     } else {
-        state_->offset_intragraph_ = offset;
+        auto* capture_state = state_->get_capture_state(capture_id.value());
+        TORCH_CHECK(
+            capture_state != nullptr,
+            "set_state() during graph capture but generator is not registered with "
+            "the capturing graph. Call graph.register_generator_state() before "
+            "capture_begin().");
+        capture_state->offset_intragraph_ = offset;
     }
 }
 
@@ -408,10 +428,17 @@ void NPUGeneratorImpl::set_philox_offset_per_thread(uint64_t offset)
  */
 uint64_t NPUGeneratorImpl::philox_offset_per_thread() const
 {
-    if (C10_LIKELY(c10_npu::currentStreamCaptureStatus() == c10_npu::CaptureStatus::None)) {
+    auto capture_id = c10_npu::currentStreamCaptureId();
+    if (C10_LIKELY(!capture_id.has_value())) {
         return state_->philox_offset_per_thread_;
     } else {
-        return state_->offset_intragraph_;
+        auto* capture_state = state_->get_capture_state(capture_id.value());
+        TORCH_CHECK(
+            capture_state != nullptr,
+            "get_state() during graph capture but generator is not registered with "
+            "the capturing graph. Call graph.register_generator_state() before "
+            "capture_begin().");
+        return capture_state->offset_intragraph_;
     }
 }
 
@@ -421,7 +448,6 @@ uint64_t NPUGeneratorImpl::philox_offset_per_thread() const
 void NPUGeneratorImpl::register_graph(c10_npu::NPUGraph* graph)
 {
     graph->register_generator_state(state_);
-    state_->register_graph(graph);
 }
 
 /**
@@ -429,12 +455,22 @@ void NPUGeneratorImpl::register_graph(c10_npu::NPUGraph* graph)
  */
 void NPUGeneratorImpl::unregister_graph(c10_npu::NPUGraph* graph)
 {
-    state_->unregister_graph(graph);
+    (void)graph;
 }
 
 void NPUGeneratorImpl::set_secondary_stream_capture_state(bool secondary_stream_capture_state)
 {
-    state_->secondary_stream_capture_state_ = secondary_stream_capture_state;
+    auto capture_id = c10_npu::currentStreamCaptureId();
+    if (capture_id.has_value()) {
+        auto* capture_state = state_->get_capture_state(capture_id.value());
+        TORCH_CHECK(
+            capture_state != nullptr,
+            "Secondary stream capture state update requires the generator to be "
+            "registered with the capturing graph.");
+        capture_state->secondary_stream_capture_state_ = secondary_stream_capture_state;
+    } else {
+        state_->secondary_stream_capture_state_ = secondary_stream_capture_state;
+    }
 }
 
 /**
@@ -460,14 +496,21 @@ void NPUGeneratorImpl::set_secondary_stream_capture_state(bool secondary_stream_
  */
 PhiloxNpuState NPUGeneratorImpl::philox_npu_state(uint64_t increment)
 {
-    if (c10_npu::currentStreamCaptureStatus() != c10_npu::CaptureStatus::None) {
-        uint32_t offset = state_->offset_intragraph_;
+    auto capture_id = c10_npu::currentStreamCaptureId();
+    if (capture_id.has_value()) {
+        auto* capture_state = state_->get_capture_state(capture_id.value());
+        TORCH_CHECK(
+            capture_state != nullptr,
+            "RNG op during graph capture but generator is not registered with "
+            "the capturing graph. Call graph.register_generator_state() before "
+            "capture_begin().");
+        uint32_t offset = capture_state->offset_intragraph_;
         state_->increase(increment);
         return PhiloxNpuState(
-            &state_->seed_extragraph_,
-            &state_->offset_extragraph_,
+            &capture_state->seed_extragraph_,
+            &capture_state->offset_extragraph_,
             offset,
-            state_->secondary_stream_capture_state_);
+            capture_state->secondary_stream_capture_state_);
     } else {
         uint64_t offset = state_->philox_offset_per_thread_;
         state_->increase(increment);

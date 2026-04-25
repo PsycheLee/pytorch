@@ -2,13 +2,15 @@
 
 #include <limits>
 #include <memory>
-#include <unordered_set>
+#include <mutex>
 
 #include <c10/core/GeneratorImpl.h>
 #include <ATen/core/Generator.h>
 #include <ATen/Tensor.h>
 #include <ATen/Context.h>
+#include <c10/util/flat_hash_map.h>
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
+#include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 
 namespace c10_npu {
     struct NPUGraph;
@@ -126,32 +128,42 @@ struct PhiloxNpuState {
     bool secondary_stream_capture_state_ = false;
 };
 
+struct NPUGeneratorCaptureState : public c10::intrusive_ptr_target {
+    uint32_t offset_intragraph_{0};
+    bool secondary_stream_capture_state_{false};
+    at::Tensor seed_extragraph_{};
+    at::Tensor offset_extragraph_{};
+
+    void initialize();
+    void setup_for_capture(uint64_t seed, bool secondary_stream_capture_state);
+    void increase(uint64_t increment);
+    uint64_t finalize();
+    void setup_for_replay(uint64_t seed, uint64_t philox_offset);
+};
+
 
 struct NPUGeneratorState : public c10::intrusive_ptr_target {
     uint64_t seed_;
     uint64_t philox_offset_per_thread_;
-    uint32_t offset_intragraph_;
-    bool capturing_{};
     bool secondary_stream_capture_state_{};
-    std::unordered_set<c10_npu::NPUGraph*> registered_graphs_;
-    at::Tensor seed_extragraph_{};
-    at::Tensor offset_extragraph_{};
+    ska::flat_hash_map<c10_npu::CaptureId_t, c10::intrusive_ptr<NPUGeneratorCaptureState>> capture_states_;
+    mutable std::mutex capture_states_mutex_;
 
     NPUGeneratorState(
         uint64_t seed = c10::default_rng_seed_val,
-        uint64_t philox_offset_per_thread = 0,
-        uint32_t offset_intragraph = 0)
+        uint64_t philox_offset_per_thread = 0)
         : seed_(seed),
-        philox_offset_per_thread_(philox_offset_per_thread),
-        offset_intragraph_(offset_intragraph) {}
+        philox_offset_per_thread_(philox_offset_per_thread) {}
 
     void increase(uint64_t increment);
-    void register_graph(c10_npu::NPUGraph* graph);
-    void unregister_graph(c10_npu::NPUGraph* graph);
-    void capture_prologue();
-    // capture_epilogue returns the wholegraph_increment
-    uint64_t capture_epilogue();
-    void replay_prologue(uint64_t wholegraph_increment);
+    c10::intrusive_ptr<NPUGeneratorCaptureState> create_capture_state();
+    void init_capture_state(
+        c10_npu::CaptureId_t capture_id,
+        c10::intrusive_ptr<NPUGeneratorCaptureState> capture_state);
+    uint64_t capture_epilogue(c10_npu::CaptureId_t capture_id);
+    void replay_prologue(c10_npu::CaptureId_t capture_id, uint64_t wholegraph_increment);
+    void remove_capture_state(c10_npu::CaptureId_t capture_id);
+    NPUGeneratorCaptureState* get_capture_state(c10_npu::CaptureId_t capture_id);
     c10::intrusive_ptr<NPUGeneratorState> clone();
 };
 
