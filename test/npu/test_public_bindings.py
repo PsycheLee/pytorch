@@ -575,6 +575,7 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.codegen.split_tiling",
             "torch_npu._inductor.codegen.tile_generator",
             "torch_npu._inductor.codegen.triton",
+            "torch_npu._inductor.codegen.triton_combo_kernel",
             "torch_npu._inductor.codegen.triton_utils",
             "torch_npu._inductor.codegen.cpp_utils",
             "torch_npu._inductor.codegen.wrapper",
