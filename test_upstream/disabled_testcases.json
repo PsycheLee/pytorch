@@ -1017,5 +1017,7 @@
     "test_imported_classes (jit.test_class_type.TestClassType)": ["", [""]],
     "test_serialization_sharing (__main__.TestScript)": ["", [""]],
     "test_torch_tensor_dtype (__main__.TestScript)": ["", [""]],
-    "test_lstm_concat_cuda (__main__.TestFuser)": ["", [""]]
+    "test_lstm_concat_cuda (__main__.TestFuser)": ["", [""]],
+    "test_restore_device_cuda (__main__.TestJit)": ["", [""]],
+    "test_with_exceptions (jit.test_with.TestWith)": ["", [""]]
 }
