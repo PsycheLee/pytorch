@@ -3,6 +3,8 @@
 #include <iostream>
 #include <utility>
 
+#include <c10/util/Optional.h>
+
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
@@ -66,6 +68,7 @@ inline std::ostream &operator<<(std::ostream &os, CaptureStatus status)
 
 // Use this version where you're sure a CUDA context exists already.
 C10_NPU_API CaptureStatus currentStreamCaptureStatusMayInitCtx();
+C10_NPU_API c10::optional<CaptureId_t> currentStreamCaptureIdMayInitCtx();
 
 // Use this version where you don't want to create a CUDA context if none exists.
 inline CaptureStatus currentStreamCaptureStatus()
@@ -75,6 +78,15 @@ inline CaptureStatus currentStreamCaptureStatus()
         return currentStreamCaptureStatusMayInitCtx();
     } else {
         return CaptureStatus::None;
+    }
+}
+
+inline c10::optional<CaptureId_t> currentStreamCaptureId()
+{
+    if (c10_npu::IsContextInitialized()) {
+        return currentStreamCaptureIdMayInitCtx();
+    } else {
+        return c10::nullopt;
     }
 }
 

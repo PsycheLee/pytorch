@@ -185,7 +185,7 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
     gen->set_secondary_stream_capture_state(false);
 
     for (auto& [generator_state, wholegraph_increments] : captured_generator_states_) {
-        generator_state->capture_prologue();
+        generator_state->prepare_capture(this);
     }
 
     capture_stream_ = stream;
@@ -232,6 +232,13 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
     aclmdlRICaptureStatus status;
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureGetInfo(stream, &status, &model_ri_));
     TORCH_INTERNAL_ASSERT(status == aclmdlRICaptureStatus::ACL_MODEL_RI_CAPTURE_STATUS_ACTIVE);
+
+    capture_id_ = static_cast<CaptureId_t>(reinterpret_cast<std::uintptr_t>(model_ri_));
+    TORCH_INTERNAL_ASSERT(capture_id_ != 0, "Capture id should be set after capture begins.");
+
+    for (auto& [generator_state, wholegraph_increments] : captured_generator_states_) {
+        generator_state->bind_capture_id(this, capture_id_);
+    }
 }
 
 void NPUGraph::capture_end()
@@ -243,10 +250,10 @@ void NPUGraph::capture_end()
 
     apply_cache_op_info(stream, false);
 
-    aclmdlRI model_ri;
-    NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureEnd(capture_stream_, &model_ri));
-
+    aclmdlRI model_ri{nullptr};
+    auto end_capture_error = c10_npu::acl::AclmdlRICaptureEnd(capture_stream_, &model_ri);
     c10_npu::NPUCachingAllocator::endAllocateToPool(capture_dev_, mempool_id_);
+    NPU_CHECK_ERROR(end_capture_error);
 
     TORCH_CHECK(model_ri == model_ri_, "Invalid end capture model id: ", model_ri);
 
@@ -262,7 +269,7 @@ void NPUGraph::capture_end()
     has_graph_exec_ = true;
 
     for (auto& [generator_state, wholegraph_increments] : captured_generator_states_) {
-        wholegraph_increments = generator_state->capture_epilogue();
+        wholegraph_increments = generator_state->capture_epilogue(capture_id_);
     }
 
     uint32_t num_graph_nodes = 0;
@@ -276,7 +283,7 @@ void NPUGraph::replay()
     c10::OptionalDeviceGuard device_guard{capture_stream_.device()};
 
     for (auto& [generator_state, wholegraph_increments] : captured_generator_states_) {
-        generator_state->replay_prologue(wholegraph_increments);
+        generator_state->replay_prologue(capture_id_, wholegraph_increments);
     }
 
     // model_ri_ may be replayed in any stream.
@@ -332,6 +339,13 @@ void NPUGraph::reset()
     // and the allocator could end up in all kinds of weird states depending where failure occurred.
     // If the user catches the failure exception in a script, or is running in REPL or (god forbid)
     // a Jupyter notebook, I don't see an easy way for reset() to gracefully fix all such possible error states.
+    if (capture_id_ != 0) {
+        for (auto& [generator_state, wholegraph_increments] : captured_generator_states_) {
+            generator_state->remove_capture_state(capture_id_);
+        }
+        capture_id_ = 0;
+    }
+
     if (has_graph_exec_) {
         // notifyCaptureDestroy may throw. How should we handle this?
         c10_npu::NPUCachingAllocator::releasePool(capture_dev_, mempool_id_);

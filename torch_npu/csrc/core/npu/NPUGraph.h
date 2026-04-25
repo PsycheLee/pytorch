@@ -74,7 +74,7 @@ protected:
 
     // the ID assigned by cuda during graph capture,
     // used to identify when a stream is participating in capture
-    CaptureId_t capture_id_ = -1;
+    CaptureId_t capture_id_ = 0;
 
     // uuid used to request a particular private mempool from CUDACachingAllocator.
     // By default, this will be set to {id_, 0}.
