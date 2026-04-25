@@ -257,12 +257,12 @@ py::object TorchKernelPy::Run(py::args args)
     addr->resize(num_inputs + num_outputs);
     for (size_t i = 0; i < args.size(); i++) {
         auto tensor = args[i].cast<at::Tensor>();
-        if (!contiguity_flags_.empty() && !contiguity_flags_[i]) {
-            if (i < num_inputs) {
+        if (i < num_inputs) {
+            if (!tensor.is_contiguous()) {
                 tensor = tensor.contiguous();
-            } else if (!tensor.is_contiguous()) {
-                tensor = out_refs.emplace_back(tensor, at::empty(tensor.sizes(), tensor.options())).second;
             }
+        } else if (!tensor.is_contiguous()) {
+            tensor = out_refs.emplace_back(tensor, at::empty(tensor.sizes(), tensor.options())).second;
         }
         tensor_list.emplace_back(tensor);
         (*addr)[i] = tensor.data_ptr();
@@ -669,12 +669,12 @@ py::object DynKernelPy::Run(py::args args)
     for (size_t i = 0; i < args.size(); i++) {
         if (THPVariable_Check(args[i].ptr())) {
             auto tensor = args[i].cast<at::Tensor>();
-            if (!contiguity_flags_.empty() && !contiguity_flags_[i]) {
-                if (i < num_inputs + num_sym) {
+            if (i < num_inputs + num_sym) {
+                if (!tensor.is_contiguous()) {
                     tensor = tensor.contiguous();
-                } else if (!tensor.is_contiguous()) {
-                    tensor = out_refs.emplace_back(tensor, at::empty(tensor.sizes(), tensor.options())).second;
                 }
+            } else if (!tensor.is_contiguous()) {
+                tensor = out_refs.emplace_back(tensor, at::empty(tensor.sizes(), tensor.options())).second;
             }
             if (i < num_inputs + num_sym) {
                 info->shape.emplace_back(tensor.sizes().vec());
