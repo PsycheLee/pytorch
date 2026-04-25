@@ -1106,6 +1106,7 @@ TORCH_NATIVE_FALLBACK_LIST = [
 FALLBACK_LIST = TORCH_NATIVE_FALLBACK_LIST + NPU_EXTRA_FALLBACK_LIST
 
 INDIRECT_MEM_FALLBACK_LIST = [
+    aten.cat,
     aten.embedding,
     aten.embedding.default,
     aten.embedding.out,
