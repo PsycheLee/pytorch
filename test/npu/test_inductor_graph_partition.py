@@ -1911,6 +1911,102 @@ class TestGraphPartitionNPU(TestCase):
         gc.collect()
         self.assertIsNone(self.get_manager())
 
+    # -----------------------------------------------------------------------
+    # Probe tests for NPUSubgraphWrapperCodegen gap
+    # -----------------------------------------------------------------------
+
+    @unittest.skip(
+        "Probe blocked by a separate NPU bug: numel hard-coding in "
+        "torch_npu/_inductor/codegen/triton.py:669 (see custom_op_no_split). "
+        "That bug downgrades symbolic numel_expr to Integer in subs(), so the "
+        "else branch calling generate_node_numel_expr is never reached. "
+        "Once the hard-coding bug is fixed, this probe should be un-skipped "
+        "and will AttributeError if NPUSubgraphWrapperCodegen is still missing."
+    )
+    @config.patch("graph_partition", True)
+    @config.patch("triton.cudagraphs", True)
+    def test_graph_partition_subgraph_wrapper_numel_expr(self):
+        """
+        Probe for missing NPUSubgraphWrapperCodegen.generate_node_numel_expr.
+
+        Trigger path (torch_npu/_inductor/codegen/triton.py:664-676
+        add_numel_to_call_args):
+          1. partition subgraph contains NPU pointwise triton kernel
+          2. kernel numel = multi-dim symbolic product (s0*s1*s2), NOT a single
+             Symbol
+          3. enters else branch: V.graph.wrapper_code.generate_node_numel_expr(...)
+          4. if wrapper_code is bare SubgraphPythonWrapperCodegen (upstream has
+             no such method) -> AttributeError at compile time.
+        """
+        def f(x):
+            cpu_val = torch.tensor(3)
+            _ = cpu_val.to("npu")   # partition boundary (device_put)
+            return x + 1.0          # pointwise kernel inside partition
+
+        compiled_f = torch.compile(f, mode="reduce-overhead", dynamic=True)
+        compiled_f(torch.randn(2, 3, 4, device="npu"))
+        x = torch.randn(5, 7, 11, device="npu")
+        out = compiled_f(x)
+        self.assertEqual(out, f(x))
+
+    @config.patch("graph_partition", True)
+    @config.patch("triton.cudagraphs", True)
+    def test_graph_partition_subgraph_wrapper_user_autotune(self):
+        """
+        Probe for missing NPUSubgraphWrapperCodegen.define_kernel user_autotune
+        replacement.
+
+        Trigger path:
+          - user-defined @triton.jit kernel captured by torch.compile
+          - upstream wrapper.py:2703 define_user_defined_triton_kernel produces
+            kernel_body decorated with `@triton_heuristics.user_autotune(...)`
+          - NPU must replace it to `npu_triton_heuristics.user_autotune_npu`,
+            PrecomputedGrid/FixedGrid -> *Npu, and inject gen_triton_ext_imports.
+          - if partition subgraph uses bare SubgraphPythonWrapperCodegen, the
+            replacement never runs -> kernel_body keeps upstream CUDA-path
+            decorator -> may core dump or misbehave on NPU.
+
+        Construction: cpu op forces partition boundary; user triton kernel is
+        invoked inside partition.
+        """
+        import triton
+        import triton.language as tl
+
+        @triton.jit
+        def _my_add1_kernel(x_ptr, out_ptr, n, BLOCK: tl.constexpr):
+            pid = tl.program_id(0)
+            offs = pid * BLOCK + tl.arange(0, BLOCK)
+            mask = offs < n
+            x = tl.load(x_ptr + offs, mask=mask)
+            tl.store(out_ptr + offs, x + 1, mask=mask)
+
+        def f(x):
+            cpu_val = torch.tensor(3)
+            _ = cpu_val.to("npu")   # partition boundary
+            out = torch.empty_like(x)
+            n = x.numel()
+            grid = lambda meta: (triton.cdiv(n, meta["BLOCK"]),)
+            _my_add1_kernel[grid](x, out, n, BLOCK=128)
+            return out + 0.0        # 防止 out 被优化掉
+
+        compiled_f = torch.compile(f, mode="reduce-overhead")
+        x = torch.randn(128, device="npu")
+        _, code = run_and_get_code(compiled_f, x)
+        full_code = "\n".join(code) if isinstance(code, list) else code
+        # Generated partition subgraph must carry NPU define_kernel overrides.
+        # Currently failing because partition uses bare SubgraphPythonWrapperCodegen.
+        self.assertIn(
+            "user_autotune_npu", full_code,
+            "partition subgraph did not apply NPU define_kernel override "
+            "(expected `npu_triton_heuristics.user_autotune_npu`)",
+        )
+        self.assertIn(
+            "FixedGridNpu", full_code,
+            "partition subgraph did not apply NPU FixedGrid -> FixedGridNpu rewrite",
+        )
+        out = compiled_f(x)
+        self.assertEqual(out, x + 1)
+
 
 instantiate_parametrized_tests(TestGraphPartitionNPU)
 
