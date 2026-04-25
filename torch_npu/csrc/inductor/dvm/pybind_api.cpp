@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <c10/core/SymFloat.h>
+#include <c10/util/ScopeExit.h>
 #include <torch/csrc/THP.h>
 #include <fstream>
 #include <stdexcept>
@@ -53,6 +54,10 @@ void TORCH_NPU_API THDVM_init(PyObject* module)
 
 namespace dvm {
 namespace {
+using TensorRefPair = std::pair<at::Tensor, at::Tensor>;
+thread_local std::vector<at::Tensor> g_run_tensor_list;
+thread_local std::vector<TensorRefPair> g_run_out_refs;
+
 at::ScalarType DvmDType2TorchDtype(DType dtype)
 {
     switch (dtype) {
@@ -249,8 +254,14 @@ py::object TorchKernelPy::Run(py::args args)
     const auto num_outputs = stores_.size();
     TORCH_CHECK(args.size() == num_inputs + num_outputs, "DVM kernel run expects ", num_inputs + num_outputs,
                 " tensors, got ", args.size());
-    std::vector<at::Tensor> tensor_list;
-    std::vector<std::pair<at::Tensor, at::Tensor> > out_refs;
+    auto& tensor_list = g_run_tensor_list;
+    auto& out_refs = g_run_out_refs;
+    tensor_list.clear();
+    out_refs.clear();
+    auto clear_run_buffers = c10::make_scope_exit([&tensor_list, &out_refs]() {
+        tensor_list.clear();
+        out_refs.clear();
+    });
     auto addr = std::make_shared<std::vector<void*> >();
     tensor_list.reserve(args.size());
     out_refs.reserve(num_outputs);
@@ -280,7 +291,7 @@ py::object TorchKernelPy::Run(py::args args)
         at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
     }
 
-    for (auto [ori_tensor, cur_tensor] : out_refs) {
+    for (auto& [ori_tensor, cur_tensor] : out_refs) {
         ori_tensor.copy_(cur_tensor);
     }
     return py::none();
@@ -656,8 +667,14 @@ py::object DynKernelPy::Run(py::args args)
     const auto num_sym = sym_scalar_input_.size();
     TORCH_CHECK(args.size() == num_inputs + num_outputs + num_sym, "DynKernel expects ",
                 num_inputs + num_outputs + num_sym, " args, got ", args.size());
-    std::vector<at::Tensor> tensor_list;
-    std::vector<std::pair<at::Tensor, at::Tensor> > out_refs;
+    auto& tensor_list = g_run_tensor_list;
+    auto& out_refs = g_run_out_refs;
+    tensor_list.clear();
+    out_refs.clear();
+    auto clear_run_buffers = c10::make_scope_exit([&tensor_list, &out_refs]() {
+        tensor_list.clear();
+        out_refs.clear();
+    });
 
     auto info = std::make_shared<DynamicInfo>();
     info->shape.reserve(num_inputs);
@@ -719,7 +736,7 @@ py::object DynKernelPy::Run(py::args args)
 
     at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
 
-    for (auto [ori_tensor, cur_tensor] : out_refs) {
+    for (auto& [ori_tensor, cur_tensor] : out_refs) {
         ori_tensor.copy_(cur_tensor);
     }
     return py::none();
