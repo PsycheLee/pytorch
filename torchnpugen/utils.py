@@ -47,7 +47,7 @@ from torchgen.native_function_generation import pre_group_native_functions
 from torchgen.utils import concatMap
 from torchgen.api import cpp
 from torchgen.api.translate import translate
-from torchgen.api.types import Binding, CppSignatureGroup, kernel_signature
+from torchgen.api.types import Binding, CppSignature, CppSignatureGroup, kernel_signature
 from torchgen.utils import Target
 from torchgen.dest.register_dispatch_key import RegisterDispatchKey
 
