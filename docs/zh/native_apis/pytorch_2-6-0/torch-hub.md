@@ -1,7 +1,7 @@
 # torch.hub
 
 > [!NOTE]  
-> 若API“是否支持”为“是”，“限制与说明”为“-”，说明此API和原生API支持度保持一致。
+> 若API"是否支持"为"是"，"限制与说明"为"-"，说明此API和原生API支持度保持一致。
 
 |API名称|是否支持|限制与说明|
 |--|--|--|
@@ -12,3 +12,4 @@
 |torch.hub.load_state_dict_from_url|是|-|
 |torch.hub.get_dir|是|-|
 |torch.hub.set_dir|是|-|
+|torch.hub._get_torch_home|是|-|
