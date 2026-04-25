@@ -50,9 +50,26 @@
 #include "torch_npu/csrc/framework/OpHook.h"
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
-#include "torch_npu/csrc/profiler/npu_profiler.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
+
+#ifdef BUILD_LIBTORCH
+#include "torch_npu/csrc/profiler/npu_profiler.h"
+#else
+// stub classes
+namespace {
+namespace torch_npu::profiler {
+bool mstxEnable() {
+    return true;
+}
+
+struct MstxRange {
+ MstxRange(const std::string &message, aclrtStream stream, const std::string &domainName = "default") {}
+}
+
+} //namespace torch_npu::profiler
+} //namespace
+#endif
 
 namespace py = pybind11;
 using namespace py::literals;
