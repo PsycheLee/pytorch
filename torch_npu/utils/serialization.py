@@ -604,7 +604,7 @@ def _save(obj, pickle_module, pickle_protocol):
 
 
 def _add_serialization_methods():
-    torch.save = save
-    torch.load = load
+    # torch.save = save    # 去掉外层替换，保留原始函数身份以支持JIT编译
+    # torch.load = load    # 去掉外层替换
     torch.serialization._save = _npu_save
     torch.serialization.add_safe_globals([torch_npu.utils.storage._rebuild_npu_tensor])
