@@ -16,24 +16,6 @@ index 85c3b4d2cb3..2791b2e10b6
  import torch.cuda
  import torch.multiprocessing as mp
  import torch.utils.hooks
-@@ -46,6 +48,8 @@ TEST_CUDA_IPC = (
- 
- TEST_MULTIGPU = TEST_CUDA_IPC and torch.cuda.device_count() > 1
- 
-+VERSION_LIMIT = False
-+# npu-drive >= 25.5 & cann >= 8.5
- 
- class SubProcess(mp.Process):
-     def __init__(self, tensor):
-@@ -112,7 +116,7 @@ def send_tensor_with_untyped_storage(queue, event):
-             ref_counter_offset,
-             event_handle,
-             event_sync_required,
--        ) = storage._share_cuda_()
-+        ) = storage._share_npu_()
-         specs.append(
-             {
-                 "tensor_cls": type(tensor),
 @@ -642,23 +646,25 @@ class TestMultiprocessing(TestCase):
          p.start()
          inq.put(t)
@@ -65,13 +47,6 @@ index 85c3b4d2cb3..2791b2e10b6
          p.start()
          processes.append(p)
 @@ -683,13 +689,14 @@ if __name__ == "__main__":
-         specs = queue.get()
-         tensors = []
-         for spec in specs:
--            tensors.append(mp.reductions.rebuild_cuda_tensor(**spec))
-+            tensors.append(torch_npu.multiprocessing.reductions.rebuild_npu_tensor(**spec))
-         self.assertEqual(tensors, [1, 1])
- 
          del tensors, spec
          event.set()
  
