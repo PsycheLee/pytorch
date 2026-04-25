@@ -15,6 +15,7 @@ from distutils import file_util
 
 # Disable autoloading before running 'import torch' to avoid circular dependencies
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
+os.environ["_GLIBCXX_USE_CXX11_ABI"] = "1"
 
 from codegen.utils import PathManager
 
@@ -175,7 +176,7 @@ def run_cmake():
     if os.getenv('_ABI_VERSION') is not None:
         cmake_args.append('-DABI_VERSION=' + os.getenv('_ABI_VERSION'))
 
-    build_args = ['-j', str(multiprocessing.cpu_count())]
+    build_args = ['-j', str(multiprocessing.cpu_count() // 2)]
 
     subprocess.check_call([cmake, BASE_DIR] + cmake_args, cwd=build_type_dir, env=os.environ)
     subprocess.check_call(['make'] + build_args, cwd=build_type_dir, env=os.environ)
@@ -225,7 +226,12 @@ def copy_hpp():
             "torch_npu/csrc/framework/*.h",
             "torch_npu/csrc/framework/*/*.h",
             "torch_npu/csrc/framework/*/*/*.h",
+            "torch_npu/csrc/distributed/**/*.h",
+            "torch_npu/csrc/distributed/**/*.hpp",
             "torch_npu/csrc/libs/*.h",
+            "torch_npu/csrc/utils/*.h",
+            "torch_npu/csrc/npu/*.h",
+            "torch_npu/csrc/logging/*.h",
             "torch_npu/csrc/inductor/**/*.h",
         ]
         glob_header_files = []
@@ -245,6 +251,31 @@ def copy_hpp():
         copy_file(src, dst)
     move_special_hpp(ret)
 
+
+def copy_third_party_hpp():
+    def get_src_py_and_dst():
+        ret = []
+
+        header_files = [
+            "third_party/acl/inc/**/*.h",
+            "third_party/hccl/inc/**/*.h",
+        ]
+        glob_header_files = []
+        for regex_pattern in header_files:
+            glob_header_files += glob.glob(os.path.join(BASE_DIR, regex_pattern), recursive=True)
+
+        for src in glob_header_files:
+            dst = os.path.join(
+                os.path.join(BASE_DIR, "libtorch_npu/include/third_party"),
+                os.path.relpath(src, os.path.join(BASE_DIR, "third_party")))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            ret.append((src, dst))
+
+        return ret
+
+    ret = get_src_py_and_dst()
+    for src, dst in ret:
+        copy_file(src, dst)
 
 def copy_lib():
     lib_file = ["build/packages/torch_npu/lib/*.*"]
@@ -275,6 +306,7 @@ def build_libtorch_npu():
     build_stub(BASE_DIR)
     run_cmake()
     copy_hpp()
+    copy_third_party_hpp()
     copy_lib()
     copy_cmake()
 

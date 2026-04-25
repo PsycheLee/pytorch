@@ -46,13 +46,30 @@
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
 #include "torch_npu/csrc/distributed/HcclCompile.h"
 #include "torch_npu/csrc/distributed/TraceUtils.h"
-#include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/framework/OpHook.h"
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
-#include "torch_npu/csrc/profiler/npu_profiler.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
+
+
+#include "torch_npu/csrc/toolkit/profiler/common/utils.h"
+#ifndef BUILD_LIBTORCH
+#include "torch_npu/csrc/profiler/npu_profiler.h"
+#else
+// stub classes
+namespace torch_npu::profiler {
+bool mstxEnable() {
+    return true;
+}
+
+static std::string DOMAIN_COMMUNICATION = "stub";
+struct MstxRange {
+ MstxRange(const std::string &message, aclrtStream stream, const std::string &domainName = "default") {}
+};
+
+} //namespace torch_npu::profiler
+#endif
 
 namespace py = pybind11;
 using namespace py::literals;
@@ -3211,6 +3228,7 @@ std::string ProcessGroupHCCL::getMstxHcclMsg(
     const std::string &opName, uint64_t dataCnt, HcclDataType dataType, HcclComm comm, int64_t streamId,
     int srcRank, int dstRank)
 {
+    #ifndef BUILD_LIBTORCH
     const static std::map<HcclDataType, std::string> dataTypes = {
         {HCCL_DATA_TYPE_INT8, "int8"},
         {HCCL_DATA_TYPE_INT16, "int16"},
@@ -3256,6 +3274,9 @@ std::string ProcessGroupHCCL::getMstxHcclMsg(
     msgDict["count"] = std::to_string(dataCnt);
     msgDict["streamId"] = std::to_string(streamId);
     return mapToJson(msgDict);
+    #else
+    return "";
+    #endif
 }
 
 void ProcessGroupHCCL::silenceCheck(at::Tensor &input, c10d::OpType opType)

@@ -1,4 +1,4 @@
-FROM pytorch/manylinux2_28-builder:cpu-2.9
+FROM docker.m.daocloud.io/pytorch/manylinux2_28-builder:cpu-2.9
 
 ENV PATH /usr/local/bin:$PATH
 
@@ -6,18 +6,18 @@ RUN echo "alias ll='ls -l --color=auto'" >> /root/.bashrc
 
 # Set pip&python
 RUN cd /usr/local/bin \
-    && ln -sf /opt/_internal/cpython-3.10.18/bin/pip3.10 pip3.10 \
-    && ln -sf /opt/_internal/cpython-3.11.13/bin/pip3.11 pip3.11 \
-    && ln -sf /opt/_internal/cpython-3.10.18/bin/pip3.10 pip3 \
-    && ln -sf /opt/_internal/cpython-3.10.18/bin/python3.10 python3.10 \
-    && ln -sf /opt/_internal/cpython-3.11.13/bin/python3.11 python3.11 \
-    && ln -sf /opt/_internal/cpython-3.10.18/bin/python3.10 python3
+    && ln -sf /opt/_internal/cpython-3.10.19/bin/pip3.10 pip3.10 \
+    && ln -sf /opt/_internal/cpython-3.11.14/bin/pip3.11 pip3.11 \
+    && ln -sf /opt/_internal/cpython-3.10.19/bin/pip3.11 pip3 \
+    && ln -sf /opt/_internal/cpython-3.10.19/bin/python3.10 python3.10 \
+    && ln -sf /opt/_internal/cpython-3.11.14/bin/python3.11 python3.11 \
+    && ln -sf /opt/_internal/cpython-3.10.19/bin/python3.11 python3
 
 # Set pip source
 RUN mkdir /root/.pip \
     && echo "[global]" > /root/.pip/pip.conf \
-    && echo "index-url=https://mirrors.huaweicloud.com/repository/pypi/simple" >> /root/.pip/pip.conf \
-    && echo "trusted-host=repo.huaweicloud.com" >> /root/.pip/pip.conf \
+    && echo "index-url=http://mirrors.aliyun.com/pypi/simple/" >> /root/.pip/pip.conf \
+    && echo "trusted-host=mirrors.aliyun.com" >> /root/.pip/pip.conf \
     && echo "timeout=120" >> /root/.pip/pip.conf
 
 ARG CONFIG_FOR_LCOV=0
@@ -38,10 +38,6 @@ RUN if [ "$CONFIG_FOR_LCOV" = "1" ]; then \
     fi
 
 # Install pip package(build)
-RUN pip3.9 install pyyaml  \
-    && pip3.9 install torch==2.9.0+cpu --index-url https://download.pytorch.org/whl/cpu \
-    && pip3.9 install numpy==1.25.2
-
 RUN pip3.10 install pyyaml  \
     && pip3.10 install torch==2.9.0+cpu --index-url https://download.pytorch.org/whl/cpu \
     && pip3.10 install numpy==1.25.2

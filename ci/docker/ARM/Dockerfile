@@ -1,4 +1,4 @@
-FROM pytorch/manylinux2_28_aarch64-builder:cpu-aarch64-2.9
+FROM docker.m.daocloud.io/pytorch/manylinux2_28_aarch64-builder:cpu-aarch64-2.9
 
 ENV PATH /usr/local/bin:$PATH
 
@@ -8,16 +8,16 @@ RUN echo "alias ll='ls -l --color=auto'" >> /root/.bashrc
 RUN cd /usr/local/bin \
     && ln -sf /opt/_internal/cpython-3.10.18/bin/pip3.10 pip3.10 \
     && ln -sf /opt/_internal/cpython-3.11.13/bin/pip3.11 pip3.11 \
-    && ln -sf /opt/_internal/cpython-3.10.18/bin/pip3.10 pip3 \
+    && ln -sf /opt/_internal/cpython-3.10.18/bin/pip3.11 pip3 \
     && ln -sf /opt/_internal/cpython-3.10.18/bin/python3.10 python3.10 \
     && ln -sf /opt/_internal/cpython-3.11.13/bin/python3.11 python3.11 \
-    && ln -sf /opt/_internal/cpython-3.10.18/bin/python3.10 python3
+    && ln -sf /opt/_internal/cpython-3.10.18/bin/python3.11 python3
 
 # Set pip source
 RUN mkdir /root/.pip \
     && echo "[global]" > /root/.pip/pip.conf \
-    && echo "index-url=https://mirrors.huaweicloud.com/repository/pypi/simple" >> /root/.pip/pip.conf \
-    && echo "trusted-host=repo.huaweicloud.com" >> /root/.pip/pip.conf \
+    && echo "index-url=http://mirrors.aliyun.com/pypi/simple/" >> /root/.pip/pip.conf \
+    && echo "trusted-host=mirrors.aliyun.com" >> /root/.pip/pip.conf \
     && echo "timeout=120" >> /root/.pip/pip.conf
 
 ARG CONFIG_FOR_LCOV=0
