@@ -19,7 +19,7 @@ import torch_npu
 
 class TestScriptModuleHooks(TestCase):
 
-    # register_full_backward_hook: 不可用，调用即报错
+    # register_full_backward_hook: not working for ScriptModule, should raise error
 
     def test_register_full_backward_hook_raises(self):
         class M(torch.jit.ScriptModule):
@@ -137,11 +137,13 @@ class TestScriptModuleHooks(TestCase):
                      missing_keys, unexpected_keys, error_msgs):
             order.append("pre")
 
+
         model = M()
         model.register_load_state_dict_post_hook(post_hook)
         model.register_load_state_dict_pre_hook(pre_hook)
         model.load_state_dict(model.state_dict())
         self.assertEqual(order, ["pre", "post"])
+
 
         order2 = []
 
@@ -307,16 +309,12 @@ class TestScriptModuleHooks(TestCase):
         def pre_hook(module, prefix, keep_vars):
             order.append("pre")
 
-        # 第一步：验证 pre/post 时序，post_hook 先注册，证明调用顺序与注册顺序无关
         model = M()
         model.register_state_dict_post_hook(post_hook)
         model.register_state_dict_pre_hook(pre_hook)
         model.state_dict()
         self.assertEqual(order, ["pre", "post"])
 
-        # 第二步：验证 module 实际执行在 pre 和 post 之间
-        # pre_hook 设置标记，post_hook 检查 state_dict 中已有模型参数，
-        # 证明 module 在 pre 之后执行了 state_dict 序列化，然后才调用 post_hook
         order2 = []
         pre_hook_called = [False]
 
@@ -326,8 +324,6 @@ class TestScriptModuleHooks(TestCase):
 
         def post_hook_check(module, state_dict, prefix, local_metadata):
             order2.append("post")
-            # post_hook 收到的 state_dict 应已包含模型参数，
-            # 证明 module 的 state_dict 序列化发生在 pre 之后、post 之前
             self.assertTrue(pre_hook_called[0])
             self.assertTrue(len(state_dict) > 0)
 
