@@ -60,10 +60,9 @@ from torchgen.model import (
     FunctionSchema,
     NativeFunction,
     NativeFunctionsGroup,
-    Target,
 )
 from torchgen.selective_build.selector import SelectiveBuilder
-from torchgen.utils import mapMaybe, concatMap
+from torchgen.utils import Target, mapMaybe, concatMap
 import torchgen.dest as dest
 
 from torchgen.gen_aoti_c_shim import (
@@ -75,10 +74,7 @@ from torchgen.gen_aoti_c_shim import (
 
 NPU_DEVICE = "npu"
 
-NPU_DISPATCH_KEYS = {
-    DispatchKey.NPU,
-    DispatchKey.AutogradNPU,
-}
+NPU_DISPATCH_KEYS = {}
 
 
 def _is_npu_supported_op(
@@ -466,6 +462,7 @@ def gen_npu_c_shim_files(
     native_functions: Sequence[NativeFunction],
     grouped_native_functions: Sequence[Union[NativeFunction, NativeFunctionsGroup]],
     backend_indices: Dict[DispatchKey, BackendIndex],
+    dispatch_keys: Sequence[DispatchKey],
 ) -> None:
     """
     Main entry point for NPU c_shim and dispatch header generation.
@@ -479,11 +476,14 @@ def gen_npu_c_shim_files(
         grouped_native_functions: Grouped native functions for dispatch header generation
         backend_indices: Backend indices mapping dispatch keys to kernels
     """
+    global NPU_DISPATCH_KEYS
+    NPU_DISPATCH_KEYS = dispatch_keys
+
     npu_fallback_ops = get_npu_fallback_ops()
 
-    dispatch_headers = gen_npu_dispatch_headers(
-        ops_fm, native_functions, grouped_native_functions, backend_indices
-    )
+    # dispatch_headers = gen_npu_dispatch_headers(
+    #     ops_fm, native_functions, grouped_native_functions, backend_indices
+    # )
 
     header_content = gen_npu_c_shim_header(native_functions, npu_fallback_ops, backend_indices)
     cpp_content = gen_npu_c_shim_cpp(native_functions, npu_fallback_ops, backend_indices)
@@ -502,6 +502,6 @@ def gen_npu_c_shim_files(
 
     print(f"[torchnpugen] Generated {header_filename}")
     print(f"[torchnpugen] Generated {cpp_filename}")
-    print(f"[torchnpugen]   Generated {len(dispatch_headers)} dispatch header files in torch_npu/csrc/aten/ops/")
+    # print(f"[torchnpugen]   Generated {len(dispatch_headers)} dispatch header files in torch_npu/csrc/aten/ops/")
     print(f"[torchnpugen]   inductor_fallback_ops total: {len(npu_fallback_ops)}")
     print(f"[torchnpugen]   NPU-supported ops with c_shim: {supported_count}")
