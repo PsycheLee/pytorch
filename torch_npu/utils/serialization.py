@@ -32,7 +32,6 @@ from torch_npu.utils._error_code import ErrCode, pta_error
 
 from .utils import _should_print_warning
 
-
 __all__ = ["load", "save_async"]
 
 ALWAYS_WARN_LEGACY_SERIALIZATION = False
@@ -500,7 +499,6 @@ def _npu_save(
         # Now that it is on the CPU we can directly copy it into the zip file
         zip_file.write_record(name, storage, num_bytes)
 
-
 def save_async(
     obj: object,
     f,
@@ -674,10 +672,10 @@ def _add_serialization_methods():
 
     def _npu_legacy_save(obj, f, pickle_module, pickle_protocol):
         warn_massage = (
-            'Warning: torch.save with "_use_new_zipfile_serialization = False" is not recommended '
+            "Warning: torch.save with \"_use_new_zipfile_serialization = False\" is not recommended "
             "for npu tensor, which may bring unexpected errors and hopefully set "
-            '"_use_new_zipfile_serialization = True"',
-            "if it is necessary to use this, please convert the npu tensor to cpu tensor for saving",
+            "\"_use_new_zipfile_serialization = True\"",
+            "if it is necessary to use this, please convert the npu tensor to cpu tensor for saving"
         )
         _warn_legacy_serialization(warn_massage, "save")
         return _orig_legacy_save(obj, f, pickle_module, pickle_protocol)
