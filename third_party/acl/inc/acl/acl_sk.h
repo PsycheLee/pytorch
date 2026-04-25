@@ -19,6 +19,8 @@ enum class aclskOptionType : uint32_t {
     DEBUG_CROSS_CORE_SYNC_CHECK = 10,
     OPT_EXTEND_OPTION = 11,   // 扩展选项，预留后续使用
     DEBUG_EXTEND_OPTION = 12, // 扩展选项，预留后续使用
+    DEBUG_DCCI_AFTER_KERNEL_END = 13,
+    VALUE_BREAKER_BYPASS = 14, // value memory wait breaker policy
     SK_OPTION_MAX = 0xFFFFFFFF
 };
 
@@ -81,6 +83,32 @@ struct aclskConstantCodegenOption {
     uint32_t enableConstant;
 };
 
+/**
+ * aggressiveOpts.valueBreakerBypass is a bitmask-style value-memory wait policy:
+ *  - ACLSK_VALUE_BREAKER_BYPASS_NONE (0b00): reject write/wait pairing relation, keep wait unfusible
+ *  - ACLSK_VALUE_BREAKER_BYPASS_PAIRED_WAIT (0b01): for paired write+wait, existing rule must pass or SK exits
+ *  - ACLSK_VALUE_BREAKER_BYPASS_UNPAIRED_WAIT (0b10): for waits whose writes are outside modelRI, allow wait fusion
+ */
+enum aclskValueBreakerBypassFlag : uint32_t {
+    ACLSK_VALUE_BREAKER_BYPASS_NONE = 0b00U,
+    ACLSK_VALUE_BREAKER_BYPASS_PAIRED_WAIT = 0b01U,
+    ACLSK_VALUE_BREAKER_BYPASS_UNPAIRED_WAIT = 0b10U
+};
+
+struct aclskAggressiveOptStrategies {
+    uint32_t eventBreakerBypass;
+    uint32_t valueBreakerBypass;
+    uint32_t taskBreakerBypass;
+};
+
+/**
+ * 常量化代码生成选项
+ * enableConstant: 1 启用常量化, 0 禁用常量化
+ */
+struct aclskConstantCodegenOption {
+    uint32_t enableConstant;
+};
+
 struct aclskOption {
     aclskOptionType optionType;
     union {
@@ -97,6 +125,8 @@ struct aclskOption {
         aclskDebugCrossCoreSyncCheckOption debugCrossCoreSyncCheck;
         aclskExtendOption optExtend;
         aclskExtendOption debugExtend;
+        aclskDcciOption dcciAfterKernelEnd;
+        aclskAggressiveOptStrategies aggressiveOpts;
     };
 };
 
