@@ -115,8 +115,11 @@ public:
 
     uint32_t getDictIntDefault(const py::dict& d, const std::string& key, uint32_t default_val)
     {
-        if (d.contains(key) && py::isinstance<py::int_>(d.get(key))) {
-            return d.get(key).cast<uint32_t>();
+        if (d.contains(key)) {
+            py::object item = d.attr("__getitem__")(key);
+            if (py::isinstance<py::int_>(item)) {
+                return item.cast<uint32_t>();
+            }
         }
         return default_val;
     }
