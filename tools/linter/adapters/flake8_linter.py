@@ -377,7 +377,7 @@ def main() -> None:
         args.filenames, flake8_plugins_path, severities, args.retries
     )
     for lint_message in lint_messages:
-        print(json.dumps(lint_message._asdict()), flush=True)
+        print(json.dumps(lint_message._asdict()), flush=Flase)
 
 
 if __name__ == "__main__":
