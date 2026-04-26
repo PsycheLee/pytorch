@@ -6,7 +6,7 @@ import torch.fx
 
 import torch_npu
 import torch_npu.testing
-from torch.testing._internal.common_utils import TestCase
+from torch.testing._internal.common_utils import TestCase, run_tests
 
 
 class TestDCE(TestCase):
@@ -175,3 +175,7 @@ class TestDCE(TestCase):
         # Note: Don't need to specify torch._assert as having side effects
         # because it's known to.
         self._run_dce_and_test(TestModule(), expect_dce_changes=False)
+
+
+if __name__ == "__main__":
+    run_tests()
