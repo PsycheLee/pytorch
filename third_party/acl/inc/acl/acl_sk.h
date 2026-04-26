@@ -76,14 +76,6 @@ struct aclskExtendOption {
 };
 
 /**
- * 常量化代码生成选项
- * enableConstant: 1 启用常量化, 0 禁用常量化
- */
-struct aclskConstantCodegenOption {
-    uint32_t enableConstant;
-};
-
-/**
  * aggressiveOpts.valueBreakerBypass is a bitmask-style value-memory wait policy:
  *  - ACLSK_VALUE_BREAKER_BYPASS_NONE (0b00): reject write/wait pairing relation, keep wait unfusible
  *  - ACLSK_VALUE_BREAKER_BYPASS_PAIRED_WAIT (0b01): for paired write+wait, existing rule must pass or SK exits
