@@ -24,7 +24,7 @@ from torch._inductor import config
 import torch_npu
 from .codegen.tile_generator import TileGenerator
 from .config import log
-from .runtime.triton_heuristics import NPUCachingAutotuner, write_to_csv, collect_autotune_stats
+from .runtime.triton_heuristics import NPUCachingAutotuner, stats
 from . import config as npu_config
 from .codegen.triton_utils import get_byte_per_numel, NPUKernelType
 from .config_optimizer import optimize_configs

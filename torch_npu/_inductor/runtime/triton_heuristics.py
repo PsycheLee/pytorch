@@ -84,7 +84,7 @@ from ..codegen.triton_utils import NPUKernelType
 from ..config import log
 from .. import config as npu_config
 from ..profiler import simple_trace_handler, mspti_batch_benchmark
-from .autotune_stats import AutotuneStatsManager
+from ..autotune_stats import AutotuneStatsManager
 
 kernel_idx = count()
 
@@ -1249,7 +1249,7 @@ def cached_autotune(
             )
 
         if npu_config.fasta_autotune:
-            from .fasta_autotune import NPUFastAutotuner
+            from ..fasta_autotune import NPUFastAutotuner
             return NPUFastAutotuner(
                 fn,
                 triton_meta=triton_meta,
@@ -1328,7 +1328,7 @@ def triton_config_npu_index(
 
     if stats.enabled: start_split_tiling = time.perf_counter()
     if npu_config.fasta_autotune:
-        from .fasta_autotune import FastATileGenerator
+        from ..fasta_autotune import FastATileGenerator
         tile_generator = FastATileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
                                             persistent_reduction=is_persistent_reduction,
                                             dtype=split_axis_dtype,
@@ -1622,7 +1622,7 @@ def precompile_parallel(
 ):
     precompile_start_time = time.perf_counter()
     log.info(f"kernel: {self.get_fn_name()} enter precompile")
-    
+
     if hasattr(self, "skip_precompile"):
         if self.skip_precompile:
             log.info(f"kernel: {self.get_fn_name()} self.skip_precompile")
