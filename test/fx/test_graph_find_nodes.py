@@ -1,10 +1,8 @@
 # Owner(s): ["module: fx"]
 
 import operator
-
 import torch
 import torch.fx
-
 from torch.testing._internal.common_utils import TestCase, run_tests
 
 
