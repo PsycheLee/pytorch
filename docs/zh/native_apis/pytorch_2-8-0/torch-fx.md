@@ -39,6 +39,7 @@
 |torch.fx.Graph.process_inputs|是|-|
 |torch.fx.Graph.process_outputs|是|-|
 |torch.fx.Graph.python_code|是|支持fp32|
+|torch.fx.graph.PythonCode|是|-|
 |torch.fx.Graph.set_codegen|是|-|
 |torch.fx.Node|是|支持fp32|
 |torch.fx.Node.all_input_nodes|否|-|
