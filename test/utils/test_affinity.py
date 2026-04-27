@@ -20,27 +20,18 @@ class TestAffinity(TestCase):
         self.assertIn("Invalid core range:", str(context.exception))
 
     def test_set_thread_affinity_valid_range(self):
-        valid_range = [2, 5]
-        try:
-            _set_thread_affinity(valid_range)
-            cpus = os.sched_getaffinity(os.getpid())
-            self.assertEqual(cpus, [(2, 5)])
-        finally:
-            torch_npu._C._npu_set_thread_affinity = original_func
+        valid_range = [2, 10]
+        _set_thread_affinity(valid_range)
+        cpus = os.sched_getaffinity(os.getpid())
+        except_set = set(range(*valid_range))
+        self.assertEqual(cpus, valid_range)
 
     def test_set_thread_affinity_mul_valid_range(self):
-        original_func = torch_npu._C._npu_set_thread_affinity
-        call_args = []
-
-        def mock_npu_set_thread_affinity(start, end):
-            call_args.append((start, end))
-
-        torch_npu._C._npu_set_thread_affinity = mock_npu_set_thread_affinity
-        try:
-            _set_thread_affinity([2, 5])
-            self.assertEqual(call_args, [(2, 5)])
-        finally:
-            torch_npu._C._npu_set_thread_affinity = original_func
+        valid_range = [[2, 5], [8, 10]]
+        _set_thread_affinity(valid_range)
+        cpus = os.sched_getaffinity(os.getpid())
+        except_set = set(range(*valid_range))
+        self.assertEqual(cpus, valid_range)
 
     def test_set_thread_affinity_none(self):
         original_func = torch_npu._C._npu_set_thread_affinity
