@@ -338,7 +338,7 @@ void SetThreadAffinity(const CoreIdList core_ids)
 
 void SetThreadAffinity(int core_start, int core_end)
 {
-    CoreIdList core_list(end - start + 1);
+    CoreIdList core_list(core_end - core_start + 1);
     std::iota(core_list.begin(), core_list.end(), start);
     SetThreadAffinity(core_list);
 }
