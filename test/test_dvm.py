@@ -347,6 +347,89 @@ result = {"scalar_sq": a.cpu(), "scalar_cube": b.cpu(), "tensor_exp": c.cpu()}
 """)
         self._assert_match(r_off, r_on, atol=1e-5)
 
+    def test_floor_divide_tensor(self):
+        r_off, r_on = compare_dvm_on_off("""
+x_fp32 = (torch.randn(4, 128, dtype=torch.float32) * 10).npu()
+y_fp32 = (torch.rand(4, 128, dtype=torch.float32) * 5 + 0.5).npu()
+x_fp16 = (torch.randn(4, 128, dtype=torch.float32) * 10).half().npu()
+y_fp16 = (torch.rand(4, 128, dtype=torch.float32) * 5 + 0.5).half().npu()
+x_bf16 = (torch.randn(4, 128, dtype=torch.float32) * 10).bfloat16().npu()
+y_bf16 = (torch.rand(4, 128, dtype=torch.float32) * 5 + 0.5).bfloat16().npu()
+
+result = {
+    "fp32": torch.floor_divide(x_fp32, y_fp32).cpu(),
+    "fp16": torch.floor_divide(x_fp16, y_fp16).cpu(),
+    "bf16": torch.floor_divide(x_bf16, y_bf16).float().cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_floor_divide_scalar(self):
+        r_off, r_on = compare_dvm_on_off("""
+x_fp32 = (torch.randn(4, 128, dtype=torch.float32) * 10).npu()
+x_fp16 = (torch.randn(4, 128, dtype=torch.float32) * 10).half().npu()
+x_bf16 = (torch.randn(4, 128, dtype=torch.float32) * 10).bfloat16().npu()
+
+result = {
+    "fp32_int": torch.floor_divide(x_fp32, 3).cpu(),
+    "fp32_float": torch.floor_divide(x_fp32, 2.5).cpu(),
+    "fp32_neg": torch.floor_divide(x_fp32, -1.5).cpu(),
+    "fp16": torch.floor_divide(x_fp16, 2.5).cpu(),
+    "bf16": torch.floor_divide(x_bf16, 2.5).float().cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_floor_divide_inplace(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = (torch.randn(4, 128) * 10)
+y = (torch.rand(4, 128) * 5 + 0.5)
+
+a = x.clone().npu(); a.floor_divide_(y.npu())
+b = x.clone().npu(); b.floor_divide_(3.5)
+c = x.clone().npu(); c.floor_divide_(2)
+
+result = {"tensor_div": a.cpu(), "scalar_float": b.cpu(), "scalar_int": c.cpu()}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_floor_divide_out(self):
+        r_off, r_on = compare_dvm_on_off("""
+x = (torch.randn(4, 128) * 10).npu()
+y = (torch.rand(4, 128) * 5 + 0.5).npu()
+out = torch.empty(4, 128).npu()
+torch.floor_divide(x, y, out=out)
+result = out.cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_floor_divide_broadcast(self):
+        """Broadcast: (B, S) // (S,) and (S,) // (B, S)."""
+        r_off, r_on = compare_dvm_on_off("""
+x = (torch.randn(4, 128) * 10).npu()
+y_row = (torch.rand(128) * 5 + 0.5).npu()
+y_col = (torch.rand(4, 1) * 5 + 0.5).npu()
+
+result = {
+    "broadcast_row": torch.floor_divide(x, y_row).cpu(),
+    "broadcast_col": torch.floor_divide(x, y_col).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_floor_divide_fused(self):
+        """Fusion with adjacent elementwise ops — `floor_div(a*b, y)` etc."""
+        r_off, r_on = compare_dvm_on_off("""
+a = torch.randn(4, 128).npu(); b = torch.randn(4, 128).npu()
+y = (torch.rand(4, 128) + 0.5).npu()
+
+result = {
+    "mul_then_floor_div": torch.floor_divide(a * b, y).cpu(),
+    "floor_div_then_add": (torch.floor_divide(a * 5, y) + b).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
 
 class TestDvmSelectOps(_DvmTestBase):
     """Select ops: where (GPT2-style causal masking pattern)."""
