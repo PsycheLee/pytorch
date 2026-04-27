@@ -129,7 +129,7 @@ public:
     {
         if (key == "aggressive_opt_strategies") {
             aclskOption opt = {};
-            opt.optionType = aclskOptionType::VALUE_BREAKER_BYPASS;
+            opt.optionType = aclskOptionType::AGGRESSIVE_OPT_STRATEGIES;
             opt.aggressiveOpts.eventBreakerBypass = getDictIntDefault(dict_value, "event_breaker_bypass", 0);
             opt.aggressiveOpts.valueBreakerBypass = getDictIntDefault(dict_value, "value_breaker_bypass", 0);
             opt.aggressiveOpts.taskBreakerBypass = getDictIntDefault(dict_value, "task_breaker_bypass", 0);
@@ -166,7 +166,7 @@ private:
     void processDcciDisableOnKernel(const std::vector<std::string>& values)
     {
         aclskOption opt = {};
-        opt.optionType = aclskOptionType::DEBUG_DCCI_DISABLE_ON_KERNEL;
+        opt.optionType = aclskOptionType::DCCI_DISABLE_ON_KERNEL;
         opt.disableKernelDcci.kernelCnt = static_cast<int>(values.size());
         opt.disableKernelDcci.kernelNames = convertStringArray(values);
         optionsVec.push_back(opt);
@@ -175,7 +175,7 @@ private:
     void processDcciBeforeKernelStart(const std::vector<std::string>& values)
     {
         aclskOption opt = {};
-        opt.optionType = aclskOptionType::DEBUG_DCCI_BEFORE_KERNEL_START;
+        opt.optionType = aclskOptionType::DCCI_BEFORE_KERNEL_START;
         opt.dcciBeforeKernelStart.kernelCnt = static_cast<int>(values.size());
         opt.dcciBeforeKernelStart.kernelNames = convertStringArray(values);
         optionsVec.push_back(opt);
@@ -184,7 +184,7 @@ private:
     void processDcciAfterKernelEnd(const std::vector<std::string>& values)
     {
         aclskOption opt = {};
-        opt.optionType = aclskOptionType::DEBUG_DCCI_AFTER_KERNEL_END;
+        opt.optionType = aclskOptionType::DCCI_AFTER_KERNEL_END;
         opt.dcciAfterKernelEnd.kernelCnt = static_cast<int>(values.size());
         opt.dcciAfterKernelEnd.kernelNames = convertStringArray(values);
         optionsVec.push_back(opt);
