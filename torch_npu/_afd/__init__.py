@@ -1,6 +1,11 @@
-__all__ = ["create_schedule_context_holder"]
+__all__ = ["create_schedule_context_holder", "ScheduleContextHolder"]
 
+
+import torch_npu._C as _C
 from ._schedule_context import _create_schedule_context_holder, ScheduleContextHolder
+
+
+_AFD_BINDINGS_INITIALIZED = False
 
 
 def create_schedule_context_holder(
