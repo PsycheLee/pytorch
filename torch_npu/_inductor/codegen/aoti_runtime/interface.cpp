@@ -55,19 +55,6 @@ AOTIRuntimeError AOTInductorModelContainerCreateWithDevice(AOTInductorModelConta
                                                            size_t num_models, const char* device_str,
                                                            const char* cubin_dir)
 {
-    if (num_models == 0) {
-        std::cerr << "Error: num_models must be positive, but got 0\n";
-        return AOTI_RUNTIME_FAILURE;
-    }
-    CONVERT_EXCEPTION_TO_ERROR_CODE({
-        std::optional<std::string> cubin_dir_opt;
-        if (cubin_dir != nullptr) {
-            cubin_dir_opt.emplace(cubin_dir);
-        }
-        auto* container =
-            new torch::aot_inductor::AOTInductorModelContainer(num_models, std::string(device_str), cubin_dir_opt);
-        *container_handle = reinterpret_cast<AOTInductorModelContainerHandle>(container);
-    })
 }
 
 AOTIRuntimeError AOTInductorModelContainerDelete(AOTInductorModelContainerHandle container_handle)
@@ -98,15 +85,6 @@ AOTIRuntimeError AOTInductorModelContainerRun(AOTInductorModelContainerHandle co
         container->run(input_handles, output_handles, stream, proxy_executor_handle);
     })
 }
-
-AOTIRuntimeError AOTInductorModelContainerRunSingleThreaded(
-    AOTInductorModelContainerHandle container_handle,
-    AtenTensorHandle* input_handles, // array of input AtenTensorHandle; handles
-                                     // are stolen; the array itself is borrowed
-    size_t num_inputs,
-    AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle; handles
-                                      // will be stolen by the caller; the array itself is
-                                      // borrowed
     size_t num_outputs, AOTInductorStreamHandle stream_handle, AOTIProxyExecutorHandle proxy_executor_handle)
 {
     auto* container = reinterpret_cast<torch::aot_inductor::AOTInductorModelContainer*>(container_handle);
@@ -191,11 +169,6 @@ AOTIRuntimeError AOTInductorModelContainerUpdateUserManagedConstantBuffer(AOTInd
     auto input_map = reinterpret_cast<std::unordered_map<std::string, AtenTensorHandle>*>(constant_map_handle);
     CONVERT_EXCEPTION_TO_ERROR_CODE({
         container->update_constant_buffer(*input_map, use_inactive, validate_full_update, true);
-    })
-}
-
-AOTIRuntimeError AOTInductorModelContainerUpdateConstantBuffer(AOTInductorModelContainerHandle container_handle,
-                                                               AOTInductorConstantMapHandle constant_map_handle,
                                                                bool use_inactive, bool validate_full_update)
 {
     auto* container = reinterpret_cast<torch::aot_inductor::AOTInductorModelContainer*>(container_handle);
@@ -210,11 +183,6 @@ AOTIRuntimeError AOTInductorModelContainerUpdateInactiveConstantBuffer(AOTInduct
     return AOTInductorModelContainerUpdateConstantBuffer(container_handle, constant_map_handle, true, true);
 }
 
-AOTIRuntimeError AOTInductorModelContainerFreeInactiveConstantBuffer(AOTInductorModelContainerHandle container_handle)
-{
-    auto* container = reinterpret_cast<torch::aot_inductor::AOTInductorModelContainer*>(container_handle);
-    CONVERT_EXCEPTION_TO_ERROR_CODE({ container->free_inactive_constant_buffer(); })
-}
 
 AOTIRuntimeError AOTInductorModelContainerRunConstantFolding(AOTInductorModelContainerHandle container_handle,
                                                              bool use_inactive, AOTInductorStreamHandle stream_handle,
@@ -226,11 +194,6 @@ AOTIRuntimeError AOTInductorModelContainerRunConstantFolding(AOTInductorModelCon
         AOTINoGradGuard guard;
         container->run_const_fold(use_inactive, stream, proxy_executor_handle);
     })
-}
-
-AOTIRuntimeError AOTInductorModelContainerSwapConstantBuffer(AOTInductorModelContainerHandle container_handle)
-{
-    auto* container = reinterpret_cast<torch::aot_inductor::AOTInductorModelContainer*>(container_handle);
     CONVERT_EXCEPTION_TO_ERROR_CODE({ container->swap_constant_buffer(); })
 }
 
@@ -280,10 +243,11 @@ AOTIRuntimeError AOTInductorModelCreate(AOTInductorModelHandle* model_handle,
         auto constant_array = std::make_shared<std::vector<torch::aot_inductor::ConstantHandle> >();
         auto input_map = reinterpret_cast<std::unordered_map<std::string, AtenTensorHandle>*>(constant_map_handle);
 
-        auto model = new torch::aot_inductor::AOTInductorModel(
+        // [wtd#7] Use unique_ptr to manage model object; auto-release on exception to prevent memory leak
+        auto model = std::unique_ptr<torch::aot_inductor::AOTInductorModel>(new torch::aot_inductor::AOTInductorModel(
             constant_map, constant_array,
             "cpu", // device_str is hardcoded, as AOTInductorModelCreate is only use for CPU models
-            "");
+            ""));
 
         if (input_map) {
             for (auto const& kv : *input_map) {
@@ -293,7 +257,7 @@ AOTIRuntimeError AOTInductorModelCreate(AOTInductorModelHandle* model_handle,
             model->load_constants();
         }
 
-        *model_handle = reinterpret_cast<AOTInductorModelHandle>(model);
+        *model_handle = reinterpret_cast<AOTInductorModelHandle>(model.release());
     })
 }
 
