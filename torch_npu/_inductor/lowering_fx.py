@@ -730,7 +730,9 @@ def _make_reduction_inner(x, *, axis, keepdims, dtype, override_return_dtype):
     
 def dump_fx_graph_code(code, dump_path, traced_graph_hash):
     py_path = os.path.join(dump_path, traced_graph_hash + '.py')
-    with open(py_path, 'w') as f:
+    # [wtd#12] Use os.open with explicit 0o644 permissions to avoid overly permissive umask defaults
+    fd = os.open(py_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    with os.fdopen(fd, 'w') as f:
         f.write(code)
 
 
@@ -1243,6 +1245,9 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
         # If sizes is an integer (or a SymInt), we turn it into a list of sizes
         # by computing what the actual size of each chunk should be.
         if not isinstance(sizes, (list, tuple)):
+            # [wtd#5] Check if sizes is 0 to prevent division by zero in FloorDiv
+            if sizes == 0:
+                raise ValueError("split sizes must be non-zero")
             x_size = x.get_size()[dim]
             chunks = V.graph.sizevars.evaluate_static_shape(
                 FloorDiv(x_size + sizes - 1, sizes)
@@ -1392,6 +1397,9 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
 
         start, end = ir.SliceView.normalize_start_end(x, dim, start, end)
 
+        # [wtd#15] Check if step is 0 to prevent division by zero in FloorDiv
+        if step == 0:
+            raise ValueError("slice_scatter step must not be zero")
         src_size = list(x.get_size())
         src_size[dim] = FloorDiv(end - start + (step - 1), step)
         src = expand(src, src_size)
