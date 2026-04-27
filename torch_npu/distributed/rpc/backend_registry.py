@@ -1,5 +1,6 @@
 __all__ = []
 
+from typing import Dict, List, Tuple, cast
 import torch
 import torch.distributed as dist
 import torch.distributed.rpc as rpc
@@ -7,6 +8,7 @@ from torch._C import _get_privateuse1_backend_name
 
 from torch.distributed.rpc import api
 from torch.distributed.rpc import constants as rpc_constants
+from torch.distributed.rpc._utils import _group_membership_management, _update_group_membership
 
 import torch_npu._C
 from torch_npu.utils._error_code import ErrCode, dist_error
@@ -286,13 +288,16 @@ def _npu_tensorpipe_init_backend_handler(
 
 
 def _rpc_backend_registry():
-    if hasattr(torch_npu._C, "_rpc_npu_init"):
-        torch_npu._C._rpc_npu_init()
-        rpc.backend_registry.register_backend(
-            "NPU_TENSORPIPE",
-            _npu_tensorpipe_construct_rpc_backend_options_handler,
-            _npu_tensorpipe_init_backend_handler,
+    if not hasattr(torch_npu._C, "_distributed_rpc"):
+        raise RuntimeError(
+            "torch_npu._C._distributed_rpc must be initialized before RPC backend registration"
         )
+
+    rpc.backend_registry.register_backend(
+        "NPU_TENSORPIPE",
+        _npu_tensorpipe_construct_rpc_backend_options_handler,
+        _npu_tensorpipe_init_backend_handler,
+    )
 
     import torch.distributed.rpc as _rpc_module
     _rpc_module.BackendType = rpc.backend_registry.BackendType
