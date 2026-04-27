@@ -28,9 +28,8 @@ from torch.distributed.pipelining import (
     ScheduleZBVZeroBubble,
 )
 from torch.distributed.pipelining.schedules import _PipelineScheduleRuntime
-from torch.testing._internal.common_cuda import TEST_MULTIGPU
 from torch.testing._internal.common_distributed import (
-    MultiProcContinousTest,
+    MultiProcContinuousTest,
     requires_nccl,
 )
 from torch.testing._internal.common_utils import (
@@ -49,7 +48,7 @@ batch_size = 256
 torch.manual_seed(0)
 
 
-class ScheduleTest(MultiProcContinousTest):
+class ScheduleTest(MultiProcContinuousTest):
     @classmethod
     def backend_str(cls) -> str:
         # Testing with HCCL backend
