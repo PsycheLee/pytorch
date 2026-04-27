@@ -19,7 +19,6 @@ from itertools import count
 from typing import Any, Callable, Literal, Optional, TYPE_CHECKING, Union, List
 from contextlib import contextmanager
 import torch
-from torch._logging import warning_once
 import triton
 from torch._dynamo.utils import dynamo_timed
 from torch._inductor import config
@@ -74,6 +73,7 @@ from .codegen.triton_utils import get_aligned_numel
 from .config import aggresive_autotune
 from .config import log
 from . import config as npu_config
+from . import accuracy_observer
 
 kernel_idx = count()
 
@@ -431,40 +431,6 @@ class NPUCachingAutotuner(CachingAutotuner):
         self.exceptions = []
         self.fn_name = None
 
-    @staticmethod
-    def api_accuracy_checker(expected, actual, kernel_name, dump_path):
-        from msprobe.core.common.const import CompareConst
-        from msprobe.pytorch.api_accuracy_checker.compare.compare_utils import BENCHMARK_COMPARE_SUPPORT_LIST
-        from msprobe.pytorch.api_accuracy_checker.triton_adapter.get_compare_result import get_compare_result
-        from msprobe.pytorch.api_accuracy_checker.triton_adapter.precision_compare import precision_compare
-        from msprobe.pytorch.api_accuracy_checker.triton_adapter.common.compare_utils import \
-            convert_compare_column_to_row, print_check_details
-        from msprobe.pytorch.api_accuracy_checker.triton_adapter.precision_standard.triton_standard_register import \
-            exist_in_precision_standard
-
-        dtype = actual.dtype
-
-        # only float use precision standard
-        if exist_in_precision_standard(kernel_name):
-            if str(dtype) in BENCHMARK_COMPARE_SUPPORT_LIST:
-                compare_column = precision_compare(kernel_name, expected, actual, dtype)  # calc metrics
-                compare_row = convert_compare_column_to_row(compare_column, kernel_name)
-                status = get_compare_result(compare_row, kernel_name)  # get compare results
-                if status == CompareConst.ERROR:
-                    log.warning(f'CHECK ACCURACY FAILED! kernel: {kernel_name}, Dump Path: {dump_path}')
-                    print_check_details(compare_column, kernel_name)
-                    actual.copy_(expected)
-                checked_by_msprobe = True
-            else:
-                log.warning(f'The data type {dtype} is not supported for new precision standard. '
-                            f'Check accuracy by tolerance method.')
-                checked_by_msprobe = False
-        else:
-            log.warning(f'kernel_name {kernel_name} does not in new precision standard. '
-                        f'Check accuracy by tolerance method.')
-            checked_by_msprobe = False
-        return checked_by_msprobe
-
     def precompile(
         self,
         warm_cache_only=False,
@@ -819,65 +785,9 @@ class NPUCachingAutotuner(CachingAutotuner):
         return True
         
 
-    def check_accuracy(self, *args, launcher, grid, stream, **kwargs):
-        fx_graph_call, kernel_name, dump_path, fx_module = self.get_fx_graph_call()
-        if not fx_graph_call:
-            return None
-        call_outputs_indices = fx_module.call_args_mapping[fx_module.num_inputs:]
-
-        fx_args = []
-        for idx in fx_module.call_args_mapping:
-            arg = args[idx]
-            if isinstance(arg, torch.Tensor):
-                fx_arg = clone_preserve_strides(arg).float() if arg.dtype == torch.bfloat16 else clone_preserve_strides(
-                    arg)
-                fx_args.append(fx_arg)
-
-        fx_graph_call(*fx_args)
-
-        launcher(
-            *args,
-            **kwargs,
-            stream=stream,
-        )
-
-        try:
-            import msprobe
-            has_msprobe = True
-        except ImportError:
-            has_msprobe = False
-            warning_once(log, "msprobe import failed, please check. "
-                              "It may be due to missing dependencies or other factors. "
-                              "Check accuracy by tolerance method.")
-        for actual, expected in zip([args[i] for i in call_outputs_indices], fx_args[fx_module.num_inputs:]):
-            if actual.dtype != expected.dtype:
-                expected = expected.to(actual.dtype)
-            checked_by_msprobe = False
-            if has_msprobe:
-                checked_by_msprobe = self.api_accuracy_checker(expected, actual, kernel_name, dump_path)
-            if not has_msprobe or not checked_by_msprobe:
-                acc_comp_tol = npu_config.acc_comp_tol.get(actual.dtype, npu_config.acc_comp_tol['default'])
-                rtol = acc_comp_tol['rtol']
-                atol = acc_comp_tol['atol']
-
-                matches = torch.isclose(
-                    actual, expected, rtol=rtol, atol=atol, equal_nan=False
-                )
-                if not matches.all():
-                    abs_diff = torch.abs(actual - expected)
-                    rel_diff = abs_diff / torch.abs(expected)
-                    rel_diff.masked_fill_(matches, 0)
-                    log.warning(f"CHECK ACCURACY FAILED! Greatest Relative Difference: {rel_diff.max().item()}, "
-                                f"Kernel Name: {kernel_name}, Dump Path: {dump_path}")
-                del matches
-        for arg in fx_args:
-            del arg
-        return True
-
     def debug_kernel_in_run(self, *args, launcher, stream, **kwargs):
         '''
         Save tensors for kernel args and outputs before and after kernel execute.
-        These tensors can be load and compared with tensors dumped by aot-inductor cpp runtime.
         '''
         dump_path = npu_config.aot_inductor.dump_path_py
         if not os.path.exists(dump_path):
@@ -901,15 +811,12 @@ class NPUCachingAutotuner(CachingAutotuner):
         if npu_config.dump_fx_graph:
             if config.triton.cudagraphs:
                 raise RuntimeError(
-                    "Accuracy checking tool (INDUCTOR_ASCEND_CHECK_ACCURACY=1) is not compatible with aclgraph.\n"
- 	                 "Please set torch._inductor.config.triton.cudagraphs = False before using accuracy checking tool."
+                    "FX graph dumping is not compatible with aclgraph.\n"
+ 	                 "Please set torch._inductor.config.triton.cudagraphs = False before dumping FX graphs."
                 )
             _ = self.data_dump(*args)
 
-        if npu_config.check_accuracy:
-            if self.check_accuracy(*args, launcher=launcher, grid=grid_, stream=stream, **kwargs):
-                return "check_accuracy"
-        elif npu_config.force_fallback_kernel_id:
+        if npu_config.force_fallback_kernel_id:
             fallback_result = self.fallback_to_fx(*args, launcher=launcher, grid_=grid_, stream=stream, **kwargs)
             if fallback_result is not None:
                 log.debug(f"fallback kernel {self.get_fn_name()} to fx graph call.")
@@ -978,6 +885,30 @@ class NPUCachingAutotuner(CachingAutotuner):
         if debug_mode:
             log.info(f"Kernel {self.get_fn_name()} goes into {debug_mode} and return.")
             return
+
+        if accuracy_observer.is_accuracy_enabled():
+            traced_graph_hash = self.inductor_meta.get("traced_graph_hash")
+            if traced_graph_hash and traced_graph_hash != "TRACED_GRAPH_HASH":
+                reference_key = accuracy_observer.make_reference_key("triton", traced_graph_hash)
+                ctx = {
+                    "backend": "triton",
+                    "kernel_name": self.inductor_meta.get("kernel_name", self.get_fn_name()),
+                    "reference_key": reference_key,
+                    "traced_graph_hash": traced_graph_hash,
+                }
+
+                def run_actual(*actual_args, **actual_kwargs):
+                    return launcher(
+                        *actual_args,
+                        **actual_kwargs,
+                        stream=stream,
+                    )
+
+                observed = accuracy_observer.observe_kernel(
+                    ctx, args, kwargs, run_actual
+                )
+                if observed is not accuracy_observer.UNHANDLED:
+                    return observed
 
         # it is faster than entering and exiting a context manager, even if the context
         # manager is a nullcontext.

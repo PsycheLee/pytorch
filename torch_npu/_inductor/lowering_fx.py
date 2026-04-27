@@ -488,7 +488,6 @@ import triton
 import triton.language as tl
 from torch._inductor.runtime.triton_heuristics import start_graph, end_graph
 from torch_npu._inductor import get_current_raw_stream as get_raw_stream
-from torch_npu._inductor import config as npu_config
 
 aten = torch.ops.aten
 inductor_ops = torch.ops.inductor
@@ -528,9 +527,6 @@ def run():
     
     args = torch.load(os.path.join(dir_path, "data.pth"))
 
-    call_inputs_indices = call_args_mapping[:num_inputs]
-    call_outputs_indices = call_args_mapping[num_inputs:]
-
     args = [arg.npu() if isinstance(arg, torch.Tensor) else arg for arg in args]
 
     fx_args = [] 
@@ -555,17 +551,6 @@ def run():
             out2.data = out1.data
 
     {kernel_name}.run(*args, stream=stream0)
-
-    for actual, expected in zip([args[i] for i in call_outputs_indices], fx_args[num_inputs:]):
-        if actual.dtype != expected.dtype:
-            expected = expected.to(actual.dtype)
-        acc_comp_tol = npu_config.acc_comp_tol.get(actual.dtype, npu_config.acc_comp_tol['default'])
-        rtol = acc_comp_tol['rtol']
-        atol = acc_comp_tol['atol']
-        try:
-            torch.testing.assert_close(actual, expected, rtol=rtol, atol=atol, equal_nan=False)
-        except Exception as e:
-            print(e)
 
 if __name__ == "__main__":
     run()

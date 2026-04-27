@@ -20,6 +20,7 @@ from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.codegen.mlir import (
 from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.inductor_patch import (
     lowering as npu_lowering,
 )
+from torch_npu._inductor import accuracy_observer
 from .graph_build import DvmCodegenInterpreter
 from .op_emitter import DVM_OP_REGISTRY, common_rule, DVM_SUPPORT_TYPE
 from .decomp import patch_decomp
@@ -113,6 +114,25 @@ def _define_dvm_kernel(self, src_code, mlir_kernel, traced_graph, mode=None):
         traced_graph_hash = code_hash(
             traced_graph.print_readable(print_output=False) + kernel_name
         )
+        reference_key = accuracy_observer.make_reference_key("dvm", traced_graph_hash)
+
+        if accuracy_observer.is_accuracy_enabled():
+            ctx = {
+                "backend": "dvm",
+                "kernel_name": kernel_name,
+                "reference_key": reference_key,
+                "traced_graph_hash": traced_graph_hash,
+            }
+            if accuracy_observer.wants_reference_graph(ctx):
+                accuracy_observer.register_reference(
+                    ctx,
+                    {
+                        "gm": mlir_kernel._gm,
+                        "num_outputs": mlir_kernel.num_outputs,
+                        "non_contiguous_indices": mlir_kernel.non_contiguous_indices,
+                        "mutated_indices": mlir_kernel.mutated_indices,
+                    },
+                )
 
         kernel_info = {}
 
@@ -192,27 +212,9 @@ def _define_dvm_kernel(self, src_code, mlir_kernel, traced_graph, mode=None):
             )
             compile_wrapper.writeline(func_name)
 
-            if anir_config.online_acc_comp:
-                dump_path = os.path.join(
-                    os.getenv("TORCHINDUCTOR_CACHE_DIR"),
-                    anir_config.traced_graph_cache,
-                    str(current_device.index),
-                    traced_graph_hash,
-                )
-                if not os.path.exists(dump_path):
-                    os.makedirs(dump_path, exist_ok=True)
-                    to_folder(
-                        mlir_kernel._gm,
-                        dump_path,
-                        graph_hash=traced_graph_hash,
-                        module_name=traced_graph_hash,
-                    )
+            if accuracy_observer.is_accuracy_enabled():
                 compile_wrapper.writeline(
-                    f"{kernel_name}._acc_meta = {{"
-                    f"'traced_graph_hash': {traced_graph_hash!r}, "
-                    f"'traced_graph_cache': {anir_config.traced_graph_cache!r}, "
-                    f"'device_index': {current_device.index}, "
-                    f"'num_outputs': {mlir_kernel.num_outputs}}}"
+                    f"{kernel_name}._acc_key = {reference_key!r}"
                 )
             
             wrapper.define_kernel(kernel_name, compile_wrapper.getvalue(), func_code)

@@ -45,6 +45,7 @@ from torch._inductor.utils import (
 )
 from torch._inductor import config, ir, scheduler
 from ... import config as anir_config
+from torch_npu._inductor import accuracy_observer
 from torch._inductor.virtualized import V
 from ...npu.utils import (
     MLIRProcessor,
@@ -54,7 +55,6 @@ from ...npu.utils import (
     get_fx_graph_code,
     scalarize_tensor_ops_on_scalars,
     to_folder,
-    modify_gm_for_acc_comp,
     get_num_call_functions,
     is_fx_dynamic,
     fold_expand,
@@ -82,8 +82,6 @@ class NpuMlirKernel(Kernel):
         self._gm = gm
         self._gm_with_prim_cast = self.build_gm_with_prim_cast(gm)
         self._is_dynamic = is_fx_dynamic(self._gm)
-        if anir_config.online_acc_comp:
-            modify_gm_for_acc_comp(self._gm)
         self._snodes = snodes
         self._call_args = call_args
         self.non_contiguous_indices = non_contiguous_indices
@@ -325,6 +323,25 @@ class NpuMlirScheduling(SIMDScheduling):
                 'are_determinisitc_algorithms_enabled': torch.are_deterministic_algorithms_enabled(),
                 **kernel_info
             }
+
+            if accuracy_observer.is_accuracy_enabled():
+                reference_key = accuracy_observer.make_reference_key("mlir", traced_graph_hash)
+                ctx = {
+                    "backend": "mlir",
+                    "kernel_name": kernel_name,
+                    "reference_key": reference_key,
+                    "traced_graph_hash": traced_graph_hash,
+                }
+                if accuracy_observer.wants_reference_graph(ctx):
+                    accuracy_observer.register_reference(
+                        ctx,
+                        {
+                            "gm": mlir_kernel._gm,
+                            "num_outputs": mlir_kernel.num_outputs,
+                            "non_contiguous_indices": mlir_kernel.non_contiguous_indices,
+                            "mutated_indices": mlir_kernel.mutated_indices,
+                        },
+                    )
 
             compile_wrapper = IndentedBuffer()
             if mode == "auto_fallback":

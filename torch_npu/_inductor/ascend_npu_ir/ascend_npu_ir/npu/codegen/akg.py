@@ -26,7 +26,6 @@ from ... import config as anir_config
 from ...npu.utils import (
     is_fx_dynamic,
     logger,
-    modify_gm_for_acc_comp,
     npu_cast_to_prim_cast,
     scalarize_tensor_ops_on_scalars,
 )
@@ -83,9 +82,6 @@ class AkgKernel(TritonKernel):
         gm_with_prim_cast = npu_cast_to_prim_cast(gm)
 
         is_dynamic = is_fx_dynamic(gm)
-        if anir_config.online_acc_comp:
-            modify_gm_for_acc_comp(gm)
-
         code = IndentedBuffer()
 
         scalarize_tensor_ops_on_scalars(gm_with_prim_cast)

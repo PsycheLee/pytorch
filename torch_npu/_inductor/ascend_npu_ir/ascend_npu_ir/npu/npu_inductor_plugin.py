@@ -61,9 +61,6 @@ config.size_asserts = False
 config.fallback_random = True
 config.optimize_scatter_upon_const_tensor = False
 
-if anir_config.online_acc_comp:
-    config.fx_graph_cache = False
-
 aten = torch.ops.aten
 
 ## Override original dynamo device interface in torch_npu

@@ -3,6 +3,7 @@ import sys
 import torch
 
 import torch_npu
+from torch_npu._inductor import accuracy_observer
 from torch_npu._C.dvm import (
     NDObject,
     DataType,
@@ -11,9 +12,6 @@ from torch_npu._C.dvm import (
     DynGraphSplitKernel,
     TorchKernel as Kernel,
 )
-
-from .fx_test import _accuracy_check_run
-
 
 debug_mode = False
 
@@ -114,16 +112,28 @@ def kernel(
             return outputs
 
         def run(*args, **kwargs):
-            if fn._acc_meta is not None:
-                _accuracy_check_run(kobj, fn._acc_meta, kernel_name, args)
-            else:
-                kobj.run(*args)
+            if accuracy_observer.is_accuracy_enabled() and fn._acc_key is not None:
+                ctx = {
+                    "backend": "dvm",
+                    "kernel_name": kernel_name,
+                    "reference_key": fn._acc_key,
+                }
+
+                def run_actual(*actual_args, **actual_kwargs):
+                    return kobj.run(*actual_args)
+
+                observed = accuracy_observer.observe_kernel(
+                    ctx, args, kwargs, run_actual
+                )
+                if observed is not accuracy_observer.UNHANDLED:
+                    return observed
+            kobj.run(*args)
             if debug_mode:
                 _post_run(args)
 
         fn.run = run
         fn.kobj = kobj
-        fn._acc_meta = None
+        fn._acc_key = None
 
         return fn
 

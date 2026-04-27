@@ -161,7 +161,7 @@ import torch._inductor.inductor_prims
 def get_fx_graph_code(code, num_args, method=2, runnable=False, kernel_code='', kernel_name=None):      
     kernel_header = ''
     kernel_wrapper = ''
-    kernel_runner_and_acc_comp = ''
+    kernel_runner = ''
     if len(kernel_code):
         kernel_header = """
 from torch import empty_strided, empty, randn
@@ -182,7 +182,7 @@ del async_compile
 
 stream0 = get_raw_stream(0)
 """
-        kernel_runner_and_acc_comp = f"""
+        kernel_runner = f"""
 kernel_dump_path = os.path.join(dir_path, 'kernel_dump')
 for file_name in os.listdir(kernel_dump_path):
     kernel_path = os.path.join(kernel_dump_path, file_name)
@@ -190,18 +190,6 @@ for file_name in os.listdir(kernel_dump_path):
     {kernel_name}.run(
         *args,
         stream=stream0)
-
-    output1 = args[num_args:]
-
-    if not os.environ.get("DISABLE_ACC_COMP", "0") == "1":
-        for o1, o2 in zip(output1, output2):
-            if o2.dtype != o1.dtype:
-                o2 = o2.to(o1.dtype)
-            acc_comp_tol = npu_config.acc_comp_tol.get(o1.dtype, npu_config.acc_comp_tol['default'])
-            rtol = acc_comp_tol['rtol']
-            atol = acc_comp_tol['atol']
-            torch.testing.assert_close(o1, o2, rtol=rtol, atol=atol, equal_nan=False)
-        print('accuracy success!')
 """
     code = textwrap.indent(code, '    ')
     transformed_code_template = f"""
@@ -236,7 +224,6 @@ from torch._dynamo.testing import rand_strided
 from torch import device
 
 import torch_npu
-from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as npu_config 
 {kernel_header}
 file_path = os.path.abspath(__file__) 
 dir_path = os.path.dirname(file_path)
@@ -252,7 +239,7 @@ model = GraphModule().npu()
 
 {run_code_template if runnable else transformed_code_template}    
 {fx_runner if runnable else ''}
-{kernel_runner_and_acc_comp if runnable else ''}
+{kernel_runner if runnable else ''}
 """
     return code_template
 
@@ -315,17 +302,6 @@ def npu_cast_to_prim_cast(gm: torch.fx.GraphModule):
         if nd.target in [torch.ops.aten.index_put_.default]:
             nd.target = torch.ops.aten.index_put.default
     return new_gm
-
-def modify_gm_for_acc_comp(gm: torch.fx.GraphModule):
-    """
-    In precision comparison mode, if the second argument of npu_dtype_cast is torch.bfloat16, change it to torch.float32.
-    """
-    for nd in gm.graph.nodes:
-        if nd.target in [torch.ops.npu.npu_dtype_cast.default, torch.ops.npu.npu_dtype_cast_backward.default, torch.ops.npu._npu_dtype_cast.default, torch.ops.npu._npu_dtype_cast_backward.default]:
-            if nd.args[1] == torch.bfloat16:
-                new_args = list(nd.args)
-                new_args[1] = torch.float32
-                nd.args = tuple(new_args)
 
 def replace_iota_int64_to_int32(nd: torch.fx.Node):
     """

@@ -11,6 +11,7 @@ import shutil
 import torch
 import torch_npu
 from torch_npu._C.mlir import load_kernel_binary
+from torch_npu._inductor import accuracy_observer
 from torch._inductor.compile_fx import clone_preserve_strides
 from torch._inductor.runtime.cache_dir_utils import triton_cache_dir
 
@@ -402,36 +403,10 @@ class NpuMlirCompiler:
 
         return cloned_args
 
-    def accuracy_pass(self, fx_outputs, *args):
-        num_inputs = len(args) - self.num_outputs
-        for _, (actual, expected) in enumerate(zip(args[num_inputs:], fx_outputs)):
-            if actual.dtype != expected.dtype:
-                expected = expected.to(actual.dtype)
-            acc_comp_tol = anir_config.acc_comp_tol.get(actual.dtype, anir_config.acc_comp_tol['default'])
-            rtol = acc_comp_tol['rtol']
-            atol = acc_comp_tol['atol']
-            matches = torch.allclose(
-                actual, expected, rtol=rtol, atol=atol, equal_nan=True
-            )
-            if not matches:
-                return False
-
-        return True
-
     def benchmark_all_configs(self, *args, **kwargs):
         timings = []
         args_new = ()
         args = list(args)
-
-        if anir_config.acc_check_during_tune:
-            launcher_fx = self.launchers[-1]
-            fx_outputs = [clone_preserve_strides(arg).to(torch.float32) if arg.dtype == torch.bfloat16 \
-                        else clone_preserve_strides(arg) for arg in args[-self.num_outputs:]]
-            fx_inputs = [clone_preserve_strides(arg) if isinstance(arg, torch.Tensor) else arg for arg in args[:-self.num_outputs]]
-            fx_inputs = [inp.float() if isinstance(inp, torch.Tensor) and inp.dtype == torch.bfloat16 else inp for inp in fx_inputs]
-            
-            fx_args = fx_inputs + fx_outputs
-            launcher_fx(*fx_args, **kwargs)
 
         if self.dynamic:
             for idx, arg in enumerate(args):
@@ -468,17 +443,13 @@ class NpuMlirCompiler:
             try:
                 logger.info(f"start to eval kernel {self.kernel_paths[idx]}")
                 times = self.bench(idx, launcher, *transformed_args, **kwargs)
-                if anir_config.acc_check_during_tune:
-                    if self.accuracy_pass(fx_outputs, *args):
-                        timings.append([times, idx])
-                else:
-                    timings.append([times, idx])
+                timings.append([times, idx])
                 logger.info(f"eval over")
             except Exception as e:
                 print(e)
                 continue
         if not timings:
-            print(f"{self.kernel_name}: Tuning accuracy failed, no valid kernels found, using fallback")
+            print(f"{self.kernel_name}: Tuning failed, no valid kernels found, using fallback")
             timings.append([float(1.0), len(self.launchers) - 1])
         return timings
     
@@ -530,84 +501,6 @@ class NpuMlirCompiler:
         shutil.copytree(subgraph_dump_path, failed_subgraph_dump_path)
         return failed_subgraph_dump_path
         
-    def acc_compare_and_dump(self, *args, **kwargs):
-        from torch.testing._comparison import _make_mismatch_msg
-        self.register_fx_fallback(self.kernel_meta)
-        launcher_fx = self.launchers[1]
-        launcher = self.launchers[0]
-
-        fx_outputs = [clone_preserve_strides(arg).to(torch.float32) if arg.dtype == torch.bfloat16 \
-                      else clone_preserve_strides(arg) for arg in args[-self.num_outputs:]]
-        fx_inputs = [clone_preserve_strides(arg) if isinstance(arg, torch.Tensor) else arg for arg in args[:-self.num_outputs]]
-        fx_inputs = [inp.float() if isinstance(inp, torch.Tensor) and inp.dtype == torch.bfloat16 else inp for inp in fx_inputs]
-        
-        fx_args = fx_inputs + fx_outputs
-        launcher_fx(*fx_args, **kwargs)
-
-        if self.dynamic:
-            args_new = ()
-            for arg in args:
-                if not torch.is_tensor(arg):
-                    args_new = args_new + (arg, )
-                    continue
-                args_new = args_new + (arg, arg, 0) + arg.size() + arg.stride()
-        else:
-            args_new = args
-        
-        output = launcher(*args_new, **kwargs)
-
-        has_acc_error = False
-        num_inputs = len(args) - self.num_outputs
-        for idx, (actual, expected) in enumerate(zip(args[num_inputs:], fx_outputs)):
-            if actual.dtype != expected.dtype:
-                expected = expected.to(actual.dtype)
-            acc_comp_tol = anir_config.acc_comp_tol.get(actual.dtype, anir_config.acc_comp_tol['default'])
-            rtol = acc_comp_tol['rtol']
-            atol = acc_comp_tol['atol']
-            matches = torch.isclose(
-                actual, expected, rtol=rtol, atol=atol, equal_nan=True
-            )
-            if not matches.all():
-                abs_diff = abs(actual - expected)
-                rel_diff = abs_diff / abs(expected)
-                rel_diff.masked_fill_(matches, 0)
-                number_of_elements = matches.numel()
-                total_mismatches = number_of_elements - int(torch.sum(matches))
-                extra = (
-                    f"Mismatched elements: {total_mismatches} / {number_of_elements} "
-                    f"({total_mismatches / number_of_elements:.1%})"
-                )
-                msg = _make_mismatch_msg(
-                    default_identifier="Tensor-likes",
-                    identifier=None,
-                    extra=extra,
-                    abs_diff=abs_diff.max().item(),
-                    abs_diff_idx=None,
-                    atol=atol,
-                    rel_diff=rel_diff.max().item(),
-                    rel_diff_idx=None,
-                    rtol=rtol,
-                )
-                print(f"Kernel Name: {self.kernel_name}\n{msg}", flush=True)
-                has_acc_error = True
-
-                del abs_diff
-                del rel_diff
-            del matches
-            del expected
-        
-        if anir_config.fx_subgraph_dump_path:
-            data = args
-            if has_acc_error:
-                data_dump_path = self.fx_subgraph_dump('acc_failed')
-                self.data_dump_fake(*data, dump_path=data_dump_path)
-        del fx_inputs
-        torch.npu.synchronize()
-        self.launchers = [self.launchers[0]]
-        self.is_fallback_kernels = [self.is_fallback_kernels[0]]
-        
-        return output
-    
     def mlir_dump(self, *args, **kwargs):
         self.data_dump(*args)
         launcher_fx = self.launchers[-1]
@@ -673,13 +566,35 @@ class NpuMlirCompiler:
         (launcher,) = self.launchers
         (is_fallback_kernel, ) = self.is_fallback_kernels
 
-        if anir_config.online_acc_comp and \
-            not is_fallback_kernel:
-            output = self.acc_compare_and_dump(*args, **kwargs)
-            if self.non_contiguous_outputs:
-                for i, idx in enumerate(self.non_contiguous_outputs):
-                    original_outputs[i].copy_(args[idx])
-            return output
+        if accuracy_observer.is_accuracy_enabled() and not is_fallback_kernel:
+            reference_key = accuracy_observer.make_reference_key(
+                "mlir", self.traced_graph_hash
+            )
+            ctx = {
+                "backend": "mlir",
+                "kernel_name": self.kernel_name,
+                "reference_key": reference_key,
+                "traced_graph_hash": self.traced_graph_hash,
+            }
+
+            def run_actual(*actual_args, **actual_kwargs):
+                call_args = actual_args
+                if self.dynamic:
+                    dynamic_args = ()
+                    for arg in call_args:
+                        if not torch.is_tensor(arg):
+                            dynamic_args = dynamic_args + (arg, )
+                            continue
+                        dynamic_args = dynamic_args + (arg, arg, 0) + tuple(arg.size()) + tuple(arg.stride())
+                    call_args = dynamic_args
+                return launcher(*call_args, **actual_kwargs)
+
+            output = accuracy_observer.observe_kernel(ctx, args, kwargs, run_actual)
+            if output is not accuracy_observer.UNHANDLED:
+                if self.non_contiguous_outputs:
+                    for i, idx in enumerate(self.non_contiguous_outputs):
+                        original_outputs[i].copy_(args[idx])
+                return output
 
         if self.dynamic and not is_fallback_kernel:
             args_new = ()

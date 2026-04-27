@@ -42,6 +42,7 @@ from .. import npu_dtype_cast, _npu_dtype_cast
 from .config import log, enable_full_lowering_fallback
 from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
 from . import config as npu_config
+from . import accuracy_observer
 from .lowering_fx import (
     fetch_graphs,
     merge_traced_graphs,
@@ -80,14 +81,18 @@ def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=Fal
 make_fallback = npu_make_fallback
 
 
-if npu_config.dump_fx_graph:
-    from .lowering_fx import (
-        _make_reduction_inner,
-        reduction_type_to_aten_fn,
-        clone,
-        to_dtype
-    )
+def _trace_fx_graph_enabled():
+    return npu_config.dump_fx_graph or npu_config.trace_fx_graph or accuracy_observer.is_accuracy_enabled()
 
+
+from .lowering_fx import (
+    _make_reduction_inner,
+    reduction_type_to_aten_fn,
+    clone,
+    to_dtype
+)
+
+if _trace_fx_graph_enabled():
     LOWERING_OVERLOAD_OP = list(set(GENERATE_LIST) | set(LOWERING_OVERLOAD_OP))
 
 
@@ -100,7 +105,7 @@ def make_reduction(reduction_type: str, override_return_dtype=None):
             dtype=dtype,
             override_return_dtype=override_return_dtype,
         )
-        if npu_config.dump_fx_graph:
+        if _trace_fx_graph_enabled():
             node_name = f'reduction_{next(node_id)}'
             input_graphs = fetch_graphs([x, axis if axis is not None else list(range(len(x.get_size())))])
             new_graph = merge_traced_graphs(input_graphs, reduction_type_to_aten_fn[reduction_type],
@@ -201,7 +206,7 @@ def _register_npu_inductor_fallbacks():
         if op in lowerings:
             del lowerings[op]
             
-    if npu_config.dump_fx_graph:
+    if _trace_fx_graph_enabled():
         from .lowering_fx import _register_npu_inductor_fallbacks_fx
         (squeeze, _validate_dim, div, square, sub, sum_) = _register_npu_inductor_fallbacks_fx(make_reduction)
     else:

@@ -90,7 +90,9 @@ else:
         patch_torch_for_aoti()
 
 
-    if npu_config.dump_fx_graph:
+    from . import accuracy_observer
+
+    if npu_config.dump_fx_graph or npu_config.trace_fx_graph or accuracy_observer.is_accuracy_enabled():
         from .codegen.ir_fx import _patch_npu_inductor_ir
 
         _patch_npu_inductor_ir()
