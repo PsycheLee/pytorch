@@ -101,7 +101,7 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdList> &devices_aff_c
         ASCEND_LOGD("get npu_affine mode: %s", match[1].str().c_str());
         for (int i = 0; i < device_nums; i++) {
             devices_aff_cores[i] = GetAffinityCores(i);
-            ASCEND_LOGD("Device-%d affinity cores [%s].", i, formatCoreRange(devices_aff_cores[i]));
+            ASCEND_LOGD("Device-%d affinity cores [%s].", i, formatCoreRange(devices_aff_cores[i]).c_str());
         }
     }
 
