@@ -351,7 +351,8 @@ def _convert_arg_by_schema(arg_value: Any, schema_arg_type: Any, arg_name: str) 
 class FxExporter:
     """Exports an MLIR module (torch dialect) to a torch.fx.GraphModule."""
 
-    def __init__(self):
+    def __init__(self, export_single_tuple_output: bool = True):
+        self.export_single_tuple_output = export_single_tuple_output
         self.graph = torch.fx.Graph()
         self.value_map: Dict[ir.Value, Any] = (
             {}
@@ -449,7 +450,7 @@ class FxExporter:
         # Convert back to copy_ (inplace copy)
         source = self.value_map[op.operands[0]]
         dest = self.value_map[op.operands[1]]
-        self.graph.call_function(torch.ops.aten.copy_, (dest, source, False))
+        self.graph.call_function(torch.ops.aten.copy_.default, (dest, source, False))
 
     def _process_constant(self, op: ir.Operation):
         op_name = op.operation.name if hasattr(op, "operation") else op.name
@@ -489,7 +490,7 @@ class FxExporter:
         args = [self.value_map[arg] for arg in op.operands]
         if len(args) == 0:
             self.graph.output(None)
-        elif len(args) == 1:
+        elif len(args) == 1 and not self.export_single_tuple_output:
             self.graph.output(args[0])
         else:
             self.graph.output(tuple(args))
@@ -668,7 +669,7 @@ class FxExporter:
         full_op_name = f"{lib_name}::{op_name}"
 
         # Recursively export subgraph
-        sub_exporter = FxExporter()
+        sub_exporter = FxExporter(export_single_tuple_output=False)
         sub_gm = sub_exporter.export_func(sub_func)
         # _attach_placeholder_meta_from_func(sub_gm, sub_func)
         # _propagate_fake_meta(sub_gm)
