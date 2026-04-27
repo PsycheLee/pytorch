@@ -603,7 +603,6 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_decomp",
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_inductor_plugin",
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_lowering",
-            "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_meta",
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_patch_deprecated",
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_stream",
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.torch_mlir_patch",
