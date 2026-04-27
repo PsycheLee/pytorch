@@ -1205,6 +1205,121 @@ class TestNPUGraphTreeManager:
         )
         assert FunctionID(1) in manager.warned_functions
 
+    @patch('torch.npu.synchronize')
+    @patch('torch_npu.npu._graph_tree.NPUGraphNode')
+    def test_record_function_shape_mapping(self, mock_node, mock_synchronize):
+        manager = NPUGraphTreeManager(0)
+        manager.ids_to_funcs[FunctionID(1)] = MagicMock()
+        manager.ids_to_stack_traces[FunctionID(1)] = "stack_trace"
+        manager.npu_graphs_thread_pool = "pool_handle"
+        manager.device_index = 0
+        manager.stream = MagicMock()
+        mock_node_instance = MagicMock()
+        mock_node.return_value = mock_node_instance
+        mock_node_instance.run_first_inputs.return_value = [torch.tensor([1.0])]
+
+        t1 = torch.tensor([1.0])
+        t2 = torch.tensor([2.0, 3.0])
+        manager.record_function([t1, t2], FunctionID(1))
+
+        assert mock_node_instance in manager._shape_node_map[tuple(t1.shape)]
+        assert mock_node_instance in manager._shape_node_map[tuple(t2.shape)]
+
+        parent_node = MagicMock()
+        manager.current_node = parent_node
+        t3 = torch.tensor([4.0, 5.0, 6.0])
+        child_instance = MagicMock()
+        mock_node.return_value = child_instance
+        child_instance.run_first_inputs.return_value = [torch.tensor([1.0])]
+        manager.record_function([t3], FunctionID(1))
+
+        assert tuple(t3.shape) not in manager._shape_node_map
+
+    def test_remove_paths_by_shapes_basic(self):
+        manager = NPUGraphTreeManager(0)
+        root = MagicMock()
+        child = MagicMock()
+        root.children = {FunctionID(2): [child]}
+        child.children = {}
+        other_root = MagicMock()
+        other_root.children = {}
+        manager.roots = {
+            FunctionID(1): [root],
+            FunctionID(3): [other_root],
+        }
+        manager.current_node = other_root
+        manager._shape_node_map = {
+            (3, 4): [root],
+            (5, 6): [root],
+            (7, 8): [other_root],
+        }
+
+        with patch('torch_npu._C._npu_npuCachingAllocator_raw_delete') as mock_raw_delete:
+            root.release.return_value = [1000, 2000]
+            child.release.return_value = [2000, 3000]
+            manager.remove_paths_by_shapes([(3, 4), (5, 6)])
+
+        assert (3, 4) not in manager._shape_node_map
+        assert (5, 6) not in manager._shape_node_map
+        root.release.assert_called_once()
+        child.release.assert_called_once()
+        other_root.release.assert_not_called()
+        assert FunctionID(1) not in manager.roots
+        assert FunctionID(3) in manager.roots
+        assert manager.current_node == other_root
+        assert mock_raw_delete.call_count == 3
+
+    def test_remove_paths_by_shapes_with_current_node_reset(self):
+        manager = NPUGraphTreeManager(0)
+        root = MagicMock()
+        child = MagicMock()
+        root.children = {FunctionID(2): [child]}
+        child.children = {}
+        manager.roots = {FunctionID(1): [root]}
+        manager.current_node = child
+        manager._shape_node_map = {(3, 4): [root]}
+
+        manager.remove_paths_by_shapes([(3, 4)])
+
+        assert manager.current_node is None
+        assert manager.path_state == ExecutionState.NONE
+
+    def test_remove_paths_by_shapes_stale_entry(self):
+        manager = NPUGraphTreeManager(0)
+        root = MagicMock()
+        root.children = {}
+        manager.roots = {FunctionID(1): [root]}
+        manager._shape_node_map = {(3, 4): [root]}
+
+        manager.remove_paths_by_shapes([(3, 4)])
+        assert root.release.call_count == 1
+
+        manager._shape_node_map[(5, 6)] = [root]
+        manager.remove_paths_by_shapes([(5, 6)])
+        assert root.release.call_count == 1
+
+    def test_remove_paths_by_shapes_no_match(self):
+        manager = NPUGraphTreeManager(0)
+        mock_root = MagicMock()
+        manager.roots = {FunctionID(1): [mock_root]}
+        manager._shape_node_map = {(3, 4): [mock_root]}
+
+        manager.remove_paths_by_shapes([(99, 99)])
+
+        assert FunctionID(1) in manager.roots
+        mock_root.release.assert_not_called()
+
+    def test_shutdown_clears_shape_node_map(self):
+        manager = NPUGraphTreeManager(0)
+        mock_node = MagicMock()
+        mock_node.children = {}
+        manager.roots = {FunctionID(1): [mock_node]}
+        manager._shape_node_map = {(3, 4): [mock_node]}
+
+        manager.shutdown()
+
+        assert len(manager._shape_node_map) == 0
+
 
 if __name__ == "__main__":
     run_tests()

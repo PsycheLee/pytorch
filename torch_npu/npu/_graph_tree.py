@@ -1605,6 +1605,24 @@ class NPUGraphNode:
                     raise RuntimeError("check n is not None fail")
                 n.remove_extra_reference()
 
+    def release(self) -> List[int]:
+        self.remove_node_cached_tensors()
+        blocks_to_recycle = []
+        for i, unaliased in enumerate(self.unaliased_in_all_paths):
+            if unaliased and i < len(self.outputs_weakrefs):
+                ref = self.outputs_weakrefs[i]
+                if ref is not None and ref():
+                    blocks_to_recycle.append(ref().data_ptr())
+        if self.graph is not None:
+            self.graph.reset()
+            self.graph = None
+        self.cached_tensor_outputs = []
+        self.outputs_weakrefs = []
+        self.tensor_weakrefs = []
+        self.recording_outputs = None
+        self.checkpointed_caching_state = None
+        return blocks_to_recycle
+
     def remove_path_cached_tensors(self) -> None:
         for node in self._path_from_root:
             node.remove_node_cached_tensors()
@@ -1946,6 +1964,7 @@ class NPUGraphTreeManager:
         # whether we the current node is in a state of warmup, recording, execution. If
         # there is no current node the state will be ExecutionState.None.
         self.path_state = ExecutionState.NONE
+        self._shape_node_map: Dict[Tuple, List[NPUGraphNode]] = defaultdict(list)
         self.device_index = device_index
 
         # the most recently invoked npugraph wrapping of a function. Will be None
@@ -2189,6 +2208,7 @@ class NPUGraphTreeManager:
             node.graph = None
 
         self.graph = None
+        self._shape_node_map.clear()
         self.roots = None  # type: ignore[assignment]
         self.current_node = None
 
@@ -2212,6 +2232,9 @@ class NPUGraphTreeManager:
         )
         if self.current_node is None:
             self.roots[function_id].append(node)
+            for inp in new_inputs:
+                if isinstance(inp, Tensor):
+                    self._shape_node_map[tuple(inp.shape)].append(node)
         else:
             self.current_node.add_child(function_id, node)
         self.current_node = node
@@ -2219,6 +2242,55 @@ class NPUGraphTreeManager:
         self.update_generation()
         torch.npu.synchronize()
         return node.run_first_inputs(new_inputs)
+
+    def remove_paths_by_shapes(self, shapes: List[Tuple]) -> None:
+        nodes_to_delete: Set[NPUGraphNode] = set()
+        for shape in shapes:
+            nodes_to_delete.update(self._shape_node_map.pop(shape, []))
+        for node in nodes_to_delete:
+            self._remove_path(node)
+
+    def _remove_path(self, root_node: NPUGraphNode) -> None:
+        still_exists = any(
+            root_node in node_list
+            for node_list in self.roots.values()
+        )
+        if not still_exists:
+            return
+
+        nodes = self._collect_path(root_node)
+
+        if self.current_node is not None and self.current_node in nodes:
+            self.current_node = None
+            self.path_state = ExecutionState.NONE
+
+        all_blocks: List[int] = []
+        for node in nodes:
+            all_blocks.extend(node.release())
+
+        if all_blocks:
+            for ptr in set(all_blocks):
+                torch_npu._C._npu_npuCachingAllocator_raw_delete(ptr)
+
+        self._detach_path(root_node)
+
+    def _collect_path(self, root: NPUGraphNode) -> List[NPUGraphNode]:
+        nodes: List[NPUGraphNode] = []
+        stack = [root]
+        while stack:
+            node = stack.pop()
+            nodes.append(node)
+            for children in node.children.values():
+                stack.extend(children)
+        return nodes
+
+    def _detach_path(self, root_node: NPUGraphNode) -> None:
+        for func_id, node_list in list(self.roots.items()):
+            if root_node in node_list:
+                node_list.remove(root_node)
+                if len(node_list) == 0:
+                    del self.roots[func_id]
+                break
 
     def execute_node(
         self, node: NPUGraphNode, new_inputs: List[InputType]
