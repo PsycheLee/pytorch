@@ -742,7 +742,9 @@ def _make_reduction_inner(x, *, axis, keepdims, dtype, override_return_dtype):
     
 def dump_fx_graph_code(code, dump_path, traced_graph_hash):
     py_path = os.path.join(dump_path, traced_graph_hash + '.py')
-    with open(py_path, 'w') as f:
+    # [wtd#12] Use os.open to set file permission 0o644 explicitly, avoid relying on umask
+    fd = os.open(py_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    with os.fdopen(fd, 'w') as f:
         f.write(code)
 
 
