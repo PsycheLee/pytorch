@@ -195,7 +195,7 @@ bool getThreadAffinityInfo()
     parseCPUAffinityConf(cpu_affinity_mode, devices_aff_cores);
     printCoreRanges(cpu_affinity_mode, devices_aff_cores);
 
-    for (int i = 0; i < devices_aff_cores.size()) {
+    for (int i = 0; i < devices_aff_cores.size(); ++i) {
         if (devices_aff_cores[i].size() > 0) {
             ASCEND_LOGD("Device %d get cores %s.", i, formatCoreRange(devices_aff_cores[i]).c_str());
         }
