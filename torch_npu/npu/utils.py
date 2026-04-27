@@ -1,37 +1,46 @@
 import os
-from typing import Any, Optional
 import warnings
-import contextlib
-from enum import Enum
+from typing import Any, Optional
 
 import torch
-from torch._utils import _get_device_index as _torch_get_device_index
-
 import torch_npu
 import torch_npu._C
-from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
-from torch_npu.npu._backends import get_soc_version
+from torch._utils import _get_device_index as _torch_get_device_index
+from torch_npu.npu._backends import get_soc_version  # note: F401
+from torch_npu.utils._error_code import ErrCode, pta_error
 
 
-__all__ = ["obfuscation_initialize", "obfuscation_finalize", "obfuscation_calculate",
-           "synchronize", "set_device", "current_device", "device", "device_of", "StreamContext",
-           "stream", "set_stream", "current_stream", "default_stream", "set_sync_debug_mode", "get_sync_debug_mode",
-           "init_dump", "set_dump", "finalize_dump", "is_support_inf_nan", "is_bf16_supported",
-           "get_npu_overflow_flag", "npu_check_overflow", "clear_npu_overflow_flag", "current_blas_handle",
-           "check_uce_in_memory", "stress_detect", "get_cann_version", "ipc_collect", "set_op_timeout_ms"]
-
-
-def obfuscation_initialize(hidden_size, tp_rank, cmd, *, data_type=None, model_obf_seed_id=0, data_obf_seed_id=0, thread_num=4, obf_coefficient=1.0):
-    return torch_npu.obfuscation_initialize(hidden_size, tp_rank, cmd, data_type=data_type, model_obf_seed_id=model_obf_seed_id, 
-                                            data_obf_seed_id=data_obf_seed_id, thread_num=thread_num, obf_coefficient=obf_coefficient)
-
-
-def obfuscation_finalize(fd_to_close):
-    return torch_npu.obfuscation_finalize(fd_to_close)
-
-
-def obfuscation_calculate(fd, x, param, *, obf_coefficient=1.0):
-    return torch_npu.obfuscation_calculate(fd, x, param, obf_coefficient=obf_coefficient)
+__all__ = [
+    "obfuscation_initialize",
+    "obfuscation_finalize",
+    "obfuscation_calculate",
+    "synchronize",
+    "set_device",
+    "current_device",
+    "device",
+    "device_of",
+    "StreamContext",
+    "stream",
+    "set_stream",
+    "current_stream",
+    "default_stream",
+    "set_sync_debug_mode",
+    "get_sync_debug_mode",
+    "init_dump",
+    "set_dump",
+    "finalize_dump",
+    "is_support_inf_nan",
+    "is_bf16_supported",
+    "get_npu_overflow_flag",
+    "npu_check_overflow",
+    "clear_npu_overflow_flag",
+    "current_blas_handle",
+    "check_uce_in_memory",
+    "stress_detect",
+    "get_cann_version",
+    "ipc_collect",
+    "set_op_timeout_ms",
+]
 
 
 def get_cann_version(module="CANN"):
@@ -42,7 +51,41 @@ def get_cann_version(module="CANN"):
     Returns: current version.
 
     """
+    import torch_npu._C
     return torch_npu._C._get_cann_version(module)
+
+
+def obfuscation_initialize(
+    hidden_size,
+    tp_rank,
+    cmd,
+    *,
+    data_type=None,
+    model_obf_seed_id=0,
+    data_obf_seed_id=0,
+    thread_num=4,
+    obf_coefficient=1.0,
+):
+    return torch_npu.obfuscation_initialize(
+        hidden_size,
+        tp_rank,
+        cmd,
+        data_type=data_type,
+        model_obf_seed_id=model_obf_seed_id,
+        data_obf_seed_id=data_obf_seed_id,
+        thread_num=thread_num,
+        obf_coefficient=obf_coefficient,
+    )
+
+
+def obfuscation_finalize(fd_to_close):
+    return torch_npu.obfuscation_finalize(fd_to_close)
+
+
+def obfuscation_calculate(fd, x, param, *, obf_coefficient=1.0):
+    return torch_npu.obfuscation_calculate(
+        fd, x, param, obf_coefficient=obf_coefficient
+    )
 
 
 def _is_gte_cann_version(version, module="CANN"):
@@ -96,7 +139,7 @@ def current_device():
     return torch_npu._C._npu_getDevice()
 
 
-class device(object):
+class device:
     r"""Context-manager that changes the selected device.
 
     Arguments:
@@ -126,8 +169,9 @@ class device(object):
         return False
 
 
-def _get_device_index(device: Any, optional: bool = False,
-                      allow_cpu: bool = False) -> int:
+def _get_device_index(
+    device: Any, optional: bool = False, allow_cpu: bool = False
+) -> int:
     r"""Gets the device index from :attr:`device`, which can be a torch.device
     object, a Python integer, or ``None``.
 
@@ -148,10 +192,15 @@ def _get_device_index(device: Any, optional: bool = False,
         device = torch.device(device)
     if isinstance(device, torch.device):
         if allow_cpu:
-            if device.type not in ['npu', 'cpu']:
-                raise ValueError('Expected a npu or cpu device, but got: {}'.format(device) + pta_error(ErrCode.VALUE))
-        elif device.type != 'npu':
-            raise ValueError('Expected a npu device, but got: {}'.format(device) + pta_error(ErrCode.VALUE))
+            if device.type not in ["npu", "cpu"]:
+                raise ValueError(
+                    f"Expected a npu or cpu device, but got: {device}"
+                    + pta_error(ErrCode.VALUE)
+                )
+        elif device.type != "npu":
+            raise ValueError(
+                f"Expected a npu device, but got: {device}" + pta_error(ErrCode.VALUE)
+            )
     if not torch.jit.is_scripting():
         if isinstance(device, torch.npu.device):
             return device.idx
@@ -184,6 +233,7 @@ class StreamContext:
             ``None``.
     .. note:: Streams are per-device.
     """
+
     cur_stream: Optional["torch_npu.npu.Stream"]
 
     def __init__(self, stream_ctx: Optional["torch_npu.npu.Stream"]):
@@ -252,9 +302,11 @@ def set_stream(stream):
     """
     if stream is None:
         return
-    torch_npu._C._npu_setStream(stream_id=stream.stream_id,
-                                device_index=stream.device_index,
-                                device_type=stream.device_type)
+    torch_npu._C._npu_setStream(
+        stream_id=stream.stream_id,
+        device_index=stream.device_index,
+        device_type=stream.device_type,
+    )
 
 
 def current_stream(device=None):
@@ -268,8 +320,11 @@ def current_stream(device=None):
     """
     torch_npu.npu._lazy_init()
     streamdata = torch_npu._C._npu_getCurrentStream(
-        _get_device_index(device, optional=True))
-    return torch_npu.npu.Stream(stream_id=streamdata[0], device_index=streamdata[1], device_type=streamdata[2])
+        _get_device_index(device, optional=True)
+    )
+    return torch_npu.npu.Stream(
+        stream_id=streamdata[0], device_index=streamdata[1], device_type=streamdata[2]
+    )
 
 
 def default_stream(device=None):
@@ -283,8 +338,11 @@ def default_stream(device=None):
     """
     torch_npu.npu._lazy_init()
     streamdata = torch_npu._C._npu_getDefaultStream(
-        _get_device_index(device, optional=True))
-    return torch_npu.npu.Stream(stream_id=streamdata[0], device_index=streamdata[1], device_type=streamdata[2])
+        _get_device_index(device, optional=True)
+    )
+    return torch_npu.npu.Stream(
+        stream_id=streamdata[0], device_index=streamdata[1], device_type=streamdata[2]
+    )
 
 
 def set_sync_debug_mode(debug_mode):
@@ -307,7 +365,8 @@ def set_sync_debug_mode(debug_mode):
             debug_mode = 2
         else:
             raise RuntimeError(
-                "invalid value of debug_mode, expected one of `default`, `warn`, `error`" + pta_error(ErrCode.PARAM)
+                "invalid value of debug_mode, expected one of `default`, `warn`, `error`"
+                + pta_error(ErrCode.PARAM)
             )
 
     torch_npu._C._npu_set_sync_debug_mode(debug_mode)
@@ -323,16 +382,17 @@ def _dummy_type(name):
     def init_err(self):
         class_name = self.__class__.__name__
         raise RuntimeError(
-            "Tried to instantiate dummy base class {}".format(class_name) + pta_error(ErrCode.UNAVAIL)
+            f"Tried to instantiate dummy base class {class_name}"
+            + pta_error(ErrCode.UNAVAIL)
         )
 
     return type(name, (object,), {"__init__": init_err})
 
 
-if not hasattr(torch_npu._C, '_NPUStreamBase'):
+if not hasattr(torch_npu._C, "_NPUStreamBase"):
     # Define dummy base classes
-    torch_npu._C.__dict__['_NPUStreamBase'] = _dummy_type('NPUStreamBase')
-    torch_npu._C.__dict__['_NPUEventBase'] = _dummy_type('NPUEventBase')
+    torch_npu._C.__dict__["_NPUStreamBase"] = _dummy_type("NPUStreamBase")
+    torch_npu._C.__dict__["_NPUEventBase"] = _dummy_type("NPUEventBase")
 
 
 def init_dump():
@@ -363,8 +423,10 @@ def is_bf16_supported():
 
 def get_npu_overflow_flag():
     if is_support_inf_nan():
-        raise RuntimeError("Unsupported api when soc_version >= Ascend910B1, please use npu_check_overflow" +
-                           pta_error(ErrCode.NOT_SUPPORT))
+        raise RuntimeError(
+            "Unsupported api when soc_version >= Ascend910B1, please use npu_check_overflow"
+            + pta_error(ErrCode.NOT_SUPPORT)
+        )
     float_status = torch.zeros(8).npu()
     result = torch_npu.npu_get_float_status(float_status)
     if result.cpu()[0] != 0:
@@ -382,7 +444,7 @@ def npu_check_overflow(grad):
         else:
             raise RuntimeError("Unsupported type." + pta_error(ErrCode.TYPE))
 
-        if cpu_sum == float('inf') or cpu_sum == -float('inf') or cpu_sum != cpu_sum:
+        if cpu_sum == float("inf") or cpu_sum == -float("inf") or cpu_sum != cpu_sum:
             return True
         else:
             return False
@@ -395,7 +457,9 @@ def npu_check_overflow(grad):
 
 def clear_npu_overflow_flag():
     if is_support_inf_nan():
-        warnings.warn("When soc_version >= Ascend910B1, clear_npu_overflow_flag is useless, please remove it.")
+        warnings.warn(
+            "When soc_version >= Ascend910B1, clear_npu_overflow_flag is useless, please remove it."
+        )
         return
     float_status = torch.zeros(8).npu()
     torch_npu.npu_clear_float_status(float_status)
@@ -404,23 +468,29 @@ def clear_npu_overflow_flag():
 hccl_detect_group = None
 
 
-def stress_detect(detect_type='aic'):
-    if detect_type not in ['aic', 'hccs']:
-        warnings.warn("Detecct_type should be `aic` or `hccs`. For details, aic as `Online aicore detect`, hccs as `Online p2p detect`.")
+def stress_detect(detect_type="aic"):
+    if detect_type not in ["aic", "hccs"]:
+        warnings.warn(
+            "Detecct_type should be `aic` or `hccs`. For details, aic as `Online aicore detect`, hccs as `Online p2p detect`."
+        )
         return 1
     torch_npu.npu._lazy_init()
-    mode = 0 if detect_type == 'aic' else 1
+    mode = 0 if detect_type == "aic" else 1
     comm = 0
     if mode == 1:
         if not torch.distributed.is_initialized():
-            warnings.warn("The torch.distributed should to be initialized for p2p detection.")
+            warnings.warn(
+                "The torch.distributed should to be initialized for p2p detection."
+            )
             return 1
         global hccl_detect_group
-        rank = int(os.getenv('RANK', -1))
-        local_world_size = int(os.getenv('LOCAL_WORLD_SIZE', -1))
-        world_size = int(os.getenv('WORLD_SIZE', -1))
+        rank = int(os.getenv("RANK", -1))
+        local_world_size = int(os.getenv("LOCAL_WORLD_SIZE", -1))
+        world_size = int(os.getenv("WORLD_SIZE", -1))
         if rank == -1 or local_world_size == -1 or world_size == -1:
-            warnings.warn("Environment variable 'RANK', 'LOCAL_WORLD_SIZE' or 'WORLD_SIZE' is not set.")
+            warnings.warn(
+                "Environment variable 'RANK', 'LOCAL_WORLD_SIZE' or 'WORLD_SIZE' is not set."
+            )
             return 1
         num_workers = world_size // local_world_size
         worker_index = rank // local_world_size
@@ -435,8 +505,10 @@ def stress_detect(detect_type='aic'):
                 else:
                     other_group = torch.distributed.new_group(ranks=rank_list)
         try:
-            comm = hccl_detect_group._get_backend(torch.device('npu')).get_hccl_comm(local_rank)
-        except Exception as err:
+            comm = hccl_detect_group._get_backend(torch.device("npu")).get_hccl_comm(
+                local_rank
+            )
+        except Exception:
             warnings.warn("Create local hccl group for p2p detection failed.")
             return 1
     return torch_npu._C._npu_stress_detect(mode, comm)
@@ -481,13 +553,21 @@ def _erase_stream(tensor, stream):
     """
 
     if not isinstance(tensor, torch.Tensor):
-        raise TypeError(f"tensor should be torch.Tensor, could not be {type(tensor)}" + pta_error(ErrCode.TYPE))
+        raise TypeError(
+            f"tensor should be torch.Tensor, could not be {type(tensor)}"
+            + pta_error(ErrCode.TYPE)
+        )
     if not isinstance(stream, torch_npu.npu.Stream):
-        raise TypeError(f"stream should be torch_npu.npu.Stream, could not be {type(stream)}" + pta_error(ErrCode.TYPE))
-    torch_npu._C._npu_eraseStream(tensor=tensor,
-                                stream_id=stream.stream_id,
-                                device_index=stream.device_index,
-                                device_type=stream.device_type)
+        raise TypeError(
+            f"stream should be torch_npu.npu.Stream, could not be {type(stream)}"
+            + pta_error(ErrCode.TYPE)
+        )
+    torch_npu._C._npu_eraseStream(
+        tensor=tensor,
+        stream_id=stream.stream_id,
+        device_index=stream.device_index,
+        device_type=stream.device_type,
+    )
 
 
 def set_op_timeout_ms(timeout):
