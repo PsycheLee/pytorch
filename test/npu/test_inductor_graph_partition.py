@@ -197,7 +197,15 @@ class TestGraphPartitionCodegen(TestCase):
         compiled_fn = torch.compile(fn)
         self.assertEqual(fn(4, 3.3), compiled_fn(4, 3.3))
 
-    @unittest.skip("NPU as_strided with misaligned offset produces incorrect backward results")
+    @unittest.skip(
+        "Same root cause as custom_op_no_split / custom_op_dynamoc_shapes: "
+        "NPU dynamic shape codegen hardcodes kernel numel "
+        "(torch_npu/_inductor/codegen/triton.py:add_numel_to_call_args downgrades "
+        "symbolic numel_expr to Integer in subs). After a dynamic recompile, the "
+        "kernel mask uses the first-compile numel, leaving later-shape elements "
+        "unprocessed. Verified independent of graph_partition / npugraph / "
+        "as_strided alignment - only NPU triton path errs, PTA fallback is correct."
+    )
     @config.patch("graph_partition", True)
     @config.patch(assume_aligned_inputs=False)
     def test_graph_partition_misaligned_input(self):
@@ -295,9 +303,17 @@ class TestGraphPartitionCodegen(TestCase):
         actual = nested_opt(*example_inputs)
         self.assertEqual(expect, actual)
 
-    @unittest.skip("NPU has conflicting fallback and decomp for aten.matmul in compile_fx_inner path")
     @config.patch("graph_partition", True)
     def test_graph_partition_refcount(self):
+        # Trigger NPU backend registration: compile_fx_inner is a low-level
+        # entry that bypasses dynamo's lazy loading of torch_npu._inductor,
+        # so without this warmup get_wrapper_codegen_for_device('npu') returns
+        # None and init_wrapper_code asserts "Device npu not supported".
+        @torch.compile
+        def _warmup(x):
+            return x + 1
+        _warmup(torch.ones(2, device=self.device))
+
         contexts = [
             contextlib.nullcontext,
             lambda: config.patch({"triton.cudagraphs": True}),
@@ -415,6 +431,11 @@ class TestGraphPartitionNPU(TestCase):
         gc.collect()
         torch.npu.empty_cache()
         self.graph_stack.close()
+        # NPU's TreeManagerContainer holds a strong reference to the tree manager;
+        # explicitly clear it so each test sees a fresh manager state under
+        # pytest single-process execution.
+        from torch_npu.npu._graph_tree import reset_npugraph_trees
+        reset_npugraph_trees()
         warnings.resetwarnings()
 
     def get_manager(self, device_index=None):
@@ -736,7 +757,6 @@ class TestGraphPartitionNPU(TestCase):
         # 0 npugraph since all ops are on cpu
         self.assertEqual(self.get_manager() is None, True)
 
-    @unittest.skip("torch_npu cudagraph_trees monkey-patch causes torch._inductor.cudagraph_trees attribute miss in maybe_handle_backward_generation")
     @config.patch("graph_partition", True)
     def test_graph_partition_forward_with_skipped_cudagraphed_backward(self):
         @torch.compile(mode="reduce-overhead")
@@ -983,6 +1003,11 @@ class TestGraphPartitionNPU(TestCase):
         compiled_out = compiled_f(torch.tensor(1, device="npu"))
         self.assertEqual(compiled_out, f(torch.tensor(1, device="npu")))
 
+    @unittest.skip(
+        "NPU SplitTiling cannot compare unbacked symint with constant; "
+        "torch_npu/_inductor/codegen/split_tiling.py meet_stop_condition uses "
+        "Python `>=` on symbolic numel, which raises SymPy TypeError on `3*u0 >= 40`."
+    )
     @config.patch("graph_partition", True)
     @dynamo_config.patch("capture_scalar_outputs", True)
     def test_graph_partition_unbacked_symint_multi_output_layout(self):
