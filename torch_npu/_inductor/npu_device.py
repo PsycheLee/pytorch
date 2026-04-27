@@ -214,4 +214,5 @@ class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
     def cpp_device_ptr(self):
         return "void*"
 
+
 register_device_op_overrides('npu', NewNPUDeviceOpOverrides())
