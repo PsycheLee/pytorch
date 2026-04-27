@@ -84,7 +84,7 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdList> &devices_aff_c
     devices_aff_cores.resize(device_nums);
     ASCEND_LOGD("Get device nums: %d by aclrtGetDeviceCount.", device_nums);
     for (int i = 0; i < device_nums; ++i) {
-        devices_aff_cores.push_back(getNPUDefaultCores(i));
+        devices_aff_cores[i] = getNPUDefaultCores(i);
     }
     mode = 0;
 
