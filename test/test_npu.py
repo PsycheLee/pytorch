@@ -91,7 +91,7 @@ class TestNpu(TestCase):
             self.assertTrue(pinned_t.is_pinned())
             pinned_t = torch.ones(1 << 24).pin_memory()
             self.assertTrue(pinned_t.is_pinned())
-        except RuntimeError as e:
+        except RuntimeError:
             # Some NPUs don't support same address space on host and device side
             pass
 
@@ -393,7 +393,7 @@ class TestNpu(TestCase):
         skip_tf32_cublas = 'TORCH_ALLOW_TF32_CUBLAS_OVERRIDE' in os.environ and\
             int(os.environ['TORCH_ALLOW_TF32_CUBLAS_OVERRIDE'])
         # this is really just checking that the environment variable is respected during testing
-        # and not overwritten by another function that doesn't revert it to the intitial value
+        # and not overwritten by another function that doesn't revert it to the initial value
         if not skip_tf32_cublas:
             self.assertFalse(torch.backends.npu.matmul.allow_tf32)
             self.assertEqual(torch.get_float32_matmul_precision(), 'highest')
@@ -538,7 +538,7 @@ class TestNpu(TestCase):
             self.assertEqual(torch_npu.npu.current_stream(), user_stream)
         self.assertTrue(user_stream.query())
         tensor1 = torch.ByteTensor(5).pin_memory()
-        tensor2 = tensor1.npu(non_blocking=True) + 1
+        _ = tensor1.npu(non_blocking=True) + 1
         default_stream.synchronize()
         self.assertTrue(default_stream.query())
 
@@ -552,7 +552,7 @@ class TestNpu(TestCase):
         self.assertTrue(sync_stream.query())
         with torch_npu.npu.stream(sync_stream):
             tensor1 = torch.ByteTensor(5).pin_memory()
-            tensor2 = tensor1.npu(non_blocking=True) + 1
+            _ = tensor1.npu(non_blocking=True) + 1
             sync_stream.synchronize()
             self.assertTrue(sync_stream.query())
 
@@ -596,10 +596,10 @@ class TestNpu(TestCase):
             result.copy_(tmp)
 
         perform_copy()
-        with ttorch_npu.npu.stream(stream):
+        with torch_npu.npu.stream(stream):
             tmp2 = torch_npu.npu.FloatTensor(t.size())
             tmp2.zero_()
-            self.assertNotEqual(tmp2.data_ptr(), ptr[0], msg='allocation re-used to soon')
+            self.assertNotEqual(tmp2.data_ptr(), ptr[0], msg='allocation reused too soon')
 
         self.assertEqual(result.tolist(), [1, 2, 3, 4])
 
@@ -609,7 +609,7 @@ class TestNpu(TestCase):
             torch_npu.npu.current_stream().synchronize()
             with torch_npu.npu.stream(stream):
                 tmp3 = torch_npu.npu.FloatTensor(t.size())
-                self.assertEqual(tmp3.data_ptr(), ptr[0], msg='allocation not re-used')
+                self.assertEqual(tmp3.data_ptr(), ptr[0], msg='allocation not reused')
 
     def test_record_stream_on_shifted_view(self):
         # See issue #27366
@@ -623,7 +623,7 @@ class TestNpu(TestCase):
 
         # Record another stream on a shifted view tensor.
         view = base[5:]
-        assert view.storage_offset() > 0
+        self.assertGreater(view.storage_offset(), 0)
 
         stream_record = torch_npu.npu.Stream()
         with torch_npu.npu.stream(stream_record):
@@ -651,20 +651,20 @@ class TestNpu(TestCase):
     def test_caching_pinned_memory(self):
         cycles_per_ms = get_cycles_per_ms()
 
-        # check that allocations are re-used after deletion
+        # check that allocations are reused after deletion
         t = torch.FloatTensor([1]).pin_memory()
         ptr = t.data_ptr()
         del t
         t = torch.FloatTensor([1]).pin_memory()
         self.assertEqual(t.data_ptr(), ptr, msg='allocation not reused')
 
-        # check that the allocation is not re-used if it's in-use by a copy
+        # check that the allocation is not reused if it's in use by a copy
         gpu_tensor = torch_npu.npu.FloatTensor([0])
         torch_npu.npu._sleep(int(1000 * cycles_per_ms))  # delay the copy by 1s
         gpu_tensor.copy_(t, non_blocking=True)
         del t
         t = torch.FloatTensor([1]).pin_memory()
-        self.assertNotEqual(t.data_ptr(), ptr, msg='allocation re-used too soon')
+        self.assertNotEqual(t.data_ptr(), ptr, msg='allocation reused too soon')
         self.assertEqual(list(gpu_tensor), [1])
 
     def test_caching_allocator_record_stream_oom(self):
@@ -680,7 +680,7 @@ class TestNpu(TestCase):
             x = torch.empty(40 * 1024 * 1024, device='npu')
             with torch_npu.npu.stream(stream):
                 y += x
-            # delays re-use of `x` until after all operations in `stream`
+            # delays reuse of `x` until after all operations in `stream`
             x.record_stream(stream)
             del x
 
@@ -2236,7 +2236,7 @@ torch_npu.npu.synchronize()
 
         g.replay()
 
-        self.assertTrue(b.sum().item() == 11000.)
+        self.assertTrue(b.sum().item() == 11000.0)
 
     @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_graph_capture_reset_recapture(self):
@@ -2255,7 +2255,7 @@ torch_npu.npu.synchronize()
 
         g.replay()
 
-        self.assertTrue(b.sum().item() == 11000.)
+        self.assertTrue(b.sum().item() == 11000.0)
 
         g.reset()
 
@@ -2344,6 +2344,150 @@ exit(2)
         used_gb_after = (total_bytes - free_bytes_after) / 1e9
 
         self.assertFalse(used_gb_before + 0.1 < used_gb_after)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graphsafe_set_get_rng_state(self):
+        def create_states(generator):
+            torch.rand(1, device="npu")
+            generator.manual_seed(0)
+            old_state = generator.graphsafe_get_state()
+            new_state = generator.clone_state()
+            return generator, old_state, new_state
+
+        def register_states_to_graph(generator_state, graph):
+            _, old_state, new_state = generator_state
+            graph.register_generator_state(old_state)
+            graph.register_generator_state(new_state)
+
+        def perform_random_generation_steps(generator_state):
+            generator, old_state, new_state = generator_state
+            random_values = []
+
+            generator.graphsafe_set_state(new_state)
+            random_values.append(torch.rand(5, device="npu", generator=generator))
+
+            generator.graphsafe_set_state(old_state)
+            random_values.extend(
+                [torch.rand(5, device="npu", generator=generator) for _ in range(2)]
+            )
+            return random_values
+
+        def get_final_offsets_of_states(generator_state):
+            _, old_state, new_state = generator_state
+            return old_state.get_offset(), new_state.get_offset()
+
+        generator = torch.Generator(device="npu")
+        generator_state = create_states(generator)
+
+        g = torch_npu.npu.NPUGraph()
+        s = torch_npu.npu.Stream()
+        default_generator = torch_npu.npu.default_generators[0]
+        default_generator_state = create_states(default_generator)
+        register_states_to_graph(default_generator_state, g)
+
+        with torch_npu.npu.stream(s):
+            g.capture_begin()
+            graphed_random_values = perform_random_generation_steps(
+                default_generator_state
+            )
+            g.capture_end()
+
+        torch_npu.npu.current_stream().wait_stream(s)
+        for _ in range(3):
+            random_values = perform_random_generation_steps(generator_state)
+            g.replay()
+
+            self.assertEqual(
+                get_final_offsets_of_states(generator_state),
+                get_final_offsets_of_states(default_generator_state),
+            )
+            self.assertEqual(random_values, graphed_random_values)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graph_get_set_rng_state(self):
+        torch_npu.npu.manual_seed(0)
+        eager_state = torch_npu.npu.get_rng_state()
+        eager_first = torch.rand(16, device="npu")
+        torch_npu.npu.set_rng_state(eager_state)
+        eager_second = torch.rand(16, device="npu")
+
+        self.assertEqual(eager_first, eager_second)
+
+        torch_npu.npu.manual_seed(0)
+        g = torch_npu.npu.NPUGraph()
+        with torch_npu.npu.graph(g):
+            graph_state = torch_npu.npu.get_rng_state()
+            graph_first = torch.rand(16, device="npu")
+            torch_npu.npu.set_rng_state(graph_state)
+            graph_second = torch.rand(16, device="npu")
+
+        torch_npu.npu.manual_seed(0)
+        g.replay()
+
+        self.assertEqual(graph_first, graph_second)
+        self.assertEqual(graph_first, eager_first)
+        self.assertEqual(graph_second, eager_second)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graph_checkpoint_preserve_rng_state(self):
+        torch_npu.npu.manual_seed(42)
+
+        def fn(x):
+            return x * torch.sigmoid(torch.rand(1, device="npu"))
+
+        fn(torch.ones(1, device="npu"))
+
+        torch_npu.npu.manual_seed(42)
+        eager_in = torch.ones(1, device="npu", requires_grad=True)
+        eager_out = torch.utils.checkpoint.checkpoint(
+            fn, eager_in, use_reentrant=False, preserve_rng_state=True
+        )
+        (eager_in_grad,) = torch.autograd.grad(eager_out, eager_in)
+
+        g = torch_npu.npu.NPUGraph()
+        with torch_npu.npu.graph(g):
+            graph_in = torch.ones(1, device="npu", requires_grad=True)
+            graph_out = torch.utils.checkpoint.checkpoint(
+                fn, graph_in, use_reentrant=False, preserve_rng_state=True
+            )
+            (graph_in_grad,) = torch.autograd.grad(graph_out, graph_in)
+
+        torch_npu.npu.manual_seed(42)
+        g.replay()
+
+        self.assertEqual(eager_in_grad, graph_in_grad, rtol=0.0, atol=0.0)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graph_manual_seed_same_seed_is_noop(self):
+        torch_npu.npu.manual_seed(123)
+        eager_first = torch.rand(16, device="npu")
+        eager_second = torch.rand(16, device="npu")
+
+        torch_npu.npu.manual_seed(123)
+        g = torch_npu.npu.NPUGraph()
+        with torch_npu.npu.graph(g):
+            torch_npu.npu.manual_seed(123)
+            graph_first = torch.rand(16, device="npu")
+            torch_npu.npu.manual_seed(123)
+            graph_second = torch.rand(16, device="npu")
+
+        torch_npu.npu.manual_seed(123)
+        g.replay()
+
+        self.assertEqual(graph_first, eager_first)
+        self.assertEqual(graph_second, eager_second)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graph_manual_seed_mismatch_raises(self):
+        torch_npu.npu.manual_seed(0)
+        g = torch_npu.npu.NPUGraph()
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "set_current_seed can be called during stream capture only if new seed is the same as the original seed.",
+        ):
+            with torch_npu.npu.graph(g):
+                torch_npu.npu.manual_seed(1)
 
     @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_graph_rng_functional(self):
@@ -3536,7 +3680,7 @@ class TestNpuMallocAsync(TestCase):
     def test_direct_traceback(self):
         from torch._C._profiler import gather_traceback, symbolize_tracebacks
         c = gather_traceback(True, True, True)
-        r, = symbolize_tracebacks([c])
+        (r,) = symbolize_tracebacks([c])
         r = str(r)
         self.assertTrue("test_npu.py" in r)
         self.assertTrue("unwind" in r)
@@ -3884,7 +4028,7 @@ class TestNpuMallocAsync(TestCase):
             for i in range(N):
                 while total >= 1024 * 1024 * 1024 / 4:
                     free()
-                action, = random.choices(choices, weights=[1, 1 if mem else 0, .1])
+                (action,) = random.choices(choices, weights=[1, 1 if mem else 0, 0.1])
                 action()
         finally:
             random.setstate(state)
@@ -4075,10 +4219,10 @@ class TestBlockStateAbsorption(TestCase):
     def test_additional_free_following_checkpoint(self):
 
         def foo():
-            return int8_npu(MIN_BLOCK_SIZE),
+            return (int8_npu(MIN_BLOCK_SIZE),)
 
         def foo2():
-            return int8_npu(MIN_BLOCK_SIZE),
+            return (int8_npu(MIN_BLOCK_SIZE),)
 
         graph, outputs = cudagraphify(foo, [])
         pool_id = graph.pool()
