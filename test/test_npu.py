@@ -18,7 +18,6 @@ import random
 from random import randint
 import json
 
-import torchvision
 import torch
 import torch.cuda
 from torch.cuda._memory_viz import profile_plot, _profile_to_snapshot
@@ -46,11 +45,13 @@ if not TEST_PRIVATEUSE1:
     TestCase = NoTest  # noqa: F811
 
 try:
+    import torchvision
     import torchvision.models  # noqa: F401
     from torchvision.models import resnet18  # noqa: F401
 
     HAS_TORCHVISION = True
 except ImportError:
+    torchvision = None
     HAS_TORCHVISION = False
 skipIfNoTorchVision = unittest.skipIf(not HAS_TORCHVISION, "no torchvision")
 
@@ -2344,6 +2345,210 @@ exit(2)
         used_gb_after = (total_bytes - free_bytes_after) / 1e9
 
         self.assertFalse(used_gb_before + 0.1 < used_gb_after)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graphsafe_set_get_rng_state(self):
+        def create_states(generator):
+            torch.rand(1, device="npu")
+            generator.manual_seed(0)
+            old_state = generator.graphsafe_get_state()
+            new_state = generator.clone_state()
+            return generator, old_state, new_state
+
+        def register_states_to_graph(generator_state, graph):
+            _, old_state, new_state = generator_state
+            graph.register_generator_state(old_state)
+            graph.register_generator_state(new_state)
+
+        def perform_random_generation_steps(generator_state):
+            generator, old_state, new_state = generator_state
+            random_values = []
+
+            generator.graphsafe_set_state(new_state)
+            random_values.append(torch.rand(5, device="npu", generator=generator))
+
+            generator.graphsafe_set_state(old_state)
+            random_values.extend(
+                [torch.rand(5, device="npu", generator=generator) for _ in range(2)]
+            )
+            return random_values
+
+        def get_final_offsets_of_states(generator_state):
+            _, old_state, new_state = generator_state
+            return old_state.get_offset(), new_state.get_offset()
+
+        generator = torch.Generator(device="npu")
+        generator_state = create_states(generator)
+
+        g = torch_npu.npu.NPUGraph()
+        s = torch_npu.npu.Stream()
+        default_generator = torch_npu.npu.default_generators[0]
+        default_generator_state = create_states(default_generator)
+        register_states_to_graph(default_generator_state, g)
+
+        with torch_npu.npu.stream(s):
+            g.capture_begin()
+            graphed_random_values = perform_random_generation_steps(
+                default_generator_state
+            )
+            g.capture_end()
+
+        torch_npu.npu.current_stream().wait_stream(s)
+        for _ in range(3):
+            random_values = perform_random_generation_steps(generator_state)
+            g.replay()
+
+            self.assertEqual(
+                get_final_offsets_of_states(generator_state),
+                get_final_offsets_of_states(default_generator_state),
+            )
+            self.assertEqual(random_values, graphed_random_values)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graph_get_set_rng_state(self):
+        torch_npu.npu.manual_seed(0)
+        eager_state = torch_npu.npu.get_rng_state()
+        eager_first = torch.rand(16, device="npu")
+        torch_npu.npu.set_rng_state(eager_state)
+        eager_second = torch.rand(16, device="npu")
+
+        self.assertEqual(eager_first, eager_second)
+
+        torch_npu.npu.manual_seed(0)
+        g = torch_npu.npu.NPUGraph()
+        with torch_npu.npu.graph(g):
+            graph_state = torch_npu.npu.get_rng_state()
+            graph_first = torch.rand(16, device="npu")
+            torch_npu.npu.set_rng_state(graph_state)
+            graph_second = torch.rand(16, device="npu")
+
+        torch_npu.npu.manual_seed(0)
+        g.replay()
+
+        self.assertEqual(graph_first, graph_second)
+        self.assertEqual(graph_first, eager_first)
+        self.assertEqual(graph_second, eager_second)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graph_npu_dropout_gen_mask_get_set_rng_state(self):
+        kwargs = {"p": 0.5, "dtype": torch.float16, "device": "npu"}
+
+        torch_npu.npu.manual_seed(0)
+        eager_state = torch_npu.npu.get_rng_state()
+        eager_first = torch_npu.npu_dropout_gen_mask((128,), **kwargs)
+        torch_npu.npu.set_rng_state(eager_state)
+        eager_second = torch_npu.npu_dropout_gen_mask((128,), **kwargs)
+
+        self.assertEqual(eager_first, eager_second)
+
+        torch_npu.npu.manual_seed(0)
+        g = torch_npu.npu.NPUGraph()
+        with torch_npu.npu.graph(g):
+            graph_state = torch_npu.npu.get_rng_state()
+            graph_first = torch_npu.npu_dropout_gen_mask((128,), **kwargs)
+            torch_npu.npu.set_rng_state(graph_state)
+            graph_second = torch_npu.npu_dropout_gen_mask((128,), **kwargs)
+
+        torch_npu.npu.manual_seed(0)
+        g.replay()
+
+        self.assertEqual(graph_first, graph_second)
+        self.assertEqual(graph_first, eager_first)
+        self.assertEqual(graph_second, eager_second)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graph_checkpoint_preserve_rng_state(self):
+        torch_npu.npu.manual_seed(42)
+
+        def fn(x):
+            return x * torch.sigmoid(torch.rand(1, device="npu"))
+
+        fn(torch.ones(1, device="npu"))
+
+        torch_npu.npu.manual_seed(42)
+        eager_in = torch.ones(1, device="npu", requires_grad=True)
+        eager_out = torch.utils.checkpoint.checkpoint(
+            fn, eager_in, use_reentrant=False, preserve_rng_state=True
+        )
+        (eager_in_grad,) = torch.autograd.grad(eager_out, eager_in)
+
+        g = torch_npu.npu.NPUGraph()
+        with torch_npu.npu.graph(g):
+            graph_in = torch.ones(1, device="npu", requires_grad=True)
+            graph_out = torch.utils.checkpoint.checkpoint(
+                fn, graph_in, use_reentrant=False, preserve_rng_state=True
+            )
+            (graph_in_grad,) = torch.autograd.grad(graph_out, graph_in)
+
+        torch_npu.npu.manual_seed(42)
+        g.replay()
+
+        self.assertEqual(eager_in_grad, graph_in_grad, rtol=0.0, atol=0.0)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graph_checkpoint_preserve_rng_state_with_dropout(self):
+        torch_npu.npu.manual_seed(42)
+
+        def fn(x):
+            return torch.nn.functional.dropout(x, p=0.5, training=True)
+
+        fn(torch.ones(8, device="npu"))
+
+        torch_npu.npu.manual_seed(42)
+        eager_in = torch.ones(8, device="npu", requires_grad=True)
+        eager_out = torch.utils.checkpoint.checkpoint(
+            fn, eager_in, use_reentrant=False, preserve_rng_state=True
+        )
+        (eager_in_grad,) = torch.autograd.grad(eager_out.sum(), eager_in)
+
+        g = torch_npu.npu.NPUGraph()
+        with torch_npu.npu.graph(g):
+            graph_in = torch.ones(8, device="npu", requires_grad=True)
+            graph_out = torch.utils.checkpoint.checkpoint(
+                fn, graph_in, use_reentrant=False, preserve_rng_state=True
+            )
+            (graph_in_grad,) = torch.autograd.grad(graph_out.sum(), graph_in)
+
+        torch_npu.npu.manual_seed(42)
+        g.replay()
+
+        self.assertEqual(eager_in_grad, graph_in_grad, rtol=0.0, atol=0.0)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graph_normal_factory_ops(self):
+        mean_tensor = torch.ones(8, device="npu")
+        std_tensor = torch.ones(8, device="npu")
+        cases = (
+            ("float_float", lambda: torch.normal(0.0, 1.0, (8,), device="npu")),
+            ("tensor_float", lambda: torch.normal(mean_tensor, 1.0)),
+            ("float_tensor", lambda: torch.normal(0.0, std_tensor)),
+            ("tensor_tensor", lambda: torch.normal(mean_tensor, std_tensor)),
+        )
+
+        for case_name, fn in cases:
+            with self.subTest(case=case_name):
+                torch_npu.npu.manual_seed(123)
+                eager_out = fn()
+
+                torch_npu.npu.manual_seed(123)
+                g = torch_npu.npu.NPUGraph()
+                with torch_npu.npu.graph(g):
+                    graph_out = fn()
+                g.replay()
+
+                self.assertEqual(eager_out, graph_out)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graph_manual_seed_mismatch_raises(self):
+        torch_npu.npu.manual_seed(0)
+        g = torch_npu.npu.NPUGraph()
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "set_current_seed can be called during stream capture only if new seed is the same as the original seed.",
+        ):
+            with torch_npu.npu.graph(g):
+                torch_npu.npu.manual_seed(1)
 
     @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_graph_rng_functional(self):
