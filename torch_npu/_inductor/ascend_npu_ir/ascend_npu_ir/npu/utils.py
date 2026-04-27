@@ -113,7 +113,7 @@ def _build_npu_ext(obj_name: str, src_path, src_dir) -> str:
         f"-I{cpp_common_dir}",
         f"-L{torch_npu_lib_dir}",
         "-ltorch_npu",
-        f"-Wl,-rpath",
+        # [wtd#17] Remove -Wl,-rpath flag to comply with security baseline
         "-std=c++17",
         f"-D_GLIBCXX_USE_CXX11_ABI={ABI_TAG}",
         "-shared",
@@ -675,9 +675,9 @@ class {module_name}(torch.nn.Module):
             torch.save(module, module_file)
             blobified_modules.append(module_name)
             module_repr = module.__repr__().replace("\r", " ").replace("\n", " ")
-            # weights_only=False as this is legacy code that saves the model
+            # [wtd#18] Use weights_only=True to prevent arbitrary Python object deserialization
             module_str = (
-                f"torch.load(r'{module_file}', weights_only=False) # {module_repr}"
+                f"torch.load(r'{module_file}', weights_only=True) # {module_repr}"
             )
         model_str += f"{tab * 2}self.{module_name} = {module_str}\n"
 
