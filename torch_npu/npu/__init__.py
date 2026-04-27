@@ -150,7 +150,7 @@ import os
 import re
 import torch
 from torch.storage import _LegacyStorage, _warn_typed_storage_removal
-from torch._utils import classproperty
+from torch._utils import _LazySeedTracker, classproperty
 from torch_npu.utils import _should_print_warning
 
 import torch_npu
@@ -208,6 +208,7 @@ _tls = threading.local()
 _initialization_lock = threading.Lock()
 _queued_calls = []  # don't invoke these until initialization occurs
 _original_pid = False
+_lazy_seed_tracker = _LazySeedTracker()
 
 
 def _is_in_bad_fork():
@@ -219,12 +220,18 @@ def is_initialized():
     return _initialized and not _is_internal_in_bad_fork
 
 
-def _lazy_call(cb):
-    if _initialized:
-        cb()
-    else:
-        # Don't store the actual traceback to avoid memory cycle
-        _queued_calls.append((cb, traceback.format_stack()))
+def _lazy_call(cb, **kwargs):
+    with _initialization_lock:
+        if is_initialized():
+            cb()
+        else:
+            if kwargs.get("seed_all", False):
+                _lazy_seed_tracker.queue_seed_all(cb, traceback.format_stack())
+            elif kwargs.get("seed", False):
+                _lazy_seed_tracker.queue_seed(cb, traceback.format_stack())
+            else:
+                # Don't store the actual traceback to avoid memory cycle
+                _queued_calls.append((cb, traceback.format_stack()))
 
 
 class _DeferredNpuCallError(Exception):
@@ -280,6 +287,7 @@ def _lazy_init():
         # we need to just return without initializing in that case.
         # However, we must not let any *other* threads in!
         _tls.is_initializing = True
+        _queued_calls.extend(calls for calls in _lazy_seed_tracker.get_calls() if calls)
         try:
             _queue_call(_queued_calls)
         finally:
