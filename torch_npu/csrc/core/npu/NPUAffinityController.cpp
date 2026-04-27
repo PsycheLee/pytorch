@@ -92,11 +92,13 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdList> &devices_aff_c
     if (input == nullptr || strlen(input) == 0) {
         return; // CPU_AFFINITY_CONF is not set, use default cores
     }
+    ASCEND_LOGD("Get env var CPU_AFFINITY_CONF: %s", input);
 
     const std::string inputStr(input);
     std::regex pattern("npu_affine:(\\d)");
     std::smatch match;
     if (std::regex_search(inputStr, match, pattern) && std::stoi(match[1].str()) != 0) {
+        ASCEND_LOGD("get npu_affine mode: %s", match[1].str().c_str());
         for (int i = 0; i < device_nums; i++) {
             devices_aff_cores[i] = GetAffinityCores(i);
             ASCEND_LOGD("Device-%d affinity cores [%s].", i, formatCoreRange(devices_aff_cores[i]));
