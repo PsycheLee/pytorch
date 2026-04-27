@@ -193,7 +193,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
         self,
         kernel_name: str,
         call_args,
-        origin_node,
+        origin_node=None,
         *,
         device=None,
         triton=True,
