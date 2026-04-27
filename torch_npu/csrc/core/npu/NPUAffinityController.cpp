@@ -53,6 +53,7 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdList> &devices_aff_c
     int device_nums = device_count_ensure_non_zero();
     devices_aff_cores.clear();
     devices_aff_cores.resize(device_nums);
+    ASCNED_LOGD("Get device nums: %d by aclrtGetDeviceCount.", device_nums);
     for (int i = 0; i < device_nums; ++i) {
         devices_aff_cores.push_back(getNPUDefaultCores(i));
     }
@@ -69,6 +70,7 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdList> &devices_aff_c
     if (std::regex_search(inputStr, match, pattern) && std::stoi(match[1].str()) != 0) {
         for (int i = 0; i < device_nums; i++) {
             devices_aff_cores[i] = GetAffinityCores(i);
+            ASCNED_LOGD("Device-%d affinity cores [%s].", i, formatCoreRange(devices_aff_cores[i]));
         }
     }
 
@@ -192,6 +194,12 @@ bool getThreadAffinityInfo()
 {
     parseCPUAffinityConf(cpu_affinity_mode, devices_aff_cores);
     printCoreRanges(cpu_affinity_mode, devices_aff_cores);
+
+    for (int i = 0; i < devices_aff_cores.size()) {
+        if (devices_aff_cores[i].size() > 0) {
+            ASCEND_LOGD("Device %d get cores %s.", i, formatCoreRange(devices_aff_cores[i]).c_str());
+        }
+    }
 
     if (cpu_affinity_mode == 0) {
         return false;
