@@ -30,41 +30,18 @@ at::Tensor NPUNativeFunctions::_to_copy(
     c10::optional<c10::Device> device,
     c10::optional<bool> pin_memory,
     bool non_blocking,
-    c10::optional<c10::MemoryFormat> optional_memory_format)
-{
-    c10::TensorOptions options_ = c10::TensorOptions()
-        .dtype(dtype)
-        .layout(layout)
-        .device(device);
-
-    auto options = self.options().merge_in(options_);
-
-    if (layout.has_value()) {
-        TORCH_CHECK(
-            self.layout() == layout.value(),
-            "to(options) doesn't support converting to a different layout, "
-            "but got self.layout being ",
-            self.layout(),
-            " and options.layout set as ",
-            layout.value(), OPS_ERROR(ErrCode::NOT_SUPPORT));
-    }
-
-    if (device.has_value()) {
-        options = options.device(ensure_has_index(device.value()));
-    }
-
-    if (optional_memory_format.has_value()) {
-        TORCH_CHECK(
-            optional_memory_format.value() == c10::MemoryFormat::Preserve ||
-            optional_memory_format.value() == c10::MemoryFormat::Contiguous,
-            "Only contiguous_format or preserve_format is supported.", OPS_ERROR(ErrCode::NOT_SUPPORT));
-        options = options.memory_format(optional_memory_format.value());
-    } else {
-        if (torch_npu::utils::is_npu(self)) {
-            options = options.memory_format(c10::MemoryFormat::Contiguous);
-        } else {
-            // keep the same as cpu default memory format: Preserve
-            options = options.memory_format(c10::MemoryFormat::Preserve);
+    c10::optional<c10::MemoryFormat> optional_memory_format) {
+  auto soc_version = c10_npu::GetSocVersion();
+  // converting double to float type when devices below Ascend950
+  if (soc_version < c10_npu::SocVersion::Ascend950) {
+    if (dtype.has_value() && !layout.has_value() && !device.has_value()) {
+      // _to_copy is used by to(..., copy=True). Same dtype tensors must
+      // still fall through to the existing copy path instead of returning self.
+      if (self.dtype() != dtype) {
+        if (dtype == at::ScalarType::Double) {
+          TORCH_NPU_WARN_ONCE(
+              "Device do not support double dtype now, "
+              "dtype cast replace with float.");
         }
         dtype =
             (dtype == at::ScalarType::Double) ? at::ScalarType::Float : dtype;
