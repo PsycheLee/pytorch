@@ -1972,16 +1972,19 @@ PyObject* THNPModule_npu_set_thread_affinity(PyObject* self, PyObject* args)
     HANDLE_TH_ERRORS
     int core_start;
     int core_end;
-    if (!PyArg_ParseTuple(args, "ii", &core_start, &core_end)) {
-        throw torch::TypeError("Pybind failed to parse parameters." + PTA_ERROR(ErrCode::TYPE));
+    if (PyArg_ParseTuple(args, "ii", &core_start, &core_end)) {
+        if (core_start == -1) {
+            c10_npu::SetThreadAffinity(c10_npu::ThreadType::OTHER_THREAD);
+        } else {
+            c10_npu::SetThreadAffinity(core_start, core_end);
+        }
     }
-
-    if (core_start == -1) {
-        c10_npu::SetThreadAffinity(c10_npu::ThreadType::OTHER_THREAD);
-    } else {
-        c10_npu::SetThreadAffinity(core_start, core_end);
+    PyErr_Clear();
+    c10_npu::CoreIdList coreList;
+    if (PyArg_ParseTuple(args, "O", &coreList)) {
+        c10_npu::SetThreadAffinity(coreList);
     }
-
+    throw torch::TypeError("Pybind failed to parse parameters." + PTA_ERROR(ErrCode::TYPE));
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }
