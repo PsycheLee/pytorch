@@ -234,7 +234,7 @@ std::string getAffinityMapAsString(c10::DeviceIndex device_id, const ThreadCoreM
 {
     std::ostringstream oss;
     for (auto thread_type : threadTypeList) {
-        oss << threadTypeToNameMap.at(thread_type) << ": [" << formatCoreRange(ThreadCoreMap.at(thread_type)) << "]";
+        oss << threadTypeToNameMap.at(thread_type) << ": [" << formatCoreRange(threadCoreMap.at(thread_type)) << "]";
         std::string end_str = (thread_type == ThreadType::OTHER_THREAD) ? "." : "; ";
         oss << end_str;
     }
