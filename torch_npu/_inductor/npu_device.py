@@ -134,12 +134,16 @@ class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
                 int device = 0;
                 rtRet = rtSetDevice(device);
                 if (rtRet != RT_ERROR_NONE) {
+                    // [wtd#6] Free allocated buffer on error path to prevent memory leak
+                    delete[] buffer;
                     throw std::runtime_error(std::string("rtSetDevice failed, 0x") + std::to_string(rtRet));
                 }
 
                 void *devbinHandle = NULL;
                 rtRet = rtDevBinaryRegister(&devbin, &devbinHandle);
                 if (rtRet != RT_ERROR_NONE) {
+                    // [wtd#6] Free allocated buffer on error path to prevent memory leak
+                    delete[] buffer;
                     throw std::runtime_error(std::string("rtDevBinaryRegister failed, 0x") + std::to_string(rtRet));
                 }
 
@@ -153,6 +157,8 @@ class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
                 rtRet = rtFunctionRegister(devbinHandle, func_stub_handle, stubName.c_str(),
                                             (void *)name, 0);
                 if (rtRet != RT_ERROR_NONE) {
+                    // [wtd#6] Free allocated buffer on error path to prevent memory leak
+                    delete[] buffer;
                     throw std::runtime_error(std::string("rtFunctionRegister failed, stubName = ") + stubName
                                 + std::string(" , 0x") + std::to_string(rtRet));
                 }
