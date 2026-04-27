@@ -10,8 +10,6 @@ from .parallelism_strategy_cv import CVParallelismStrategy
 @dataclasses.dataclass
 class ParallelStrategy:
     strategy: ParallelStrategyBase
-    aic_num: int
-    aiv_num: int
 
 
 parallel_strategys: Dict[str, Type[ParallelStrategy]] = {}
