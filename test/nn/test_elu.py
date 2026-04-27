@@ -15,6 +15,8 @@ class TestElu(TestCase):
         npuout = m.npu()(input1.npu())
         cpuout = m(input1)
         self.assertRtolEqual(cpuout, npuout)
+    def aaa():
+        pass
 
 if __name__ == "__main__":
     run_tests()
