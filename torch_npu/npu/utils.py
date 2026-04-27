@@ -9,6 +9,7 @@ from torch._utils import _get_device_index as _torch_get_device_index
 
 import torch_npu
 import torch_npu._C
+from torch_npu._internal.core.version import get_cann_version
 from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.npu._backends import get_soc_version
 
@@ -19,6 +20,8 @@ __all__ = ["obfuscation_initialize", "obfuscation_finalize", "obfuscation_calcul
            "init_dump", "set_dump", "finalize_dump", "is_support_inf_nan", "is_bf16_supported",
            "get_npu_overflow_flag", "npu_check_overflow", "clear_npu_overflow_flag", "current_blas_handle",
            "check_uce_in_memory", "stress_detect", "get_cann_version", "ipc_collect", "set_op_timeout_ms"]
+
+get_cann_version.__module__ = __name__
 
 
 def obfuscation_initialize(hidden_size, tp_rank, cmd, *, data_type=None, model_obf_seed_id=0, data_obf_seed_id=0, thread_num=4, obf_coefficient=1.0):
@@ -32,17 +35,6 @@ def obfuscation_finalize(fd_to_close):
 
 def obfuscation_calculate(fd, x, param, *, obf_coefficient=1.0):
     return torch_npu.obfuscation_calculate(fd, x, param, obf_coefficient=obf_coefficient)
-
-
-def get_cann_version(module="CANN"):
-    r"""
-    Args:
-        module: can be selected from [\"CANN\", \"RUNTIME\", \"COMPILER\", \"HCCL\", \"TOOLKIT\", \"OPP\", \"OPP_KERNEL\", \"DRIVER\"]
-
-    Returns: current version.
-
-    """
-    return torch_npu._C._get_cann_version(module)
 
 
 def _is_gte_cann_version(version, module="CANN"):
