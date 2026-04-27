@@ -1,3 +1,5 @@
+# Owner(s): ["module: npu"]
+
 from itertools import product
 import collections
 import gc
@@ -251,7 +253,7 @@ class TestNpu(TestCase):
     def test_set_per_process_memory_fraction(self):
         # test invalid fraction value.
         with self.assertRaisesRegex(TypeError, "Invalid type"):
-            torch_npu.npu.set_per_process_memory_fraction(int(1))
+            torch_npu.npu.set_per_process_memory_fraction(1)
         with self.assertRaisesRegex(ValueError, "Invalid fraction value"):
             torch_npu.npu.set_per_process_memory_fraction(-0.1)
         with self.assertRaisesRegex(ValueError, "Invalid fraction value"):
@@ -471,8 +473,8 @@ class TestNpu(TestCase):
         with torch_npu.npu.stream(stream):
             tmp2 = torch_npu.npu.FloatTensor(t.size())
             tmp2.zero_()
-            # ptr of tmp will not be re-used util alarm event is recorded
-            self.assertNotEqual(tmp2.data_ptr(), ptr[0], message='allocation re-used to soon')
+            # ptr of tmp will not be reused util alarm event is recorded
+            self.assertNotEqual(tmp2.data_ptr(), ptr[0], message='allocation reused to soon')
         alrm_stream.record_event(event)
 
         self.assertEqual(result.tolist(), [1, 2, 3, 4])
@@ -563,14 +565,14 @@ class TestNpu(TestCase):
 
     def test_caching_pinned_memory(self):
 
-        # check that allocations are re-used after deletion
+        # check that allocations are reused after deletion
         t = torch.FloatTensor([1]).pin_memory()
         ptr = t.data_ptr()
         del t
         t = torch.FloatTensor([1]).pin_memory()
         self.assertEqual(t.data_ptr(), ptr)
 
-        # check that the allocation is not re-used if it's in-use by a copy
+        # check that the allocation is not reused if it's in-use by a copy
         npu_tensor = torch.npu.FloatTensor([0])
         npu_tensor.copy_(t, non_blocking=True)
         del t
@@ -637,6 +639,222 @@ class TestNpu(TestCase):
             with torch.utils._mode_utils.no_dispatch():
                 x_like = torch.empty_like(x)
         self.assertEqual(torch_npu.get_npu_format(x_like), 2)
+
+    @classmethod
+    def setUpClass(cls):
+        cls.npu_available = torch.npu.is_available()
+
+    def _compare_with_cpu(self, cpu_tensor, npu_tensor, memory_format=None):
+        cpu_result = torch.empty_like(cpu_tensor, memory_format=memory_format)
+        npu_result = torch.empty_like(npu_tensor, memory_format=memory_format)
+        self.assertEqual(cpu_result.shape, npu_result.shape,
+                         f"Shape mismatch: CPU {cpu_result.shape} vs NPU {npu_result.shape}")
+        self.assertEqual(cpu_result.dtype, npu_result.dtype,
+                         f"Dtype mismatch: CPU {cpu_result.dtype} vs NPU {npu_result.dtype}")
+        self.assertEqual(cpu_result.stride(), npu_result.stride(),
+                         f"Stride mismatch: CPU {cpu_result.stride()} vs NPU {npu_result.stride()}")
+        self.assertEqual(cpu_result.is_contiguous(), npu_result.is_contiguous(),
+                         f"Contiguity mismatch: CPU {cpu_result.is_contiguous()} vs NPU {npu_result.is_contiguous()}")
+
+    # ----------------------------------------------------------------
+    # Scenario 1: Transposed tensor (non-contiguous, strides reversed)
+    # ----------------------------------------------------------------
+    def test_transposed_2d(self):
+        """Transposed 2D tensor: strides should be preserved on both CPU and NPU."""
+        cpu_t = torch.randn(4, 6).t()
+        npu_t = cpu_t.npu()
+        self.assertFalse(cpu_t.is_contiguous())
+        self.assertFalse(npu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
+
+    def test_transposed_3d(self):
+        """Transposed 3D tensor: strides should be preserved."""
+        cpu_t = torch.randn(2, 3, 4).transpose(0, 2)
+        npu_t = cpu_t.npu()
+        self.assertFalse(cpu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
+
+    # ----------------------------------------------------------------
+    # Scenario 2: Sliced tensor (non-contiguous via slicing)
+    # ----------------------------------------------------------------
+    def test_sliced_dim0(self):
+        """Slice along dim 0: every other row, non-contiguous."""
+        cpu_t = torch.randn(8, 5)[::2]
+        npu_t = cpu_t.npu()
+        self.assertFalse(cpu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
+
+    def test_sliced_dim1(self):
+        """Slice along dim 1: every other column, non-contiguous."""
+        cpu_t = torch.randn(4, 8)[:, ::2]
+        npu_t = cpu_t.npu()
+        self.assertFalse(cpu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
+
+    # ----------------------------------------------------------------
+    # Scenario 3: Narrowed tensor
+    # ----------------------------------------------------------------
+    def test_narrowed(self):
+        """Narrowed tensor: non-contiguous via narrow."""
+        cpu_t = torch.randn(6, 8).narrow(1, 1, 5)
+        npu_t = cpu_t.npu()
+        self.assertFalse(cpu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
+
+    # ----------------------------------------------------------------
+    # Scenario 4: Expanded tensor (stride 0 dimension)
+    # ----------------------------------------------------------------
+    def test_expanded(self):
+        """Expanded tensor: has stride=0 dimension, non-contiguous."""
+        cpu_t = torch.randn(1, 5).expand(4, 5)
+        npu_t = cpu_t.npu()
+        self.assertFalse(cpu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
+
+    def test_expanded_3d(self):
+        """Expanded 3D tensor with stride=0."""
+        cpu_t = torch.randn(2, 1, 4).expand(2, 3, 4)
+        npu_t = cpu_t.npu()
+        self.assertFalse(cpu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
+
+    # ----------------------------------------------------------------
+    # Scenario 5: Permuted tensor
+    # ----------------------------------------------------------------
+    def test_permuted(self):
+        """Permuted tensor: dimension order changed."""
+        cpu_t = torch.randn(2, 3, 4, 5).permute(3, 1, 0, 2)
+        npu_t = cpu_t.npu()
+        self.assertFalse(cpu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
+
+    # ----------------------------------------------------------------
+    # Scenario 6: Select on a non-leading dimension
+    # ----------------------------------------------------------------
+    def test_select_dim1(self):
+        """Select along dim 1: produces non-contiguous tensor."""
+        cpu_t = torch.randn(3, 5, 4).select(1, 2)
+        npu_t = cpu_t.npu()
+        self.assertFalse(cpu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
+
+    # ----------------------------------------------------------------
+    # Scenario 7: Diagonal / as_strided
+    # ----------------------------------------------------------------
+    def test_as_strided_non_contiguous(self):
+        """Manually constructed non-contiguous strides via as_strided."""
+        cpu_t = torch.randn(12).as_strided((3, 3), (4, 1))
+        npu_t = cpu_t.npu()
+        self.assertFalse(cpu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
+
+    # ----------------------------------------------------------------
+    # Scenario 8: memory_format=None (default Preserve)
+    # Non-contiguous input but no preserve_format requested
+    # ----------------------------------------------------------------
+    def test_transposed_memory_format_none(self):
+        """Transposed tensor with memory_format=None (default Contiguous).
+        Both CPU and NPU should produce contiguous result."""
+        cpu_t = torch.randn(4, 6).t()
+        npu_t = cpu_t.npu()
+        self.assertFalse(cpu_t.is_contiguous())
+
+        cpu_result = torch.empty_like(cpu_t)
+        npu_result = torch.empty_like(npu_t)
+
+        self.assertFalse(cpu_result.is_contiguous())
+        self.assertFalse(npu_result.is_contiguous())
+        self.assertEqual(cpu_result.shape, npu_result.shape)
+        self.assertEqual(cpu_result.stride(), npu_result.stride())
+
+    # ----------------------------------------------------------------
+    # Scenario 9: memory_format=Contiguous on non-contiguous input
+    # ----------------------------------------------------------------
+    def test_transposed_memory_format_contiguous(self):
+        """Transposed tensor with memory_format=Contiguous.
+        Both should produce contiguous result."""
+        cpu_t = torch.randn(4, 6).t()
+        npu_t = cpu_t.npu()
+
+        cpu_result = torch.empty_like(cpu_t, memory_format=torch.contiguous_format)
+        npu_result = torch.empty_like(npu_t, memory_format=torch.contiguous_format)
+
+        self.assertTrue(cpu_result.is_contiguous())
+        self.assertTrue(npu_result.is_contiguous())
+        self.assertEqual(cpu_result.shape, npu_result.shape)
+
+    # ----------------------------------------------------------------
+    # Scenario 10: Contiguous input with preserve_format (baseline)
+    # ----------------------------------------------------------------
+    def test_contiguous_preserve(self):
+        """Contiguous tensor with preserve_format: should remain contiguous."""
+        cpu_t = torch.randn(4, 6)
+        npu_t = cpu_t.npu()
+        self.assertTrue(cpu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
+
+    # ----------------------------------------------------------------
+    # Scenario 11: 1D non-contiguous (via as_strided)
+    # ----------------------------------------------------------------
+    def test_1d_non_contiguous(self):
+        """1D non-contiguous tensor via as_strided with stride > 1."""
+        cpu_t = torch.randn(10).as_strided((4,), (2,))
+        npu_t = cpu_t.npu()
+        self.assertFalse(cpu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
+
+    # ----------------------------------------------------------------
+    # Scenario 12: Double transposed (back to contiguous but different strides)
+    # ----------------------------------------------------------------
+    def test_double_transpose(self):
+        """Double transpose: logically contiguous but stride order differs from default."""
+        cpu_t = torch.randn(3, 4).t().t()
+        npu_t = cpu_t.npu()
+        self.assertTrue(cpu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
+
+    # ----------------------------------------------------------------
+    # Scenario 13: Non-contiguous with different dtypes
+    # ----------------------------------------------------------------
+    def test_transposed_float16(self):
+        """Non-contiguous float16 tensor."""
+        cpu_t = torch.randn(4, 6, dtype=torch.float16).t()
+        npu_t = cpu_t.npu()
+        self.assertFalse(cpu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
+
+    def test_transposed_int64(self):
+        """Non-contiguous int64 tensor."""
+        cpu_t = torch.randint(0, 10, (4, 6), dtype=torch.int64).t()
+        npu_t = cpu_t.npu()
+        self.assertFalse(cpu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
+
+    # ----------------------------------------------------------------
+    # Scenario 14: Non-contiguous with explicit dtype override
+    # ----------------------------------------------------------------
+    def test_transposed_dtype_override(self):
+        """Non-contiguous tensor with dtype override in empty_like."""
+        cpu_t = torch.randn(4, 6).t()
+        npu_t = cpu_t.npu()
+
+        cpu_result = torch.empty_like(cpu_t, dtype=torch.float32, memory_format=torch.preserve_format)
+        npu_result = torch.empty_like(npu_t, dtype=torch.float32, memory_format=torch.preserve_format)
+
+        self.assertEqual(cpu_result.shape, npu_result.shape)
+        self.assertEqual(cpu_result.stride(), npu_result.stride(),
+                         f"Stride mismatch with dtype override: CPU {cpu_result.stride()} vs NPU {npu_result.stride()}")
+        self.assertEqual(cpu_result.dtype, npu_result.dtype)
+
+    # ----------------------------------------------------------------
+    # Scenario 15: 5D non-contiguous tensor
+    # ----------------------------------------------------------------
+    def test_5d_transposed(self):
+        """5D non-contiguous tensor via transpose."""
+        cpu_t = torch.randn(2, 3, 4, 5, 6).transpose(1, 3)
+        npu_t = cpu_t.npu()
+        self.assertFalse(cpu_t.is_contiguous())
+        self._compare_with_cpu(cpu_t, npu_t, memory_format=torch.preserve_format)
 
     def test_function_torch_empty_strided(self):
         x = torch.empty_strided((2, 3), (1, 2), dtype=torch.int8, device='npu')
