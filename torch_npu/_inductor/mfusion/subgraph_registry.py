@@ -64,4 +64,4 @@ def pop(name: str) -> Payload:
 def print_registry() -> None:
     with _lock:
         for name, payload in _registry.items():
-            logger.debug('subgraph_name: %s, payload: %s', name, payload)
+            logger.debug("subgraph_name: %s, payload: %s", name, payload)
