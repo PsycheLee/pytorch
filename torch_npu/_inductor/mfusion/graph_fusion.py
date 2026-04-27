@@ -28,27 +28,39 @@ from torch_npu._inductor.dvm.fx_pass import (
 logger = logging.getLogger(__name__)
 
 _mfusion_inductor_decomp_patches_applied = False
+_dvm_inductor_decomp_patches_applied = False
 
 
 def _ensure_mfusion_inductor_decomp_patches() -> None:
-    """Apply MFusion + DVM Inductor decomposition tweaks at most once per process.
+    """Apply MFusion Inductor decomposition tweaks at most once per process.
 
     ``mfusion_graph_fusion`` is invoked for every ``torch.compile`` graph; DVM's
-    ``patch_decomp`` registers custom decompositions (e.g. ``aten.sigmoid``) and
-    must not run repeatedly.
+    backend-specific decomposition patch is applied lazily only on DVM codegen path.
     """
     global _mfusion_inductor_decomp_patches_applied
     if _mfusion_inductor_decomp_patches_applied:
         return
     try:
         patch_mfusion_decomp()
+    except Exception:
+        logger.exception("Failed to apply MFusion Inductor decomposition patches.")
+        raise
+    _mfusion_inductor_decomp_patches_applied = True
+
+
+def _ensure_dvm_inductor_decomp_patches() -> None:
+    """Apply DVM decomposition tweaks only when DVM backend is actually used."""
+    global _dvm_inductor_decomp_patches_applied
+    if _dvm_inductor_decomp_patches_applied:
+        return
+    try:
         from torch_npu._inductor.dvm.decomp import patch_decomp as patch_dvm_decomp
 
         patch_dvm_decomp()
     except Exception:
-        logger.exception("Failed to apply MFusion/DVM Inductor decomposition patches.")
+        logger.exception("Failed to apply DVM Inductor decomposition patches.")
         raise
-    _mfusion_inductor_decomp_patches_applied = True
+    _dvm_inductor_decomp_patches_applied = True
 
 
 def _configure_mfusion_logger() -> None:
@@ -680,6 +692,7 @@ def mfusion_graph_fusion(graph: Graph) -> None:
 
 
 def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule, payload) -> None:
+    _ensure_dvm_inductor_decomp_patches()
     # payload is already passed in from caller
     sub_gm._mfusion = True
     ktype = "mix" if _mfusion_has_matmul(sub_gm) else "vector"
