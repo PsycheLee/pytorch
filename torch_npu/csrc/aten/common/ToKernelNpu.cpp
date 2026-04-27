@@ -74,12 +74,7 @@ at::Tensor NPUNativeFunctions::_to_copy(
             "Only contiguous_format or preserve_format is supported.", OPS_ERROR(ErrCode::NOT_SUPPORT));
         options = options.memory_format(optional_memory_format.value());
     } else {
-        if (torch_npu::utils::is_npu(self)) {
-            options = options.memory_format(c10::MemoryFormat::Contiguous);
-        } else {
-            // keep the same as cpu default memory format: Preserve
-            options = options.memory_format(c10::MemoryFormat::Preserve);
-        }
+        options = options.memory_format(c10::MemoryFormat::Preserve);
     }
     TORCH_CHECK(
         options.requires_grad_opt() == c10::nullopt,
@@ -92,12 +87,22 @@ at::Tensor NPUNativeFunctions::_to_copy(
 
     c10::MemoryFormat memory_format = options.memory_format_opt().value_or(c10::MemoryFormat::Contiguous);
     if (memory_format == c10::MemoryFormat::Preserve) {
-        if (self.is_non_overlapping_and_dense()) {
-            // Copy all strides
-            auto r = at::empty_strided(
-                self.sizes(), self.strides(), options.memory_format(c10::nullopt).pinned_memory(pin_out));
-            r.copy_(self, non_blocking);
-            return r;
+        if (options.device().supports_as_strided()) {
+            if (self.is_non_overlapping_and_dense()) {
+                // Copy all strides
+                auto r = at::empty_strided(
+                    self.sizes(), self.strides(), options.memory_format(c10::nullopt).pinned_memory(pin_out));
+                r.copy_(self, non_blocking);
+                return r;
+            } else if (!self.is_quantized() && self.layout() == c10::kStrided) {
+                auto strides = at::infer_dense_strides(self.sizes(), self.strides());
+                auto r = at::empty_strided(
+                    self.sizes(), strides, options.pinned_memory(pin_out));
+                r.copy_(self, non_blocking);
+                return r;
+            } else {
+                memory_format = self.suggest_memory_format();
+            }
         } else {
             memory_format = self.suggest_memory_format();
         }
