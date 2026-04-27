@@ -492,15 +492,6 @@ def get_src_py_and_dst():
         "*/*/*/*/*/*.h"
     ]
     torch_glob_header_files = []
-    for regex_pattern in torch_header_files:
-        torch_glob_header_files += glob.glob(os.path.join(BASE_DIR, "patch/include", regex_pattern), recursive=True)
-
-    for src in torch_glob_header_files:
-        dst = os.path.join(
-            os.path.join(BASE_DIR, "build/packages/torch_npu/include"),
-            os.path.relpath(src, os.path.join(BASE_DIR, "patch/include")))
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        ret.append((src, dst))
 
     aot_inductor_files = [
         # Follow torch v2.6.0.
@@ -640,7 +631,6 @@ if build_mode not in ['clean']:
 # Setup include directories folders.
 include_directories = [
     BASE_DIR,
-    os.path.join(BASE_DIR, 'patch/include'),
     os.path.join(BASE_DIR, 'third_party/hccl/inc'),
     os.path.join(BASE_DIR, 'third_party/acl/inc')
 ]
