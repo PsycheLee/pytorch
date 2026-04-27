@@ -1,6 +1,11 @@
-__all__ = ["create_schedule_context_holder"]
+__all__ = ["create_schedule_context_holder", "ScheduleContextHolder"]
 
+
+import torch_npu._C as _C
 from ._schedule_context import _create_schedule_context_holder, ScheduleContextHolder
+
+
+_AFD_BINDINGS_INITIALIZED = False
 
 
 def create_schedule_context_holder(
@@ -21,7 +26,7 @@ def create_schedule_context_holder(
     A holder class for managing scheduling context in distributed inference.
 
     Args:
-        schedule_mode: Scheduling mode identifier, 0:schedule ffn, 1:shcedule attention
+        schedule_mode: Scheduling mode identifier, 0:schedule ffn, 1:schedule attention
         session_num: Number of sessions
         micro_batch_num: Number of micro batches
         micro_batch_size: micro batch size
