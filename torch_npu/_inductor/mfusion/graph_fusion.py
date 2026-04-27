@@ -31,22 +31,18 @@ _mfusion_inductor_decomp_patches_applied = False
 
 
 def _ensure_mfusion_inductor_decomp_patches() -> None:
-    """Apply MFusion + DVM Inductor decomposition tweaks at most once per process.
+    """Apply MFusion Inductor decomposition tweaks at most once per process.
 
-    ``mfusion_graph_fusion`` is invoked for every ``torch.compile`` graph; DVM's
-    ``patch_decomp`` registers custom decompositions (e.g. ``aten.sigmoid``) and
-    must not run repeatedly.
+    ``mfusion_graph_fusion`` is invoked for every ``torch.compile`` graph; MFusion
+    decomposition patching must be idempotent.
     """
     global _mfusion_inductor_decomp_patches_applied
     if _mfusion_inductor_decomp_patches_applied:
         return
     try:
         patch_mfusion_decomp()
-        from torch_npu._inductor.dvm.decomp import patch_decomp as patch_dvm_decomp
-
-        patch_dvm_decomp()
     except Exception:
-        logger.exception("Failed to apply MFusion/DVM Inductor decomposition patches.")
+        logger.exception("Failed to apply MFusion Inductor decomposition patches.")
         raise
     _mfusion_inductor_decomp_patches_applied = True
 
