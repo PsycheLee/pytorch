@@ -7,6 +7,7 @@
 |--|--|--|
 |torch.fx.symbolic_trace|是|支持fp32|
 |torch.fx.wrap|是|支持fp32|
+|torch.fx.graph.map_arg|是|支持fp32|
 |torch.fx.GraphModule|是|支持fp32|
 |torch.fx.GraphModule.__init__|是|支持fp32|
 |torch.fx.GraphModule.add_submodule|是|支持fp32|
@@ -31,7 +32,7 @@
 |torch.fx.Graph.inserting_before|是|-|
 |torch.fx.Graph.lint|是|支持fp32|
 |torch.fx.Graph.node_copy|是|支持fp32|
-|torch.fx.Graph.nodes|否|-|
+|torch.fx.Graph.nodes|是|支持fp32|
 |torch.fx.Graph.on_generate_code|是|支持fp32|
 |torch.fx.Graph.output|是|-|
 |torch.fx.Graph.placeholder|是|-|
