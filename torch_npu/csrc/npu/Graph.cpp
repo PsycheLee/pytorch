@@ -1,3 +1,4 @@
+#include <deque>
 #include <thread>
 #include <vector>
 
@@ -144,8 +145,8 @@ void LaunchCallbackViaPendingCall(void *userData)
 class AclSkOptionHelper {
 public:
     std::vector<aclskOption> optionsVec;
-    std::vector<std::string> stringPool;
-    std::vector<std::vector<char*>> ptrArrayPool;
+    std::deque<std::string> stringPool;
+    std::deque<std::vector<char*>> ptrArrayPool;
     void processInitOption(const std::string& key, int value)
     {
         static const std::unordered_map<std::string, std::function<void(aclskOption&, int)>> optionHandlers = {
@@ -204,8 +205,11 @@ public:
 
     uint32_t getDictIntDefault(const py::dict& d, const std::string& key, uint32_t default_val)
     {
-        if (d.contains(key) && py::isinstance<py::int_>(d[key])) {
-            return d[key].cast<uint32_t>();
+        if (d.contains(key)) {
+            py::object item = d.attr("__getitem__")(key);
+            if (py::isinstance<py::int_>(item)) {
+                return item.cast<uint32_t>();
+            }
         }
         return default_val;
     }
@@ -567,15 +571,15 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                     auto opts = optimize_options.cast<py::dict>();
                     for (auto item : opts) {
                         std::string key = py::str(item.first);
-                        if (py::isinstance<py::int_>(item.second)) {
-                            helper.processInitOption(key, item.second.cast<int>());
+                        if (py::isinstance<py::dict>(item.second)) {
+                            helper.processDictOption(key, item.second.cast<py::dict>());
                         } else if (py::isinstance<py::str>(item.second)) {
                             helper.processStringOption(key, item.second.cast<std::string>());
                         } else if (py::isinstance<py::list>(item.second)) {
                             helper.processStringArrayOption(key, item.second.cast<std::vector<std::string>>());
-                        } else if (py::isinstance<py::dict>(item.second)) {
-                            helper.processDictOption(key, item.second.cast<py::dict>());
-                        }
+                        } else if (py::isinstance<py::int_>(item.second)) {
+                            helper.processInitOption(key, item.second.cast<int>());
+                        } 
                     }
                 }
 
