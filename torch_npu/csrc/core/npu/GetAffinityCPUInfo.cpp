@@ -93,9 +93,11 @@ void GetExclusiveAffinityCPU()
             return;
         }
         rangeAndDevs[affinity_range].push_back(i);
+        ASCEND_LOGD("get affinity_range: %s, device_id: %d", affinity_range.c_str(), i);
     }
     for (auto& [affinity_range, dev_list] : rangeAndDevs) {
         CoreIdList cores = parseAffinityCores(affinity_range);
+        ASCEND_LOGD("affinity_range: %s has device nums: %d", affinity_range.c_str(), dev_list.size());
         int per_dev_cores = cores.size() / dev_list.size();
         for (int i = 0; i < dev_list.size(); ++i) {
             auto &dev_i = CardIdAffinityCPU[dev_list[i]];
