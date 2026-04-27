@@ -18,6 +18,7 @@ from torch._inductor.codegen.common import DeferredLine, WorkspaceArg, IndentedB
 from torch._inductor.codegen.wrapper import BufferLike, WrapperLine
 from torch._inductor import ir
 import torch_npu.npu.aclnn
+from ..fx_passes.utils.schedule_node_utils import is_multi_stream
 
 
 class NPUWrapperCodeGen(PythonWrapperCodegen):
@@ -99,10 +100,6 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
         super().generate_return(output_refs)
 
 
-    def is_multi_stream(self):
-        return os.environ.get("PARALLEL_SCHEDULER_OPTIMIZAR", "false").lower() == "true"
-
-
     def get_buffer_define_multi_stream_by_name(self, name):
         multi_stream_intent_str = ""
         if name and self.buffer_define_multi_stream is not None and name in self.buffer_define_multi_stream.keys():
@@ -111,7 +108,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
 
 
     def make_buffer_free(self, buffer: Union[BufferLike, TorchBindObject]):
-        if self.is_multi_stream():
+        if is_multi_stream():
             multi_stream_intent = ""
             if hasattr(buffer, "multi_stream_intent"):
                 multi_stream_intent = " " * getattr(buffer, "multi_stream_intent")
@@ -125,7 +122,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
         self, name, device, dtype, shape, stride, allocation_shape=None
     ):
         out = super().make_allocation(name, device, dtype, shape, stride, allocation_shape)
-        if self.is_multi_stream():
+        if is_multi_stream():
             if name in self.pre_define_buffer:
                 return ""
             else:
@@ -142,7 +139,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
         args: list[str],
         device: str,
     ) -> None:
-        if self.is_multi_stream():
+        if is_multi_stream():
             multi_stream_intent = ""
             if self.extern_node_intent_multi_stream is not None and len(self.extern_node_intent_multi_stream) > 0:
                 for node_intent in self.extern_node_intent_multi_stream:
@@ -164,7 +161,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
 
 
     def generate_extern_kernel_alloc(self, extern_kernel, args):
-        if self.is_multi_stream():
+        if is_multi_stream():
             no_return = isinstance(extern_kernel.layout, NoneLayout)
             output_name = extern_kernel.get_name()
             origin_node = extern_kernel.get_origin_node()
@@ -204,7 +201,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
         raw_args=None,
         triton_meta=None,
     ):
-        if self.is_multi_stream():
+        if is_multi_stream():
             """
             Generates kernel call code.
 
@@ -297,7 +294,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
 
 
     def codegen_multi_output(self, name, value):
-        if self.is_multi_stream():
+        if is_multi_stream():
             multi_stream_intent = ""
             if self.buffer_define_multi_stream is not None and name in self.buffer_define_multi_stream.keys():
                 multi_stream_intent = " " * self.buffer_define_multi_stream.get(name)
@@ -307,7 +304,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
 
 
     def make_buffer_reuse(self, old: BufferLike, new: BufferLike, delete_old: bool):
-        if self.is_multi_stream():
+        if is_multi_stream():
             if not (old.get_dtype() == new.get_dtype()):
                 raise AssertionError("old dtype not equels new dtype")
             old_name = old.get_name()
@@ -327,14 +324,14 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
 
 
     def codegen_exact_buffer_reuse(self, old_name: str, new_name: str, del_line: str):
-        if self.is_multi_stream():
+        if is_multi_stream():
             multi_stream_intent_str = self.get_buffer_define_multi_stream_by_name(new_name)
             return f"{multi_stream_intent_str}{self.declare_maybe_reference}{new_name} = {old_name}{del_line}{self.ending}  {self.comment} reuse"
         return super().codegen_exact_buffer_reuse(old_name, new_name, del_line)
     
     
     def codegen_deferred_allocation(self, name: str, view: ir.ReinterpretView) -> None:
-        if self.is_multi_stream():
+        if is_multi_stream():
             multi_stream_intent_str = self.get_buffer_define_multi_stream_by_name(name)
             self.writeline(
                 DeferredLine(
@@ -366,19 +363,19 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
 
 
     def generate_workspace_allocation(self, ws: WorkspaceArg, origin_node):
-        if self.is_multi_stream():
+        if is_multi_stream():
             self.update_buffer_define_multi_stream(ws.get_name(), origin_node)
         super().generate_workspace_allocation(ws)
 
 
     def generate_workspace_deallocation(self, ws: WorkspaceArg, origin_node):
-        if self.is_multi_stream():
+        if is_multi_stream():
             self.update_buffer_args_multi_stream_intent(ws.get_name(), origin_node)
         super().generate_workspace_deallocation(ws)
 
 
     def _generate(self, is_inference):
-        if self.is_multi_stream():
+        if is_multi_stream():
             if config.profile_bandwidth:
                 self.write_triton_header_once()
             result = IndentedBuffer()

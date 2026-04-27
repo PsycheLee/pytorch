@@ -1,6 +1,10 @@
+import os
 from torch._inductor.scheduler import BaseSchedulerNode
 from typing import Dict, List, Set
 
+
+def is_multi_stream():
+    return os.environ.get("PARALLEL_SCHEDULER_OPTIMIZAR", "false").lower() == "true"
 
 def find_first_overlap(pre_nodes, first_group_nodes):
     for i, item in enumerate(reversed(first_group_nodes)):
