@@ -54,10 +54,6 @@ void TORCH_NPU_API THDVM_init(PyObject* module)
 
 namespace dvm {
 namespace {
-using TensorRefPair = std::pair<at::Tensor, at::Tensor>;
-thread_local std::vector<at::Tensor> g_run_tensor_list;
-thread_local std::vector<TensorRefPair> g_run_out_refs;
-
 at::ScalarType DvmDType2TorchDtype(DType dtype)
 {
     switch (dtype) {
@@ -254,8 +250,8 @@ py::object TorchKernelPy::Run(py::args args)
     const auto num_outputs = stores_.size();
     TORCH_CHECK(args.size() == num_inputs + num_outputs, "DVM kernel run expects ", num_inputs + num_outputs,
                 " tensors, got ", args.size());
-    auto& tensor_list = g_run_tensor_list;
-    auto& out_refs = g_run_out_refs;
+    auto& tensor_list = tensor_list_;
+    auto& out_refs = out_refs_;
     tensor_list.clear();
     out_refs.clear();
     auto clear_run_buffers = c10::make_scope_exit([&tensor_list, &out_refs]() {
@@ -667,8 +663,8 @@ py::object DynKernelPy::Run(py::args args)
     const auto num_sym = sym_scalar_input_.size();
     TORCH_CHECK(args.size() == num_inputs + num_outputs + num_sym, "DynKernel expects ",
                 num_inputs + num_outputs + num_sym, " args, got ", args.size());
-    auto& tensor_list = g_run_tensor_list;
-    auto& out_refs = g_run_out_refs;
+    auto& tensor_list = tensor_list_;
+    auto& out_refs = out_refs_;
     tensor_list.clear();
     out_refs.clear();
     auto clear_run_buffers = c10::make_scope_exit([&tensor_list, &out_refs]() {
