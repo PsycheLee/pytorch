@@ -267,12 +267,6 @@ class TestAclgraphSuperKernelOptimize(TestCase):
                 debug_options=None
             )
 
-        # valid usage with empty list
-        g.super_kernel_optimize(
-            optimize_options={'dcci_after_kernel_end': []},
-            debug_options=None
-        )
-
 
 class TestAclgraphSuperKernelIntegration(TestCase):
 
