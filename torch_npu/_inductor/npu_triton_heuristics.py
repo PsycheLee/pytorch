@@ -106,11 +106,15 @@ def read_device_time(torch_path, triton_only=True, return_list=True):
             if file != 'kernel_details.csv':
                 continue
             target_file = os.path.join(root, file)
-            with open(target_file, newline='') as csvfile:
-                durations = []
-                reader = csv.DictReader(csvfile)
-                for row_read in reader:
-                    durations.append(float(row_read['Duration(us)']))
+            # [wtd#22] Wrap CSV parsing with exception handling for KeyError/ValueError/csv.Error
+            try:
+                with open(target_file, newline='') as csvfile:
+                    durations = []
+                    reader = csv.DictReader(csvfile)
+                    for row_read in reader:
+                        durations.append(float(row_read['Duration(us)']))
+            except (KeyError, ValueError, csv.Error) as e:
+                raise RuntimeError(f"Failed to parse {target_file}: {e}") from e
             if return_list:
                 return durations
             ret = sum(durations)
