@@ -101,3 +101,4 @@ class mstx:
                 return ret
             return inner
         return wrapper
+# ci test
