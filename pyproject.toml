@@ -1,5 +1,15 @@
 # Package ######################################################################
 
+[build-system]
+requires = [
+    "setuptools>=70.1.0",
+    "wheel",
+    "cmake>=3.18",
+    "ninja",
+    "pyyaml",
+]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "torch_npu"
 dynamic = [

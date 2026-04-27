@@ -12,6 +12,7 @@ endif()
 
 project(TORCHNPU CXX C)
 add_compile_options(-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=)
+list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 
 find_program(MOLD_LINKER mold)
 if(MOLD_LINKER)
@@ -86,6 +87,43 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(TORCHNPU_ROOT "${PROJECT_SOURCE_DIR}/torch_npu/csrc")
 set(TORCHNPU_THIRD_PARTY_ROOT "${PROJECT_SOURCE_DIR}/third_party")
+
+function(torch_npu_add_acl_stub_target target_name stub_root)
+  set(stub_lib_dir "${stub_root}/third_party/acl/libs")
+  set(stub_inc_dir "${stub_root}/third_party/acl/inc")
+  set(stub_script "${stub_lib_dir}/build_stub.sh")
+
+  if(NOT EXISTS "${stub_script}")
+    message(FATAL_ERROR "ACL stub build script not found: ${stub_script}")
+  endif()
+
+  file(GLOB stub_sources CONFIGURE_DEPENDS "${stub_lib_dir}/*.cpp")
+  file(GLOB_RECURSE stub_headers CONFIGURE_DEPENDS "${stub_inc_dir}/*.h")
+
+  set(stub_outputs
+    "${stub_lib_dir}/libhccl.so"
+    "${stub_lib_dir}/libascendcl.so"
+    "${stub_lib_dir}/libacl_op_compiler.so"
+    "${stub_lib_dir}/libge_runner.so"
+    "${stub_lib_dir}/libgraph.so"
+    "${stub_lib_dir}/libacl_tdt_channel.so"
+  )
+  if(EXISTS "${stub_lib_dir}/aml_fwk_detect.cpp")
+    list(APPEND stub_outputs "${stub_lib_dir}/libascend_ml.so")
+  endif()
+
+  add_custom_command(
+    OUTPUT ${stub_outputs}
+    COMMAND bash "${stub_script}"
+    DEPENDS "${stub_script}" ${stub_sources} ${stub_headers}
+    WORKING_DIRECTORY "${stub_lib_dir}"
+    COMMENT "Generating ACL stub libraries in ${stub_lib_dir}"
+    VERBATIM
+  )
+  add_custom_target(${target_name} DEPENDS ${stub_outputs})
+endfunction()
+
+torch_npu_add_acl_stub_target(torch_npu_acl_stubs "${PROJECT_SOURCE_DIR}")
 
 set(Torch_DIR ${PYTORCH_INSTALL_DIR}/share/cmake/Torch)
 FIND_PACKAGE(Torch REQUIRED)
@@ -235,6 +273,8 @@ else()
   message(FATAL_ERROR "Cannot find installed Python head file directory")
 endif()
 
+include(cmake/Codegen.cmake)
+
 # sources
 set(ATEN_SRCS)
 set(CORE_SRCS)
@@ -287,11 +327,16 @@ add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/op-plugin/op_plugin)
 if (DEFINED BUILD_TENSORPIPE)
   add_definitions(-DUSE_RPC_FRAMEWORK)
   set(BUILD_SHARED_LIBS ON)
+  set(TP_BUILD_TESTING OFF CACHE BOOL "Build Tensorpipe tests" FORCE)
+  torch_npu_add_acl_stub_target(torch_npu_tensorpipe_acl_stubs "${PROJECT_SOURCE_DIR}/third_party/Tensorpipe")
   if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0.0")
     message(WARNING "tensorpipe forces CMake compatibility")
     set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
   endif()
   add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/Tensorpipe)
+  if(TARGET tensorpipe)
+    add_dependencies(tensorpipe torch_npu_tensorpipe_acl_stubs)
+  endif()
   if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0.0")
     unset(CMAKE_POLICY_VERSION_MINIMUM)
   endif()
@@ -306,6 +351,7 @@ else()
 endif()
 
 add_library(${PLUGIN_NAME} SHARED ${CPP_SRCS})
+add_dependencies(${PLUGIN_NAME} torch_npu_acl_stubs torch_npu_codegen)
 include(CheckCXXCompilerFlag)
 check_cxx_compiler_flag("-fvisibility=hidden" COMPILER_SUPPORTS_HIDDEN_VISIBILITY)
 if(${COMPILER_SUPPORTS_HIDDEN_VISIBILITY})
@@ -336,7 +382,7 @@ target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/lib
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libgraph.so)
 
 if (DEFINED BUILD_TENSORPIPE)
-  target_link_libraries(${PLUGIN_NAME} PUBLIC ${PROJECT_SOURCE_DIR}/build/packages/torch_npu/lib/libtensorpipe.so)
+  target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_INSTALL_LIBDIR}/libtensorpipe.so)
 endif()
 
 target_link_libraries(${PLUGIN_NAME} PUBLIC torch torch_cpu c10 fmt::fmt-header-only)
@@ -383,5 +429,10 @@ if (DEFINED BUILD_LIBTORCH)
     ${PROJECT_SOURCE_DIR}/cmake/Torch_npuConfig.cmake.in
     ${PROJECT_SOURCE_DIR}/build/Torch_npuConfig.cmake
     @ONLY)
+endif()
+
+include(cmake/Summary.cmake OPTIONAL)
+if(COMMAND torch_npu_print_configuration_summary)
+  torch_npu_print_configuration_summary()
 endif()
 

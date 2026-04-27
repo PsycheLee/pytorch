@@ -1,4 +1,3 @@
-import multiprocessing
 import glob
 import os
 import re
@@ -6,19 +5,21 @@ import shutil
 import subprocess
 import sys
 import traceback
-import platform
 from pathlib import Path
 
 from sysconfig import get_paths
-from distutils.version import LooseVersion
 from distutils import file_util
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
 
 # Disable autoloading before running 'import torch' to avoid circular dependencies
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
 
 from torchnpugen.utils import PathManager
+from tools.setup_helpers.cmake import CMake
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PathManager.check_directory_path_readable(os.path.join(BASE_DIR, "version.txt"))
 with open(os.path.join(BASE_DIR, "version.txt")) as version_f:
     VERSION = version_f.read().strip()
@@ -36,27 +37,6 @@ def which(thefile):
             if os.access(name, os.F_OK | os.X_OK) and not os.path.isdir(name):
                 return name
     return None
-
-
-def get_cmake_command():
-    def _get_version(cmd):
-        for line in subprocess.check_output([cmd, '--version']).decode('utf-8').split('\n'):
-            if 'version' in line:
-                return LooseVersion(line.strip().split(' ')[2])
-        raise RuntimeError('no version found')
-    "Returns cmake command."
-    cmake_command = 'cmake'
-    if platform.system() == 'Windows':
-        return cmake_command
-    cmake3 = which('cmake3')
-    cmake = which('cmake')
-    if cmake3 is not None and _get_version(cmake3) >= LooseVersion("3.18.0"):
-        cmake_command = 'cmake3'
-        return cmake_command
-    elif cmake is not None and _get_version(cmake) >= LooseVersion("3.18.0"):
-        return cmake_command
-    else:
-        raise RuntimeError('no cmake or cmake3 with version >= 3.18.0 found')
 
 
 def get_build_type():
@@ -78,16 +58,6 @@ def get_pytorch_dir():
         _, _, exc_traceback = sys.exc_info()
         frame_summary = traceback.extract_tb(exc_traceback)[-1]
         return os.path.dirname(frame_summary.filename)
-
-
-def generate_bindings_code(base_dir):
-    python_execute = sys.executable
-    generate_code_cmd = ["bash", os.path.join(base_dir, 'generate_code.sh'), python_execute, VERSION]
-    if subprocess.call(generate_code_cmd) != 0:
-        print(
-            'Failed to generate ATEN bindings: {}'.format(generate_code_cmd),
-            file=sys.stderr)
-        sys.exit(1)
 
 
 def build_stub(base_dir):
@@ -140,12 +110,6 @@ def generate_dbg_files_and_strip():
 
 
 def run_cmake():
-    cmake = get_cmake_command()
-
-    if cmake is None:
-        raise RuntimeError(
-            "CMake must be installed to build the following extensions: ")
-
     build_dir = os.path.join(BASE_DIR, "build")
     build_type_dir = os.path.join(build_dir)
     output_lib_path = os.path.join(build_type_dir, "packages/torch_npu/lib")
@@ -175,10 +139,9 @@ def run_cmake():
     if os.getenv('_ABI_VERSION') is not None:
         cmake_args.append('-DABI_VERSION=' + os.getenv('_ABI_VERSION'))
 
-    build_args = ['-j', str(multiprocessing.cpu_count())]
-
-    subprocess.check_call([cmake, BASE_DIR] + cmake_args, cwd=build_type_dir, env=os.environ)
-    subprocess.check_call(['make'] + build_args, cwd=build_type_dir, env=os.environ)
+    cmake = CMake(build_type_dir)
+    cmake.generate(BASE_DIR, cmake_args, rerun=_check_env_flag("CMAKE_FRESH"))
+    cmake.build()
     if which('eu-strip') is not None:
         generate_dbg_files_and_strip()
 
@@ -192,6 +155,10 @@ def check_opplugin_valid(base_dir):
 def check_tensorpipe_valid(base_dir):
     tensorpipe_path = os.path.join(base_dir, 'third_party/Tensorpipe/tensorpipe')
     return os.path.exists(tensorpipe_path)
+
+
+def _check_env_flag(name):
+    return os.getenv(name, default="").upper() in ["ON", "1", "YES", "TRUE", "Y"]
 
 
 def copy_file(infile, outfile, preserve_mode=1, preserve_times=1, link=None, level=1):
@@ -274,7 +241,6 @@ def copy_cmake():
 
 def build_libtorch_npu():
     clean_generated_files()
-    generate_bindings_code(BASE_DIR)
     if Path(BASE_DIR).joinpath("third_party/Tensorpipe/third_party/acl/libs").exists():
         build_stub(Path(BASE_DIR).joinpath("third_party/Tensorpipe"))
     build_stub(BASE_DIR)

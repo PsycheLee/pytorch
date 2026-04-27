@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 
-CMAKE_MINIMUM_VERSION_STRING = "3.27"
+CMAKE_MINIMUM_VERSION_STRING = "3.18"
 
 IS_WINDOWS = platform.system() == "Windows"
 IS_DARWIN = platform.system() == "Darwin"
