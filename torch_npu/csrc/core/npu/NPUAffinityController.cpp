@@ -317,25 +317,30 @@ void SetThreadAffinity(ThreadType type)
     SetThreadAffinity(device);
 }
 
-void SetThreadAffinity(int core_start, int core_end)
+void SetThreadAffinity(const CoreIdList core_ids)
 {
     if (!needToSetThreadAffinity()) {
         return;
     }
-
+    CoreIdList processed_core_ids = core_ids;
     static int core_nums = sysconf(_SC_NPROCESSORS_ONLN);
-    CoreId start = static_cast<CoreId>(std::min(core_start, core_nums));
-    CoreId end = static_cast<CoreId>(std::min(core_end, core_nums));
+    processed_core_ids.erase(
+        std::remove_if(processed_core_ids.begin(), processed_core_ids.end(),
+            [](int x) { return x >= core_nums; }),
+        processed_core_ids.end());
+    local_thread = ThreadType::USER_THREAD;
+    if (setThreadAffinityImpl(pthread_self(), processed_core_ids)) {
+        ASCEND_LOGD("Set thread affinity to user-defined range success.");
+    } else {
+        ASCEND_LOGE("Set thread affinity to user-defined range failed.");
+    }
+}
+
+void SetThreadAffinity(int core_start, int core_end)
+{
     CoreIdList core_list(end - start + 1);
     std::iota(core_list.begin(), core_list.end(), start);
-
-    local_thread = ThreadType::USER_THREAD;
-
-    if (setThreadAffinityImpl(pthread_self(), core_list)) {
-        ASCEND_LOGD("Set thread affinity to user-defined range %d-%d success.", start, end);
-    } else {
-        ASCEND_LOGE("Set thread affinity to user-defined range %d-%d failed.", start, end);
-    }
+    SetThreadAffinity(core_list);
 }
 
 void SetMainThread()
