@@ -58,10 +58,7 @@ class TestStorage(TestCase):
             def _test_untyped(cpu_storage, npu_storage):
                 cpu_res = cpu_storage.untyped()
                 npu_res = npu_storage.untyped()
-                if dtype == torch.float64:
-                    self.assertEqual(cpu_storage.float().untyped(), npu_res)
-                else:
-                    self.assertEqual(cpu_res, npu_res.cpu())
+                self.assertEqual(cpu_res, npu_res.cpu())
 
             def _test_data_ptr(cpu_storage, npu_storage):
                 cpu_res = cpu_storage.data_ptr()
@@ -72,10 +69,7 @@ class TestStorage(TestCase):
             def _test_element_size(cpu_storage, npu_storage):
                 cpu_res = cpu_storage.element_size()
                 npu_res = npu_storage.element_size()
-                if dtype == torch.float64:
-                    self.assertEqual(cpu_res, npu_res * 2)
-                else:
-                    self.assertEqual(cpu_res, npu_res)
+                self.assertEqual(cpu_res, npu_res)
 
             def _test_fill_(cpu_storage, npu_storage):
                 cpu_storage.fill_(1)
@@ -108,18 +102,12 @@ class TestStorage(TestCase):
             def _test_nbytes(cpu_storage, npu_storage):
                 cpu_res = cpu_storage.nbytes()
                 npu_res = npu_storage.nbytes()
-                if dtype == torch.float64:
-                    self.assertEqual(cpu_res, npu_res * 2)
-                else:
-                    self.assertEqual(cpu_res, npu_res)
+                self.assertEqual(cpu_res, npu_res)
 
             def _test_pickle_storage_type(cpu_storage, npu_storage):
                 cpu_res = cpu_storage.pickle_storage_type()
                 npu_res = npu_storage.pickle_storage_type()
-                if dtype == torch.float64:
-                    self.assertEqual(npu_res, "FloatStorage")
-                else:
-                    self.assertEqual(cpu_res, npu_res)
+                self.assertEqual(cpu_res, npu_res)
 
             def _test_size(cpu_storage, npu_storage):
                 cpu_res = cpu_storage.size()
@@ -175,10 +163,7 @@ class TestStorage(TestCase):
             def _test_dtype(cpu_storage, npu_storage):
                 cpu_res = cpu_storage.dtype
                 npu_res = npu_storage.dtype
-                if cpu_res == torch.float64:
-                    self.assertEqual(npu_res, torch.float32)
-                else:
-                    self.assertEqual(npu_res, cpu_res)
+                self.assertEqual(npu_res, cpu_res)
 
             def _test_device(cpu_storage, npu_storage):
                 cpu_res = cpu_storage.device
