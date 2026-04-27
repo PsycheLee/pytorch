@@ -151,7 +151,7 @@ import re
 import torch
 from torch.storage import _LegacyStorage, _warn_typed_storage_removal
 from torch._utils import classproperty
-from torch_npu.utils import _should_print_warning
+from torch_npu._internal.common.warning_utils import _should_print_warning
 
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error, prof_error
@@ -190,9 +190,6 @@ from ._npugraph_handlers import (
     register_npu_graph_handler,
 )
 
-# init profiler
-if not torch_npu._C._profiler_init():
-    raise RuntimeError("proflier initialization failed" + prof_error(ErrCode.UNAVAIL))
 
 config = npu_config._npuConfig()
 
@@ -474,9 +471,9 @@ def can_device_access_peer(device_id, peer_device_id):
     device_id = _get_device_index(device_id, optional=True)
     peer_device_id = _get_device_index(peer_device_id, optional=True)
     if device_id < 0 or device_id >= device_count():
-        raise AssertionError("Invalid devide id" + pta_error(ErrCode.VALUE))
+        raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
     if peer_device_id < 0 or peer_device_id >= device_count():
-        raise AssertionError("Invalid peer devide id" + pta_error(ErrCode.VALUE))
+        raise AssertionError("Invalid peer device id" + pta_error(ErrCode.VALUE))
     return torch_npu._C._npu_canDeviceAccessPeer(device_id, peer_device_id)
 
 
