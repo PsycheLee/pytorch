@@ -238,18 +238,6 @@ class CustomAsyncCompile(AsyncCompile):
         
     def mlir_auto_fallback(
         self, kernel_name: str, source_code: str, kernel_meta: Dict[str, Any]) -> Callable:
-        hash_dir = os.path.join(os.getenv('TORCHINDUCTOR_CACHE_DIR'), 'kernel_hash')
-        if not os.path.exists(hash_dir):
-            os.makedirs(hash_dir, exist_ok=True)
-        hash_file = os.path.join(hash_dir, kernel_meta.get('kernel_hash'))
-        try:
-            fd = os.open(hash_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666)
-            os.close(fd)
-            try_get_all_kernel = False
-        except FileExistsError:
-            try_get_all_kernel = True
-
-        _compile_start()
 
         device_interface = get_interface_for_device(kernel_meta.get('device_str'))
         device = torch.device(kernel_meta.get('device_str'), device_interface.current_device())
@@ -273,7 +261,7 @@ class CustomAsyncCompile(AsyncCompile):
                     futures = []
                     for cargs in compile_args:
                         future = self.process_pool().submit(
-                            kernel.compile_mlir, device_info, cargs, logger.level, try_get_all_kernel=try_get_all_kernel
+                            kernel.compile_mlir, device_info, cargs, logger.level
                         )
                         futures.append(future)
                     return MulitprocessCompileFuture(kernel_name, source_code, futures, kernel_meta, extra_env)
