@@ -38,6 +38,35 @@ const std::unordered_map<ThreadType, std::string> threadTypeToNameMap = {
     {WATCHDOG_THREAD,   "hccl_watchdog_t"},
     {OTHER_THREAD,      "other_thread"}};
 
+static std::string formatCoreRange(const CoreIdList &cores)
+{
+    if (cores.empty()) {
+        return "";
+    }
+
+    std::ostringstream oss;
+    size_t i = 0;
+    while (i < cores.size()) {
+        size_t start = i;
+        while (i + 1 < cores.size() && cores[i + 1] == cores[i] + 1) {
+            ++i;
+        }
+        size_t end = i;
+
+        if (start == end) {
+            oss << cores[start];
+        } else {
+            oss << cores[start] << "-" << cores[end];
+        }
+
+        ++i;
+        if (i < cores.size()) {
+            oss << ",";
+        }
+    }
+    return oss.str();
+}
+
 CoreIdList getNPUDefaultCores(c10::DeviceIndex device_id)
 {
     static int core_nums = sysconf(_SC_NPROCESSORS_ONLN);
@@ -70,7 +99,7 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdList> &devices_aff_c
     if (std::regex_search(inputStr, match, pattern) && std::stoi(match[1].str()) != 0) {
         for (int i = 0; i < device_nums; i++) {
             devices_aff_cores[i] = GetAffinityCores(i);
-            ASCNED_LOGD("Device-%d affinity cores [%s].", i, formatCoreRange(devices_aff_cores[i]));
+            ASCEND_LOGD("Device-%d affinity cores [%s].", i, formatCoreRange(devices_aff_cores[i]));
         }
     }
 
@@ -146,35 +175,6 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdList> &devices_aff_c
             }
         }
     }
-}
-
-static std::string formatCoreRange(const CoreIdList &cores)
-{
-    if (cores.empty()) {
-        return "";
-    }
-
-    std::ostringstream oss;
-    size_t i = 0;
-    while (i < cores.size()) {
-        size_t start = i;
-        while (i + 1 < cores.size() && cores[i + 1] == cores[i] + 1) {
-            ++i;
-        }
-        size_t end = i;
-
-        if (start == end) {
-            oss << cores[start];
-        } else {
-            oss << cores[start] << "-" << cores[end];
-        }
-
-        ++i;
-        if (i < cores.size()) {
-            oss << ",";
-        }
-    }
-    return oss.str();
 }
 
 void printCoreRanges(const uint32_t mode, const std::vector<CoreIdList> &devices_aff_cores)
