@@ -146,27 +146,45 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdList> &devices_aff_c
     }
 }
 
+static std::string formatCoreRange(const CoreIdList &cores)
+{
+    if (cores.empty()) {
+        return "";
+    }
+
+    std::ostringstream oss;
+    size_t i = 0;
+    while (i < cores.size()) {
+        size_t start = i;
+        while (i + 1 < cores.size() && cores[i + 1] == cores[i] + 1) {
+            ++i;
+        }
+        size_t end = i;
+
+        if (start == end) {
+            oss << cores[start];
+        } else {
+            oss << cores[start] << "-" << cores[end];
+        }
+
+        ++i;
+        if (i < cores.size()) {
+            oss << ",";
+        }
+    }
+    return oss.str();
+}
+
 void printCoreRanges(const uint32_t mode, const std::vector<CoreIdList> &devices_aff_cores)
 {
     std::ostringstream oss;
     oss << "Mode: " << mode << ". Core range for each device ID: ";
 
     for (size_t i = 0; i < devices_aff_cores.size(); ++i) {
-        oss << "Device " << i << ": [";
-        for (size_t j = 0; j < devices_aff_cores[i].size(); ++j) {
-            oss << devices_aff_cores[i][j];
-            if (j != devices_aff_cores[i].size() - 1) {
-                oss << ", ";
-            }
-        }
-        oss << "]";
-        if (i != devices_aff_cores.size() - 1) {
-            oss << "; ";
-        } else {
-            oss << "." << std::endl;
-        }
+        oss << "Device " << i << ": [" << formatCoreRange(devices_aff_cores[i]) << "]";
+        std::string end_str = (i == devices_aff_cores.size() - 1) ? "." : "; ";
+        oss << end_str;
     }
-
     ASCEND_LOGD("Read CPU affinity config: %s", oss.str().c_str());
 }
 
@@ -216,20 +234,9 @@ std::string getAffinityMapAsString(c10::DeviceIndex device_id, const ThreadCoreM
 {
     std::ostringstream oss;
     for (auto thread_type : threadTypeList) {
-        oss << threadTypeToNameMap.at(thread_type) << ": [";
-        for (auto core_id : threadCoreMap.at(thread_type)) {
-            oss << core_id;
-            if (core_id != threadCoreMap.at(thread_type).back()) {
-                oss << ", ";
-            } else {
-                oss << "]";
-            }
-        }
-        if (thread_type != OTHER_THREAD) {
-            oss << "; ";
-        } else {
-            oss << ".";
-        }
+        oss << threadTypeToNameMap.at(thread_type) << ": [" << formatCoreRange(ThreadCoreMap.at(thread_type)) << "]";
+        std::string end_str = (thread_type == ThreadType::OTHER_THREAD) ? "." : "; ";
+        oss << end_str;
     }
     return oss.str();
 }
@@ -295,10 +302,11 @@ void SetThreadAffinity(c10::DeviceIndex device_id)
     }
 
     CoreIdList core_list = getCoreList(device_id, local_thread);
+    std::string range_str = formatCoreRange(core_list);
     if (setThreadAffinityImpl(pthread_self(), core_list)) {
-        ASCEND_LOGD("Device %d set %s affinity success.", device_id, threadTypeToNameMap.at(local_thread).c_str());
+        ASCEND_LOGD("Device %d set %s affinity to %s success.", device_id, threadTypeToNameMap.at(local_thread).c_str(), range_str.c_str());
     } else {
-        ASCEND_LOGE("Device %d set %s affinity failed.", device_id, threadTypeToNameMap.at(local_thread).c_str());
+        ASCEND_LOGE("Device %d set %s affinity to %s failed.", device_id, threadTypeToNameMap.at(local_thread).c_str(), range_str.c_str());
     }
 }
 
