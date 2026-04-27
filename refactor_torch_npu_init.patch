@@ -1,0 +1,3934 @@
+From f4cb3c89f27ad9e1c937840937c0056deb92ed84 Mon Sep 17 00:00:00 2001
+From: bellatan <tanmei2@huawei.com>
+Date: Mon, 27 Apr 2026 15:17:31 +0800
+Subject: [PATCH] refactor for torch_npu init module.
+
+---
+ test/test_torch_npu_init.py                   | 673 ++++++++++++++++++
+ torch_npu/__init__.py                         | 344 ++-------
+ torch_npu/_afd/__init__.py                    |   9 +-
+ torch_npu/_init/__init__.py                   |   2 +
+ torch_npu/_init/common/warning_utils.py       |  10 +
+ torch_npu/_init/core/__init__.py              |   2 +
+ torch_npu/_init/core/_exports.py              | 115 +++
+ torch_npu/_init/core/module_loader.py         | 211 ++++++
+ torch_npu/_init/core/optional_features.py     |  45 ++
+ torch_npu/_init/core/runtime_lifecycle.py     |  42 ++
+ torch_npu/_init/patches/__init__.py           |  10 +
+ torch_npu/_init/patches/api_patches.py        |  24 +
+ torch_npu/_init/patches/asd_patches.py        |   8 +
+ .../_init/patches/distributed_patches.py      | 154 ++++
+ torch_npu/_init/patches/dynamo_patches.py     |  15 +
+ torch_npu/_init/patches/monkey_patches.py     |  57 ++
+ torch_npu/_init/patches/npu_patches.py        |  22 +
+ torch_npu/_init/patches/patch_manager.py      | 216 ++++++
+ torch_npu/_init/patches/profiler_patches.py   |  15 +
+ torch_npu/_init/patches/warning_patches.py    |  44 ++
+ torch_npu/_init/registry/__init__.py          |   4 +
+ torch_npu/_init/registry/backend.py           |  25 +
+ torch_npu/_init/registry/distributed.py       |  54 ++
+ torch_npu/_init/registry/dynamo.py            |  32 +
+ torch_npu/_init/registry/registry_manager.py  | 123 ++++
+ torch_npu/_logging/__init__.py                |  25 -
+ torch_npu/_logging/_internal.py               |  11 +-
+ torch_npu/distributed/__init__.py             |  63 +-
+ torch_npu/distributed/rpc/backend_registry.py |  17 +-
+ torch_npu/dynamo/__init__.py                  |  24 +-
+ torch_npu/npu/__init__.py                     | 185 +++--
+ torch_npu/npu/utils.py                        | 218 ++++--
+ torch_npu/profiler/__init__.py                |   5 +-
+ .../analysis/prof_common_func/_constant.py    | 117 +--
+ torch_npu/utils/__init__.py                   |  40 +-
+ torch_npu/utils/_afd_ops.py                   |  17 +-
+ torch_npu/utils/_dynamo_device.py             |   6 -
+ torch_npu/utils/hif8_tensor.py                |   3 -
+ torch_npu/utils/serialization.py              |   4 +-
+ torch_npu/utils/utils.py                      |  11 +-
+ 40 files changed, 2368 insertions(+), 634 deletions(-)
+ create mode 100644 test/test_torch_npu_init.py
+ create mode 100644 torch_npu/_init/__init__.py
+ create mode 100644 torch_npu/_init/common/warning_utils.py
+ create mode 100644 torch_npu/_init/core/__init__.py
+ create mode 100644 torch_npu/_init/core/_exports.py
+ create mode 100644 torch_npu/_init/core/module_loader.py
+ create mode 100644 torch_npu/_init/core/optional_features.py
+ create mode 100644 torch_npu/_init/core/runtime_lifecycle.py
+ create mode 100644 torch_npu/_init/patches/__init__.py
+ create mode 100644 torch_npu/_init/patches/api_patches.py
+ create mode 100644 torch_npu/_init/patches/asd_patches.py
+ create mode 100644 torch_npu/_init/patches/distributed_patches.py
+ create mode 100644 torch_npu/_init/patches/dynamo_patches.py
+ create mode 100644 torch_npu/_init/patches/monkey_patches.py
+ create mode 100644 torch_npu/_init/patches/npu_patches.py
+ create mode 100644 torch_npu/_init/patches/patch_manager.py
+ create mode 100644 torch_npu/_init/patches/profiler_patches.py
+ create mode 100644 torch_npu/_init/patches/warning_patches.py
+ create mode 100644 torch_npu/_init/registry/__init__.py
+ create mode 100644 torch_npu/_init/registry/backend.py
+ create mode 100644 torch_npu/_init/registry/distributed.py
+ create mode 100644 torch_npu/_init/registry/dynamo.py
+ create mode 100644 torch_npu/_init/registry/registry_manager.py
+
+diff --git a/test/test_torch_npu_init.py b/test/test_torch_npu_init.py
+new file mode 100644
+index 000000000..1e0e3551f
+--- /dev/null
++++ b/test/test_torch_npu_init.py
+@@ -0,0 +1,673 @@
++# Owner(s): ["module: unknown"]
++import json
++import os
++import statistics
++import subprocess
++import sys
++import textwrap
++
++from torch_npu.testing.testcase import run_tests, TestCase
++
++
++class TestTorchNpuBootstrap(TestCase):
++    def _run_python(self, code: str, *, optional: bool = False):
++        proc = subprocess.run(
++            [sys.executable, "-c", textwrap.dedent(code)],
++            text=True,
++            capture_output=True,
++            env=os.environ.copy(),
++        )
++
++        if proc.returncode == 0:
++            return
++
++        message = (
++            f"subprocess failed with return code {proc.returncode}\n"
++            f"stdout:\n{proc.stdout}\n"
++            f"stderr:\n{proc.stderr}"
++        )
++
++        if optional:
++            self.skipTest(message)
++
++        self.fail(message)
++
++    def _skip_runtime_init_if_needed(self):
++        if os.environ.get("SKIP_TORCH_NPU_RUNTIME_INIT_TESTS", "0") == "1":
++            self.skipTest(
++                "runtime init test skipped by SKIP_TORCH_NPU_RUNTIME_INIT_TESTS=1"
++            )
++
++    def _measure_import_ms(self, repeat: int = 5):
++        code = """
++        import time
++
++        start = time.perf_counter()
++        import torch_npu  # noqa: F401
++        print((time.perf_counter() - start) * 1000)
++        """
++
++        samples = []
++        for _ in range(repeat):
++            proc = subprocess.run(
++                [sys.executable, "-c", textwrap.dedent(code)],
++                text=True,
++                capture_output=True,
++                env=os.environ.copy(),
++            )
++            if proc.returncode != 0:
++                self.fail(
++                    "import performance subprocess failed with return code "
++                    f"{proc.returncode}\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
++                )
++            samples.append(float(proc.stdout.strip().splitlines()[-1]))
++
++        return {
++            "samples_ms": samples,
++            "median_ms": statistics.median(samples),
++        }
++
++    def test_01_import_torch_npu(self):
++        self._run_python(
++            """
++            import torch_npu
++            """
++        )
++
++    def test_02_import_torch_then_torch_npu(self):
++        self._run_python(
++            """
++            import torch
++            import torch_npu
++            """
++        )
++
++    def test_03_import_torch_npu_then_torch(self):
++        self._run_python(
++            """
++            import torch_npu
++            import torch
++            """
++        )
++
++    def test_04_torch_npu_registered(self):
++        self._run_python(
++            """
++            import torch
++            import torch_npu
++
++            assert hasattr(torch, "npu"), "torch.npu is not registered"
++            assert torch.npu is torch_npu.npu
++            """
++        )
++
++    def test_05_privateuse1_tensor_module_npu_methods(self):
++        self._run_python(
++            """
++            import torch
++            import torch_npu
++
++            assert hasattr(torch.Tensor, "npu"), "torch.Tensor.npu is missing"
++            assert hasattr(torch.nn.Module, "npu"), "torch.nn.Module.npu is missing"
++            """
++        )
++
++    def test_06_c_extension_children_ready(self):
++        self._run_python(
++            """
++            import torch_npu
++            import torch_npu._C as C
++
++            required = [
++                "_profiler",
++                "_distributed_c10d",
++                "_cd",
++                "_logging",
++                "_flops_count",
++            ]
++
++            for name in required:
++                assert hasattr(C, name), f"torch_npu._C.{name} is missing"
++
++            # RPC child is optional, depending on build.
++            hasattr(C, "_distributed_rpc")
++
++            # AFD must not be a torch_npu._C child. Old behavior exposes AFD
++            # through the Python module torch_npu._afd.
++            assert hasattr(C, "_afd") is False
++            """
++        )
++
++    def test_07_npu_python_submodules_mounted(self):
++        self._run_python(
++            """
++            import torch_npu
++            import torch_npu.npu
++            import torch_npu.npu.aclnn
++
++            assert torch_npu.npu is not None
++            assert torch_npu.npu.aclnn is not None
++            """
++        )
++
++    def test_08_dynamo_npu_device_interface(self):
++        self._run_python(
++            """
++            import torch_npu
++            from torch._dynamo.device_interface import get_interface_for_device
++            from torch._dynamo.backends.registry import _BACKENDS
++
++            iface = get_interface_for_device("npu")
++            assert iface is not None
++
++            assert "npu" in _BACKENDS, "npu dynamo backend is not registered"
++            assert "npugraph_ex" in _BACKENDS, (
++                "npugraph_ex dynamo backend is not registered"
++            )
++            """
++        )
++
++    def test_09_inductor_lightweight_device_op_override(self):
++        self._run_python(
++            """
++            import torch_npu
++            from torch._inductor.codegen.common import device_op_overrides_dict
++
++            assert "npu" in device_op_overrides_dict
++            assert device_op_overrides_dict.get("npu") is not None
++            """
++        )
++
++    def test_09_01_init_registry_dependencies_importable(self):
++        self._run_python(
++            """
++            import torch_npu
++            from torch_npu.utils._inductor import _inductor_register_device_op_overrides
++
++            assert callable(_inductor_register_device_op_overrides)
++            """
++        )
++
++    def test_10_import_should_not_trigger_npu_lazy_init(self):
++        self._run_python(
++            """
++            import torch
++            import torch_npu
++
++            assert torch_npu.npu.is_initialized() is False, (
++                "import torch_npu unexpectedly triggered NPU lazy init"
++            )
++
++            # These query APIs should not force full NPU runtime lazy init.
++            torch.npu.is_available()
++            torch.npu.device_count()
++
++            assert torch_npu.npu.is_initialized() is False, (
++                "availability query unexpectedly triggered NPU lazy init"
++            )
++            """
++        )
++
++    def test_11_runtime_npu_api_should_trigger_lazy_init(self):
++        self._skip_runtime_init_if_needed()
++        self._run_python(
++            """
++            import sys
++            import torch_npu
++
++            assert torch_npu.npu.is_initialized() is False
++
++            if torch_npu.npu.device_count() <= 0:
++                sys.exit(0)
++
++            torch_npu.npu.get_device_properties(0)
++
++            assert torch_npu.npu.is_initialized() is True, (
++                "runtime NPU API did not trigger lazy init"
++            )
++            """
++        )
++
++    def test_12_explicit_torch_npu_npu_init(self):
++        self._skip_runtime_init_if_needed()
++        self._run_python(
++            """
++            import torch_npu
++
++            assert torch_npu.npu.is_initialized() is False
++
++            torch_npu.npu.init()
++
++            assert torch_npu.npu.is_initialized() is True
++            """
++        )
++
++    def test_13_distributed_backend_registration(self):
++        self._run_python(
++            """
++            import torch_npu
++            import torch.distributed as dist
++
++            assert "hccl" in dist.Backend.backend_list
++            assert "lccl" in dist.Backend.backend_list
++            """
++        )
++
++    def test_14_rpc_backend_registration(self):
++        self._run_python(
++            """
++            import torch_npu
++            import torch.distributed.rpc as rpc
++
++            names = [
++                name for name in dir(rpc.BackendType)
++                if "NPU" in name or "TENSORPIPE" in name
++            ]
++
++            assert hasattr(rpc, "BackendType")
++            assert "NPU_TENSORPIPE" in names
++            """,
++            optional=True,
++        )
++
++    def test_15_dtensor_import(self):
++        self._run_python(
++            """
++            import torch_npu
++            import torch.distributed.tensor
++            """
++        )
++
++    def test_15_01_master_init_side_effect_modules(self):
++        self._run_python(
++            """
++            import sys
++            import torch_npu
++
++            expected_loaded = [
++                "torch_npu.npu",
++                "torch_npu.npu.amp",
++                "torch_npu.npu.aclnn",
++                "torch_npu.optim",
++                "torch_npu.dynamo",
++                "torch_npu._logging",
++                "torch_npu._afd",
++                "torch_npu.profiler",
++                "torch_npu.distributed",
++                "torch_npu.distributed.rpc",
++                "torch_npu.op_plugin",
++                "torch_npu.op_plugin.meta",
++                "torch_npu.op_plugin.meta._meta_registrations",
++                "torch_npu.utils._dynamo",
++                "torch_npu.utils._inductor",
++                "torch_npu.utils.custom_ops",
++                "torch_npu.utils.patch_getenv",
++            ]
++
++            missing = [name for name in expected_loaded if name not in sys.modules]
++            assert not missing, f"init side-effect modules missing: {missing}"
++
++            assert hasattr(torch_npu, "npu")
++            assert hasattr(torch_npu, "optim")
++            assert hasattr(torch_npu, "dynamo")
++            assert hasattr(torch_npu, "_afd")
++            assert hasattr(torch_npu, "profiler")
++            assert hasattr(torch_npu, "op_plugin")
++            assert hasattr(torch_npu, "utils")
++            assert hasattr(torch_npu.utils, "_dynamo")
++            assert hasattr(torch_npu.utils, "_inductor")
++            assert hasattr(torch_npu.utils, "custom_ops")
++            """
++        )
++
++    def test_16_export_lazy_python_apis(self):
++        self._run_python(
++            """
++            import torch_npu
++
++            names = [
++                "HiFloat8Tensor",
++                "erase_stream",
++                "matmul_checksum",
++            ]
++
++            for name in names:
++                assert name in torch_npu.__all__, f"{name} is missing from __all__"
++                assert name in dir(torch_npu), f"{name} is missing from dir(torch_npu)"
++                assert name not in torch_npu.__dict__, (
++                    f"{name} should not be cached before lazy access"
++                )
++
++                value = getattr(torch_npu, name)
++
++                assert value is not None
++                assert name in torch_npu.__dict__, (
++                    f"{name} was not cached after lazy access"
++                )
++            """
++        )
++
++    def test_17_export_torch_ops_npu_apis(self):
++        self._run_python(
++            """
++            import torch
++            import torch_npu
++            from torch_npu.utils.exposed_api import public_npu_functions
++
++            available_public_ops = []
++            missing_from_torch_npu = []
++            missing_from_all = []
++            missing_torch_alias = []
++
++            for name in public_npu_functions:
++                if not hasattr(torch.ops.npu, name):
++                    continue
++
++                available_public_ops.append(name)
++
++                if not hasattr(torch_npu, name):
++                    missing_from_torch_npu.append(name)
++
++                if name not in torch_npu.__all__:
++                    missing_from_all.append(name)
++
++                if not hasattr(torch, name):
++                    missing_torch_alias.append(name)
++
++            assert available_public_ops, "no available public torch.ops.npu ops found"
++            assert not missing_from_torch_npu, (
++                f"some public ops are missing from torch_npu: "
++                f"{missing_from_torch_npu[:20]}"
++            )
++            assert not missing_from_all, (
++                f"some public ops are missing from torch_npu.__all__: "
++                f"{missing_from_all[:20]}"
++            )
++            assert not missing_torch_alias, (
++                f"some public ops are missing deprecated torch aliases: "
++                f"{missing_torch_alias[:20]}"
++            )
++            """
++        )
++
++    def test_18_export_dtype_symbols(self):
++        self._run_python(
++            """
++            import torch_npu
++            import torch_npu._C as C
++
++            dtype_names = [
++                name
++                for name in dir(C._cd.DType)
++                if not name.startswith("_") and name not in ["_dir", "name"]
++            ]
++
++            missing = []
++            mismatch = []
++
++            for name in dtype_names:
++                if not hasattr(torch_npu, name):
++                    missing.append(name)
++                    continue
++
++                exported = getattr(torch_npu, name)
++                source = getattr(C._cd.DType, name)
++
++                # Do not use "is" here. Pybind/extension objects may not preserve
++                # Python object identity across getattr calls.
++                if exported != source and repr(exported) != repr(source):
++                    mismatch.append((name, repr(exported), repr(source)))
++
++            assert not missing, f"some DType symbols are missing from torch_npu: {missing}"
++            assert not mismatch, (
++                f"some DType symbols do not match torch_npu._C._cd.DType: "
++                f"{mismatch[:10]}"
++            )
++            """
++        )
++
++    def test_19_repeated_import_torch_npu(self):
++        self._run_python(
++            """
++            import torch_npu
++            import torch_npu
++            """
++        )
++
++    def test_20_asd_detector_compatibility_apis(self):
++        self._run_python(
++            """
++            import sys
++            import torch_npu
++            import torch_npu.utils as utils
++            import torch_npu.utils.asd_detector as asd_detector
++
++            required_modules = [
++                "torch_npu.utils._asd_detector",
++                "torch_npu.utils.asd_detector",
++            ]
++
++            for module_name in required_modules:
++                assert module_name in sys.modules, (
++                    f"{module_name} is not loaded after import torch_npu"
++                )
++
++            required_apis = [
++                "set_asd_loss_scale",
++                "register_asd_hook",
++            ]
++
++            for api_name in required_apis:
++                assert hasattr(utils, api_name), (
++                    f"torch_npu.utils.{api_name} is missing"
++                )
++                assert hasattr(asd_detector, api_name), (
++                    f"torch_npu.utils.asd_detector.{api_name} is missing"
++                )
++
++                utils_api = getattr(utils, api_name)
++                detector_api = getattr(asd_detector, api_name)
++
++                assert callable(utils_api), (
++                    f"torch_npu.utils.{api_name} is not callable"
++                )
++                assert callable(detector_api), (
++                    f"torch_npu.utils.asd_detector.{api_name} is not callable"
++                )
++
++                assert utils_api is detector_api, (
++                    f"torch_npu.utils.{api_name} is not the same object as "
++                    f"torch_npu.utils.asd_detector.{api_name}"
++                )
++            """
++        )
++
++    def test_21_afd_compatibility_behavior(self):
++        self._run_python(
++            """
++            import sys
++            import torch_npu
++            import torch_npu._C as C
++            import torch_npu._afd
++
++            assert hasattr(C, "_afd") is False
++            assert "torch_npu._afd" in sys.modules
++            assert "torch_npu._C._afd" not in sys.modules
++
++            try:
++                import torch_npu._C._afd  # noqa: F401
++                raise AssertionError("import torch_npu._C._afd should fail")
++            except ModuleNotFoundError:
++                pass
++
++            afd_ops = [
++                "attention_worker_scheduler_",
++                "attention_worker_scheduler",
++                "ffn_worker_scheduler_",
++                "ffn_worker_scheduler",
++            ]
++
++            for name in afd_ops:
++                assert hasattr(torch_npu._afd, name), (
++                    f"torch_npu._afd.{name} is missing"
++                )
++            """
++        )
++
++    def test_22_distributed_import_time_behavior(self):
++        self._run_python(
++            """
++            import sys
++            import torch_npu
++
++            expected_loaded = [
++                "torch_npu.distributed.rendezvous",
++                "torch_npu.distributed.tensor",
++            ]
++
++            expected_not_loaded = [
++                "torch_npu.distributed.nn",
++                "torch_npu.distributed.nn.functional",
++            ]
++
++            for name in expected_loaded:
++                assert name in sys.modules, f"{name} should be loaded after import torch_npu"
++
++            for name in expected_not_loaded:
++                assert name not in sys.modules, f"{name} should not be eagerly loaded"
++            """
++        )
++
++    def test_23_distributed_patch_behavior(self):
++        self._run_python(
++            """
++            import sys
++            import torch
++            import torch_npu
++            import torch.distributed as dist
++            import torch.distributed.distributed_c10d as c10d
++            import torch.distributed.launcher.api as launcher_api
++            from torch.distributed.fsdp import sharded_grad_scaler
++            from torch.distributed.fsdp._fully_shard import _fsdp_collectives
++            from torch.distributed.fsdp._fully_shard._fsdp_param_group import (
++                FSDPParamGroup,
++            )
++            from torch_npu.distributed.fsdp._add_fsdp_patch import (
++                _patched_finalize_backward,
++                _patched_get_param_all_gather_inputs,
++                _patched_all_gather_copy_in,
++            )
++            from torch_npu.npu.amp.sharded_grad_scaler import _ShardedGradScaler
++
++            # Importing PyTorch's torch.distributed.nn.functional must not eagerly
++            # import torch_npu.distributed.nn.functional.
++            assert "torch_npu.distributed.nn.functional" not in sys.modules
++
++            # 1. Internal replacements.
++            assert torch._C._distributed_c10d._verify_params_across_processes is (
++                torch_npu.distributed._verify_params_across_processes
++            )
++
++            assert torch._C._distributed_c10d.ProcessGroup._get_sequence_number_for_group is (
++                torch_npu.distributed.distributed_c10d._hccl_get_sequence_number_for_group
++            )
++
++            assert c10d._add_ephemeral_timeout_for_all_pgs is (
++                torch_npu.distributed.distributed_c10d._hccl_add_ephemeral_timeout_for_all_pgs
++            )
++
++            # 2. Public API aliases.
++            assert dist.batch_isend_irecv is (
++                torch_npu.distributed.distributed_c10d._batch_isend_irecv
++            )
++            assert c10d.batch_isend_irecv is (
++                torch_npu.distributed.distributed_c10d._batch_isend_irecv
++            )
++
++            assert dist.gather is torch_npu.distributed.distributed_c10d._gather
++            assert c10d.gather is torch_npu.distributed.distributed_c10d._gather
++
++            assert dist.gather_object is torch_npu.distributed.distributed_c10d._gather_object
++            assert c10d.gather_object is torch_npu.distributed.distributed_c10d._gather_object
++
++            assert dist.is_hccl_available is torch_npu.distributed.is_hccl_available
++            assert dist.reinit_process_group is torch_npu.distributed.reinit_process_group
++
++            # 3. Wrapped functions.
++            assert callable(c10d.rendezvous)
++            assert callable(launcher_api._get_addr_and_port)
++
++            # 4. FSDP/NPU compatibility patches.
++            assert sharded_grad_scaler.ShardedGradScaler is _ShardedGradScaler
++            assert FSDPParamGroup.finalize_backward is _patched_finalize_backward
++            assert _fsdp_collectives._get_param_all_gather_inputs is (
++                _patched_get_param_all_gather_inputs
++            )
++            assert torch.ops.fsdp.all_gather_copy_in is _patched_all_gather_copy_in
++            assert torch.ops.fsdp.all_gather_copy_in.default is (
++                _patched_all_gather_copy_in
++            )
++            """
++        )
++
++    def test_24_op_plugin_registration_side_effects(self):
++        self._run_python(
++            """
++            import sys
++            import torch_npu
++
++            required = [
++                "torch_npu.op_plugin",
++                "torch_npu.op_plugin.meta",
++                "torch_npu.op_plugin.meta._meta_registrations",
++                "torch_npu._op_plugin_docs",
++            ]
++
++            for name in required:
++                assert name in sys.modules, f"{name} should be loaded"
++
++            assert not hasattr(torch_npu, "_op_plugin_docs")
++            """
++        )
++
++    def test_25_patch_getenv_import_time_patch(self):
++        self._run_python(
++            """
++            import os
++            import torch_npu
++            import torch_npu.utils.patch_getenv as patch_getenv
++
++            assert os.getenv is patch_getenv._patched_getenv
++            assert os.environ.get is patch_getenv._patched_environ_get
++            """
++        )
++
++    def test_26_import_performance(self):
++        if os.environ.get("TORCH_NPU_IMPORT_PERF_TEST", "0") != "1":
++            self.skipTest("set TORCH_NPU_IMPORT_PERF_TEST=1 to run import perf test")
++
++        result = self._measure_import_ms()
++        baseline_ms = os.environ.get("TORCH_NPU_IMPORT_PERF_BASELINE_MS")
++        if baseline_ms is None:
++            print("torch_npu import performance:", json.dumps(result, sort_keys=True))
++            return
++
++        baseline_ms = float(baseline_ms)
++        max_ratio = float(os.environ.get("TORCH_NPU_IMPORT_PERF_MAX_RATIO", "1.10"))
++        max_extra_ms = float(
++            os.environ.get("TORCH_NPU_IMPORT_PERF_MAX_EXTRA_MS", "200")
++        )
++        threshold_ms = max(baseline_ms * max_ratio, baseline_ms + max_extra_ms)
++
++        self.assertLessEqual(
++            result["median_ms"],
++            threshold_ms,
++            (
++                f"torch_npu import median {result['median_ms']:.2f} ms exceeds "
++                f"threshold {threshold_ms:.2f} ms; result={result}"
++            ),
++        )
++
++
++if __name__ == "__main__":
++    run_tests()
+diff --git a/torch_npu/__init__.py b/torch_npu/__init__.py
+index 90eb7ef8a..cc1697632 100644
+--- a/torch_npu/__init__.py
++++ b/torch_npu/__init__.py
+@@ -1,329 +1,75 @@
+-__all__ = ["erase_stream", "matmul_checksum", "HiFloat8Tensor"]
++__all__ = ["HiFloat8Tensor", "erase_stream", "matmul_checksum"]
+ 
+ import os
+-import sys
+-import types
+-import atexit
+-import traceback
+-import ctypes
+-import warnings
+ 
+-from functools import wraps
+ 
+ # Disable autoloading before running 'import torch' to avoid circular dependencies
+ ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
+ os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
++os.environ["TORCH_WARM_POOL"] = "0"
+ 
+ import torch
+-from torch.distributed.fsdp import sharded_grad_scaler
+-from torch.utils.checkpoint import DefaultDeviceType
+-import torch_npu
+ 
+-acc = torch._C._get_accelerator()
+-if acc.type != "cpu":
+-    import time
+-
+-    # torch_npu.utils._error_code.ErrCode.NOT_SUPPORT
+-    error_code = "ERR00007"
+-    error_code_msg = "feature not supported"
+-    submodule_name = "PTA"
+-    raise RuntimeError(f"Two accelerators cannot be used at the same time "
+-                       f"in PyTorch: npu and {acc.type}. You can install "
+-                       f"the cpu version of PyTorch to use your npu device, "
+-                       f"or use the {acc.type} device with "
+-                       f"'export TORCH_DEVICE_BACKEND_AUTOLOAD=0'.\n"
+-                       f"[ERROR] {time.strftime('%Y-%m-%d-%H:%M:%S', time.localtime())} "
+-                       f"(PID:{os.getpid()}, Device:-1, RankID:-1) "
+-                       f"{error_code} {submodule_name} {error_code_msg}"
+-                       )
+-
+-try:
+-    import torch_npu.npu
+-except ImportError as e:
+-    if "libhccl.so" in str(e):
+-        if "ASCEND_OPP_PATH" in os.environ:
+-            # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
+-            e.msg += ". Please check that the compiler package is installed. "\
+-                       "Please run 'source set_env.sh' in the CANN installation path."
+-        else:
+-            # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
+-            e.msg += ". Please check that the cann package is installed. "\
+-                       "Please run 'source set_env.sh' in the CANN installation path."
+-    elif "libascendcl.so" in str(e):
+-        # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
+-        e.msg += ". Please check that the runtime package is installed. "\
+-                   "Please run 'source set_env.sh' in the CANN installation path."
+-    raise
+-
+-import torch_npu.npu.amp
+-import torch_npu.npu.aclnn
+-import torch_npu.optim
+-import torch_npu.dynamo
+-import torch_npu._C
+-import torch_npu._logging
+-from torch_npu.utils import patch_getenv
+-from torch_npu.utils.utils import _is_interactive_command_line
+-import torch_npu._afd
+-from torch_npu import profiler
+-from torch_npu.npu.amp.sharded_grad_scaler import _ShardedGradScaler
+-from torch_npu.contrib.function import npu_functional
+-from torch_npu.contrib.module import npu_modules
+-from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_collect_env_methods, \
+-    _add_storage_methods, _add_serialization_methods, add_dynamo_methods, add_perf_dump_patch, \
+-    add_optim_method, _inductor_register_device_op_overrides, \
+-    _apply_npu_show_warning, _apply_npugraph_tree_methods, _apply_dlpack_patch, npu_patch_meta
+-from torch_npu.utils._dynamo_device import _dynamo_register_interface_for_device
+-from torch_npu.npu._format import _apply_npu_format_patch
+-import torch_npu.utils._afd_ops
+-import torch_npu.utils.custom_ops
+-import torch_npu.distributed.rpc
+-import torch_npu.op_plugin
+-from torch_npu.profiler._add_mstx_patch import _apply_mstx_patch
+-from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
+-from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
+-from torch_npu.utils import _cann_package_check, _add_intercept_methods
+-from torch_npu.utils.exposed_api import public_npu_functions
+-from torch_npu.multiprocessing.reductions import _add_reductions_methods
+-from torch_npu.npu.utils import _erase_stream as erase_stream
+-from torch_npu.utils.hif8_tensor import _HiFloat8Tensor as HiFloat8Tensor
+-from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
+-from torch_npu.asd.asd import _asd_patch
+-from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
+-from torch_npu.dynamo import _patch_npu_trace_rules
+-from torch_npu._C._distributed_c10d import ParallelStore
+-from torch_npu.op_plugin.meta import _meta_registrations
++# Import-time env access logging patch. Keep early to capture initialization-time getenv.
++import torch_npu.utils.patch_getenv
++from torch_npu._init.core._exports import export_all
++from torch_npu._init.core.module_loader import ModuleLoader
++from torch_npu._init.core.optional_features import OptionalFeatureManager
++from torch_npu._init.core.runtime_lifecycle import RuntimeLifecycleManager
++from torch_npu._init.patches.patch_manager import PatchManager
++from torch_npu._init.registry.registry_manager import RegistryManager
+ from torch_npu.version import __version__ as __version__
+-from torch_npu import _op_plugin_docs
+-del _op_plugin_docs
+-
+-_cann_package_check()
+-
+-
+-def _wrap_torch_error_func(func):
+-    @wraps(func)
+-    def wrapper(*args, **kwargs):
+-        raise RuntimeError(f"torch.{func.__name__} is deprecated and will be removed in future version. "
+-                           f"Use torch_npu.{func.__name__} instead." + pta_error(ErrCode.NOT_SUPPORT))
+-
+-    return wrapper
+-
+-
+-for name in dir(torch.ops.npu):
+-    if name.startswith('__') or name in ['_dir', 'name']:
+-        continue
+-    globals()[name] = getattr(torch.ops.npu, name)
+-    if name in public_npu_functions:
+-        __all__.append(name)
+-    setattr(torch, name, _wrap_torch_error_func(getattr(torch.ops.npu, name)))
+-
+-for name in dir(torch_npu._C._cd.DType):
+-    if name.startswith('__') or name in ['_dir', 'name']:
+-        continue
+-    setattr(torch_npu, name, getattr(torch_npu._C._cd.DType, name))
+-
+-all_monkey_patches = [
+-    ["nn.functional", npu_functional],
+-    ["nn", npu_modules],
+-]
+-
+-
+-def _apply_patches(monkey_patches):
+-    def _getattr(module_list, root_module=torch):
+-        if len(module_list) <= 1:
+-            return root_module
+-
+-        if hasattr(root_module, module_list[0]):
+-            return _getattr(module_list[1:], getattr(root_module, module_list[0]))
+-        else:
+-            empty_module_name = f'{root_module.__name__}.{module_list[0]}'
+-            sys.modules[empty_module_name] = types.ModuleType(empty_module_name)
+-            setattr(root_module, module_list[0], sys.modules.get(empty_module_name))
+-            return _getattr(module_list[1:], getattr(root_module, module_list[0]))
+-
+-    for patch_pair in monkey_patches:
+-        dest, patch = patch_pair
+-        dest_module = _getattr(dest.split('.'), root_module=torch)
+-        last_module_level = dest.split(".")[-1]
+-        if not isinstance(patch, types.ModuleType):
+-            setattr(dest_module, last_module_level, patch)
+-            continue
+-
+-        if not hasattr(dest_module, last_module_level) or not hasattr(patch, '__all__'):
+-            setattr(dest_module, last_module_level, patch)
+-            sys.modules[f'{dest_module.__name__}.{last_module_level}'] = patch
+-            continue
+-
+-        if not hasattr(patch, '__all__'):
+-            raise NotImplementedError("Patch module must have __all__ definition." + pta_error(ErrCode.NOT_SUPPORT))
+-        dest_module = getattr(dest_module, last_module_level)
+-        for attr in patch.__all__:
+-            setattr(dest_module, attr, getattr(patch, attr))
+-
+-
+-def _apply_sharded_grad_scaler_patch():
+-    torch.distributed.fsdp.sharded_grad_scaler.ShardedGradScaler = _ShardedGradScaler
+-
+-
+-def _apply_class_patches():
+-    _apply_npu_show_warning()
+-    _add_storage_methods()
+-    _apply_dlpack_patch()
+-    _apply_module_patch()
+-    _add_tensor_methods()
+-    _add_serialization_methods()
+-    _add_intercept_methods()
+-    _add_collect_env_methods()
+-    add_dynamo_methods()
+-    add_optim_method()
+-    _apply_sharded_grad_scaler_patch()
+-    add_perf_dump_patch()
+-    _apply_distributed_methods_patch()
+-    _apply_mstx_patch()
+-    _add_reductions_methods()
+-    _apply_npu_format_patch()
+-    _apply_fsdp_patch()
+-    _apply_npugraph_tree_methods()
+-    npu_patch_meta()
+-
+-
+-def _apply_distributed_methods_patch():
+-    torch._C._distributed_c10d._verify_params_across_processes = torch_npu.distributed._verify_params_across_processes
+-    torch.distributed.batch_isend_irecv = torch_npu.distributed.distributed_c10d._batch_isend_irecv
+-    torch.distributed.distributed_c10d.batch_isend_irecv = torch_npu.distributed.distributed_c10d._batch_isend_irecv
+-    torch.distributed.gather = torch_npu.distributed.distributed_c10d._gather
+-    torch.distributed.distributed_c10d.gather = torch_npu.distributed.distributed_c10d._gather
+-    torch.distributed.gather_object = torch_npu.distributed.distributed_c10d._gather_object
+-    torch.distributed.distributed_c10d.gather_object = torch_npu.distributed.distributed_c10d._gather_object
+-    torch.distributed.is_hccl_available = torch_npu.distributed.is_hccl_available
+-    torch.distributed.reinit_process_group = torch_npu.distributed.reinit_process_group
+-    torch.distributed.distributed_c10d.rendezvous = torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(torch.distributed.distributed_c10d.rendezvous)    
+-    torch.distributed.launcher.api._get_addr_and_port = torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(torch.distributed.launcher.api._get_addr_and_port)
+-    torch._C._distributed_c10d.ProcessGroup._get_sequence_number_for_group = (
+-        torch_npu.distributed.distributed_c10d._hccl_get_sequence_number_for_group)
+-    torch.distributed.distributed_c10d._add_ephemeral_timeout_for_all_pgs = torch_npu.distributed.distributed_c10d._hccl_add_ephemeral_timeout_for_all_pgs
+-
+-
+-torch.utils.rename_privateuse1_backend("npu")
+-# rename device name to 'npu' and register funcs
+-torch._register_device_module('npu', torch_npu.npu)
+-unsupported_dtype = [torch.quint8, torch.quint4x2, torch.quint2x4, torch.qint32, torch.qint8]
+-torch.utils.generate_methods_for_privateuse1_backend(for_tensor=True, for_module=True, for_storage=True,
+-                                                     unsupported_dtype=unsupported_dtype)
+-torch.nn.parameter.UninitializedTensorMixin._allowed_methods.append(torch.Tensor.npu)
+-
+-# register npu device interface for dynamo
+-_dynamo_register_interface_for_device()
+-
+-# Apply monkey-patches.
+-_apply_patches(all_monkey_patches)
+-_apply_class_patches()
+-_asd_patch()
+-_except_handler.patch_excepthook()
+-
+-_warn_msg = {
+-    "DropoutWithByteMask" : "torch.nn.DropoutWithByteMask is deprecated and will be removed in future version. Use torch_npu.contrib.module.DropoutWithByteMask instead.",
+-    "dropout_with_byte_mask" : "torch.nn.functional.dropout_with_byte_mask is deprecated and will be removed in future version. Use torch_npu.contrib.function.dropout_with_byte_mask instead.",
+-}
+-
+-
+-def _wrap_torch_patch_warning_func(func):
+-    @wraps(func)
+-    def wrapper(*args, **kwargs):
+-        warnings.warn(_warn_msg[func.__name__])
+-        return func(*args, **kwargs)
+-    return wrapper
+-setattr(torch.nn, "DropoutWithByteMask", _wrap_torch_patch_warning_func(torch.nn.DropoutWithByteMask))
+-setattr(torch.nn.functional, "dropout_with_byte_mask", _wrap_torch_patch_warning_func(torch.nn.functional.dropout_with_byte_mask))
+-# this must be placed at the end
+-torch_npu._C._initExtension()
+-
+-
+-def _new_process_group_hccl_helper(dist_backend_opts, pg_options):
+-    store = dist_backend_opts.store
+-    group_rank = dist_backend_opts.group_rank
+-    group_size = dist_backend_opts.group_size
+-    if pg_options is None or not isinstance(pg_options, torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options):
+-        pg_options = torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()
+-    pg_options.is_high_priority_stream = False
+-    pg_options._timeout = dist_backend_opts.timeout
+-    pg_options.global_ranks_in_group = dist_backend_opts.global_ranks_in_group
+-    pg_options.group_id = dist_backend_opts.group_id
+-    return torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, pg_options)
+-
+-
+-def _new_process_group_lccl_helper(dist_backend_opts, pg_options):
+-    store = dist_backend_opts.store
+-    group_rank = dist_backend_opts.group_rank
+-    group_size = dist_backend_opts.group_size
+-    return torch_npu._C._distributed_c10d.ProcessGroupLCCL(store, group_rank, group_size)
+-
+-
+-def _register_distributed_backend_for_npu():
+-    # init and register hccl backend
+-    # Note: Since torch 2.8, the hccl backend must be registered at first to keep a right default_device_backend_map
+-    torch.distributed.Backend.register_backend("hccl", lambda dist_backend_opts, pg_options:
+-        _new_process_group_hccl_helper(dist_backend_opts, pg_options), extended_api=True, devices=["npu"])
+-
+-    # init and register lccl backend
+-    torch.distributed.Backend.register_backend("lccl", lambda dist_backend_opts, pg_options:
+-        _new_process_group_lccl_helper(dist_backend_opts, pg_options), extended_api=True, devices=["npu"])
+-
+-
+-
+-# init and register distributed backend
+-_register_distributed_backend_for_npu()
+ 
+ 
+-# set default device type for gradient checkpointing
+-DefaultDeviceType.set_device_type("npu")
+-del DefaultDeviceType
++def check_device_conflict():
++    acc = torch._C._get_accelerator()
++    if acc.type not in ("cpu", "npu"):
++        import time
+ 
++        # torch_npu.utils._error_code.ErrCode.NOT_SUPPORT
++        error_code = "ERR00007"
++        error_code_msg = "feature not supported"
++        submodule_name = "PTA"
++        raise RuntimeError(
++            f"Two accelerators cannot be used at the same time "
++            f"in PyTorch: npu and {acc.type}. You can install "
++            f"the cpu version of PyTorch to use your npu device, "
++            f"or use the {acc.type} device with "
++            f"'export TORCH_DEVICE_BACKEND_AUTOLOAD=0'.\n"
++            f"[ERROR] {time.strftime('%Y-%m-%d-%H:%M:%S', time.localtime())} "
++            f"(PID:{os.getpid()}, Device:-1, RankID:-1) "
++            f"{error_code} {submodule_name} {error_code_msg}"
++        )
+ 
+-# NPU exit, need to synchronize devices
+-def _npu_shutdown():
+-    success = torch_npu._C._npu_shutdown_synchronize()
+-    torch_npu.distributed.distributed_c10d._destructor_process_group()
+-    torch_npu._C._npu_shutdown(success)
+-    _except_handler.handle_exception()
+-    torch_npu.asd.asd.matmul_check._cleanup()
+-    if torch_npu.npu.aclnn._use_static_aclnn_kernel:
+-        from torch_npu._inductor.npu_static_kernel import uninstall_static_kernel
+-        uninstall_static_kernel()
+ 
++def _initialize():
++    # 1. pre-init checks
++    check_device_conflict()
+ 
+-# register npu shutdown hook on exit
+-atexit.register(_npu_shutdown)
++    # 2. core modules: _C children + runtime support
++    ModuleLoader.run()
+ 
+-# init and register rpc npu backend
+-_rpc_backend_registry()
++    # 3. backend and framework integration registration
++    RegistryManager.run()
+ 
+-# Enable NPU Sanitizer
+-if 'TORCH_NPU_SANITIZER' in os.environ:
+-    import torch_npu.npu._sanitizer as csan
++    # 4. public API export
++    export_all(globals(), __all__)
+ 
+-    csan.enable_npu_sanitizer()
++    # 5. apply patches
++    PatchManager.run()
+ 
+-# register npu device op overrides for inductor
+-_inductor_register_device_op_overrides()
++    # 6. optional runtime features
++    OptionalFeatureManager.run()
+ 
+-# Support stream into Dynamo charts
+-_patch_npu_trace_rules()
++    # 7. final extension barrier and shutdown hook
++    RuntimeLifecycleManager.run()
+ 
+-if _is_interactive_command_line():
+-    os.environ["TASK_QUEUE_ENABLE"] = '0'
+-    warnings.warn("On the interactive interface, the value of TASK_QUEUE_ENABLE is set to 0 by default. \
+-                     Do not set it to 1 to prevent some unknown errors")
+ 
+-# Enable transfer_to_npu via environment variable
+-_transfer_to_npu_env = os.getenv("TORCH_TRANSFER_TO_NPU", "0")
+-if _transfer_to_npu_env == "1":
+-    from torch_npu.contrib import transfer_to_npu
+-elif _transfer_to_npu_env != "0":
+-    raise ValueError(f"Invalid value for TORCH_TRANSFER_TO_NPU: {_transfer_to_npu_env}. Only '0' or '1' is supported.")
++_initialize()
+ 
+ 
+ # This function is an entrypoint called by PyTorch
+ # when running 'import torch'. There is no need to do anything.
+ def _autoload():
+     # We should restore this switch as sub processes need to inherit its value
+-    os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
+\ No newline at end of file
++    os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
+diff --git a/torch_npu/_afd/__init__.py b/torch_npu/_afd/__init__.py
+index 428252bd0..73b735cbe 100644
+--- a/torch_npu/_afd/__init__.py
++++ b/torch_npu/_afd/__init__.py
+@@ -1,8 +1,13 @@
+-__all__ = ["create_schedule_context_holder"]
++__all__ = ["create_schedule_context_holder", "ScheduleContextHolder"]
+ 
++
++import torch_npu._C as _C
+ from ._schedule_context import _create_schedule_context_holder, ScheduleContextHolder
+ 
+ 
++_AFD_BINDINGS_INITIALIZED = False
++
++
+ def create_schedule_context_holder(
+         schedule_mode: int,
+         session_num: int,
+@@ -21,7 +26,7 @@ def create_schedule_context_holder(
+     A holder class for managing scheduling context in distributed inference.
+ 
+     Args:
+-        schedule_mode: Scheduling mode identifier, 0:schedule ffn, 1:shcedule attention
++        schedule_mode: Scheduling mode identifier, 0:schedule ffn, 1:schedule attention
+         session_num: Number of sessions
+         micro_batch_num: Number of micro batches
+         micro_batch_size: micro batch size
+diff --git a/torch_npu/_init/__init__.py b/torch_npu/_init/__init__.py
+new file mode 100644
+index 000000000..d9f07ba57
+--- /dev/null
++++ b/torch_npu/_init/__init__.py
+@@ -0,0 +1,2 @@
++# Internal implementation package for torch_npu.
++# Do not import runtime modules here to avoid import-time side effects.
+diff --git a/torch_npu/_init/common/warning_utils.py b/torch_npu/_init/common/warning_utils.py
+new file mode 100644
+index 000000000..cec22d8fc
+--- /dev/null
++++ b/torch_npu/_init/common/warning_utils.py
+@@ -0,0 +1,10 @@
++import os
++
++
++def _should_print_warning():
++    disabled_warning = os.environ.get("TORCH_NPU_DISABLED_WARNING", "0")
++    if disabled_warning == "1":
++        return False
++
++    rank = os.environ.get("RANK", None)
++    return rank is None or rank == "0"
+diff --git a/torch_npu/_init/core/__init__.py b/torch_npu/_init/core/__init__.py
+new file mode 100644
+index 000000000..29b07f16f
+--- /dev/null
++++ b/torch_npu/_init/core/__init__.py
+@@ -0,0 +1,2 @@
++# Core initialization helpers for torch_npu.
++# Keep this package initializer side-effect free.
+diff --git a/torch_npu/_init/core/_exports.py b/torch_npu/_init/core/_exports.py
+new file mode 100644
+index 000000000..5db0ad28a
+--- /dev/null
++++ b/torch_npu/_init/core/_exports.py
+@@ -0,0 +1,115 @@
++from functools import wraps
++from importlib import import_module
++
++import torch
++
++import torch_npu
++
++
++_LAZY_PYTHON_SYMBOLS = {
++    "HiFloat8Tensor": ("torch_npu.utils.hif8_tensor", "_HiFloat8Tensor"),
++    "erase_stream": ("torch_npu.npu.utils", "_erase_stream"),
++    "matmul_checksum": ("torch_npu.asd.checksum", "_matmul_checksum"),
++}
++
++
++def _append_unique(all_list, names):
++    for name in names:
++        all_list.append(name)
++
++
++def export_npu_ops(globals_dict, all_list):
++    """
++    Export NPU custom ops from torch.ops.npu.
++    Rules:
++        - torch.ops.npu.<op_name> -> torch_npu.<op_name>
++        - torch.ops.npu.<op_name> -> torch.<op_name> deprecated wrapper
++    """
++
++    def _wrap_torch_error_func(func):
++        @wraps(func)
++        def wrapper(*args, **kwargs):
++            # lazy import to avoid early utils import / circular dependency.
++            from torch_npu.utils._error_code import ErrCode, pta_error
++
++            raise RuntimeError(
++                f"torch.{func.__name__} is deprecated and will be removed in future version. "
++                f"Use torch_npu.{func.__name__} instead."
++                + pta_error(ErrCode.NOT_SUPPORT)
++            )
++
++        return wrapper
++
++    from torch_npu.utils.exposed_api import public_npu_functions
++
++    for name in dir(torch.ops.npu):
++        if name.startswith("__") or name in ["_dir", "name"]:
++            continue
++        globals_dict[name] = getattr(torch.ops.npu, name)
++        if name in public_npu_functions and name not in all_list:
++            _append_unique(all_list, [name])
++        setattr(torch, name, _wrap_torch_error_func(getattr(torch.ops.npu, name)))
++
++
++def export_dtype_symbols():
++    """
++    Export DType symbols to from C extension.
++    Rule:
++        - torch_npu._C._cd.DType.<dtype_name> -> torch_npu.<dtype_name>
++    """
++    for name in dir(torch_npu._C._cd.DType):
++        if name.startswith("__") or name in ["_dir", "name"]:
++            continue
++        setattr(torch_npu, name, getattr(torch_npu._C._cd.DType, name))
++
++
++def export_lazy_python_apis(globals_dict, all_list):
++    """
++    Lazily export Python-defined top-levels APIs.
++    Excample:
++        torch_npu.utils.hif8_tensor._HiFloat8Tensor -> torch_npu.HiFloat8Tensor
++    """
++    module_name = globals_dict.get("__name__", "torch_npu")
++
++    def _lazy_import_api(name: str):
++        try:
++            import_path, attr_name = _LAZY_PYTHON_SYMBOLS[name]
++        except KeyError as exc:
++            raise AttributeError(
++                f"module {module_name!r} has no attribute {name!r}"
++            ) from exc
++
++        module = import_module(import_path)
++        value = getattr(module, attr_name)
++        globals_dict[name] = value
++        return value
++
++    def __getattr__(name: str):
++        return _lazy_import_api(name)
++
++    def __dir__():
++        return sorted(set(globals_dict) | set(_LAZY_PYTHON_SYMBOLS))
++
++    globals_dict["__getattr__"] = __getattr__
++    globals_dict["__dir__"] = __dir__
++    _append_unique(all_list, _LAZY_PYTHON_SYMBOLS.keys())
++
++
++def export_all(globals_dict, all_list):
++    """
++    Export torch_npu public APIs.
++    1. python APIs:
++        - torch_npu.utils.hif8_tensor._HiFloat8Tensor -> torch_npu.HiFloat8Tensor
++        - torch_npu.npu.utils._erase_stream           -> torch_npu.erase_stream
++        - torch_npu.asd.checksum._matmul_checksum     -> torch_npu.matmul_checksum
++
++    2. NPU custom ops:
++        - torch.ops.npu.<op_name> -> torch_npu.<op_name>
++        - torch.ops.npu.<op_name> -> torch.<op_name> deprecated wrapper
++
++    3. DType symbols:
++        - torch_npu._C._cd.DType.<dtype_name> -> torch_npu.<dtype_name>
++    """
++    export_lazy_python_apis(globals_dict, all_list)
++    export_npu_ops(globals_dict, all_list)
++    export_dtype_symbols()
+diff --git a/torch_npu/_init/core/module_loader.py b/torch_npu/_init/core/module_loader.py
+new file mode 100644
+index 000000000..efa9ef3e1
+--- /dev/null
++++ b/torch_npu/_init/core/module_loader.py
+@@ -0,0 +1,211 @@
++import importlib
++import inspect
++import os
++import sys
++
++import torch_npu
++
++
++def _register_c_extension_submodules(module, memo=None):
++    """
++    Mirror torch/__init__.py behavior:
++    expose nested extension modules, e.g. torch_npu._C._distributed_c10d,
++    through sys.modules so that Python import machinery can resolve them.
++    """
++    if memo is None:
++        memo = set()
++    if module in memo:
++        return
++    memo.add(module)
++
++    module_name = module.__name__
++    for name in dir(module):
++        member = getattr(module, name)
++        member_name = getattr(member, "__name__", "")
++        if inspect.ismodule(member) and member_name.startswith(module_name):
++            sys.modules.setdefault(member_name, member)
++            _register_c_extension_submodules(member, memo)
++
++
++def _create_child_once(_C, child_attr: str, init_method: str):
++    if hasattr(_C, child_attr):
++        return
++    fn = getattr(_C, init_method, None)
++    if callable(fn):
++        fn()
++
++
++def initialize_c_extension_children(required_children):
++    """
++    Create and expose torch_npu._C child submodules.
++    Every child submodule should be created here exactly once.
++    Business Python modules must only consume them, not create them.
++    """
++    import torch_npu._C as _C  # ensure torch_npu._C is imported
++
++    # Fixed order for child-module creation.
++    _create_child_once(_C, "_profiler", "_profiler_init")
++    _create_child_once(_C, "_distributed_c10d", "_c10d_npu_init")
++    _create_child_once(_C, "_cd", "_cd_init")
++    _create_child_once(_C, "_logging", "_logging_init")
++    _create_child_once(_C, "_flops_count", "_flops_count_init")
++
++    # Optional RPC child, only if built.
++    _create_child_once(_C, "_distributed_rpc", "_rpc_npu_init")
++
++    _register_c_extension_submodules(_C)
++    missing = [name for name in required_children if not hasattr(_C, name)]
++    if missing:
++        raise RuntimeError(
++            f"Required torch_npu._C child submodules are missing before Python import: {missing}"
++        )
++
++
++def initialize_logging_if_needed():
++    """
++    Initialize logging runtime after _C._logging is ready.
++    """
++    if not hasattr(torch_npu._C, "_logging"):
++        raise RuntimeError("torch_npu._C._logging is not initialized")
++
++    from torch_npu._logging._internal import (
++        _add_logging_module,
++        _logging_patch,
++        _update_log_state_from_env,
++    )
++
++    _logging_patch()
++    _add_logging_module()
++    _update_log_state_from_env()
++
++
++def initialize_profiler_if_needed():
++    """
++    Initialize profiler by enabling non-intrusive profiling hooks after _C._profiler is ready.
++    """
++    if not hasattr(torch_npu._C, "_profiler"):
++        raise RuntimeError("torch_npu._C._profiler is not initialized")
++
++    from torch_npu.profiler._non_intrusive_profile import _NonIntrusiveProfile
++
++    _NonIntrusiveProfile.init()
++
++
++def initialize_rendezvous_if_needed():
++    """
++    Initialize rendezvous after distributed C-extension support is ready.
++    """
++    from torch_npu.distributed import is_available, rendezvous
++    from torch_npu.utils._error_code import dist_error, ErrCode
++
++    if is_available() and not hasattr(torch_npu._C, "_distributed_c10d"):
++        raise RuntimeError(
++            "torch_npu._C._distributed_c10d is not initialized"
++            + dist_error(ErrCode.INTERNAL)
++        )
++
++    rendezvous._rendezvous_init()
++
++
++def check_npu_import():
++    """
++    Probe-import torch_npu.npu to convert environment issues (e.g. missing
++    libhccl.so / libascendcl.so) into friendlier errors.
++    Must be called only after _C / required child submodules / torch.npu are ready.
++    """
++    try:
++        import torch_npu.npu  # noqa: F401
++    except ImportError as e:
++        from torch_npu.utils._error_code import ErrCode, pta_error
++
++        if "libhccl.so" in str(e):
++            if "ASCEND_OPP_PATH" in os.environ:
++                # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
++                e.msg += (
++                    ". Please check that the compiler package is installed. "
++                    "Please run 'source set_env.sh' in the CANN installation path."
++                    + pta_error(ErrCode.NOT_FOUND)
++                )
++            else:
++                # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
++                e.msg += (
++                    ". Please check that the cann package is installed. "
++                    "Please run 'source set_env.sh' in the CANN installation path."
++                    + pta_error(ErrCode.NOT_FOUND)
++                )
++        elif "libascendcl.so" in str(e):
++            # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
++            e.msg += (
++                ". Please check that the runtime package is installed. "
++                "Please run 'source set_env.sh' in the CANN installation path."
++                + pta_error(ErrCode.NOT_FOUND)
++            )
++        raise
++
++
++class ModuleLoader:
++    REQUIRED_C_EXTENSION_CHILDREN = [
++        "_cd",
++        "_logging",
++        "_flops_count",
++        "_profiler",
++        "_distributed_c10d",
++    ]
++
++    @staticmethod
++    def run():
++        """
++        Load torch_npu core modules.
++
++        Includes:
++        1. C extension child modules creation and exposure.
++        2. Python runtime core support initialization:
++           logging / profiler / distributed runtime.
++        3. Check npu backend.
++        4. Python registration modules imported for side effects.
++
++        Dependency:
++        - Runtime support must run after _C child modules are ready.
++        """
++        initialize_c_extension_children(
++            required_children=ModuleLoader.REQUIRED_C_EXTENSION_CHILDREN
++        )
++
++        # Do not hide these in another wrapper. Keep dependencies explicit.
++        initialize_logging_if_needed()
++        initialize_profiler_if_needed()
++        initialize_rendezvous_if_needed()
++
++        check_npu_import()
++
++        ModuleLoader._load_registration_modules()
++
++    @staticmethod
++    def _load_registration_modules():
++        """
++        Import Python modules that rely on import-time side effects or old top-level submodule availability.
++
++        Dependency:
++        - Must run after core module loading.
++        - _C child modules must already be ready.
++
++        Includes:
++        - ACLNN backend config module
++        - old-compatible submodule imports: torch_npu.optim, torch_npu._afd
++        - AFD op bindings: torch.ops.npu.<afd_op> -> torch_npu._afd.<afd_op>
++        - custom ops import
++        - op-plugin registration / meta registration / generated docs side effects
++        """
++        import torch_npu._afd  # noqa: F401
++        import torch_npu.npu.aclnn  # noqa: F401
++        import torch_npu.op_plugin
++        import torch_npu.optim  # noqa: F401
++        from torch_npu.op_plugin.meta import _meta_registrations  # noqa: F401
++        from torch_npu.utils import custom_ops  # noqa: F401
++        from torch_npu.utils._afd_ops import initialize_afd_bindings
++
++        importlib.import_module("torch_npu._op_plugin_docs")
++        if hasattr(torch_npu, "_op_plugin_docs"):
++            delattr(torch_npu, "_op_plugin_docs")
++
++        initialize_afd_bindings()
+diff --git a/torch_npu/_init/core/optional_features.py b/torch_npu/_init/core/optional_features.py
+new file mode 100644
+index 000000000..14a58bf23
+--- /dev/null
++++ b/torch_npu/_init/core/optional_features.py
+@@ -0,0 +1,45 @@
++import os
++import warnings
++
++from torch_npu.utils.utils import _is_interactive_command_line
++
++
++class OptionalFeatureManager:
++    @staticmethod
++    def run():
++        OptionalFeatureManager.enable_sanitizer_if_needed()
++        OptionalFeatureManager.configure_interactive_mode()
++        OptionalFeatureManager.enable_transfer_to_npu_if_needed()
++
++    @staticmethod
++    def enable_sanitizer_if_needed():
++        """
++        Enable NPU Sanitizer.
++        """
++        if "TORCH_NPU_SANITIZER" in os.environ:
++            import torch_npu.npu._sanitizer as csan
++
++            csan.enable_npu_sanitizer()
++
++    @staticmethod
++    def configure_interactive_mode():
++        if _is_interactive_command_line():
++            os.environ["TASK_QUEUE_ENABLE"] = "0"
++            warnings.warn(
++                "On the interactive interface, the value of TASK_QUEUE_ENABLE is set to 0 by default. "
++                "Do not set it to 1 to prevent some unknown errors"
++            )
++
++    @staticmethod
++    def enable_transfer_to_npu_if_needed():
++        """
++        Enable transfer_to_npu via environment variable
++        """
++        transfer_to_npu_env = os.getenv("TORCH_TRANSFER_TO_NPU", "0")
++        if transfer_to_npu_env == "1":
++            from torch_npu.contrib import transfer_to_npu  # noqa: F401
++        elif transfer_to_npu_env != "0":
++            raise ValueError(
++                f"Invalid value for TORCH_TRANSFER_TO_NPU: {transfer_to_npu_env}. "
++                "Only '0' or '1' is supported."
++            )
+diff --git a/torch_npu/_init/core/runtime_lifecycle.py b/torch_npu/_init/core/runtime_lifecycle.py
+new file mode 100644
+index 000000000..0c8129cf4
+--- /dev/null
++++ b/torch_npu/_init/core/runtime_lifecycle.py
+@@ -0,0 +1,42 @@
++import atexit
++
++import torch_npu
++
++
++def _npu_shutdown():
++    """
++    NPU exit, need to synchronize devices
++    """
++    from torch_npu.asd.asd import matmul_check
++    from torch_npu.utils._error_code import _except_handler
++
++    success = torch_npu._C._npu_shutdown_synchronize()
++    torch_npu.distributed.distributed_c10d._destructor_process_group()
++    torch_npu._C._npu_shutdown(success)
++    _except_handler.handle_exception()
++
++    matmul_check._cleanup()
++
++    if torch_npu.npu.aclnn._use_static_aclnn_kernel:
++        from torch_npu._inductor.npu_static_kernel import uninstall_static_kernel
++
++        uninstall_static_kernel()
++
++
++class RuntimeLifecycleManager:
++    @staticmethod
++    def run():
++        """
++        Complete C extension initialization and register process-exit cleanup.
++
++        This entry is expected to be called once by torch_npu top-level import.
++        """
++        if not hasattr(torch_npu, "_C"):
++            raise RuntimeError("torch_npu._C is not available before extension init")
++
++        if not hasattr(torch_npu._C, "_initExtension"):
++            raise RuntimeError("torch_npu._C._initExtension is not available")
++
++        # final extension barrier, this must be placed at the end
++        torch_npu._C._initExtension()
++        atexit.register(_npu_shutdown)
+diff --git a/torch_npu/_init/patches/__init__.py b/torch_npu/_init/patches/__init__.py
+new file mode 100644
+index 000000000..27b8bd969
+--- /dev/null
++++ b/torch_npu/_init/patches/__init__.py
+@@ -0,0 +1,10 @@
++# Internal patch management package for torch_npu.
++# Keep this package initializer side-effect free.
++#
++# Patch modules are auto-discovered by PatchManager. Do not import concrete
++# *_patches modules here.
++
++from torch_npu._init.patches.patch_manager import PatchManager
++
++
++__all__ = ["PatchManager"]
+diff --git a/torch_npu/_init/patches/api_patches.py b/torch_npu/_init/patches/api_patches.py
+new file mode 100644
+index 000000000..90c46ea49
+--- /dev/null
++++ b/torch_npu/_init/patches/api_patches.py
+@@ -0,0 +1,24 @@
++from torch_npu._init.patches.patch_manager import PatchManager
++
++
++@PatchManager.register_patch("api")
++def apply_torch_api_patches():
++    from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
++    from torch_npu.multiprocessing.reductions import _add_reductions_methods
++    from torch_npu.utils._module import _apply_module_patch
++    from torch_npu.utils._optim import add_optim_method
++    from torch_npu.utils.collect_env import _add_collect_env_methods
++    from torch_npu.utils.dlpack import _apply_dlpack_patch
++    from torch_npu.utils.serialization import _add_serialization_methods
++    from torch_npu.utils.storage import _add_storage_methods
++    from torch_npu.utils.tensor_methods import _add_tensor_methods
++
++    _add_storage_methods()
++    _apply_dlpack_patch()
++    _apply_module_patch()
++    _add_tensor_methods()
++    _add_serialization_methods()
++    _add_collect_env_methods()
++    add_optim_method()
++    _add_reductions_methods()
++    _apply_fsdp_patch()
+diff --git a/torch_npu/_init/patches/asd_patches.py b/torch_npu/_init/patches/asd_patches.py
+new file mode 100644
+index 000000000..c843eee85
+--- /dev/null
++++ b/torch_npu/_init/patches/asd_patches.py
+@@ -0,0 +1,8 @@
++from torch_npu._init.patches.patch_manager import PatchManager
++
++
++@PatchManager.register_patch("asd")
++def apply_asd_patch():
++    from torch_npu.asd.asd import _asd_patch
++
++    _asd_patch()
+diff --git a/torch_npu/_init/patches/distributed_patches.py b/torch_npu/_init/patches/distributed_patches.py
+new file mode 100644
+index 000000000..e855eea44
+--- /dev/null
++++ b/torch_npu/_init/patches/distributed_patches.py
+@@ -0,0 +1,154 @@
++import torch
++import torch.distributed.launcher.api
++
++import torch_npu
++from torch_npu._init.patches.patch_manager import PatchManager
++
++
++# 1. Replace PyTorch internal distributed implementations with NPU/HCCL implementations.
++_INTERNAL_REPLACEMENTS = [
++    (
++        "_C._distributed_c10d._verify_params_across_processes",
++        "distributed._verify_params_across_processes",
++    ),
++    (
++        "_C._distributed_c10d.ProcessGroup._get_sequence_number_for_group",
++        "distributed.distributed_c10d._hccl_get_sequence_number_for_group",
++    ),
++    (
++        "distributed.distributed_c10d._add_ephemeral_timeout_for_all_pgs",
++        "distributed.distributed_c10d._hccl_add_ephemeral_timeout_for_all_pgs",
++    ),
++]
++
++
++# 2. Expose torch_npu distributed implementations through torch.distributed APIs.
++_PUBLIC_API_ALIASES = [
++    (
++        "distributed.batch_isend_irecv",
++        "distributed.distributed_c10d._batch_isend_irecv",
++    ),
++    (
++        "distributed.distributed_c10d.batch_isend_irecv",
++        "distributed.distributed_c10d._batch_isend_irecv",
++    ),
++    (
++        "distributed.gather",
++        "distributed.distributed_c10d._gather",
++    ),
++    (
++        "distributed.distributed_c10d.gather",
++        "distributed.distributed_c10d._gather",
++    ),
++    (
++        "distributed.gather_object",
++        "distributed.distributed_c10d._gather_object",
++    ),
++    (
++        "distributed.distributed_c10d.gather_object",
++        "distributed.distributed_c10d._gather_object",
++    ),
++    (
++        "distributed.is_hccl_available",
++        "distributed.is_hccl_available",
++    ),
++    (
++        "distributed.reinit_process_group",
++        "distributed.reinit_process_group",
++    ),
++]
++
++
++def _resolve_attr(root, attr_path: str):
++    obj = root
++    for part in attr_path.split("."):
++        obj = getattr(obj, part)
++    return obj
++
++
++def _assign_attr(target_root, target_path: str, source_root, source_path: str):
++    parts = target_path.split(".")
++    owner = (
++        _resolve_attr(target_root, ".".join(parts[:-1]))
++        if len(parts) > 1
++        else target_root
++    )
++    setattr(owner, parts[-1], _resolve_attr(source_root, source_path))
++
++
++def _apply_internal_replacements(torch, torch_npu):
++    """
++    Replace PyTorch internal distributed implementations with NPU/HCCL versions.
++
++    Example:
++        torch._C._distributed_c10d._verify_params_across_processes
++            -> torch_npu.distributed._verify_params_across_processes
++    """
++    for target_path, source_path in _INTERNAL_REPLACEMENTS:
++        _assign_attr(torch, target_path, torch_npu, source_path)
++
++
++def _apply_public_api_aliases(torch, torch_npu):
++    """
++    Patch torch.distributed public APIs with torch_npu implementations.
++
++    Example:
++        torch.distributed.gather(...) -> torch_npu.distributed.distributed_c10d._gather(...)
++    """
++    for target_path, source_path in _PUBLIC_API_ALIASES:
++        _assign_attr(torch, target_path, torch_npu, source_path)
++
++
++def _apply_wrapped_functions(torch, torch_npu):
++    """
++    Wrap PyTorch distributed helpers with torch_npu NPU/HCCL logic.
++
++    Example:
++        torch.distributed.distributed_c10d.rendezvous(...)
++            -> torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(...)
++
++        torch.distributed.launcher.api._get_addr_and_port(...)
++            -> torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(...)
++    """
++    torch.distributed.distributed_c10d.rendezvous = (
++        torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(
++            torch.distributed.distributed_c10d.rendezvous
++        )
++    )
++
++    torch.distributed.launcher.api._get_addr_and_port = (
++        torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(
++            torch.distributed.launcher.api._get_addr_and_port
++        )
++    )
++
++
++def _apply_sharded_grad_scaler_patch(torch):
++    """
++    Replace PyTorch FSDP ShardedGradScaler with torch_npu implementation.
++
++    Example:
++        torch.distributed.fsdp.sharded_grad_scaler.ShardedGradScaler
++            -> torch_npu.npu.amp.sharded_grad_scaler._ShardedGradScaler
++    """
++    from torch.distributed.fsdp import sharded_grad_scaler
++
++    from torch_npu.npu.amp.sharded_grad_scaler import _ShardedGradScaler
++
++    sharded_grad_scaler.ShardedGradScaler = _ShardedGradScaler
++
++
++@PatchManager.register_patch("distributed")
++def apply_distributed_methods_patch():
++    """
++    Patch PyTorch distributed APIs with torch_npu NPU/HCCL implementations.
++
++    Categories:
++    1. Internal replacements
++    2. Public API aliases
++    3. Wrapped functions
++    """
++    _apply_internal_replacements(torch, torch_npu)
++    _apply_public_api_aliases(torch, torch_npu)
++    _apply_sharded_grad_scaler_patch(torch)
++    _apply_wrapped_functions(torch, torch_npu)
+diff --git a/torch_npu/_init/patches/dynamo_patches.py b/torch_npu/_init/patches/dynamo_patches.py
+new file mode 100644
+index 000000000..9d1e5d718
+--- /dev/null
++++ b/torch_npu/_init/patches/dynamo_patches.py
+@@ -0,0 +1,15 @@
++from torch_npu._init.patches.patch_manager import PatchManager
++
++
++@PatchManager.register_patch("dynamo")
++def apply_dynamo_methods_patch():
++    from torch_npu.utils._dynamo import add_dynamo_methods
++
++    add_dynamo_methods()
++
++
++@PatchManager.register_patch("dynamo")
++def apply_npugraph_tree_patch():
++    from torch_npu.utils._graph_tree import _apply_npugraph_tree_methods
++
++    _apply_npugraph_tree_methods()
+diff --git a/torch_npu/_init/patches/monkey_patches.py b/torch_npu/_init/patches/monkey_patches.py
+new file mode 100644
+index 000000000..e573a563c
+--- /dev/null
++++ b/torch_npu/_init/patches/monkey_patches.py
+@@ -0,0 +1,57 @@
++import sys
++import types
++
++import torch
++
++from torch_npu._init.patches.patch_manager import PatchManager
++from torch_npu.contrib.function import npu_functional
++from torch_npu.contrib.module import npu_modules
++from torch_npu.utils._error_code import ErrCode, pta_error
++
++
++all_monkey_patches = [
++    ["nn.functional", npu_functional],
++    ["nn", npu_modules],
++]
++
++
++def _apply_patches(monkey_patches):
++    def _getattr(module_list, root_module=torch):
++        if len(module_list) <= 1:
++            return root_module
++
++        if hasattr(root_module, module_list[0]):
++            return _getattr(module_list[1:], getattr(root_module, module_list[0]))
++
++        empty_module_name = f"{root_module.__name__}.{module_list[0]}"
++        sys.modules[empty_module_name] = types.ModuleType(empty_module_name)
++        setattr(root_module, module_list[0], sys.modules.get(empty_module_name))
++        return _getattr(module_list[1:], getattr(root_module, module_list[0]))
++
++    for dest, patch in monkey_patches:
++        dest_module = _getattr(dest.split("."), root_module=torch)
++        last_module_level = dest.split(".")[-1]
++
++        if not isinstance(patch, types.ModuleType):
++            setattr(dest_module, last_module_level, patch)
++            continue
++
++        if not hasattr(dest_module, last_module_level) or not hasattr(patch, "__all__"):
++            setattr(dest_module, last_module_level, patch)
++            sys.modules[f"{dest_module.__name__}.{last_module_level}"] = patch
++            continue
++
++        if not hasattr(patch, "__all__"):
++            raise NotImplementedError(
++                "Patch module must have __all__ definition."
++                + pta_error(ErrCode.NOT_SUPPORT)
++            )
++
++        dest_module = getattr(dest_module, last_module_level)
++        for attr in patch.__all__:
++            setattr(dest_module, attr, getattr(patch, attr))
++
++
++@PatchManager.register_patch("monkey")
++def apply_monkey_patches():
++    _apply_patches(all_monkey_patches)
+diff --git a/torch_npu/_init/patches/npu_patches.py b/torch_npu/_init/patches/npu_patches.py
+new file mode 100644
+index 000000000..b49a771f3
+--- /dev/null
++++ b/torch_npu/_init/patches/npu_patches.py
+@@ -0,0 +1,22 @@
++from torch_npu._init.patches.patch_manager import PatchManager
++
++
++@PatchManager.register_patch("npu")
++def apply_npu_intercept_patch():
++    from torch_npu.utils.npu_intercept import _add_intercept_methods
++
++    _add_intercept_methods()
++
++
++@PatchManager.register_patch("npu")
++def apply_npu_format_patch():
++    from torch_npu.npu._format import _apply_npu_format_patch
++
++    _apply_npu_format_patch()
++
++
++@PatchManager.register_patch("npu")
++def apply_npu_meta_patch():
++    from torch_npu.utils._npu_meta_registration import npu_patch_meta
++
++    npu_patch_meta()
+diff --git a/torch_npu/_init/patches/patch_manager.py b/torch_npu/_init/patches/patch_manager.py
+new file mode 100644
+index 000000000..2ce6c0f7f
+--- /dev/null
++++ b/torch_npu/_init/patches/patch_manager.py
+@@ -0,0 +1,216 @@
++import pkgutil
++from collections import defaultdict
++from collections.abc import Callable
++from importlib import import_module
++
++
++PatchFn = Callable[[], None]
++
++
++class PatchManager:
++    """
++    Central patch registry for torch_npu.
++
++    PatchManager discovers patch modules in two ways:
++    1. Auto-import modules under torch_npu._init.patches whose names end with
++       '_patches';
++    2. Import external patch modules declared by DEFAULT_EXTRA_PATCH_MODULES
++       or registered through register_patch_module().
++
++    Patch modules should register patch functions through:
++
++        @PatchManager.register_patch("group_name")
++        def apply_xxx_patch():
++            ...
++    """
++
++    DEFAULT_PATCH_ORDER = [
++        "monkey",
++        "api",
++        "distributed",
++        "dynamo",
++        "profiler",
++        "npu",
++        "warning",
++        "asd",
++    ]
++
++    DEFAULT_EXTRA_PATCH_MODULES = [
++        # Component-owned patch modules outside torch_npu._init.patches.
++        # Example:
++        # "torch_npu.some_component.foo",
++    ]
++
++    PATCH_MODULE_SUFFIX = "_patches"
++
++    _applied_patch_count = defaultdict(int)
++    _builtin_patches_registered = False
++    _custom_full_patch_order: list[str] | None = None
++    _patch_groups = defaultdict(list)
++    _patch_modules: list[str] = []
++
++    @classmethod
++    def _add_patch(cls, group: str, fn: PatchFn):
++        if fn not in cls._patch_groups[group]:
++            cls._patch_groups[group].append(fn)
++
++    @classmethod
++    def register_patch(cls, group: str, fn: PatchFn | None = None):
++        """
++        Register a patch function into a patch group.
++
++        Supports:
++
++            PatchManager.register_patch("graph", apply_graph_patch)
++
++        and:
++
++            @PatchManager.register_patch("graph")
++            def apply_graph_patch():
++                ...
++        """
++        if not isinstance(group, str) or not group:
++            raise ValueError("patch group must be a non-empty string")
++
++        def decorator(real_fn: PatchFn):
++            cls._add_patch(group, real_fn)
++            return real_fn
++
++        if fn is not None:
++            return decorator(fn)
++
++        return decorator
++
++    @classmethod
++    def _resolve_patch_order(cls) -> list[str]:
++        """
++        Resolve final patch execution order.
++
++        - Built-in groups follow DEFAULT_PATCH_ORDER.
++        - Groups not listed in DEFAULT_PATCH_ORDER are appended after default groups.
++        """
++        if cls._custom_full_patch_order is not None:
++            base_order = list(cls._custom_full_patch_order)
++        else:
++            base_order = list(cls.DEFAULT_PATCH_ORDER)
++
++        extra_groups = [group for group in cls._patch_groups if group not in base_order]
++
++        return base_order + extra_groups
++
++    @classmethod
++    def _register_builtin_patches(cls):
++        """
++        Discover and import patch modules.
++
++        This method imports:
++        1. built-in patch modules under torch_npu._init.patches whose names end
++        with '_patches';
++        2. default external patch modules declared in DEFAULT_EXTRA_PATCH_MODULES;
++        3. external patch modules registered by register_patch_module().
++
++        Importing a patch module triggers @PatchManager.register_patch(...)
++        decorators inside that module.
++        """
++        if cls._builtin_patches_registered:
++            return
++
++        import torch_npu._init.patches as patches_pkg
++
++        # 1. Auto import torch_npu._init.patches/*_patches.py
++        prefix = patches_pkg.__name__ + "."
++        for module_info in sorted(
++            pkgutil.iter_modules(patches_pkg.__path__), key=lambda x: x.name
++        ):
++            module_name = module_info.name
++
++            if module_name == "patch_manager":
++                continue
++            if not module_name.endswith(cls.PATCH_MODULE_SUFFIX):
++                continue
++
++            import_module(prefix + module_name)
++
++        # 2. Register built-in external patch modules
++        for module_name in cls.DEFAULT_EXTRA_PATCH_MODULES:
++            cls.register_patch_module(module_name)
++
++        # 3. Import registered external patch modules
++        for module_name in cls._patch_modules:
++            import_module(module_name)
++
++        cls._builtin_patches_registered = True
++
++    @classmethod
++    def apply_registered_patches(cls, group: str):
++        """
++        Apply newly registered patches in one group.
++
++        This supports delayed apply:
++        if new patch functions are registered after this group was applied,
++        calling this method again only applies newly added patch functions.
++        """
++        cls._register_builtin_patches()
++
++        patches = cls._patch_groups.get(group, [])
++        start = cls._applied_patch_count[group]
++
++        for patch in patches[start:]:
++            patch()
++
++        cls._applied_patch_count[group] = len(patches)
++
++    @staticmethod
++    def _patch_excepthook():
++        """
++        Patch Python global exception hook.
++
++        Kept separate from normal patches because it is paired with shutdown
++        exception handling.
++        """
++        from torch_npu.utils._error_code import _except_handler
++
++        _except_handler.patch_excepthook()
++
++    @classmethod
++    def register_patch_module(cls, module_name: str):
++        """
++        Register an extra module that contains @PatchManager.register_patch(...)
++        decorators. The module will be imported before patches are applied.
++        """
++        if not isinstance(module_name, str) or not module_name:
++            raise ValueError("patch module name must be a non-empty string")
++
++        if module_name not in cls._patch_modules:
++            cls._patch_modules.append(module_name)
++
++    @classmethod
++    def set_patch_order(cls, order: list[str]):
++        """
++        Override base patch group order.
++
++        Must be called before PatchManager.run().
++        Registered groups not listed in this order will still be appended after
++        the base order by _resolve_patch_order().
++        """
++        cls._custom_full_patch_order = list(order)
++
++    @classmethod
++    def run(cls):
++        cls._register_builtin_patches()
++
++        for group in cls._resolve_patch_order():
++            cls.apply_registered_patches(group)
++
++        cls._patch_excepthook()
++
++    @classmethod
++    def clear_for_test(cls):
++        """
++        Test-only helper. Do not use in normal runtime.
++        """
++        cls._patch_groups.clear()
++        cls._patch_modules.clear()
++        cls._custom_full_patch_order = None
++        cls._builtin_patches_registered = False
++        cls._applied_patch_count.clear()
+diff --git a/torch_npu/_init/patches/profiler_patches.py b/torch_npu/_init/patches/profiler_patches.py
+new file mode 100644
+index 000000000..4f2180286
+--- /dev/null
++++ b/torch_npu/_init/patches/profiler_patches.py
+@@ -0,0 +1,15 @@
++from torch_npu._init.patches.patch_manager import PatchManager
++
++
++@PatchManager.register_patch("profiler")
++def apply_mstx_patch():
++    from torch_npu.profiler._add_mstx_patch import _apply_mstx_patch
++
++    _apply_mstx_patch()
++
++
++@PatchManager.register_patch("profiler")
++def apply_perf_dump_patch():
++    from torch_npu.utils._step import add_perf_dump_patch
++
++    add_perf_dump_patch()
+diff --git a/torch_npu/_init/patches/warning_patches.py b/torch_npu/_init/patches/warning_patches.py
+new file mode 100644
+index 000000000..6d1b1e8bf
+--- /dev/null
++++ b/torch_npu/_init/patches/warning_patches.py
+@@ -0,0 +1,44 @@
++import warnings
++from functools import wraps
++
++from torch_npu._init.patches.patch_manager import PatchManager
++
++
++_WARN_MSG = {
++    "DropoutWithByteMask": (
++        "torch.nn.DropoutWithByteMask is deprecated and will be removed in future version. "
++        "Use torch_npu.contrib.module.DropoutWithByteMask instead."
++    ),
++    "dropout_with_byte_mask": (
++        "torch.nn.functional.dropout_with_byte_mask is deprecated and will be removed in future version. "
++        "Use torch_npu.contrib.function.dropout_with_byte_mask instead."
++    ),
++}
++
++
++def _wrap_torch_patch_warning_func(func):
++    @wraps(func)
++    def wrapper(*args, **kwargs):
++        warnings.warn(_WARN_MSG[func.__name__])
++        return func(*args, **kwargs)
++
++    return wrapper
++
++
++@PatchManager.register_patch("warning")
++def apply_npu_show_warning_patch():
++    from torch_npu.utils.utils import _apply_npu_show_warning
++
++    _apply_npu_show_warning()
++
++
++@PatchManager.register_patch("warning")
++def apply_deprecated_api_warning_patch():
++    import torch
++
++    torch.nn.DropoutWithByteMask = _wrap_torch_patch_warning_func(
++        torch.nn.DropoutWithByteMask
++    )
++    torch.nn.functional.dropout_with_byte_mask = _wrap_torch_patch_warning_func(
++        torch.nn.functional.dropout_with_byte_mask
++    )
+diff --git a/torch_npu/_init/registry/__init__.py b/torch_npu/_init/registry/__init__.py
+new file mode 100644
+index 000000000..76165ffad
+--- /dev/null
++++ b/torch_npu/_init/registry/__init__.py
+@@ -0,0 +1,4 @@
++from .registry_manager import RegistryManager
++
++
++__all__ = ["RegistryManager"]
+diff --git a/torch_npu/_init/registry/backend.py b/torch_npu/_init/registry/backend.py
+new file mode 100644
+index 000000000..0c7171013
+--- /dev/null
++++ b/torch_npu/_init/registry/backend.py
+@@ -0,0 +1,25 @@
++import torch
++
++import torch_npu
++
++
++def register_privateuse1_backend():
++    torch.utils.rename_privateuse1_backend("npu")
++    # rename device name to 'npu' and register funcs
++    torch._register_device_module("npu", torch_npu.npu)
++    unsupported_dtype = [
++        torch.quint8,
++        torch.quint4x2,
++        torch.quint2x4,
++        torch.qint32,
++        torch.qint8,
++    ]
++    torch.utils.generate_methods_for_privateuse1_backend(
++        for_tensor=True,
++        for_module=True,
++        for_storage=True,
++        unsupported_dtype=unsupported_dtype,
++    )
++    torch.nn.parameter.UninitializedTensorMixin._allowed_methods.append(
++        torch.Tensor.npu
++    )
+diff --git a/torch_npu/_init/registry/distributed.py b/torch_npu/_init/registry/distributed.py
+new file mode 100644
+index 000000000..82ff3ad7e
+--- /dev/null
++++ b/torch_npu/_init/registry/distributed.py
+@@ -0,0 +1,54 @@
++import torch
++
++
++def _new_process_group_hccl_helper(dist_backend_opts, pg_options):
++    import torch_npu
++
++    store = dist_backend_opts.store
++    group_rank = dist_backend_opts.group_rank
++    group_size = dist_backend_opts.group_size
++    if pg_options is None or not isinstance(
++        pg_options, torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options
++    ):
++        pg_options = torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()
++    pg_options.is_high_priority_stream = False
++    pg_options._timeout = dist_backend_opts.timeout
++    pg_options.global_ranks_in_group = dist_backend_opts.global_ranks_in_group
++    pg_options.group_id = dist_backend_opts.group_id
++    return torch_npu._C._distributed_c10d.ProcessGroupHCCL(
++        store, group_rank, group_size, pg_options
++    )
++
++
++def _new_process_group_lccl_helper(dist_backend_opts, pg_options):
++    import torch_npu
++
++    store = dist_backend_opts.store
++    group_rank = dist_backend_opts.group_rank
++    group_size = dist_backend_opts.group_size
++    return torch_npu._C._distributed_c10d.ProcessGroupLCCL(
++        store, group_rank, group_size
++    )
++
++
++def register_distributed_backend_for_npu():
++    # init and register hccl backend
++    # Note: Since torch 2.8, the hccl backend must be registered at first to keep a right default_device_backend_map
++    torch.distributed.Backend.register_backend(
++        "hccl",
++        lambda dist_backend_opts, pg_options: _new_process_group_hccl_helper(
++            dist_backend_opts, pg_options
++        ),
++        extended_api=True,
++        devices=["npu"],
++    )
++
++    # init and register lccl backend
++    torch.distributed.Backend.register_backend(
++        "lccl",
++        lambda dist_backend_opts, pg_options: _new_process_group_lccl_helper(
++            dist_backend_opts, pg_options
++        ),
++        extended_api=True,
++        devices=["npu"],
++    )
+diff --git a/torch_npu/_init/registry/dynamo.py b/torch_npu/_init/registry/dynamo.py
+new file mode 100644
+index 000000000..c96a16d1d
+--- /dev/null
++++ b/torch_npu/_init/registry/dynamo.py
+@@ -0,0 +1,32 @@
++from torch._dynamo.device_interface import register_interface_for_device
++
++from torch_npu.utils._dynamo_device import NpuInterface
++
++
++def _dynamo_register_interface_for_device():
++    register_interface_for_device("npu", NpuInterface)
++    for i in range(32):
++        register_interface_for_device(f"npu:{i}", NpuInterface)
++
++
++def register_dynamo_backends():
++    from torch_npu.dynamo import _register_backends
++
++    _register_backends()
++
++
++def register_dynamo_device_interface():
++    """
++    Register NPU device interface for Dynamo
++    """
++    _dynamo_register_interface_for_device()
++
++
++def register_dynamo_trace_rules():
++    """
++    # Support stream into Dynamo charts. Enable Dynamo to recognize NPU
++    stream/device/memory/random APIs and related torch_npu._C bindings during graph capture.
++    """
++    from torch_npu.dynamo.trace_rule import _patch_npu_trace_rules
++
++    _patch_npu_trace_rules()
+diff --git a/torch_npu/_init/registry/registry_manager.py b/torch_npu/_init/registry/registry_manager.py
+new file mode 100644
+index 000000000..83593a927
+--- /dev/null
++++ b/torch_npu/_init/registry/registry_manager.py
+@@ -0,0 +1,123 @@
++import torch
++from torch.utils.checkpoint import DefaultDeviceType
++
++import torch_npu
++
++
++class RegistryManager:
++    @staticmethod
++    def run():
++        """
++        Register torch_npu backend and integration capabilities.
++
++        Order matters:
++        1. NPU backend is the base capability.
++        2. Distributed and Dynamo depend on NPU backend / _C children.
++        3. RPC, dtensor and inductor are Python-side framework integrations.
++        4. DefaultDeviceType is set after NPU backend is registered.
++        """
++        if not hasattr(torch_npu, "_C"):
++            raise RuntimeError(
++                "torch_npu._C is not available before torch_npu registry init"
++            )
++
++        RegistryManager.register_npu_backend()
++        RegistryManager.register_distributed()
++        RegistryManager.register_dynamo()
++        RegistryManager.register_rpc()
++        RegistryManager.register_inductor()
++        RegistryManager.register_default_gradient_device_type()
++
++    @staticmethod
++    def register_npu_backend():
++        """
++        Register core NPU backend capability:
++        - privateuse1 backend
++        - torch.npu device module
++        - Tensor / Module / Storage npu methods
++        - CANN package / environment check
++
++        Note:
++        This function must not initialize NPU runtime.
++        NPU runtime initialization is ownde by torch_npu.npu._lazy_init().
++        """
++        from torch_npu._init.registry.backend import register_privateuse1_backend
++        from torch_npu.utils.npu_intercept import _cann_package_check
++
++        register_privateuse1_backend()
++        _cann_package_check()
++
++        if not hasattr(torch, "npu"):
++            raise RuntimeError(
++                "torch.npu is not registered after privateuse1 backend registration"
++            )
++
++    @staticmethod
++    def register_distributed():
++        """
++        Register distributed backend for NPU.
++
++        Dependency:
++        - _C._distributed_c10d must be ready.
++        - distributed runtime should have been initialized by ModuleLoader.
++        """
++        if not hasattr(torch_npu._C, "_distributed_c10d"):
++            raise RuntimeError(
++                "torch_npu._C._distributed_c10d must be ready before distributed backend registration"
++            )
++
++        from torch_npu._init.registry.distributed import (
++            register_distributed_backend_for_npu,
++        )
++
++        # init and register distributed backend
++        register_distributed_backend_for_npu()
++
++    @staticmethod
++    def register_dynamo():
++        """
++        Register Dynamo integration:
++        - Dynamo backend
++        - Dynamo device interface
++        - NPU trace rules for Dynamo
++        """
++        from torch_npu._init.registry.dynamo import (
++            register_dynamo_backends,
++            register_dynamo_device_interface,
++            register_dynamo_trace_rules,
++        )
++
++        register_dynamo_backends()
++        register_dynamo_device_interface()
++
++        # Do not repeat this call for register_dynamo_trace_rules appends rules into
++        # Dynamo's global rules maps.
++        register_dynamo_trace_rules()
++
++    @staticmethod
++    def register_rpc():
++        """
++        Register and init RPC NPU backend.
++        """
++        from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
++
++        _rpc_backend_registry()
++
++    @staticmethod
++    def register_inductor():
++        """
++        Register lightweight NPU device op overrides for Inductor.
++        Do not import toch_npu._inductor here: toch_npu._inductor performs full NPU
++        Inductor backend loading and heavy global patches lazily when torch.compile
++        and Inductor path is actually used.
++        """
++        from torch_npu.utils._inductor import _inductor_register_device_op_overrides
++
++        _inductor_register_device_op_overrides()
++
++    @staticmethod
++    def register_default_gradient_device_type():
++        """
++        Set default device type for gradient checkpointing.
++        """
++        DefaultDeviceType.set_device_type("npu")
+diff --git a/torch_npu/_logging/__init__.py b/torch_npu/_logging/__init__.py
+index e66935692..e69de29bb 100644
+--- a/torch_npu/_logging/__init__.py
++++ b/torch_npu/_logging/__init__.py
+@@ -1,25 +0,0 @@
+-__all__ = []
+-
+-import os
+-import re
+-import logging
+-import torch._logging._internal
+-from torch_npu import _C
+-from ._internal import _logging_patch, _add_logging_module
+-
+-
+-_C._logging_init()
+-_logging_patch()
+-_add_logging_module()
+-
+-
+-def _update_log_state_from_env():
+-    log_setting = os.environ.get("TORCH_NPU_LOGS", None)
+-    if log_setting is not None:
+-        torch._logging._internal.LOG_ENV_VAR = "TORCH_NPU_LOGS"
+-        torch._logging._internal._init_logs()
+-        _C._logging._LogContext.GetInstance().setLogs(torch._logging._internal.log_state.log_qname_to_level)
+-    elif os.environ.get("TORCH_LOGS", None) is not None:
+-        _C._logging._LogContext.GetInstance().setLogs(torch._logging._internal.log_state.log_qname_to_level)
+-
+-_update_log_state_from_env()
+diff --git a/torch_npu/_logging/_internal.py b/torch_npu/_logging/_internal.py
+index 93b0dafbe..5b9c33d01 100644
+--- a/torch_npu/_logging/_internal.py
++++ b/torch_npu/_logging/_internal.py
+@@ -1,5 +1,4 @@
+ import os
+-import logging
+ import torch._logging._internal
+ from torch_npu import _C
+ 
+@@ -45,3 +44,13 @@ def _add_logging_module():
+     torch._logging._internal.register_log("aclgraph", "torch_npu.aclgraph")
+     torch._logging._internal.register_log("npugraph", "torch_npu.npugraph")
+     torch._logging._internal.register_log("cudagraphs", "torch_npu.npugraph")
++
++
++def _update_log_state_from_env():
++    log_setting = os.environ.get("TORCH_NPU_LOGS", None)
++    if log_setting is not None:
++        torch._logging._internal.LOG_ENV_VAR = "TORCH_NPU_LOGS"
++        torch._logging._internal._init_logs()
++        _C._logging._LogContext.GetInstance().setLogs(torch._logging._internal.log_state.log_qname_to_level)
++    elif os.environ.get("TORCH_LOGS", None) is not None:
++        _C._logging._LogContext.GetInstance().setLogs(torch._logging._internal.log_state.log_qname_to_level)
+diff --git a/torch_npu/distributed/__init__.py b/torch_npu/distributed/__init__.py
+index 7eafde97b..e69df5717 100644
+--- a/torch_npu/distributed/__init__.py
++++ b/torch_npu/distributed/__init__.py
+@@ -1,37 +1,26 @@
+-__all__ = [
+-    "is_hccl_available", "reinit_process_group", "reduce_scatter_tensor_uneven", "all_gather_into_tensor_uneven"
+-]
+-
+-from torch.distributed import _make_nccl_premul_sum as _make_hccl_premul_sum
+-
+-import torch_npu
+-from torch_npu.utils._error_code import ErrCode, dist_error
+-
+-
+-def is_available():
+-    """
+-    Returns ``True`` if the distributed package is available. Otherwise,
+-    ``torch.distributed`` does not expose any other APIs. Currently,
+-    ``torch.distributed`` is available on Linux, MacOS and Windows. Set
+-    ``USE_DISTRIBUTED=1`` to enable it when building PyTorch from source.
+-    Currently, the default value is ``USE_DISTRIBUTED=1`` for Linux and Windows,
+-    ``USE_DISTRIBUTED=0`` for MacOS.
+-    """
+-    return hasattr(torch_npu._C, "_c10d_npu_init")
+-
+-
+-if is_available() and not torch_npu._C._c10d_npu_init():
+-    raise RuntimeError("Failed to initialize torch_npu.distributed" + dist_error(ErrCode.INTERNAL))
+-
+-
+-from torch_npu._C._distributed_c10d import (
+-    ParallelStore,
+-    _verify_params_across_processes,
+-    _is_support_hccl_comm_name,
+-)
+-
+-
+-from torch_npu.distributed import rendezvous, tensor
+-from .distributed_c10d import is_hccl_available, reinit_process_group, _reduce_scatter_tensor_uneven as reduce_scatter_tensor_uneven, _all_gather_into_tensor_uneven as all_gather_into_tensor_uneven
+-
+-rendezvous._rendezvous_init()
++__all__ = [
++    "is_hccl_available", "reinit_process_group", "reduce_scatter_tensor_uneven", "all_gather_into_tensor_uneven"
++]
++
++import torch_npu
++from torch.distributed import _make_nccl_premul_sum as _make_hccl_premul_sum
++from torch_npu._C._distributed_c10d import (
++    ParallelStore,
++    _verify_params_across_processes,
++    _is_support_hccl_comm_name,
++)
++from torch_npu.distributed import tensor
++from .distributed_c10d import is_hccl_available, reinit_process_group, _reduce_scatter_tensor_uneven as reduce_scatter_tensor_uneven, _all_gather_into_tensor_uneven as all_gather_into_tensor_uneven
++
++
++
++def is_available():
++    """
++    Returns ``True`` if the distributed package is available. Otherwise,
++    ``torch.distributed`` does not expose any other APIs. Currently,
++    ``torch.distributed`` is available on Linux, MacOS and Windows. Set
++    ``USE_DISTRIBUTED=1`` to enable it when building PyTorch from source.
++    Currently, the default value is ``USE_DISTRIBUTED=1`` for Linux and Windows,
++    ``USE_DISTRIBUTED=0`` for MacOS.
++    """
++    return hasattr(torch_npu._C, "_c10d_npu_init")
+diff --git a/torch_npu/distributed/rpc/backend_registry.py b/torch_npu/distributed/rpc/backend_registry.py
+index d701e1bb4..3f268147c 100644
+--- a/torch_npu/distributed/rpc/backend_registry.py
++++ b/torch_npu/distributed/rpc/backend_registry.py
+@@ -1,5 +1,6 @@
+ __all__ = []
+ 
++from typing import Dict, List, Tuple, cast
+ import torch
+ import torch.distributed as dist
+ import torch.distributed.rpc as rpc
+@@ -7,6 +8,7 @@ from torch._C import _get_privateuse1_backend_name
+ 
+ from torch.distributed.rpc import api
+ from torch.distributed.rpc import constants as rpc_constants
++from torch.distributed.rpc._utils import _group_membership_management, _update_group_membership
+ 
+ import torch_npu._C
+ from torch_npu.utils._error_code import ErrCode, dist_error
+@@ -286,13 +288,16 @@ def _npu_tensorpipe_init_backend_handler(
+ 
+ 
+ def _rpc_backend_registry():
+-    if hasattr(torch_npu._C, "_rpc_npu_init"):
+-        torch_npu._C._rpc_npu_init()
+-        rpc.backend_registry.register_backend(
+-            "NPU_TENSORPIPE",
+-            _npu_tensorpipe_construct_rpc_backend_options_handler,
+-            _npu_tensorpipe_init_backend_handler,
++    if not hasattr(torch_npu._C, "_distributed_rpc"):
++        raise RuntimeError(
++            "torch_npu._C._distributed_rpc must be initialized before RPC backend registration"
+         )
+ 
++    rpc.backend_registry.register_backend(
++        "NPU_TENSORPIPE",
++        _npu_tensorpipe_construct_rpc_backend_options_handler,
++        _npu_tensorpipe_init_backend_handler,
++    )
++
+     import torch.distributed.rpc as _rpc_module
+     _rpc_module.BackendType = rpc.backend_registry.BackendType
+\ No newline at end of file
+diff --git a/torch_npu/dynamo/__init__.py b/torch_npu/dynamo/__init__.py
+index 4a9804a57..708fffd01 100644
+--- a/torch_npu/dynamo/__init__.py
++++ b/torch_npu/dynamo/__init__.py
+@@ -6,17 +6,18 @@ import warnings
+ from torch._dynamo import register_backend as _register_backend
+ from torch._dynamo.backends.registry import _BACKENDS
+ 
++from torch_npu._init.common.warning_utils import _should_print_warning
+ from torch_npu.utils._error_code import ErrCode, pta_error
+-from torch_npu.utils.utils import _should_print_warning
+-from .trace_rule import _patch_npu_trace_rules
+ 
+ _global_npu_backend = {}
+ __all__ = []
+ _global_backend_name = None
++_BACKENDS_REGISTERED = False
+ 
+ NPUGRAPH_EX_BACKEND = "npugraph_ex"
+ 
+ 
++
+ class _ImportError(Exception):
+     def __init__(self, pkg_name):
+         super().__init__(self)
+@@ -161,15 +162,22 @@ def _get_npugraph_ex_backend():
+     return _exec
+ 
+ 
+-_global_backend = _get_default_backend(name="npu")
+-_npugraph_ex_backend = _get_npugraph_ex_backend()
+-
+-
+ def _register_npu_backend(backend, name="npu"):
+     if name in _BACKENDS.keys():
+         del _BACKENDS[name]
+     _register_backend(backend, name)
+ 
+ 
+-_register_npu_backend(_global_backend)
+-_register_npu_backend(_npugraph_ex_backend, NPUGRAPH_EX_BACKEND)
+\ No newline at end of file
++def _register_backends():
++    global _BACKENDS_REGISTERED
++
++    if _BACKENDS_REGISTERED:
++        return
++
++    global_backend = _get_default_backend(name="npu")
++    npugraph_ex_backend = _get_npugraph_ex_backend()
++
++    _register_npu_backend(global_backend)
++    _register_npu_backend(npugraph_ex_backend, NPUGRAPH_EX_BACKEND)
++
++    _BACKENDS_REGISTERED = True
+diff --git a/torch_npu/npu/__init__.py b/torch_npu/npu/__init__.py
+index f9a545b83..c3bf4eefd 100644
+--- a/torch_npu/npu/__init__.py
++++ b/torch_npu/npu/__init__.py
+@@ -142,57 +142,77 @@ __all__ = [
+     "super_kernel_scope_end",
+ ]
+ 
+-from typing import Tuple, Union, List, cast, Optional
+-from multiprocessing.util import register_after_fork as _register_after_fork
+-import traceback
+-import threading
+ import os
+ import re
++import threading
++import traceback
++from multiprocessing.util import register_after_fork as _register_after_fork
++from typing import cast, List, Optional, Tuple, Union
++
+ import torch
+-from torch.storage import _LegacyStorage, _warn_typed_storage_removal
++import torch_npu
+ from torch._utils import classproperty
+-from torch_npu.utils import _should_print_warning
++from torch.storage import _LegacyStorage, _warn_typed_storage_removal
++from torch_npu._init.common.warning_utils import _should_print_warning
++from torch_npu.utils._error_code import ErrCode, prof_error, pta_error
+ 
+-import torch_npu
+-from torch_npu.utils._error_code import ErrCode, pta_error, prof_error
+-from .utils import (obfuscation_initialize, obfuscation_calculate, obfuscation_finalize, 
+-                    synchronize, set_device, current_device, _get_device_index,
+-                    device, device_of, StreamContext, stream, set_stream, current_stream, default_stream, set_sync_debug_mode,
+-                    get_sync_debug_mode, init_dump, current_blas_handle, is_bf16_supported,
+-                    finalize_dump, set_dump, get_npu_overflow_flag, clear_npu_overflow_flag,
+-                    check_uce_in_memory, stress_detect, _get_uce_addr, ipc_collect, set_op_timeout_ms)
++from . import npugraph_ex
++from ._backends import *  # noqa: F403
++from ._npugraph_handlers import NpuGraphOpHandler, register_npu_graph_handler
+ from ._recovery import restart_device, stop_device
+-from .streams import Stream, Event, SyncLaunchStream, ExternalEvent
+-from .mstx import mstx
+-from .npu_config import *  # noqa: F403
+ from .autocast_utils import *  # noqa: F403
+ from .backends import *  # noqa: F403
+-from ._backends import *  # noqa: F403
+-from .deterministic import enable_deterministic_with_backward, disable_deterministic_with_backward # noqa: F403
+-from . import npugraph_ex
+-
++from .deterministic import (  # noqa: F403
++    disable_deterministic_with_backward,
++    enable_deterministic_with_backward,
++)
+ from .graphs import (
+-    NPUGraph,
+     graph,
+     graph_pool_handle,
+-    is_current_stream_capturing,
+-    make_graphed_callables,
+     graph_task_group_begin,
+     graph_task_group_end,
+     graph_task_update_begin,
+     graph_task_update_end,
++    is_current_stream_capturing,
++    make_graphed_callables,
++    NPUGraph,
+     super_kernel_scope_begin,
+     super_kernel_scope_end,
+ )
+-
+-from ._npugraph_handlers import (
+-    NpuGraphOpHandler,
+-    register_npu_graph_handler,
++from .mstx import mstx
++from .npu_config import *  # noqa: F403
++from .streams import Event, ExternalEvent, Stream, SyncLaunchStream
++from .utils import (
++    _get_device_index,
++    _get_uce_addr,
++    check_uce_in_memory,
++    clear_npu_overflow_flag,
++    current_blas_handle,
++    current_device,
++    current_stream,
++    default_stream,
++    device,
++    device_of,
++    finalize_dump,
++    get_npu_overflow_flag,
++    get_sync_debug_mode,
++    init_dump,
++    ipc_collect,
++    is_bf16_supported,
++    obfuscation_calculate,
++    obfuscation_finalize,
++    obfuscation_initialize,
++    set_device,
++    set_dump,
++    set_op_timeout_ms,
++    set_stream,
++    set_sync_debug_mode,
++    stream,
++    StreamContext,
++    stress_detect,
++    synchronize,
+ )
+ 
+-# init profiler
+-if not torch_npu._C._profiler_init():
+-    raise RuntimeError("proflier initialization failed" + prof_error(ErrCode.UNAVAIL))
+ 
+ config = npu_config._npuConfig()
+ 
+@@ -200,7 +220,7 @@ matmul = npu_config._allowHF32Matmul()
+ conv = npu_config._allowHF32Conv()
+ CubeMathType = npu_config._CubeMathType
+ 
+-default_generators: Tuple[torch._C.Generator] = ()  # type: ignore[assignment]
++default_generators: tuple[torch._C.Generator] = ()  # type: ignore[assignment]
+ 
+ _is_internal_in_bad_fork = False
+ _initialized = False
+@@ -250,12 +270,14 @@ def _lazy_init():
+             try:
+                 queued_call()
+             except Exception as e:
+-                msg = (f"NPU call failed lazily at initialization with error: {str(e)}\n\n"
+-                       f"NPU call was originally invoked at:\n\n{orig_traceback}")
++                msg = (
++                    f"NPU call failed lazily at initialization with error: {str(e)}\n\n"
++                    f"NPU call was originally invoked at:\n\n{orig_traceback}"
++                )
+                 raise DeferredNpuCallError(msg + pta_error(ErrCode.INTERNAL)) from e
+ 
+     global _initialized, _original_pid, _queued_calls
+-    if _initialized or hasattr(_tls, 'is_initializing'):
++    if _initialized or hasattr(_tls, "is_initializing"):
+         return
+     with _initialization_lock:
+         # We be double-checked locking, boys!  This is OK because
+@@ -271,7 +293,8 @@ def _lazy_init():
+         if _is_internal_in_bad_fork:
+             raise RuntimeError(
+                 "Cannot re-initialize NPU in forked subprocess. To use NPU with "
+-                "multiprocessing, you must use the 'spawn' start method")
++                "multiprocessing, you must use the 'spawn' start method"
++            )
+ 
+         torch_npu._C._npu_init()
+ 
+@@ -283,7 +306,7 @@ def _lazy_init():
+         try:
+             _queue_call(_queued_calls)
+         finally:
+-            delattr(_tls, 'is_initializing')
++            delattr(_tls, "is_initializing")
+         _initialized = True
+ 
+ 
+@@ -298,7 +321,7 @@ def _after_fork(arg):
+ _register_after_fork(_after_fork, _after_fork)
+ 
+ 
+-def _get_device(device: Union[int, str, torch.device]) -> torch.device:
++def _get_device(device: int | str | torch.device) -> torch.device:
+     r"""Return the torch.device type object from the passed in device.
+ 
+     Args:
+@@ -307,7 +330,7 @@ def _get_device(device: Union[int, str, torch.device]) -> torch.device:
+     if isinstance(device, str):
+         return torch.device(device)
+     elif isinstance(device, int):
+-        return torch.device('npu', device)
++        return torch.device("npu", device)
+     return device
+ 
+ 
+@@ -324,7 +347,9 @@ def _get_generator(device: torch.device) -> torch._C.Generator:
+     return torch.npu.default_generators[idx]
+ 
+ 
+-def _set_rng_state_offset(offset: int, device: Union[int, str, torch.device] = 'npu') -> None:
++def _set_rng_state_offset(
++    offset: int, device: int | str | torch.device = "npu"
++) -> None:
+     r"""Sets the random number generator state offset of the specified NPU.
+ 
+     Args:
+@@ -341,7 +366,7 @@ def _set_rng_state_offset(offset: int, device: Union[int, str, torch.device] = '
+     _lazy_call(cb)
+ 
+ 
+-def _get_rng_state_offset(device: Union[int, str, torch.device] = 'npu') -> int:
++def _get_rng_state_offset(device: int | str | torch.device = "npu") -> int:
+     r"""Returns the random number generator state offset of the specified NPU.
+ 
+     Args:
+@@ -358,18 +383,18 @@ def _get_rng_state_offset(device: Union[int, str, torch.device] = 'npu') -> int:
+ 
+ 
+ def is_available():
+-    if (not hasattr(torch_npu._C, '_npu_setDevice')):
++    if not hasattr(torch_npu._C, "_npu_setDevice"):
+         return False
+     return device_count() > 0
+ 
+ 
+-def _parse_visible_devices() -> Union[List[int], List[str]]:
++def _parse_visible_devices() -> list[int] | list[str]:
+     r"""Parse ASCEND_RT_VISIBLE_DEVICES environment variable."""
+     var = os.getenv("ASCEND_RT_VISIBLE_DEVICES")
+     if var is None:
+         return list(range(64))
+ 
+-    rc: List[int] = []
++    rc: list[int] = []
+ 
+     if not var:
+         return rc
+@@ -400,7 +425,6 @@ def _raw_device_count_ascend_hal() -> int:
+     dev_count = c_int(-1)
+     rc = ascend_hal_h.drvGetDevNum(byref(dev_count))
+ 
+-
+     if rc != 0:
+         warnings.warn("Can't get ascend_hal device count")
+         return -1
+@@ -434,7 +458,7 @@ def _device_count_ascend_hal() -> int:
+     return len(visible_devices)
+ 
+ 
+-_cached_device_count: Optional[int] = None
++_cached_device_count: int | None = None
+ 
+ 
+ def device_count() -> int:
+@@ -469,14 +493,13 @@ def _unsubscribe_report(op_stream):
+ 
+ 
+ def can_device_access_peer(device_id, peer_device_id):
+-    r"""Checks if peer access between two devices is possible.
+-    """
++    r"""Checks if peer access between two devices is possible."""
+     device_id = _get_device_index(device_id, optional=True)
+     peer_device_id = _get_device_index(peer_device_id, optional=True)
+     if device_id < 0 or device_id >= device_count():
+-        raise AssertionError("Invalid devide id" + pta_error(ErrCode.VALUE))
++        raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
+     if peer_device_id < 0 or peer_device_id >= device_count():
+-        raise AssertionError("Invalid peer devide id" + pta_error(ErrCode.VALUE))
++        raise AssertionError("Invalid peer device id" + pta_error(ErrCode.VALUE))
+     return torch_npu._C._npu_canDeviceAccessPeer(device_id, peer_device_id)
+ 
+ 
+@@ -513,7 +536,7 @@ _cached_device_capability_env = None
+ def get_device_capability(device=None):
+     r"""Query the minor and major data of device.
+ 
+-    This function can be configured via the TORCH_NPU_DEVICE_CAPABILITY environment variable. 
++    This function can be configured via the TORCH_NPU_DEVICE_CAPABILITY environment variable.
+     The format should be "major.minor", e.g., "9.0" or "8.0".
+ 
+     .. note::
+@@ -523,13 +546,13 @@ def get_device_capability(device=None):
+         device (torch.device or int, optional): The device parameter has no practical meaning.
+ 
+     Returns:
+-        tuple(int, int): the device capability of the device. Returns the tuple(major, minor) configured via 
++        tuple(int, int): the device capability of the device. Returns the tuple(major, minor) configured via
+         TORCH_NPU_DEVICE_CAPABILITY, or None if TORCH_NPU_DEVICE_CAPABILITY not configured.
+ 
+     Example:
+         >>> print(torch_npu.npu.get_device_capability())
+         None
+-        >>> os.environ['TORCH_NPU_DEVICE_CAPABILITY'] = '8.0'
++        >>> os.environ["TORCH_NPU_DEVICE_CAPABILITY"] = "8.0"
+         >>> print(torch_npu.npu.get_device_capability())
+         (8, 0)
+         >>> print(torch_npu.npu.get_device_capability(0))
+@@ -540,15 +563,20 @@ def get_device_capability(device=None):
+     capability_env = os.getenv("TORCH_NPU_DEVICE_CAPABILITY")
+     warning_str = "The return value of get_device_capability is only for compatibility with PyTorch and does not represent the actual capability of the NPU device."
+     if not capability_env:
+-        warnings.warn(f"You can set the device capability via the environment variable TORCH_NPU_DEVICE_CAPABILITY. {warning_str}")
++        warnings.warn(
++            f"You can set the device capability via the environment variable TORCH_NPU_DEVICE_CAPABILITY. {warning_str}"
++        )
+         return None
+ 
+     # Fast path: reuse cached result if the environment variable has not changed
+-    if _cached_device_capability_env == capability_env and _cached_device_capability is not None:
++    if (
++        _cached_device_capability_env == capability_env
++        and _cached_device_capability is not None
++    ):
+         return _cached_device_capability
+ 
+     # Validate the format of the environment variable, expected format is 'major.minor' where major and minor are non-negative integers (e.g., '8.0')
+-    pattern = r'^(\d+)\.(\d+)$'
++    pattern = r"^(\d+)\.(\d+)$"
+     match = re.match(pattern, capability_env)
+     if not match:
+         warnings.warn(
+@@ -567,8 +595,7 @@ def get_device_capability(device=None):
+ 
+ 
+ def utilization(device=None):
+-    r"""Query the comprehensive utilization rate of device
+-    """
++    r"""Query the comprehensive utilization rate of device"""
+     device_id = _get_device_index(device, optional=True)
+     if device_id < 0 or device_id >= device_count():
+         raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
+@@ -581,8 +608,8 @@ def _aclnn_reselect_static_kernel():
+     torch_npu._C._aclnn_reselect_static_kernel()
+ 
+ 
+-from .random import *  # noqa: F403
+ from .memory import *  # noqa: F403
++from .random import *  # noqa: F403
+ 
+ 
+ @staticmethod
+@@ -599,18 +626,24 @@ def _comm_switch_nic(ranks, useBackup):
+ 
+ 
+ def set_deterministic_level(level):
+-    warnings.warn("After using 'torch_npu.npu.set_deterministic_level', "
+-                  "please do not use 'torch.use_deterministic_algorithms' anymore, "
+-                  "as it may cause unknown errors.")
++    warnings.warn(
++        "After using 'torch_npu.npu.set_deterministic_level', "
++        "please do not use 'torch.use_deterministic_algorithms' anymore, "
++        "as it may cause unknown errors."
++    )
+     if level == 0 and torch.are_deterministic_algorithms_enabled():
+-        warnings.warn("The current configuration value of 'torch_npu.npu.set_deterministic_level' "
+-                      "conflicts with 'torch.use_deterministic_algorithms'. "
+-                      "'torch.use_deterministic_algorithms' has been configured to 'False'")
++        warnings.warn(
++            "The current configuration value of 'torch_npu.npu.set_deterministic_level' "
++            "conflicts with 'torch.use_deterministic_algorithms'. "
++            "'torch.use_deterministic_algorithms' has been configured to 'False'"
++        )
+         torch.use_deterministic_algorithms(False)
+     elif level >= 1 and not torch.are_deterministic_algorithms_enabled():
+-        warnings.warn("The current configuration value of 'torch_npu.npu.set_deterministic_level' "
+-                      "conflicts with 'torch.use_deterministic_algorithms'. "
+-                      "'torch.use_deterministic_algorithms' has been configured to 'True'")
++        warnings.warn(
++            "The current configuration value of 'torch_npu.npu.set_deterministic_level' "
++            "conflicts with 'torch.use_deterministic_algorithms'. "
++            "'torch.use_deterministic_algorithms' has been configured to 'True'"
++        )
+         torch.use_deterministic_algorithms(True)
+     torch_npu._C._npu_set_deterministic_level(level)
+ 
+@@ -622,7 +655,7 @@ def _get_deterministic_level():
+         torch_npu.npu.set_deterministic_level(level)
+         return level
+     if level >= 1 and not torch.are_deterministic_algorithms_enabled():
+-        level = 0     
++        level = 0
+         torch_npu.npu.set_deterministic_level(level)
+         return level
+     return level
+@@ -653,15 +686,23 @@ class _NPULegacyStorage(_LegacyStorage):
+     @classmethod
+     def from_buffer(cls, *args, **kwargs):
+         _warn_typed_storage_removal()
+-        raise RuntimeError('from_buffer: Not available for NPU storage' + pta_error(ErrCode.UNAVAIL))
++        raise RuntimeError(
++            "from_buffer: Not available for NPU storage" + pta_error(ErrCode.UNAVAIL)
++        )
+ 
+     @classmethod
+     def _new_with_weak_ptr(cls, *args, **kwargs):
+-        raise RuntimeError('_new_with_weak_ptr: Not available for NPU storage' + pta_error(ErrCode.UNAVAIL))
++        raise RuntimeError(
++            "_new_with_weak_ptr: Not available for NPU storage"
++            + pta_error(ErrCode.UNAVAIL)
++        )
+ 
+     @classmethod
+     def _new_shared_filename(cls, manager, obj, size, *, device=None, dtype=None):
+-        raise RuntimeError('_new_shared_filename: Not available for NPU storage' + pta_error(ErrCode.UNAVAIL))
++        raise RuntimeError(
++            "_new_shared_filename: Not available for NPU storage"
++            + pta_error(ErrCode.UNAVAIL)
++        )
+ 
+ 
+ class ByteStorage(_NPULegacyStorage):
+diff --git a/torch_npu/npu/utils.py b/torch_npu/npu/utils.py
+index 8f603a8fa..d7be3d155 100644
+--- a/torch_npu/npu/utils.py
++++ b/torch_npu/npu/utils.py
+@@ -1,37 +1,46 @@
+ import os
+-from typing import Any, Optional
+ import warnings
+-import contextlib
+-from enum import Enum
++from typing import Any, Optional
+ 
+ import torch
+-from torch._utils import _get_device_index as _torch_get_device_index
+-
+ import torch_npu
+ import torch_npu._C
+-from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
+-from torch_npu.npu._backends import get_soc_version
+-
+-
+-__all__ = ["obfuscation_initialize", "obfuscation_finalize", "obfuscation_calculate",
+-           "synchronize", "set_device", "current_device", "device", "device_of", "StreamContext",
+-           "stream", "set_stream", "current_stream", "default_stream", "set_sync_debug_mode", "get_sync_debug_mode",
+-           "init_dump", "set_dump", "finalize_dump", "is_support_inf_nan", "is_bf16_supported",
+-           "get_npu_overflow_flag", "npu_check_overflow", "clear_npu_overflow_flag", "current_blas_handle",
+-           "check_uce_in_memory", "stress_detect", "get_cann_version", "ipc_collect", "set_op_timeout_ms"]
+-
+-
+-def obfuscation_initialize(hidden_size, tp_rank, cmd, *, data_type=None, model_obf_seed_id=0, data_obf_seed_id=0, thread_num=4, obf_coefficient=1.0):
+-    return torch_npu.obfuscation_initialize(hidden_size, tp_rank, cmd, data_type=data_type, model_obf_seed_id=model_obf_seed_id, 
+-                                            data_obf_seed_id=data_obf_seed_id, thread_num=thread_num, obf_coefficient=obf_coefficient)
+-
+-
+-def obfuscation_finalize(fd_to_close):
+-    return torch_npu.obfuscation_finalize(fd_to_close)
+-
+-
+-def obfuscation_calculate(fd, x, param, *, obf_coefficient=1.0):
+-    return torch_npu.obfuscation_calculate(fd, x, param, obf_coefficient=obf_coefficient)
++from torch._utils import _get_device_index as _torch_get_device_index
++from torch_npu.npu._backends import get_soc_version  # note: F401
++from torch_npu.utils._error_code import ErrCode, pta_error
++
++
++__all__ = [
++    "obfuscation_initialize",
++    "obfuscation_finalize",
++    "obfuscation_calculate",
++    "synchronize",
++    "set_device",
++    "current_device",
++    "device",
++    "device_of",
++    "StreamContext",
++    "stream",
++    "set_stream",
++    "current_stream",
++    "default_stream",
++    "set_sync_debug_mode",
++    "get_sync_debug_mode",
++    "init_dump",
++    "set_dump",
++    "finalize_dump",
++    "is_support_inf_nan",
++    "is_bf16_supported",
++    "get_npu_overflow_flag",
++    "npu_check_overflow",
++    "clear_npu_overflow_flag",
++    "current_blas_handle",
++    "check_uce_in_memory",
++    "stress_detect",
++    "get_cann_version",
++    "ipc_collect",
++    "set_op_timeout_ms",
++]
+ 
+ 
+ def get_cann_version(module="CANN"):
+@@ -42,9 +51,43 @@ def get_cann_version(module="CANN"):
+     Returns: current version.
+ 
+     """
++    import torch_npu._C
+     return torch_npu._C._get_cann_version(module)
+ 
+ 
++def obfuscation_initialize(
++    hidden_size,
++    tp_rank,
++    cmd,
++    *,
++    data_type=None,
++    model_obf_seed_id=0,
++    data_obf_seed_id=0,
++    thread_num=4,
++    obf_coefficient=1.0,
++):
++    return torch_npu.obfuscation_initialize(
++        hidden_size,
++        tp_rank,
++        cmd,
++        data_type=data_type,
++        model_obf_seed_id=model_obf_seed_id,
++        data_obf_seed_id=data_obf_seed_id,
++        thread_num=thread_num,
++        obf_coefficient=obf_coefficient,
++    )
++
++
++def obfuscation_finalize(fd_to_close):
++    return torch_npu.obfuscation_finalize(fd_to_close)
++
++
++def obfuscation_calculate(fd, x, param, *, obf_coefficient=1.0):
++    return torch_npu.obfuscation_calculate(
++        fd, x, param, obf_coefficient=obf_coefficient
++    )
++
++
+ def _is_gte_cann_version(version, module="CANN"):
+     r"""
+     compare current cann_version and version.
+@@ -96,7 +139,7 @@ def current_device():
+     return torch_npu._C._npu_getDevice()
+ 
+ 
+-class device(object):
++class device:
+     r"""Context-manager that changes the selected device.
+ 
+     Arguments:
+@@ -126,8 +169,9 @@ class device(object):
+         return False
+ 
+ 
+-def _get_device_index(device: Any, optional: bool = False,
+-                      allow_cpu: bool = False) -> int:
++def _get_device_index(
++    device: Any, optional: bool = False, allow_cpu: bool = False
++) -> int:
+     r"""Gets the device index from :attr:`device`, which can be a torch.device
+     object, a Python integer, or ``None``.
+ 
+@@ -148,10 +192,15 @@ def _get_device_index(device: Any, optional: bool = False,
+         device = torch.device(device)
+     if isinstance(device, torch.device):
+         if allow_cpu:
+-            if device.type not in ['npu', 'cpu']:
+-                raise ValueError('Expected a npu or cpu device, but got: {}'.format(device) + pta_error(ErrCode.VALUE))
+-        elif device.type != 'npu':
+-            raise ValueError('Expected a npu device, but got: {}'.format(device) + pta_error(ErrCode.VALUE))
++            if device.type not in ["npu", "cpu"]:
++                raise ValueError(
++                    f"Expected a npu or cpu device, but got: {device}"
++                    + pta_error(ErrCode.VALUE)
++                )
++        elif device.type != "npu":
++            raise ValueError(
++                f"Expected a npu device, but got: {device}" + pta_error(ErrCode.VALUE)
++            )
+     if not torch.jit.is_scripting():
+         if isinstance(device, torch.npu.device):
+             return device.idx
+@@ -184,6 +233,7 @@ class StreamContext:
+             ``None``.
+     .. note:: Streams are per-device.
+     """
++
+     cur_stream: Optional["torch_npu.npu.Stream"]
+ 
+     def __init__(self, stream_ctx: Optional["torch_npu.npu.Stream"]):
+@@ -252,9 +302,11 @@ def set_stream(stream):
+     """
+     if stream is None:
+         return
+-    torch_npu._C._npu_setStream(stream_id=stream.stream_id,
+-                                device_index=stream.device_index,
+-                                device_type=stream.device_type)
++    torch_npu._C._npu_setStream(
++        stream_id=stream.stream_id,
++        device_index=stream.device_index,
++        device_type=stream.device_type,
++    )
+ 
+ 
+ def current_stream(device=None):
+@@ -268,8 +320,11 @@ def current_stream(device=None):
+     """
+     torch_npu.npu._lazy_init()
+     streamdata = torch_npu._C._npu_getCurrentStream(
+-        _get_device_index(device, optional=True))
+-    return torch_npu.npu.Stream(stream_id=streamdata[0], device_index=streamdata[1], device_type=streamdata[2])
++        _get_device_index(device, optional=True)
++    )
++    return torch_npu.npu.Stream(
++        stream_id=streamdata[0], device_index=streamdata[1], device_type=streamdata[2]
++    )
+ 
+ 
+ def default_stream(device=None):
+@@ -283,8 +338,11 @@ def default_stream(device=None):
+     """
+     torch_npu.npu._lazy_init()
+     streamdata = torch_npu._C._npu_getDefaultStream(
+-        _get_device_index(device, optional=True))
+-    return torch_npu.npu.Stream(stream_id=streamdata[0], device_index=streamdata[1], device_type=streamdata[2])
++        _get_device_index(device, optional=True)
++    )
++    return torch_npu.npu.Stream(
++        stream_id=streamdata[0], device_index=streamdata[1], device_type=streamdata[2]
++    )
+ 
+ 
+ def set_sync_debug_mode(debug_mode):
+@@ -307,7 +365,8 @@ def set_sync_debug_mode(debug_mode):
+             debug_mode = 2
+         else:
+             raise RuntimeError(
+-                "invalid value of debug_mode, expected one of `default`, `warn`, `error`" + pta_error(ErrCode.PARAM)
++                "invalid value of debug_mode, expected one of `default`, `warn`, `error`"
++                + pta_error(ErrCode.PARAM)
+             )
+ 
+     torch_npu._C._npu_set_sync_debug_mode(debug_mode)
+@@ -323,16 +382,17 @@ def _dummy_type(name):
+     def init_err(self):
+         class_name = self.__class__.__name__
+         raise RuntimeError(
+-            "Tried to instantiate dummy base class {}".format(class_name) + pta_error(ErrCode.UNAVAIL)
++            f"Tried to instantiate dummy base class {class_name}"
++            + pta_error(ErrCode.UNAVAIL)
+         )
+ 
+     return type(name, (object,), {"__init__": init_err})
+ 
+ 
+-if not hasattr(torch_npu._C, '_NPUStreamBase'):
++if not hasattr(torch_npu._C, "_NPUStreamBase"):
+     # Define dummy base classes
+-    torch_npu._C.__dict__['_NPUStreamBase'] = _dummy_type('NPUStreamBase')
+-    torch_npu._C.__dict__['_NPUEventBase'] = _dummy_type('NPUEventBase')
++    torch_npu._C.__dict__["_NPUStreamBase"] = _dummy_type("NPUStreamBase")
++    torch_npu._C.__dict__["_NPUEventBase"] = _dummy_type("NPUEventBase")
+ 
+ 
+ def init_dump():
+@@ -363,8 +423,10 @@ def is_bf16_supported():
+ 
+ def get_npu_overflow_flag():
+     if is_support_inf_nan():
+-        raise RuntimeError("Unsupported api when soc_version >= Ascend910B1, please use npu_check_overflow" +
+-                           pta_error(ErrCode.NOT_SUPPORT))
++        raise RuntimeError(
++            "Unsupported api when soc_version >= Ascend910B1, please use npu_check_overflow"
++            + pta_error(ErrCode.NOT_SUPPORT)
++        )
+     float_status = torch.zeros(8).npu()
+     result = torch_npu.npu_get_float_status(float_status)
+     if result.cpu()[0] != 0:
+@@ -382,7 +444,7 @@ def npu_check_overflow(grad):
+         else:
+             raise RuntimeError("Unsupported type." + pta_error(ErrCode.TYPE))
+ 
+-        if cpu_sum == float('inf') or cpu_sum == -float('inf') or cpu_sum != cpu_sum:
++        if cpu_sum == float("inf") or cpu_sum == -float("inf") or cpu_sum != cpu_sum:
+             return True
+         else:
+             return False
+@@ -395,7 +457,9 @@ def npu_check_overflow(grad):
+ 
+ def clear_npu_overflow_flag():
+     if is_support_inf_nan():
+-        warnings.warn("When soc_version >= Ascend910B1, clear_npu_overflow_flag is useless, please remove it.")
++        warnings.warn(
++            "When soc_version >= Ascend910B1, clear_npu_overflow_flag is useless, please remove it."
++        )
+         return
+     float_status = torch.zeros(8).npu()
+     torch_npu.npu_clear_float_status(float_status)
+@@ -404,23 +468,29 @@ def clear_npu_overflow_flag():
+ hccl_detect_group = None
+ 
+ 
+-def stress_detect(detect_type='aic'):
+-    if detect_type not in ['aic', 'hccs']:
+-        warnings.warn("Detecct_type should be `aic` or `hccs`. For details, aic as `Online aicore detect`, hccs as `Online p2p detect`.")
++def stress_detect(detect_type="aic"):
++    if detect_type not in ["aic", "hccs"]:
++        warnings.warn(
++            "Detecct_type should be `aic` or `hccs`. For details, aic as `Online aicore detect`, hccs as `Online p2p detect`."
++        )
+         return 1
+     torch_npu.npu._lazy_init()
+-    mode = 0 if detect_type == 'aic' else 1
++    mode = 0 if detect_type == "aic" else 1
+     comm = 0
+     if mode == 1:
+         if not torch.distributed.is_initialized():
+-            warnings.warn("The torch.distributed should to be initialized for p2p detection.")
++            warnings.warn(
++                "The torch.distributed should to be initialized for p2p detection."
++            )
+             return 1
+         global hccl_detect_group
+-        rank = int(os.getenv('RANK', -1))
+-        local_world_size = int(os.getenv('LOCAL_WORLD_SIZE', -1))
+-        world_size = int(os.getenv('WORLD_SIZE', -1))
++        rank = int(os.getenv("RANK", -1))
++        local_world_size = int(os.getenv("LOCAL_WORLD_SIZE", -1))
++        world_size = int(os.getenv("WORLD_SIZE", -1))
+         if rank == -1 or local_world_size == -1 or world_size == -1:
+-            warnings.warn("Environment variable 'RANK', 'LOCAL_WORLD_SIZE' or 'WORLD_SIZE' is not set.")
++            warnings.warn(
++                "Environment variable 'RANK', 'LOCAL_WORLD_SIZE' or 'WORLD_SIZE' is not set."
++            )
+             return 1
+         num_workers = world_size // local_world_size
+         worker_index = rank // local_world_size
+@@ -435,8 +505,10 @@ def stress_detect(detect_type='aic'):
+                 else:
+                     other_group = torch.distributed.new_group(ranks=rank_list)
+         try:
+-            comm = hccl_detect_group._get_backend(torch.device('npu')).get_hccl_comm(local_rank)
+-        except Exception as err:
++            comm = hccl_detect_group._get_backend(torch.device("npu")).get_hccl_comm(
++                local_rank
++            )
++        except Exception:
+             warnings.warn("Create local hccl group for p2p detection failed.")
+             return 1
+     return torch_npu._C._npu_stress_detect(mode, comm)
+@@ -481,15 +553,23 @@ def _erase_stream(tensor, stream):
+     """
+ 
+     if not isinstance(tensor, torch.Tensor):
+-        raise TypeError(f"tensor should be torch.Tensor, could not be {type(tensor)}" + pta_error(ErrCode.TYPE))
++        raise TypeError(
++            f"tensor should be torch.Tensor, could not be {type(tensor)}"
++            + pta_error(ErrCode.TYPE)
++        )
+     if not isinstance(stream, torch_npu.npu.Stream):
+-        raise TypeError(f"stream should be torch_npu.npu.Stream, could not be {type(stream)}" + pta_error(ErrCode.TYPE))
+-    torch_npu._C._npu_eraseStream(tensor=tensor,
+-                                stream_id=stream.stream_id,
+-                                device_index=stream.device_index,
+-                                device_type=stream.device_type)
++        raise TypeError(
++            f"stream should be torch_npu.npu.Stream, could not be {type(stream)}"
++            + pta_error(ErrCode.TYPE)
++        )
++    torch_npu._C._npu_eraseStream(
++        tensor=tensor,
++        stream_id=stream.stream_id,
++        device_index=stream.device_index,
++        device_type=stream.device_type,
++    )
+ 
+ 
+ def set_op_timeout_ms(timeout):
+     torch_npu.npu._lazy_init()
+-    torch_npu._C._npu_set_op_timeout_ms(timeout)
+\ No newline at end of file
++    torch_npu._C._npu_set_op_timeout_ms(timeout)
+diff --git a/torch_npu/profiler/__init__.py b/torch_npu/profiler/__init__.py
+index 58ca46e27..6c18539a7 100644
+--- a/torch_npu/profiler/__init__.py
++++ b/torch_npu/profiler/__init__.py
+@@ -1,3 +1,4 @@
++import torch_npu._C as _C
+ from torch_npu._C._profiler import ProfilerActivity
+ 
+ from .profiler import (
+@@ -10,10 +11,8 @@ from .scheduler import ProfilerAction
+ from .experimental_config import _ExperimentalConfig, supported_profiler_level, supported_ai_core_metrics, \
+     supported_export_type, ProfilerLevel, AiCMetrics, ExportType, HostSystem
+ from ._non_intrusive_profile import _NonIntrusiveProfile
++from torch_npu.utils._error_code import ErrCode, prof_error
+ 
+ __all__ = ["profile", "ProfilerActivity", "supported_activities", "tensorboard_trace_handler", "schedule",
+            "ProfilerAction", "_ExperimentalConfig", "supported_profiler_level", "supported_ai_core_metrics",
+            "supported_export_type", "ProfilerLevel", "AiCMetrics", "ExportType", "HostSystem"]
+-
+-
+-_NonIntrusiveProfile.init()
+diff --git a/torch_npu/profiler/analysis/prof_common_func/_constant.py b/torch_npu/profiler/analysis/prof_common_func/_constant.py
+index d7a2876f2..52aabea6e 100644
+--- a/torch_npu/profiler/analysis/prof_common_func/_constant.py
++++ b/torch_npu/profiler/analysis/prof_common_func/_constant.py
+@@ -1,15 +1,14 @@
+ import os
+ import time
+-from typing import Union
+-from enum import Enum
+ 
++from torch_npu._init.common.warning_utils import _should_print_warning
+ from torch_npu.utils._error_code import ErrCode, prof_error
+-from torch_npu.utils import _should_print_warning
++
+ 
+ __all__ = []
+ 
+ 
+-class Constant(object):
++class Constant:
+     INVALID_VALUE = -1
+     NULL_VALUE = 0
+     DEFAULT_PROCESS_NUMBER = os.cpu_count() // 2
+@@ -75,7 +74,10 @@ class Constant(object):
+     EXPORT_STACK = "export_stack"
+     EXPORT_MEMORY_TIMELINE = "export_memory_timeline"
+ 
+-    ACL_OP_EXE_NAME = ("AscendCL@aclopCompileAndExecute".lower(), "AscendCL@aclopCompileAndExecuteV2".lower())
++    ACL_OP_EXE_NAME = (
++        "AscendCL@aclopCompileAndExecute".lower(),
++        "AscendCL@aclopCompileAndExecuteV2".lower(),
++    )
+     AI_CORE = "AI_CORE"
+ 
+     # memory
+@@ -86,8 +88,8 @@ class Constant(object):
+     WORKSPACE = "WORKSPACE"
+     B_TO_KB = 1024.0
+     KB_TO_MB = 1024.0
+-    B_TO_MB = 1024.0 ** 2
+-    B_TO_GB = 1024.0 ** 3
++    B_TO_MB = 1024.0**2
++    B_TO_GB = 1024.0**3
+     CANN_OP_MEM_LEN = 10
+     PTA_OP_MEM_LEN = 14
+     CANN_MEM_RECORD_LEN = 4
+@@ -107,15 +109,15 @@ class Constant(object):
+     CPU_ACTIVITIES = "ProfilerActivity.CPU"
+     NPU_ACTIVITIES = "ProfilerActivity.NPU"
+     EXPERIMENTAL_CONFIG = "experimental_config"
+-    PROFILER_LEVEL = '_profiler_level'
+-    AI_CORE_METRICS = '_aic_metrics'
+-    L2_CACHE = '_l2_cache'
+-    MSPROF_TX = '_msprof_tx'
++    PROFILER_LEVEL = "_profiler_level"
++    AI_CORE_METRICS = "_aic_metrics"
++    L2_CACHE = "_l2_cache"
++    MSPROF_TX = "_msprof_tx"
+     OP_ATTR = "_op_attr"
+-    DATA_SIMPLIFICATION = '_data_simplification'
+-    SYS_IO = '_sys_io'
+-    SYS_INTERCONNECTION = '_sys_interconnection'
+-    EXPORT_TYPE = '_export_type'
++    DATA_SIMPLIFICATION = "_data_simplification"
++    SYS_IO = "_sys_io"
++    SYS_INTERCONNECTION = "_sys_interconnection"
++    EXPORT_TYPE = "_export_type"
+     LEVEL0 = "Level0"
+     LEVEL1 = "Level1"
+     LEVEL2 = "Level2"
+@@ -278,7 +280,7 @@ def convert_ns2us_str(ns, tail="") -> str:
+     return result + tail
+ 
+ 
+-def convert_us2ns(us: Union[str, float, int], tail="\t") -> int:
++def convert_us2ns(us: str | float | int, tail="\t") -> int:
+     # convert us to ns
+     us = str(us)
+     # remove \t
+@@ -298,7 +300,7 @@ def contact_2num(high_num: int, low_num: int) -> int:
+     return high_num << MOVE_BIT | low_num
+ 
+ 
+-class DbConstant():
++class DbConstant:
+     # db invalid value
+     DB_INVALID_VALUE = 4294967295
+     DB_INVALID_CONNECTION_ID = -1
+@@ -335,7 +337,7 @@ class DbConstant():
+     TABLE_OPERATOR_MEMORY = "OP_MEMORY"
+     TABLE_NPU_OP_MEM = "NPU_OP_MEM"
+     TABLE_META_DATA = "META_DATA"
+-    
++
+     # rank device map table name
+     TABLE_RANK_DEVICE_MAP = "RANK_DEVICE_MAP"
+     # host info
+@@ -358,38 +360,38 @@ class DbConstant():
+     START_CONNECTION_ID_FWK_API = 5 << 28
+ 
+ 
+-class TableColumnsManager():
++class TableColumnsManager:
+     TableColumns = {
+-        DbConstant.TABLE_CANN_API : [
++        DbConstant.TABLE_CANN_API: [
+             ("startNs", Constant.SQL_INTEGER_TYPE),
+             ("endNs", Constant.SQL_INTEGER_TYPE),
+             ("type", Constant.SQL_INTEGER_TYPE),
+             ("globalTid", Constant.SQL_INTEGER_TYPE),
+             ("connectionId", Constant.SQL_INTEGER_TYPE),
+-            ("name", Constant.SQL_INTEGER_TYPE)
++            ("name", Constant.SQL_INTEGER_TYPE),
+         ],
+-        DbConstant.TABLE_STRING_IDS : [
++        DbConstant.TABLE_STRING_IDS: [
+             ("id", Constant.SQL_INTEGER_TYPE),
+-            ("value", Constant.SQL_TEXT_TYPE)
++            ("value", Constant.SQL_TEXT_TYPE),
+         ],
+-        DbConstant.TABLE_CONNECTION_IDS : [
++        DbConstant.TABLE_CONNECTION_IDS: [
+             ("id", Constant.SQL_INTEGER_TYPE),
+-            ("connectionId", Constant.SQL_INTEGER_TYPE)
++            ("connectionId", Constant.SQL_INTEGER_TYPE),
+         ],
+-        DbConstant.TABLE_PYTORCH_CALLCHAINS : [
++        DbConstant.TABLE_PYTORCH_CALLCHAINS: [
+             ("id", Constant.SQL_INTEGER_TYPE),
+             ("stack", Constant.SQL_INTEGER_TYPE),
+-            ("stackDepth", Constant.SQL_INTEGER_TYPE)
++            ("stackDepth", Constant.SQL_INTEGER_TYPE),
+         ],
+-        DbConstant.TABLE_RANK_DEVICE_MAP : [
++        DbConstant.TABLE_RANK_DEVICE_MAP: [
+             ("rankId", Constant.SQL_INTEGER_TYPE),
+-            ("deviceId", Constant.SQL_INTEGER_TYPE)
++            ("deviceId", Constant.SQL_INTEGER_TYPE),
+         ],
+-        DbConstant.TABLE_ENUM_API_TYPE : [
++        DbConstant.TABLE_ENUM_API_TYPE: [
+             ("id", Constant.SQL_INTEGER_TYPE),
+-            ("name", Constant.SQL_TEXT_TYPE)
++            ("name", Constant.SQL_TEXT_TYPE),
+         ],
+-        DbConstant.TABLE_PYTORCH_API : [
++        DbConstant.TABLE_PYTORCH_API: [
+             ("startNs", Constant.SQL_TEXT_TYPE),
+             ("endNs", Constant.SQL_TEXT_TYPE),
+             ("globalTid", Constant.SQL_INTEGER_TYPE),
+@@ -400,18 +402,18 @@ class TableColumnsManager():
+             ("inputDtypes", Constant.SQL_INTEGER_TYPE),
+             ("inputShapes", Constant.SQL_INTEGER_TYPE),
+             ("callchainId", Constant.SQL_INTEGER_TYPE),
+-            ("type", Constant.SQL_INTEGER_TYPE)
++            ("type", Constant.SQL_INTEGER_TYPE),
+         ],
+-        DbConstant.TABLE_MEMORY_RECORD : [
++        DbConstant.TABLE_MEMORY_RECORD: [
+             ("component", Constant.SQL_INTEGER_TYPE),
+             ("timestamp", Constant.SQL_INTEGER_TYPE),
+             ("totalAllocated", Constant.SQL_INTEGER_TYPE),
+             ("totalReserved", Constant.SQL_INTEGER_TYPE),
+             ("totalActive", Constant.SQL_INTEGER_TYPE),
+             ("streamPtr", Constant.SQL_INTEGER_TYPE),
+-            ("deviceId", Constant.SQL_INTEGER_TYPE)
++            ("deviceId", Constant.SQL_INTEGER_TYPE),
+         ],
+-        DbConstant.TABLE_OPERATOR_MEMORY : [
++        DbConstant.TABLE_OPERATOR_MEMORY: [
+             ("name", Constant.SQL_INTEGER_TYPE),
+             ("size", Constant.SQL_INTEGER_TYPE),
+             ("allocationTime", Constant.SQL_INTEGER_TYPE),
+@@ -428,7 +430,7 @@ class TableColumnsManager():
+             ("streamPtr", Constant.SQL_INTEGER_TYPE),
+             ("deviceId", Constant.SQL_INTEGER_TYPE),
+         ],
+-        DbConstant.TABLE_ANALYZER_BANDWIDTH : [
++        DbConstant.TABLE_ANALYZER_BANDWIDTH: [
+             ("hccl_op_name", Constant.SQL_TEXT_TYPE),
+             ("group_name", Constant.SQL_TEXT_TYPE),
+             ("transport_type", Constant.SQL_TEXT_TYPE),
+@@ -440,9 +442,9 @@ class TableColumnsManager():
+             ("count", Constant.SQL_NUMERIC_TYPE),
+             ("total_duration", Constant.SQL_NUMERIC_TYPE),
+             ("step", Constant.SQL_TEXT_TYPE),
+-            ("type", Constant.SQL_TEXT_TYPE)
++            ("type", Constant.SQL_TEXT_TYPE),
+         ],
+-        DbConstant.TABLE_ANALYZER_MATRIX : [
++        DbConstant.TABLE_ANALYZER_MATRIX: [
+             ("hccl_op_name", Constant.SQL_TEXT_TYPE),
+             ("group_name", Constant.SQL_TEXT_TYPE),
+             ("src_rank", Constant.SQL_TEXT_TYPE),
+@@ -453,9 +455,9 @@ class TableColumnsManager():
+             ("bandwidth", Constant.SQL_NUMERIC_TYPE),
+             ("step", Constant.SQL_TEXT_TYPE),
+             ("type", Constant.SQL_TEXT_TYPE),
+-            ("op_name", Constant.SQL_TEXT_TYPE)
++            ("op_name", Constant.SQL_TEXT_TYPE),
+         ],
+-        DbConstant.TABLE_ANALYZER_TIME : [
++        DbConstant.TABLE_ANALYZER_TIME: [
+             ("hccl_op_name", Constant.SQL_TEXT_TYPE),
+             ("group_name", Constant.SQL_TEXT_TYPE),
+             ("start_timestamp", Constant.SQL_NUMERIC_TYPE),
+@@ -465,9 +467,9 @@ class TableColumnsManager():
+             ("synchronization_time", Constant.SQL_NUMERIC_TYPE),
+             ("idle_time", Constant.SQL_NUMERIC_TYPE),
+             ("step", Constant.SQL_TEXT_TYPE),
+-            ("type", Constant.SQL_TEXT_TYPE)
++            ("type", Constant.SQL_TEXT_TYPE),
+         ],
+-        DbConstant.TABLE_STEP_TRACE_TIME : [
++        DbConstant.TABLE_STEP_TRACE_TIME: [
+             ("deviceId", Constant.SQL_INTEGER_TYPE),
+             ("step", Constant.SQL_TEXT_TYPE),
+             ("computing", Constant.SQL_NUMERIC_TYPE),
+@@ -477,27 +479,30 @@ class TableColumnsManager():
+             ("free", Constant.SQL_NUMERIC_TYPE),
+             ("stage", Constant.SQL_NUMERIC_TYPE),
+             ("bubble", Constant.SQL_NUMERIC_TYPE),
+-            ("communication_not_overlapped_and_exclude_receive", Constant.SQL_NUMERIC_TYPE),
+-            ("preparing", Constant.SQL_NUMERIC_TYPE)
++            (
++                "communication_not_overlapped_and_exclude_receive",
++                Constant.SQL_NUMERIC_TYPE,
++            ),
++            ("preparing", Constant.SQL_NUMERIC_TYPE),
+         ],
+-        DbConstant.TABLE_HOST_INFO : [
+-            ('hostUid', Constant.SQL_TEXT_TYPE),
+-            ('hostName', Constant.SQL_TEXT_TYPE)
++        DbConstant.TABLE_HOST_INFO: [
++            ("hostUid", Constant.SQL_TEXT_TYPE),
++            ("hostName", Constant.SQL_TEXT_TYPE),
+         ],
+-        DbConstant.TABLE_META_DATA : [
+-            ('name', Constant.SQL_TEXT_TYPE),
+-            ('value', Constant.SQL_TEXT_TYPE)
++        DbConstant.TABLE_META_DATA: [
++            ("name", Constant.SQL_TEXT_TYPE),
++            ("value", Constant.SQL_TEXT_TYPE),
+         ],
+-        DbConstant.TABLE_STEP_TIME : [
++        DbConstant.TABLE_STEP_TIME: [
+             ("id", Constant.SQL_INTEGER_TYPE),
+             ("startNs", Constant.SQL_INTEGER_TYPE),
+-            ("endNs", Constant.SQL_INTEGER_TYPE)
++            ("endNs", Constant.SQL_INTEGER_TYPE),
+         ],
+-        DbConstant.TABLE_GC_RECORD : [
++        DbConstant.TABLE_GC_RECORD: [
+             ("startNs", Constant.SQL_INTEGER_TYPE),
+             ("endNs", Constant.SQL_INTEGER_TYPE),
+-            ("globalTid", Constant.SQL_INTEGER_TYPE)
+-        ]
++            ("globalTid", Constant.SQL_INTEGER_TYPE),
++        ],
+     }
+ 
+ 
+diff --git a/torch_npu/utils/__init__.py b/torch_npu/utils/__init__.py
+index 049f7dd8a..ca5df420e 100644
+--- a/torch_npu/utils/__init__.py
++++ b/torch_npu/utils/__init__.py
+@@ -1,30 +1,10 @@
+-__all__ = ["npu_combine_tensors", "get_part_combined_tensor", "is_combined_tensor_valid", "FlopsCounter",
+-           "set_thread_affinity", "reset_thread_affinity", "save_async", "get_cann_version"]
+-
+-from torch_npu import _C
+-from torch_npu.npu.utils import get_cann_version
+-from ._module import _apply_module_patch
+-from .tensor_methods import _add_tensor_methods
+-from .storage import _add_storage_methods
+-from .combine_tensors import npu_combine_tensors, get_part_combined_tensor, is_combined_tensor_valid
+-from .serialization import _add_serialization_methods, save_async
+-from .npu_intercept import _cann_package_check, _add_intercept_methods
+-from .collect_env import _add_collect_env_methods
+-from ._dynamo import add_dynamo_methods
+-from ._inductor import _inductor_register_device_op_overrides
+-from ._optim import add_optim_method
+-from .asd_detector import set_asd_loss_scale, register_asd_hook
+-from .utils import _print_error_log, _print_warn_log, _print_info_log, _apply_npu_show_warning, _should_print_warning
+-from ._step import add_perf_dump_patch
+-from .flops_count import _FlopsCounter as FlopsCounter
+-from .affinity import _set_thread_affinity as set_thread_affinity
+-from .affinity import _reset_thread_affinity as reset_thread_affinity
+-from ._graph_tree import _apply_npugraph_tree_methods
+-from .dlpack import _apply_dlpack_patch
+-from ._npu_meta_registration import npu_patch_meta
+-from torch_npu.utils._error_code import ErrCode, pta_error
+-
+-
+-# init flopcount
+-if not _C._flops_count_init():
+-    raise RuntimeError("flopcount initialization failed" + pta_error(ErrCode.UNAVAIL))
++__all__ = ["npu_combine_tensors", "get_part_combined_tensor", "is_combined_tensor_valid", "FlopsCounter",
++           "set_thread_affinity", "reset_thread_affinity", "save_async", "get_cann_version"]
++
++from torch_npu.npu.utils import get_cann_version
++from .combine_tensors import npu_combine_tensors, get_part_combined_tensor, is_combined_tensor_valid
++from .serialization import save_async
++from .flops_count import _FlopsCounter as FlopsCounter
++from .affinity import _set_thread_affinity as set_thread_affinity
++from .affinity import _reset_thread_affinity as reset_thread_affinity
++from .asd_detector import set_asd_loss_scale, register_asd_hook
+\ No newline at end of file
+diff --git a/torch_npu/utils/_afd_ops.py b/torch_npu/utils/_afd_ops.py
+index 86f7f7ed0..dda1ee9ef 100644
+--- a/torch_npu/utils/_afd_ops.py
++++ b/torch_npu/utils/_afd_ops.py
+@@ -1,8 +1,15 @@
+ import torch
+-import torch_npu
+ 
++__all__ = ["initialize_afd_bindings"]
+ 
+-torch_npu._afd.attention_worker_scheduler_ = torch.ops.npu.attention_worker_scheduler_
+-torch_npu._afd.attention_worker_scheduler = torch.ops.npu.attention_worker_scheduler
+-torch_npu._afd.ffn_worker_scheduler_ = torch.ops.npu.ffn_worker_scheduler_
+-torch_npu._afd.ffn_worker_scheduler = torch.ops.npu.ffn_worker_scheduler
+\ No newline at end of file
++_OP_NAMES = [
++    "attention_worker_scheduler_",
++    "attention_worker_scheduler",
++    "ffn_worker_scheduler_",
++    "ffn_worker_scheduler"]
++
++
++def initialize_afd_bindings():
++    import torch_npu._afd as npu_afd
++    for name in _OP_NAMES:
++        setattr(npu_afd, name, getattr(torch.ops.npu, name))
+diff --git a/torch_npu/utils/_dynamo_device.py b/torch_npu/utils/_dynamo_device.py
+index f1e53f4c2..fff7aa271 100644
+--- a/torch_npu/utils/_dynamo_device.py
++++ b/torch_npu/utils/_dynamo_device.py
+@@ -82,9 +82,3 @@ class NpuInterface(DeviceInterface):
+     @staticmethod
+     def is_bf16_supported(including_emulation: bool = False):
+         return True
+-
+-
+-def _dynamo_register_interface_for_device():
+-    register_interface_for_device("npu", NpuInterface)
+-    for i in range(32):
+-        register_interface_for_device(f"npu:{i}", NpuInterface)
+diff --git a/torch_npu/utils/hif8_tensor.py b/torch_npu/utils/hif8_tensor.py
+index ab410156f..e8781b54d 100644
+--- a/torch_npu/utils/hif8_tensor.py
++++ b/torch_npu/utils/hif8_tensor.py
+@@ -16,9 +16,6 @@ import torch_npu
+ from torch_npu.utils._error_code import ErrCode, pta_error
+ 
+ 
+-# init transformer engine
+-torch_npu._C._cd_init()
+-
+ tex = torch_npu._C._cd
+ aten = torch.ops.aten
+ 
+diff --git a/torch_npu/utils/serialization.py b/torch_npu/utils/serialization.py
+index af467ebb8..6b9ae486f 100644
+--- a/torch_npu/utils/serialization.py
++++ b/torch_npu/utils/serialization.py
+@@ -4,7 +4,7 @@ import sys
+ import pickle
+ import re
+ import threading
+-from typing import Any, Optional, Union
++from typing import Any, Optional, Union, Dict
+ from typing_extensions import TypeGuard
+ 
+ import torch
+@@ -16,7 +16,7 @@ from torch.serialization import _default_to_weights_only, UNSAFE_MESSAGE, _open_
+ 
+ import torch_npu
+ from torch_npu.utils._error_code import ErrCode, pta_error
+-from .utils import _should_print_warning
++from torch_npu._init.common.warning_utils import _should_print_warning
+ 
+ __all__ = ["load", "save", "save_async"]
+ 
+diff --git a/torch_npu/utils/utils.py b/torch_npu/utils/utils.py
+index 30e940000..48903219a 100644
+--- a/torch_npu/utils/utils.py
++++ b/torch_npu/utils/utils.py
+@@ -3,6 +3,7 @@ import sys
+ import time
+ import warnings
+ from warnings import _showwarnmsg_impl
++from torch_npu._init.common.warning_utils import _should_print_warning
+ 
+ __all__ = []
+ 
+@@ -31,16 +32,6 @@ def _print_error_log(error_msg: str):
+     _print_log(_LogLevel.ERROR, error_msg)
+ 
+ 
+-def _should_print_warning():
+-    disabled_warning = os.environ.get("TORCH_NPU_DISABLED_WARNING", "0")
+-    if disabled_warning == "1":
+-        return False
+-    rank = os.environ.get("RANK", None)
+-    if rank is None or rank == "0":
+-        return True
+-    return False
+-
+-
+ def _apply_npu_show_warning():
+     def npu_show_warning(message, category, filename, lineno, file=None, line=None):
+         npu_path = os.path.dirname(os.path.dirname(__file__))
+-- 
+2.48.1.windows.1
+
