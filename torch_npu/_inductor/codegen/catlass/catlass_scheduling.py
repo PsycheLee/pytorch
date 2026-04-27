@@ -191,7 +191,7 @@ class CATLASSScheduling(BaseScheduling):
                 call_args, kernel_name, arg_signatures, kernel
             )
             with debug_printer_manager:
-                kernel.call_kernel(kernel_name, ctb)
+                kernel.call_kernel(kernel_name, template_node, ctb)
 
             V.graph.removed_buffers |= kernel.removed_buffers
             self.free_buffers_in_scheduler()

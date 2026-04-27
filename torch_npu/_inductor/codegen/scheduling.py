@@ -63,7 +63,7 @@ class NPUTritonScheduling(TritonScheduling):
         return [self.kernel_type(*kernel_args, **kernel_kwargs)]
 
     # transform indexing before call codegen_node_schedule_with_kernel
-    def codegen_node_schedule(self, kernel_features: SIMDKernelFeatures, nodes):
+    def codegen_node_schedule(self, kernel_features: SIMDKernelFeatures, nodes, origin_node):
         node_schedule = kernel_features.node_schedule
         tiling = self.select_tiling(
             node_schedule, kernel_features.numel, kernel_features.reduction_numel
@@ -116,7 +116,7 @@ class NPUTritonScheduling(TritonScheduling):
                 node.mark_run()
 
         self.codegen_comment(node_schedule)
-        final_kernel.call_kernel(final_kernel.kernel_name)
+        final_kernel.call_kernel(name=final_kernel.kernel_name, origin_node=origin_node)
 
         if npu_config.dump_fx_graph and traced_graph is not None:
             new_compile_kwargs = create_compile_kwargs(final_kernel, fx_call_args, fx_args)
@@ -202,7 +202,7 @@ class NPUTritonScheduling(TritonScheduling):
             kernel_name, src_code = self.define_kernel(src_code, node_schedule, kernel, traced_graph_hash)
 
         self.codegen_comment(node_schedule)
-        kernel.call_kernel(kernel_name, template_node.node)
+        kernel.call_kernel(kernel_name, template_node, template_node.node)
 
         V.graph.removed_buffers |= kernel.removed_buffers
         V.graph.inplaced_to_remove |= kernel.inplaced_to_remove
@@ -403,7 +403,7 @@ class NPUTritonScheduling(TritonScheduling):
         schedule_log.debug("Schedule:\n %s", node_schedule)
 
         return self.codegen_node_schedule(
-            NPUKernelFeatures(node_schedule, numel, rnumel), nodes
+            NPUKernelFeatures(node_schedule, numel, rnumel), nodes, node
         )
 
     def can_fuse(self, node1, node2):
