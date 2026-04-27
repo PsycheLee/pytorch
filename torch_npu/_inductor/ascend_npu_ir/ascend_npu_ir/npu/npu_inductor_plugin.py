@@ -459,5 +459,6 @@ def patch_transfer_to_npu():
 
         transfer_to_npu._device_wrapper = new_device_wrapper
         transfer_to_npu._init()
-    except:
+    # [wtd#11] 使用except Exception替代裸except，避免捕获KeyboardInterrupt等系统异常
+    except Exception:
         pass
