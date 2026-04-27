@@ -1,48 +1,73 @@
 # Owner(s): ["module: cuda"]
 
-from itertools import product, chain
 import collections
 import contextlib
-import ctypes
-from copy import deepcopy
 import gc
+import json
 import os
 import pickle
+import random
+import subprocess
 import sys
 import tempfile
 import threading
 import unittest
 import warnings
-import subprocess
-import random
+from copy import deepcopy
+from itertools import chain, product
 from random import randint
-import json
 
-import torchvision
 import torch
 import torch.cuda
-from torch.cuda._memory_viz import profile_plot, _profile_to_snapshot
-from torch.cuda._memory_viz import trace_plot
-from torch.cuda._memory_viz import segment_plot
-
+import torchvision
 from torch import inf, nan
+from torch.cuda._memory_viz import (
+    _profile_to_snapshot,
+    profile_plot,
+    segment_plot,
+    trace_plot,
+)
+from torch.testing._internal.autocast_test_lists import AutocastTestLists
+from torch.testing._internal.common_utils import (
+    freeze_rng_state,
+    gcIfJetson,
+    get_cycles_per_ms,
+    instantiate_parametrized_tests,
+    IS_JETSON,
+    IS_LINUX,
+    IS_WINDOWS,
+    load_tests,
+    NO_MULTIPROCESSING_SPAWN,
+    NoTest,
+    parametrize,
+    run_tests,
+    skipCUDAMemoryLeakCheckIf,
+    skipCUDANonDefaultStreamIf,
+    skipIfRocm,
+    slowTest,
+    subtest,
+    TEST_NUMPY,
+    TEST_PRIVATEUSE1,
+    TEST_WITH_ROCM,
+    TestCase,
+)
 from torch.utils.checkpoint import checkpoint_sequential
+from torch.utils.viz._cycles import observe_tensor_cycles
+
 import torch_npu
 import torch_npu.testing
-from torch.testing._internal.common_utils import TestCase, freeze_rng_state, run_tests, \
-    NO_MULTIPROCESSING_SPAWN, skipIfRocm, load_tests, IS_WINDOWS, \
-    slowTest, skipCUDANonDefaultStreamIf, skipCUDAMemoryLeakCheckIf, TEST_CUDA, TEST_PRIVATEUSE1, TEST_WITH_ROCM, TEST_NUMPY, \
-    get_cycles_per_ms, parametrize, instantiate_parametrized_tests, subtest, IS_JETSON, gcIfJetson, NoTest, IS_LINUX
-from torch.testing._internal.autocast_test_lists import AutocastTestLists
-from torch.utils.viz._cycles import observe_tensor_cycles
-from torch_npu.testing.common_utils import _create_scaling_case, _create_scaling_models_optimizers
+from torch_npu.testing.common_utils import (
+    _create_scaling_case,
+    _create_scaling_models_optimizers,
+)
+
 
 # load_tests from common_utils is used to automatically filter tests for
 # sharding on sandcastle. This line silences flake warnings
 load_tests = load_tests
 
 if not TEST_PRIVATEUSE1:
-    print('NPU not available, skipping tests', file=sys.stderr)
+    print("NPU not available, skipping tests", file=sys.stderr)
     TestCase = NoTest  # noqa: F811
 
 try:
@@ -76,14 +101,16 @@ class TestNpu(TestCase):
 
     def setUp(self):
         super().setUp()
-        self.autocast_lists = AutocastTestLists(torch.device('npu:0'))
+        self.autocast_lists = AutocastTestLists(torch.device("npu:0"))
 
     def tearDown(self):
         del self.autocast_lists
         super().tearDown()
 
     def test_pinned_memory_with_cudaregister(self):
-        torch_npu.npu.memory._set_allocator_settings("pinned_use_npu_host_register:True,pinned_num_register_threads:8")
+        torch_npu.npu.memory._set_allocator_settings(
+            "pinned_use_npu_host_register:True,pinned_num_register_threads:8"
+        )
         t = torch.ones(20)
         self.assertFalse(t.is_pinned())
         try:
@@ -91,14 +118,16 @@ class TestNpu(TestCase):
             self.assertTrue(pinned_t.is_pinned())
             pinned_t = torch.ones(1 << 24).pin_memory()
             self.assertTrue(pinned_t.is_pinned())
-        except RuntimeError as e:
+        except RuntimeError:
             # Some NPUs don't support same address space on host and device side
             pass
 
     def test_pinned_memory_with_cudaregister_multithread(self):
         num_threads = 4
-        threads = [threading.Thread(target=self.test_pinned_memory_with_cudaregister)
-                   for t in range(num_threads)]
+        threads = [
+            threading.Thread(target=self.test_pinned_memory_with_cudaregister)
+            for t in range(num_threads)
+        ]
         for thread in threads:
             thread.start()
         for thread in threads:
@@ -134,8 +163,9 @@ class TestNpu(TestCase):
         # Assert this call doesn't raise.
         torch_npu.npu.check_error(0)
 
-        with self.assertRaisesRegex(torch_npu.npu.NpuError,
-                                    "out of memory|hipErrorOutOfMemory"):
+        with self.assertRaisesRegex(
+            torch_npu.npu.NpuError, "out of memory|hipErrorOutOfMemory"
+        ):
             torch_npu.npu.check_error(2)
 
     def test_npu_get_device_name(self):
@@ -161,32 +191,42 @@ class TestNpu(TestCase):
         self.assertEqual(current_device_capability, device_capability_no_argument)
 
     def test_out_of_memory(self):
-        tensor = torch.zeros(1024, device='npu')
+        tensor = torch.zeros(1024, device="npu")
 
-        oom_regex = "would exceed allowed memory" if TEST_NPUMALLOCASYNC else \
-                    "Tried to allocate 800000000.00 GiB"
+        oom_regex = (
+            "would exceed allowed memory"
+            if TEST_NPUMALLOCASYNC
+            else "Tried to allocate 800000000.00 GiB"
+        )
         with self.assertRaisesRegex(RuntimeError, oom_regex):
-            torch.empty(1024 * 1024 * 1024 * 800000000, dtype=torch.int8, device='npu')
+            torch.empty(1024 * 1024 * 1024 * 800000000, dtype=torch.int8, device="npu")
 
-        with self.assertRaisesRegex(RuntimeError, "Tried to allocate more than 1EB memory"):
-            torch.empty(1024 * 1024 * 1024 * 8000000000, dtype=torch.int8, device='npu')
+        with self.assertRaisesRegex(
+            RuntimeError, "Tried to allocate more than 1EB memory"
+        ):
+            torch.empty(1024 * 1024 * 1024 * 8000000000, dtype=torch.int8, device="npu")
 
         # ensure out of memory error doesn't disturb subsequent kernel
         tensor.fill_(1)
         self.assertTrue((tensor == 1).all())
 
-    @unittest.skipIf(TEST_NPUMALLOCASYNC or IS_JETSON, "Segmentation fault (core dumped)")
+    @unittest.skipIf(
+        TEST_NPUMALLOCASYNC or IS_JETSON, "Segmentation fault (core dumped)"
+    )
     def test_out_of_memory_retry(self):
         torch_npu.npu.empty_cache()
         total_memory = torch_npu.npu.get_device_properties(0).total_memory
-        oom_regex = "would exceed allowed memory" if TEST_NPUMALLOCASYNC else \
-                    "Tried to allocate"
+        oom_regex = (
+            "would exceed allowed memory"
+            if TEST_NPUMALLOCASYNC
+            else "Tried to allocate"
+        )
         size = int(total_memory * 0.5)
-        a = torch.empty(size, dtype=torch.int8, device='npu')
+        a = torch.empty(size, dtype=torch.int8, device="npu")
         with self.assertRaisesRegex(RuntimeError, oom_regex):
-            b = torch.empty(size, dtype=torch.int8, device='npu')
+            b = torch.empty(size, dtype=torch.int8, device="npu")
         del a
-        b = torch.empty(size, dtype=torch.int8, device='npu')
+        b = torch.empty(size, dtype=torch.int8, device="npu")
         del b
         # We used a lot of memory here, clean up so we don't affect other tests too much
         torch_npu.npu.empty_cache()
@@ -205,7 +245,9 @@ class TestNpu(TestCase):
         # test a few random cases
         for val in torch.rand(3):
             torch_npu.npu.set_per_process_memory_fraction(float(val))
-            self.assertEqual(torch_npu.npu.get_per_process_memory_fraction(), float(val))
+            self.assertEqual(
+                torch_npu.npu.get_per_process_memory_fraction(), float(val)
+            )
 
         # restore the initial memory fraction
         torch_npu.npu.set_per_process_memory_fraction(init_fraction)
@@ -219,23 +261,24 @@ class TestNpu(TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid fraction value"):
             torch_npu.npu.set_per_process_memory_fraction(2.0)
 
-        tensor = torch.zeros(1024, device='npu')
+        tensor = torch.zeros(1024, device="npu")
         torch_npu.npu.empty_cache()
         total_memory = torch_npu.npu.get_device_properties(0).total_memory
         torch_npu.npu.set_per_process_memory_fraction(0.5, 0)
 
         # test 0.499 allocation is ok.
         application = int(total_memory * 0.499) - torch_npu.npu.max_memory_reserved()
-        tmp_tensor = torch.empty(application, dtype=torch.int8, device='npu')
+        tmp_tensor = torch.empty(application, dtype=torch.int8, device="npu")
         del tmp_tensor
         torch_npu.npu.empty_cache()
 
         application = int(total_memory * 0.5)
         # it will get OOM when try to allocate more than half memory.
-        oom_regex = "would exceed allowed memory" if TEST_NPUMALLOCASYNC else \
-                    "out of memory"
+        oom_regex = (
+            "would exceed allowed memory" if TEST_NPUMALLOCASYNC else "out of memory"
+        )
         with self.assertRaisesRegex(RuntimeError, oom_regex):
-            torch.empty(application, dtype=torch.int8, device='npu')
+            torch.empty(application, dtype=torch.int8, device="npu")
 
         # ensure out of memory error doesn't disturb subsequent kernel
         tensor.fill_(1)
@@ -284,9 +327,11 @@ class TestNpu(TestCase):
 
         for dst, try_non_blocking in product(("npu", "cpu"), (True, False)):
             # Creates source on the opposite device from destination.
-            src = torch.randn(1000000,
-                              device="npu" if dst == "cpu" else "cpu",
-                              pin_memory=True if dst == "npu" else False)
+            src = torch.randn(
+                1000000,
+                device="npu" if dst == "cpu" else "cpu",
+                pin_memory=True if dst == "npu" else False,
+            )
             _test_to_non_blocking(src, try_non_blocking, dst)
 
     def test_to_cpu_blocking_by_default(self):
@@ -345,9 +390,11 @@ class TestNpu(TestCase):
         q_copy[1].fill_(10)
         self.assertEqual(q_copy[3], torch_npu.npu.IntStorage(10).fill_(10))
 
-    @unittest.skipIf(TEST_NPUMALLOCASYNC or TEST_WITH_ROCM, "temporarily disabled for async")
+    @unittest.skipIf(
+        TEST_NPUMALLOCASYNC or TEST_WITH_ROCM, "temporarily disabled for async"
+    )
     def test_cublas_workspace_explicit_allocation(self):
-        a = torch.randn(7, 7, device='npu', requires_grad=False)
+        a = torch.randn(7, 7, device="npu", requires_grad=False)
         default_workspace_size = 4096 * 2 * 1024 + 16 * 8 * 1024  # :4096:2:16:8
         # different size (32 MiB) expected on Hopper GPU
         if torch_npu.npu.get_device_capability() == (9, 0):
@@ -355,29 +402,30 @@ class TestNpu(TestCase):
 
         def check_workspace_size(inp):
             torch._C._cuda_clearCublasWorkspaces()
-            start = torch.torch.npu.memory_stats()['active_bytes.all.allocated']
+            start = torch.torch.npu.memory_stats()["active_bytes.all.allocated"]
             with torch.no_grad():
                 torch.matmul(inp, inp)
-            finish = torch.torch.npu.memory_stats()['active_bytes.all.allocated']
+            finish = torch.torch.npu.memory_stats()["active_bytes.all.allocated"]
             return finish - start
 
         # check default
-        os.environ['CUBLAS_WORKSPACE_CONFIG'] = ''
+        os.environ["CUBLAS_WORKSPACE_CONFIG"] = ""
         self.assertTrue(abs(check_workspace_size(a) - default_workspace_size) < 524288)
 
         # check default with bad user config
-        os.environ['CUBLAS_WORKSPACE_CONFIG'] = '-1'
+        os.environ["CUBLAS_WORKSPACE_CONFIG"] = "-1"
         self.assertTrue(abs(check_workspace_size(a) - default_workspace_size) < 524288)
 
         # check valid config
-        os.environ['CUBLAS_WORKSPACE_CONFIG'] = ':128:8:64:16:32:32'
+        os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":128:8:64:16:32:32"
         self.assertTrue(abs(check_workspace_size(a) - (3072 * 1024)) < 524288)
 
         torch._C._cuda_clearCublasWorkspaces()
 
     def test_cublas_allow_tf32_get_set(self):
-        skip_tf32_cublas = 'TORCH_ALLOW_TF32_CUBLAS_OVERRIDE' in os.environ and\
-            int(os.environ['TORCH_ALLOW_TF32_CUBLAS_OVERRIDE'])
+        skip_tf32_cublas = "TORCH_ALLOW_TF32_CUBLAS_OVERRIDE" in os.environ and int(
+            os.environ["TORCH_ALLOW_TF32_CUBLAS_OVERRIDE"]
+        )
         if skip_tf32_cublas:
             self.assertTrue(torch.backends.npu.matmul.allow_tf32)
             return
@@ -390,42 +438,55 @@ class TestNpu(TestCase):
 
     def test_float32_matmul_precision_get_set(self):
         orig = torch.get_float32_matmul_precision()
-        skip_tf32_cublas = 'TORCH_ALLOW_TF32_CUBLAS_OVERRIDE' in os.environ and\
-            int(os.environ['TORCH_ALLOW_TF32_CUBLAS_OVERRIDE'])
+        skip_tf32_cublas = "TORCH_ALLOW_TF32_CUBLAS_OVERRIDE" in os.environ and int(
+            os.environ["TORCH_ALLOW_TF32_CUBLAS_OVERRIDE"]
+        )
         # this is really just checking that the environment variable is respected during testing
-        # and not overwritten by another function that doesn't revert it to the intitial value
+        # and not overwritten by another function that doesn't revert it to the initial value
         if not skip_tf32_cublas:
             self.assertFalse(torch.backends.npu.matmul.allow_tf32)
-            self.assertEqual(torch.get_float32_matmul_precision(), 'highest')
+            self.assertEqual(torch.get_float32_matmul_precision(), "highest")
         else:
             self.assertTrue(torch.backends.npu.matmul.allow_tf32)
-        for p in ('medium', 'high'):
+        for p in ("medium", "high"):
             torch.set_float32_matmul_precision(p)
             self.assertEqual(torch.get_float32_matmul_precision(), p)
             self.assertTrue(torch.backends.npu.matmul.allow_tf32)
-        torch.set_float32_matmul_precision('highest')
-        self.assertEqual(torch.get_float32_matmul_precision(), 'highest')
+        torch.set_float32_matmul_precision("highest")
+        self.assertEqual(torch.get_float32_matmul_precision(), "highest")
         self.assertFalse(torch.backends.npu.matmul.allow_tf32)
         torch.set_float32_matmul_precision(orig)
 
     def test_cublas_allow_fp16_reduced_precision_reduction_get_set(self):
         orig = torch.backends.npu.matmul.allow_fp16_reduced_precision_reduction
-        self.assertEqual(torch._C._get_cublas_allow_fp16_reduced_precision_reduction(), orig)
+        self.assertEqual(
+            torch._C._get_cublas_allow_fp16_reduced_precision_reduction(), orig
+        )
         torch.backends.npu.matmul.allow_fp16_reduced_precision_reduction = not orig
-        self.assertEqual(torch._C._get_cublas_allow_fp16_reduced_precision_reduction(), not orig)
+        self.assertEqual(
+            torch._C._get_cublas_allow_fp16_reduced_precision_reduction(), not orig
+        )
         torch.backends.npu.matmul.allow_fp16_reduced_precision_reduction = orig
 
     def test_cublas_allow_bf16_reduced_precision_reduction_get_set(self):
         orig = torch.backends.npu.matmul.allow_bf16_reduced_precision_reduction
-        self.assertEqual(torch._C._get_cublas_allow_bf16_reduced_precision_reduction(), orig)
+        self.assertEqual(
+            torch._C._get_cublas_allow_bf16_reduced_precision_reduction(), orig
+        )
         torch.backends.npu.matmul.allow_bf16_reduced_precision_reduction = not orig
-        self.assertEqual(torch._C._get_cublas_allow_bf16_reduced_precision_reduction(), not orig)
+        self.assertEqual(
+            torch._C._get_cublas_allow_bf16_reduced_precision_reduction(), not orig
+        )
         torch.backends.npu.matmul.allow_bf16_reduced_precision_reduction = orig
 
     def test_cudnn_allow_tf32_get_set(self):
-        with torch.backends.cudnn.flags(enabled=None, benchmark=None, deterministic=None, allow_tf32=False):
+        with torch.backends.cudnn.flags(
+            enabled=None, benchmark=None, deterministic=None, allow_tf32=False
+        ):
             self.assertFalse(torch.backends.cudnn.allow_tf32)
-        with torch.backends.cudnn.flags(enabled=None, benchmark=None, deterministic=None, allow_tf32=True):
+        with torch.backends.cudnn.flags(
+            enabled=None, benchmark=None, deterministic=None, allow_tf32=True
+        ):
             self.assertTrue(torch.backends.cudnn.allow_tf32)
 
     def test_type_conversions(self):
@@ -445,7 +506,7 @@ class TestNpu(TestCase):
 
     @unittest.skip("was disabled due to not enough memory, but actually it always fail")
     def test_arithmetic_large_tensor(self):
-        x = torch.empty(2**30, device='npu')
+        x = torch.empty(2**30, device="npu")
 
         x.fill_(1)
         self.assertEqual(x.sum(), 2**30)
@@ -466,9 +527,11 @@ class TestNpu(TestCase):
         self.assertEqual(x.sum(), 2**29)
 
     def test_gather_bool(self):
-        t = torch.tensor([[False, True], [True, True]], device='npu')
-        self.assertEqual(torch.gather(t, 1, torch.tensor([[0, 0], [1, 0]], device='npu')),
-                         torch.tensor([[False, False], [True, True]], device='npu'))
+        t = torch.tensor([[False, True], [True, True]], device="npu")
+        self.assertEqual(
+            torch.gather(t, 1, torch.tensor([[0, 0], [1, 0]], device="npu")),
+            torch.tensor([[False, False], [True, True]], device="npu"),
+        )
 
     def test_torch_manual_seed_seeds_cuda_devices(self):
         with freeze_rng_state():
@@ -499,20 +562,24 @@ class TestNpu(TestCase):
         fname = "tempfile.pt"
         try:
             with self.assertRaisesRegex(RuntimeError, "Invalid device string"):
-                torch.save([torch.nn.Parameter(torch.randn(10, 10))], fname,
-                           _use_new_zipfile_serialization=True)
-                torch.load(fname, 'npu0', weights_only=False)
+                torch.save(
+                    [torch.nn.Parameter(torch.randn(10, 10))],
+                    fname,
+                    _use_new_zipfile_serialization=True,
+                )
+                torch.load(fname, "npu0", weights_only=False)
         finally:
             if os.path.exists(fname):
                 os.remove(fname)
 
     def test_get_device_index(self):
         from torch_npu.npu.utils import _get_device_index
+
         with self.assertRaisesRegex(RuntimeError, "Invalid device string"):
-            _get_device_index('npu0', optional=True)
+            _get_device_index("npu0", optional=True)
 
         with self.assertRaisesRegex(ValueError, "Expected a npu device"):
-            cpu_device = torch.device('cpu')
+            cpu_device = torch.device("cpu")
             _get_device_index(cpu_device, optional=True)
 
     def test_serialization_array_with_empty(self):
@@ -538,7 +605,7 @@ class TestNpu(TestCase):
             self.assertEqual(torch_npu.npu.current_stream(), user_stream)
         self.assertTrue(user_stream.query())
         tensor1 = torch.ByteTensor(5).pin_memory()
-        tensor2 = tensor1.npu(non_blocking=True) + 1
+        _ = tensor1.npu(non_blocking=True) + 1
         default_stream.synchronize()
         self.assertTrue(default_stream.query())
 
@@ -548,11 +615,13 @@ class TestNpu(TestCase):
         self.assertNotEqual(default_stream, sync_stream)
         self.assertNotEqual(sync_stream.npu_stream, 0)
         with torch_npu.npu.stream(sync_stream):
-            self.assertEqual(torch_npu.npu.current_stream().npu_stream, sync_stream.npu_stream)
+            self.assertEqual(
+                torch_npu.npu.current_stream().npu_stream, sync_stream.npu_stream
+            )
         self.assertTrue(sync_stream.query())
         with torch_npu.npu.stream(sync_stream):
             tensor1 = torch.ByteTensor(5).pin_memory()
-            tensor2 = tensor1.npu(non_blocking=True) + 1
+            _ = tensor1.npu(non_blocking=True) + 1
             sync_stream.synchronize()
             self.assertTrue(sync_stream.query())
 
@@ -596,10 +665,12 @@ class TestNpu(TestCase):
             result.copy_(tmp)
 
         perform_copy()
-        with ttorch_npu.npu.stream(stream):
+        with torch_npu.npu.stream(stream):
             tmp2 = torch_npu.npu.FloatTensor(t.size())
             tmp2.zero_()
-            self.assertNotEqual(tmp2.data_ptr(), ptr[0], msg='allocation re-used to soon')
+            self.assertNotEqual(
+                tmp2.data_ptr(), ptr[0], msg="allocation reused too soon"
+            )
 
         self.assertEqual(result.tolist(), [1, 2, 3, 4])
 
@@ -609,7 +680,7 @@ class TestNpu(TestCase):
             torch_npu.npu.current_stream().synchronize()
             with torch_npu.npu.stream(stream):
                 tmp3 = torch_npu.npu.FloatTensor(t.size())
-                self.assertEqual(tmp3.data_ptr(), ptr[0], msg='allocation not re-used')
+                self.assertEqual(tmp3.data_ptr(), ptr[0], msg="allocation not reused")
 
     def test_record_stream_on_shifted_view(self):
         # See issue #27366
@@ -623,7 +694,7 @@ class TestNpu(TestCase):
 
         # Record another stream on a shifted view tensor.
         view = base[5:]
-        assert view.storage_offset() > 0
+        self.assertGreater(view.storage_offset(), 0)
 
         stream_record = torch_npu.npu.Stream()
         with torch_npu.npu.stream(stream_record):
@@ -651,20 +722,20 @@ class TestNpu(TestCase):
     def test_caching_pinned_memory(self):
         cycles_per_ms = get_cycles_per_ms()
 
-        # check that allocations are re-used after deletion
+        # check that allocations are reused after deletion
         t = torch.FloatTensor([1]).pin_memory()
         ptr = t.data_ptr()
         del t
         t = torch.FloatTensor([1]).pin_memory()
-        self.assertEqual(t.data_ptr(), ptr, msg='allocation not reused')
+        self.assertEqual(t.data_ptr(), ptr, msg="allocation not reused")
 
-        # check that the allocation is not re-used if it's in-use by a copy
+        # check that the allocation is not reused if it's in use by a copy
         gpu_tensor = torch_npu.npu.FloatTensor([0])
         torch_npu.npu._sleep(int(1000 * cycles_per_ms))  # delay the copy by 1s
         gpu_tensor.copy_(t, non_blocking=True)
         del t
         t = torch.FloatTensor([1]).pin_memory()
-        self.assertNotEqual(t.data_ptr(), ptr, msg='allocation re-used too soon')
+        self.assertNotEqual(t.data_ptr(), ptr, msg="allocation reused too soon")
         self.assertEqual(list(gpu_tensor), [1])
 
     def test_caching_allocator_record_stream_oom(self):
@@ -674,13 +745,13 @@ class TestNpu(TestCase):
         stream = torch_npu.npu.Stream()
 
         with torch_npu.npu.stream(stream):
-            y = torch.zeros(40 * 1024 * 1024, device='npu')
+            y = torch.zeros(40 * 1024 * 1024, device="npu")
 
         for _ in range(100):
-            x = torch.empty(40 * 1024 * 1024, device='npu')
+            x = torch.empty(40 * 1024 * 1024, device="npu")
             with torch_npu.npu.stream(stream):
                 y += x
-            # delays re-use of `x` until after all operations in `stream`
+            # delays reuse of `x` until after all operations in `stream`
             x.record_stream(stream)
             del x
 
@@ -690,62 +761,101 @@ class TestNpu(TestCase):
 
     # Tests for historic illegal memory access, see #17040.
     def test_reduction_gpu_memory_accessing(self):
-        x = torch.ones(512, 8, dtype=torch.float32, device='npu')
+        x = torch.ones(512, 8, dtype=torch.float32, device="npu")
         torch.sum(x, 0)
 
     def test_sum_fp16(self):
-        x = torch.zeros(10, device='npu', dtype=torch.float16)
+        x = torch.zeros(10, device="npu", dtype=torch.float16)
         self.assertEqual(x.sum(), 0)
 
-        x = torch.ones(65504, device='npu', dtype=torch.float16)
+        x = torch.ones(65504, device="npu", dtype=torch.float16)
         self.assertEqual(x.sum(), 65504)
         self.assertEqual(x.sum(dtype=torch.float32), 65504)
 
-        x = torch.ones(65536, device='npu', dtype=torch.float16)
+        x = torch.ones(65536, device="npu", dtype=torch.float16)
         self.assertEqual(x.sum(dtype=torch.float32), 65536)
 
         a = torch.zeros(1203611).bernoulli_(0.0005)
-        x = a.to(device='npu', dtype=torch.float16)
+        x = a.to(device="npu", dtype=torch.float16)
         self.assertEqual(x.sum().item(), a.sum().item())
 
         a = torch.zeros(100, 121, 80).bernoulli_(0.0005)
-        x = a.to(device='npu', dtype=torch.float16)
+        x = a.to(device="npu", dtype=torch.float16)
         self.assertEqual(x.sum((0, 2)).float().cpu(), a.sum((0, 2)))
 
     def test_mean_fp16(self):
-        x = torch.ones(65536, device='npu', dtype=torch.float16)
+        x = torch.ones(65536, device="npu", dtype=torch.float16)
         self.assertEqual(x.mean(), 1)
 
-        x = torch.ones(65536, device='npu', dtype=torch.float16)
+        x = torch.ones(65536, device="npu", dtype=torch.float16)
         self.assertEqual(x.mean(dtype=torch.float32), 1)
 
     def test_prod_large(self):
         # tests global reduction (should_global_reduce = true) in case of non-zero identity element
-        x = torch.ones(240000, device='npu', dtype=torch.float32)
+        x = torch.ones(240000, device="npu", dtype=torch.float32)
         self.assertEqual(x.prod(), 1)
 
         # test for complex types. Note 240k is divisible by 4
         for dtype in [torch.cfloat, torch.cdouble]:
-            x = torch.ones(240000, device='npu', dtype=dtype) * (0 + 1j)
+            x = torch.ones(240000, device="npu", dtype=dtype) * (0 + 1j)
             self.assertEqual(x.prod(), 1)
 
     def test_multinomial_ext(self):
         # Test two corner cases from older PyTorch (Issue #4858)
-        freqs = torch_npu.npu.FloatTensor([
-            0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-            0.03178183361887932, 0.027680952101945877, 0.033176131546497345,
-            0.046052902936935425, 0.07742464542388916, 0.11543981730937958,
-            0.14148041605949402, 0.15784293413162231, 0.13180233538150787,
-            0.08271478116512299, 0.049702685326337814, 0.027557924389839172,
-            0.018125897273421288, 0.011851548217236996, 0.010252203792333603,
-            0.007422595750540495, 0.005372154992073774, 0.0045109698548913,
-            0.0036087757907807827, 0.0035267581697553396, 0.0018864056328311563,
-            0.0024605290964245796, 0.0022964938543736935, 0.0018453967059031129,
-            0.0010662291897460818, 0.0009842115687206388, 0.00045109697384759784,
-            0.0007791675161570311, 0.00020504408166743815, 0.00020504408166743815,
-            0.00020504408166743815, 0.00012302644609007984, 0.0,
-            0.00012302644609007984, 4.100881778867915e-05, 0.0, 0.0, 0.0, 0.0,
-            0.0, 0.0])
+        freqs = torch_npu.npu.FloatTensor(
+            [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.03178183361887932,
+                0.027680952101945877,
+                0.033176131546497345,
+                0.046052902936935425,
+                0.07742464542388916,
+                0.11543981730937958,
+                0.14148041605949402,
+                0.15784293413162231,
+                0.13180233538150787,
+                0.08271478116512299,
+                0.049702685326337814,
+                0.027557924389839172,
+                0.018125897273421288,
+                0.011851548217236996,
+                0.010252203792333603,
+                0.007422595750540495,
+                0.005372154992073774,
+                0.0045109698548913,
+                0.0036087757907807827,
+                0.0035267581697553396,
+                0.0018864056328311563,
+                0.0024605290964245796,
+                0.0022964938543736935,
+                0.0018453967059031129,
+                0.0010662291897460818,
+                0.0009842115687206388,
+                0.00045109697384759784,
+                0.0007791675161570311,
+                0.00020504408166743815,
+                0.00020504408166743815,
+                0.00020504408166743815,
+                0.00012302644609007984,
+                0.0,
+                0.00012302644609007984,
+                4.100881778867915e-05,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+            ]
+        )
 
         torch_npu.npu.manual_seed(11042)
         sample = torch.multinomial(freqs, 1000, True)
@@ -759,13 +869,17 @@ class TestNpu(TestCase):
 
         # test corner case from Issue #13867
         torch_npu.npu.manual_seed(33)
-        probs = torch.randn(1000000, device='npu').clamp(min=0) * 3e-5
+        probs = torch.randn(1000000, device="npu").clamp(min=0) * 3e-5
         samples = probs.multinomial(1000000, replacement=True)
         self.assertGreater(probs[samples].min().item(), 0)
 
     def _spawn_test_multinomial_invalid_probs_npu(self, probs):
         try:
-            p = subprocess.Popen([sys.executable, '-c', f"""\
+            p = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-c",
+                    f"""\
 import sys
 import torch
 from torch import inf, nan
@@ -776,29 +890,37 @@ try:
     sys.exit(-1) # Should not be reached
 except RuntimeError as e:
     sys.exit(-2)
-"""], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+""",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                universal_newlines=True,
+            )
             out, err = p.communicate(timeout=10)
             p.wait(timeout=10)
-        except subprocess.TimeoutExpired as e:
+        except subprocess.TimeoutExpired:
             p.kill()
             out, err = p.communicate()
         expected_messages = [
-            'device-side assert triggered',  # NPU
-            'Assertion',  # NPU
-            'HSA_STATUS_ERROR_EXCEPTION',  # ROCm
-            'Device-side assertion'  # ROCm
+            "device-side assert triggered",  # NPU
+            "Assertion",  # NPU
+            "HSA_STATUS_ERROR_EXCEPTION",  # ROCm
+            "Device-side assertion",  # ROCm
         ]
         self.assertTrue(any(msg in out or msg in err for msg in expected_messages))
 
     @slowTest
     @unittest.skipIf(TEST_WITH_ROCM, "ROCm doesn't support device side asserts")
-    @unittest.skipIf(NO_MULTIPROCESSING_SPAWN, "Disabled for environments that \
-                     don't support multiprocessing with spawn start method")
+    @unittest.skipIf(
+        NO_MULTIPROCESSING_SPAWN,
+        "Disabled for environments that \
+                     don't support multiprocessing with spawn start method",
+    )
     def test_multinomial_invalid_probs_npu(self):
-        self._spawn_test_multinomial_invalid_probs_npu([1., -1., 1.])
-        self._spawn_test_multinomial_invalid_probs_npu([1., inf, 1.])
-        self._spawn_test_multinomial_invalid_probs_npu([1., -inf, 1.])
-        self._spawn_test_multinomial_invalid_probs_npu([1., 1., nan])
+        self._spawn_test_multinomial_invalid_probs_npu([1.0, -1.0, 1.0])
+        self._spawn_test_multinomial_invalid_probs_npu([1.0, inf, 1.0])
+        self._spawn_test_multinomial_invalid_probs_npu([1.0, -inf, 1.0])
+        self._spawn_test_multinomial_invalid_probs_npu([1.0, 1.0, nan])
 
     @staticmethod
     def _mute_init():
@@ -809,7 +931,7 @@ except RuntimeError as e:
         with ctx.Pool(1, initializer=self._mute_init) as pool:
             errors = pool.map(method, [arg])
             for e in errors:
-                if 'device-side assert triggered' not in str(e):
+                if "device-side assert triggered" not in str(e):
                     self.fail(e)
 
     @staticmethod
@@ -822,19 +944,26 @@ except RuntimeError as e:
             return err
 
     @slowTest
-    @unittest.skipIf(NO_MULTIPROCESSING_SPAWN, "Disabled for environments that \
-                     don't support multiprocessing with spawn start method")
+    @unittest.skipIf(
+        NO_MULTIPROCESSING_SPAWN,
+        "Disabled for environments that \
+                     don't support multiprocessing with spawn start method",
+    )
     @skipIfRocm
     def test_index_out_of_bounds_exception_npu(self):
         test_method = TestNpu._test_index_bounds_npu
         # Test in-bound access works fine
-        self.assertEqual(test_method(1), "x[torch.tensor([1)]=tensor([1], device='npu:0')")
+        self.assertEqual(
+            test_method(1), "x[torch.tensor([1)]=tensor([1], device='npu:0')"
+        )
         # Test that indexing out of bounds causes assert
         self._spawn_method(test_method, 11)
 
     def test_huge_index(self):
-        src = torch.empty(15000000, 45, device='npu', dtype=torch.long).random_(0, 2**22)
-        idx = torch.randperm(src.shape[0], device='npu')
+        src = torch.empty(15000000, 45, device="npu", dtype=torch.long).random_(
+            0, 2**22
+        )
+        idx = torch.randperm(src.shape[0], device="npu")
         res = src[idx]
         res_cpu = src.cpu()[idx.cpu()]
         self.assertEqual(res.cpu(), res_cpu)
@@ -863,20 +992,20 @@ except RuntimeError as e:
     def test_bincount_ext(self):
         # ensure NPU code coverage
         input_size = (100000,)
-        w = torch.randn(input_size, dtype=torch.double, device='npu')
+        w = torch.randn(input_size, dtype=torch.double, device="npu")
         w_cpu = w.cpu()
         # test shared memory impl
-        t = torch.randint(50, input_size, dtype=torch.int8, device='npu')
+        t = torch.randint(50, input_size, dtype=torch.int8, device="npu")
         self.assertEqual(t.cpu().bincount(), t.bincount())
         self.assertEqual(t.cpu().bincount(w_cpu), t.bincount(w))
         # test global memory impl
         #   see `CUDAHistogramMemoryType` in SummaryOps.cu
         #   50000 * sizeof(int64_t) == 390 KiB, which should exceed smem of any known GPU
-        t = torch.randint(50000, input_size, dtype=torch.int64, device='npu')
+        t = torch.randint(50000, input_size, dtype=torch.int64, device="npu")
         self.assertEqual(t.cpu().bincount(), t.bincount())
         self.assertEqual(t.cpu().bincount(w_cpu), t.bincount(w))
 
-        t = torch.zeros([10], dtype=torch.int32, device='npu')
+        t = torch.zeros([10], dtype=torch.int32, device="npu")
         # 35488 * 65536 as int32 would cause overflow to negative value
         # giving negative bin offset
         t[0] = 35488
@@ -894,10 +1023,12 @@ except RuntimeError as e:
         self.assertEqual(a.norm(p=0, dtype=torch.float32), 65536)
 
     def test_cuda_memory_leak_detection_propagates_errors(self):
-        with self.assertRaisesRegex(RuntimeError, r"The size of tensor a \(3\) must match"):
+        with self.assertRaisesRegex(
+            RuntimeError, r"The size of tensor a \(3\) must match"
+        ):
             with self.assertLeaksNoCudaTensors():
-                x = torch.randn(3, 1, device='npu')
-                y = torch.randn(2, 1, device='npu')
+                x = torch.randn(3, 1, device="npu")
+                y = torch.randn(2, 1, device="npu")
                 z = x + y
 
     @unittest.skipIf(not TEST_MEDIUM_TENSOR, "not enough memory")
@@ -951,7 +1082,7 @@ except RuntimeError as e:
 
         MultiplyInStream = self._make_multiply_in_stream()
 
-        x = torch.randn(5, 5, device='npu', requires_grad=True)
+        x = torch.randn(5, 5, device="npu", requires_grad=True)
         with torch_npu.npu.stream(stream):
             stream.wait_stream(default_stream)
             output = MultiplyInStream.apply(x, 2)
@@ -964,7 +1095,7 @@ except RuntimeError as e:
         # Tests that using grads in the same stream context as backward()
         # is safe regardless what streams bwd ops ran on
         bwd_ambient_stream = torch_npu.npu.Stream()
-        x = torch.randn(5, 5, device='npu', requires_grad=True)
+        x = torch.randn(5, 5, device="npu", requires_grad=True)
         with torch_npu.npu.stream(stream):
             stream.wait_stream(default_stream)
             output = MultiplyInStream.apply(x, 3)
@@ -1009,14 +1140,16 @@ except RuntimeError as e:
         for x_first_use_on_ambient in (True, False):
             # the out_of_place=False, iters=1 case stresses if proper syncs are inserted
             # when grads are initially None and stolen by backward ops.
-            for out_of_place, iters in ((True, 1),
-                                        (False, 1),
-                                        (False, 5)):
+            for out_of_place, iters in ((True, 1), (False, 1), (False, 5)):
                 with torch_npu.npu.stream(stream):
-                    x = torch.randn(5, 5, device='npu', requires_grad=True)
+                    x = torch.randn(5, 5, device="npu", requires_grad=True)
                     model = StreamModel().npu()
-                    x.register_hook(lambda grad: self.assertEqual(torch_npu.npu.current_stream(),
-                                                                  stream if x_first_use_on_ambient else model.stream0))
+                    x.register_hook(
+                        lambda grad: self.assertEqual(
+                            torch_npu.npu.current_stream(),
+                            stream if x_first_use_on_ambient else model.stream0,
+                        )
+                    )
                     for p in model.parameters():
                         self.assertTrue(p.grad is None)
                     for i in range(iters):
@@ -1108,7 +1241,11 @@ except RuntimeError as e:
                 stash.append(b.grad.clone())
 
             # Use a hook on e to install the callback
-            e.register_hook(lambda grad: torch.autograd.Variable._execution_engine.queue_callback(clone_leaf_grads))
+            e.register_hook(
+                lambda grad: torch.autograd.Variable._execution_engine.queue_callback(
+                    clone_leaf_grads
+                )
+            )
 
         s2.wait_stream(s1)
         with torch_npu.npu.stream(s2):
@@ -1118,11 +1255,19 @@ except RuntimeError as e:
             self.assertEqual(stash[0], torch.full_like(a, 6))
             self.assertEqual(stash[1], torch.full_like(a, 6))
 
-    @unittest.skipIf(TEST_WITH_ROCM, "In ROCm, kernel asserts are disabled due to performance overhead")
+    @unittest.skipIf(
+        TEST_WITH_ROCM,
+        "In ROCm, kernel asserts are disabled due to performance overhead",
+    )
     def test_fixed_cuda_assert_async(self):
-        with self.assertRaisesRegex(RuntimeError, "Boolean value of Tensor with no values is ambiguous"):
+        with self.assertRaisesRegex(
+            RuntimeError, "Boolean value of Tensor with no values is ambiguous"
+        ):
             torch._assert_async(torch.tensor([], device="npu"))
-        with self.assertRaisesRegex(RuntimeError, "Boolean value of Tensor with more than one value is ambiguous"):
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Boolean value of Tensor with more than one value is ambiguous",
+        ):
             torch._assert_async(torch.tensor([0, 0], device="npu"))
 
         torch._assert_async(torch.tensor(1, device="npu"))
@@ -1140,13 +1285,19 @@ except RuntimeError as e:
 
         for stmt in fail_stmts:
             with self.subTest(stmt=stmt):
-                r = subprocess.call([sys.executable, '-c', f"""\
+                r = subprocess.call(
+                    [
+                        sys.executable,
+                        "-c",
+                        f"""\
 import torch
 import torch_npu
 
 {stmt}
 torch_npu.npu.synchronize()
-"""])
+""",
+                    ]
+                )
                 self.assertTrue(r != 0)
 
     def test_grad_scaling_update_scale(self, device="npu", dtype=torch.float):
@@ -1158,16 +1309,22 @@ torch_npu.npu.synchronize()
         found_inf = torch.full((1,), 0.0, dtype=torch.float, device="npu:0")
 
         # Simulates 2 consecutive unskipped iterations
-        torch._amp_update_scale_(scale, growth_tracker, found_inf, growth, backoff, growth_interval)
+        torch._amp_update_scale_(
+            scale, growth_tracker, found_inf, growth, backoff, growth_interval
+        )
         self.assertEqual(growth_tracker, 1)
         self.assertEqual(scale, 4.0)
-        torch._amp_update_scale_(scale, growth_tracker, found_inf, growth, backoff, growth_interval)
+        torch._amp_update_scale_(
+            scale, growth_tracker, found_inf, growth, backoff, growth_interval
+        )
         self.assertEqual(growth_tracker, 0)
         self.assertEqual(scale, 8.0)
 
         # Simulates a skipped iteration
         found_inf.fill_(1.0)
-        torch._amp_update_scale_(scale, growth_tracker, found_inf, growth, backoff, growth_interval)
+        torch._amp_update_scale_(
+            scale, growth_tracker, found_inf, growth, backoff, growth_interval
+        )
         self.assertEqual(growth_tracker, 0)
         self.assertEqual(scale, 2.0)
 
@@ -1178,14 +1335,13 @@ torch_npu.npu.synchronize()
         found_inf = torch.empty((1,), dtype=dtype, device=device)
         cur = found_inf.device
 
-        i = torch.tensor([[0, 1, 1],
-                          [2, 0, 2]], device="npu", dtype=torch.int64)
-        v = torch.tensor([16., 32., 64.], device="npu", dtype=torch.float)
+        i = torch.tensor([[0, 1, 1], [2, 0, 2]], device="npu", dtype=torch.int64)
+        v = torch.tensor([16.0, 32.0, 64.0], device="npu", dtype=torch.float)
         s = torch.sparse_coo_tensor(i, v, torch.Size([2, 3]), device="npu", dtype=dtype)
 
         p = s.clone()
         assert p.is_sparse
-        opt = torch.optim.SGD([p], lr=1.)
+        opt = torch.optim.SGD([p], lr=1.0)
 
         p.grad = s.clone()
         found_inf.zero_()
@@ -1193,21 +1349,25 @@ torch_npu.npu.synchronize()
         self.assertEqual(found_inf, 0.0)
         self.assertEqual(p.grad.to_dense(), (s / 4).to_dense())
 
-        v = torch.FloatTensor([16., 32., float('inf')])
-        p.grad = torch.sparse_coo_tensor(i, v, torch.Size([2, 3]), device="npu", dtype=dtype)
+        v = torch.FloatTensor([16.0, 32.0, float("inf")])
+        p.grad = torch.sparse_coo_tensor(
+            i, v, torch.Size([2, 3]), device="npu", dtype=dtype
+        )
         found_inf.zero_()
         found_inf = scaler._unscale_grads_(opt, inv_scale, found_inf, False)[cur]
         self.assertEqual(found_inf, 1.0)
 
-        v = torch.FloatTensor([16., 32., float('nan')])
-        p.grad = torch.sparse_coo_tensor(i, v, torch.Size([2, 3]), device="npu", dtype=dtype)
+        v = torch.FloatTensor([16.0, 32.0, float("nan")])
+        p.grad = torch.sparse_coo_tensor(
+            i, v, torch.Size([2, 3]), device="npu", dtype=dtype
+        )
         found_inf.zero_()
         found_inf = scaler._unscale_grads_(opt, inv_scale, found_inf, False)[cur]
         self.assertEqual(found_inf, 1.0)
 
         p = s.clone().half()
         assert p.is_sparse
-        opt = torch.optim.SGD([p], lr=1.)
+        opt = torch.optim.SGD([p], lr=1.0)
 
         p.grad = s.clone().half()
         found_inf.zero_()
@@ -1218,18 +1378,23 @@ torch_npu.npu.synchronize()
         # Creates fp16 sparse tensor with duplicated indices (uncoalesced).  The uncoalesced representation
         # does not overflow in fp16, but the coalesced representation would, because 64000 + 64000 > fp16 max.
         # _amp_non_finite_check_and_unscale_ should report an overflow here.
-        i = torch.LongTensor([[0, 1, 0],
-                              [2, 0, 2]])
-        v = torch.FloatTensor([64000., 32., 64000.])
-        p.grad = torch.sparse_coo_tensor(i, v, torch.Size([2, 3]), device="npu", dtype=torch.float16)
+        i = torch.LongTensor([[0, 1, 0], [2, 0, 2]])
+        v = torch.FloatTensor([64000.0, 32.0, 64000.0])
+        p.grad = torch.sparse_coo_tensor(
+            i, v, torch.Size([2, 3]), device="npu", dtype=torch.float16
+        )
         found_inf.zero_()
         found_inf = scaler._unscale_grads_(opt, inv_scale, found_inf, True)[cur]
         self.assertEqual(found_inf, 1.0)
 
     def test_grad_scaling_state_dict(self):
         for lazy_init_scale in True, False:
-            s0 = torch_npu.npu.amp.GradScaler(init_scale=3., growth_factor=4., backoff_factor=.5, growth_interval=2)
-            s1 = torch_npu.npu.amp.GradScaler(init_scale=6., growth_factor=7., backoff_factor=.8, growth_interval=1)
+            s0 = torch_npu.npu.amp.GradScaler(
+                init_scale=3.0, growth_factor=4.0, backoff_factor=0.5, growth_interval=2
+            )
+            s1 = torch_npu.npu.amp.GradScaler(
+                init_scale=6.0, growth_factor=7.0, backoff_factor=0.8, growth_interval=1
+            )
 
             # sets a random value for load_state_dict to overwrite
             s1._init_growth_tracker = 7
@@ -1241,24 +1406,41 @@ torch_npu.npu.synchronize()
 
             s1.load_state_dict(s0.state_dict())
 
-            self.assertEqual(s1.get_scale(), 3.)
-            self.assertEqual(s1.get_growth_factor(), 4.)
-            self.assertEqual(s1.get_backoff_factor(), .5)
+            self.assertEqual(s1.get_scale(), 3.0)
+            self.assertEqual(s1.get_growth_factor(), 4.0)
+            self.assertEqual(s1.get_backoff_factor(), 0.5)
             self.assertEqual(s1.get_growth_interval(), 2)
             self.assertEqual(s1._init_growth_tracker, 0)
 
     # _run_scaling_case generalizes some single-optimizer test logic to avoid too much copy-pasting below.
-    def _run_scaling_case(self, run, unskipped, skipped, atol=1e-7, optimizer_ctor=torch.optim.SGD, optimizer_kwargs=None):
+    def _run_scaling_case(
+        self,
+        run,
+        unskipped,
+        skipped,
+        atol=1e-7,
+        optimizer_ctor=torch.optim.SGD,
+        optimizer_kwargs=None,
+    ):
         # Ensure scaling can be disabled without changing user control flow.
         for enabled in True, False:
             (
-                mod_control, mod_scaling, opt_control, opt_scaling, data, loss_fn, skip_iter,
-            ) = _create_scaling_case(optimizer_ctor=optimizer_ctor, optimizer_kwargs=optimizer_kwargs)
+                mod_control,
+                mod_scaling,
+                opt_control,
+                opt_scaling,
+                data,
+                loss_fn,
+                skip_iter,
+            ) = _create_scaling_case(
+                optimizer_ctor=optimizer_ctor, optimizer_kwargs=optimizer_kwargs
+            )
 
             # For functionality, test with a modest initial scale, and an unrealistically-large growth factor
             # so any potential errors with the growth factor handling will be magnified.
-            scaler = torch_npu.npu.amp.GradScaler(init_scale=128., growth_factor=2.0,
-                                                  enabled=enabled, growth_interval=1)
+            scaler = torch_npu.npu.amp.GradScaler(
+                init_scale=128.0, growth_factor=2.0, enabled=enabled, growth_interval=1
+            )
 
             _ = run(data, mod_control, opt_control, scaler, loss_fn, skip_iter, False)
             ret = run(data, mod_scaling, opt_scaling, scaler, loss_fn, skip_iter, True)
@@ -1269,9 +1451,15 @@ torch_npu.npu.synchronize()
             # If scaling was enabled, the scale factor should have been multiplied by the growth factor
             # len(data) - skipped times and the backoff factor "skipped" times.
             if enabled:
-                net_growth = scaler.get_growth_factor()**unskipped if unskipped > 0 else 1.0
-                net_backoff = scaler.get_backoff_factor()**skipped if skipped > 0 else 1.0
-                self.assertTrue(scaler.get_scale() == (128. * net_growth * net_backoff))
+                net_growth = (
+                    scaler.get_growth_factor() ** unskipped if unskipped > 0 else 1.0
+                )
+                net_backoff = (
+                    scaler.get_backoff_factor() ** skipped if skipped > 0 else 1.0
+                )
+                self.assertTrue(
+                    scaler.get_scale() == (128.0 * net_growth * net_backoff)
+                )
             else:
                 self.assertTrue(scaler.get_scale() == 1.0)
 
@@ -1280,25 +1468,29 @@ torch_npu.npu.synchronize()
 
                 c_state, s_state = opt_control.state[c], opt_scaling.state[s]
                 for k in c_state:
-                    self.assertEqual(c_state[k], s_state[k], atol=atol, rtol=1e-05, msg=k)
+                    self.assertEqual(
+                        c_state[k], s_state[k], atol=atol, rtol=1e-05, msg=k
+                    )
 
                 self.assertEqual(c, s, atol=atol, rtol=1e-05)
 
     # Compares no scaling + no autocasting against scaling + autocasting.
-    def _grad_scaling_autocast_test(self, *, atol=1e-3, optimizer_ctor=torch.optim.SGD, optimizer_kwargs=None):
+    def _grad_scaling_autocast_test(
+        self, *, atol=1e-3, optimizer_ctor=torch.optim.SGD, optimizer_kwargs=None
+    ):
         try_pickle = False
 
         def run(data, model, optimizer, scaler, loss_fn, skip_iter, try_scaling_api):
             for i, (input1, target) in enumerate(data):
                 optimizer.zero_grad()
-                with torch.autocast('npu', enabled=try_scaling_api):
+                with torch.autocast("npu", enabled=try_scaling_api):
                     output = model(input1)
                     loss = loss_fn(output, target)
                 if try_scaling_api:
                     scaler.scale(loss).backward()
                     if i == skip_iter and scaler.is_enabled():
                         with torch.no_grad():
-                            model[1].weight.grad.fill_(float('inf'))
+                            model[1].weight.grad.fill_(float("inf"))
                     scaler.step(optimizer)
                     scaler.update()
                     if try_pickle:
@@ -1314,16 +1506,27 @@ torch_npu.npu.synchronize()
         context = contextlib.nullcontext
         if optimizer_ctor in (torch.optim.Adam, torch.optim.AdamW):
             from functools import partial
+
             context = partial(self.assertRaises, AssertionError)
         with context():
             # sets atol=1e-3 because we're comparing pure fp32 arithmetic vs a mixture of fp16 and fp32
             self._run_scaling_case(
-                run, unskipped=3, skipped=1, atol=atol, optimizer_ctor=optimizer_ctor, optimizer_kwargs=optimizer_kwargs,
+                run,
+                unskipped=3,
+                skipped=1,
+                atol=atol,
+                optimizer_ctor=optimizer_ctor,
+                optimizer_kwargs=optimizer_kwargs,
             )
             # this will be picked up by try_pickle within run():
             try_pickle = True
             self._run_scaling_case(
-                run, unskipped=3, skipped=1, atol=atol, optimizer_ctor=optimizer_ctor, optimizer_kwargs=optimizer_kwargs,
+                run,
+                unskipped=3,
+                skipped=1,
+                atol=atol,
+                optimizer_ctor=optimizer_ctor,
+                optimizer_kwargs=optimizer_kwargs,
             )
 
     def test_grad_scaling_autocast(self):
@@ -1332,11 +1535,15 @@ torch_npu.npu.synchronize()
 
     def test_grad_scaling_autocast_foreach(self):
         for optimizer_ctor in (torch.optim.SGD, torch.optim.Adam, torch.optim.AdamW):
-            self._grad_scaling_autocast_test(optimizer_ctor=optimizer_ctor, optimizer_kwargs={"foreach": True})
+            self._grad_scaling_autocast_test(
+                optimizer_ctor=optimizer_ctor, optimizer_kwargs={"foreach": True}
+            )
 
     def test_grad_scaling_autocast_fused(self):
         for optimizer_ctor in (torch.optim.Adam, torch.optim.AdamW):
-            self._grad_scaling_autocast_test(optimizer_ctor=optimizer_ctor, optimizer_kwargs={"fused": True})
+            self._grad_scaling_autocast_test(
+                optimizer_ctor=optimizer_ctor, optimizer_kwargs={"fused": True}
+            )
 
     # Compare non-fused optimizer vs fused one as the fused one unscales gradients
     # inside its cuda kernel unlike the other.
@@ -1346,14 +1553,31 @@ torch_npu.npu.synchronize()
             ({"fused": True, "amsgrad": False}, {"fused": True, "amsgrad": True}),
             (False, True),
         ):
-            with self.subTest(optim=optimizer_ctor, kwargs=optimizer_kwargs, separate_unscale=separate_unscale):
+            with self.subTest(
+                optim=optimizer_ctor,
+                kwargs=optimizer_kwargs,
+                separate_unscale=separate_unscale,
+            ):
                 self._grad_scaling_autocast_fused_optimizers(
-                    optimizer_ctor=optimizer_ctor, optimizer_kwargs=optimizer_kwargs, separate_unscale=separate_unscale)
+                    optimizer_ctor=optimizer_ctor,
+                    optimizer_kwargs=optimizer_kwargs,
+                    separate_unscale=separate_unscale,
+                )
 
-    def _grad_scaling_autocast_fused_optimizers(self, optimizer_ctor, optimizer_kwargs, separate_unscale):
+    def _grad_scaling_autocast_fused_optimizers(
+        self, optimizer_ctor, optimizer_kwargs, separate_unscale
+    ):
         (
-            mod_control, mod_scaling, opt_control, opt_scaling, data, loss_fn, _,
-        ) = _create_scaling_case(optimizer_ctor=optimizer_ctor, optimizer_kwargs=optimizer_kwargs)
+            mod_control,
+            mod_scaling,
+            opt_control,
+            opt_scaling,
+            data,
+            loss_fn,
+            _,
+        ) = _create_scaling_case(
+            optimizer_ctor=optimizer_ctor, optimizer_kwargs=optimizer_kwargs
+        )
         kwargs = deepcopy(optimizer_kwargs)
         kwargs["fused"] = False
         opt_control = optimizer_ctor(mod_control.parameters(), lr=1.0, **kwargs)
@@ -1362,7 +1586,7 @@ torch_npu.npu.synchronize()
 
         for input1, target in data:
             opt_control.zero_grad()
-            with torch.autocast('npu'):
+            with torch.autocast("npu"):
                 output_control = mod_control(input1)
                 loss_control = loss_fn(output_control, target)
             scaler.scale(loss_control).backward()
@@ -1370,7 +1594,7 @@ torch_npu.npu.synchronize()
             scaler.update()
 
             opt_scaling.zero_grad()
-            with torch.autocast('npu'):
+            with torch.autocast("npu"):
                 output_scaling = mod_scaling(input1)
                 loss_scaling = loss_fn(output_scaling, target)
             scaler.scale(loss_scaling).backward()
@@ -1380,11 +1604,16 @@ torch_npu.npu.synchronize()
             scaler.update()
 
             self.assertEqual(loss_control, loss_scaling)
-            for param_control, param_scaling in zip(mod_control.parameters(), mod_scaling.parameters()):
+            for param_control, param_scaling in zip(
+                mod_control.parameters(), mod_scaling.parameters()
+            ):
                 self.assertEqual(param_control.grad, param_scaling.grad)
                 self.assertEqual(param_control, param_scaling)
 
-                state_control, state_scaling = opt_control.state[param_control], opt_scaling.state[param_scaling]
+                state_control, state_scaling = (
+                    opt_control.state[param_control],
+                    opt_scaling.state[param_scaling],
+                )
 
                 for k in state_control:
                     actual = state_scaling[k]
@@ -1403,18 +1632,25 @@ torch_npu.npu.synchronize()
                 {"foreach": False, "fused": True},
             ),
         ):
-            with self.subTest(optimizer=optimizer_ctor, optimizer_kwargs=optimizer_kwargs):
-                self._test_grads_invalidated_between_unscale_and_step(optimizer_ctor, optimizer_kwargs)
+            with self.subTest(
+                optimizer=optimizer_ctor, optimizer_kwargs=optimizer_kwargs
+            ):
+                self._test_grads_invalidated_between_unscale_and_step(
+                    optimizer_ctor, optimizer_kwargs
+                )
 
-    def _test_grads_invalidated_between_unscale_and_step(self, optimizer_ctor, optimizer_kwargs):
+    def _test_grads_invalidated_between_unscale_and_step(
+        self, optimizer_ctor, optimizer_kwargs
+    ):
         model, _, optimizer, _, data, loss_fn, _ = _create_scaling_case(
-            optimizer_ctor=optimizer_ctor, optimizer_kwargs=optimizer_kwargs,
+            optimizer_ctor=optimizer_ctor,
+            optimizer_kwargs=optimizer_kwargs,
         )
         scaler = torch_npu.npu.amp.GradScaler(init_scale=128.0)
 
         for input1, target in data:
             optimizer.zero_grad()
-            with torch.autocast('npu', enabled=True):
+            with torch.autocast("npu", enabled=True):
                 output = model(input1)
                 loss = loss_fn(output, target)
             scaler.scale(loss).backward()
@@ -1427,20 +1663,24 @@ torch_npu.npu.synchronize()
             scaler.step(optimizer)
             scaler.update()
 
-        self.assertTrue(all((p.isnan().any() or p.isinf().any()) for p in model.parameters()))
+        self.assertTrue(
+            all((p.isnan().any() or p.isinf().any()) for p in model.parameters())
+        )
 
     def test_grad_scale_will_not_overflow(self):
         model = torch.nn.Linear(5, 1).npu()
         optimizer = torch.optim.Adam(model.parameters())
-        scaler = torch_npu.npu.amp.GradScaler(growth_interval=1, growth_factor=2**4, init_scale=1e38)
+        scaler = torch_npu.npu.amp.GradScaler(
+            growth_interval=1, growth_factor=2**4, init_scale=1e38
+        )
         optimizer.zero_grad()
         x = torch.randn(1, 5).npu()
         y = 1e-30 * torch.randn(1, 1).npu()
-        z = ((model(x) - y)**2).mean()
+        z = ((model(x) - y) ** 2).mean()
         scaler.scale(z).backward()
         scaler.step(optimizer)
         scaler.update()
-        assert scaler._scale != float('inf') and scaler._scale != float('nan')
+        assert scaler._scale != float("inf") and scaler._scale != float("nan")  # noqa: S101
 
     def test_grad_scaling_clipping(self):
         def run(data, model, optimizer, scaler, loss_fn, skip_iter, try_scaling_api):
@@ -1451,9 +1691,11 @@ torch_npu.npu.synchronize()
                 loss = loss_fn(output, target)
                 if try_scaling_api:
                     scaler.scale(loss).backward()
-                    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm * scaler.get_scale())
+                    torch.nn.utils.clip_grad_norm_(
+                        model.parameters(), max_norm * scaler.get_scale()
+                    )
                     if i == skip_iter and scaler.is_enabled():
-                        model[1].weight.grad.data.fill_(float('inf'))
+                        model[1].weight.grad.data.fill_(float("inf"))
                     scaler.step(optimizer)
                     scaler.update()
                 else:
@@ -1474,9 +1716,11 @@ torch_npu.npu.synchronize()
                 if try_scaling_api:
                     scaler.scale(loss).backward()
                     if i == skip_iter and scaler.is_enabled():
-                        model[1].weight.grad.data.fill_(float('inf'))
+                        model[1].weight.grad.data.fill_(float("inf"))
                     scaler.unscale_(optimizer)
-                    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm, error_if_nonfinite=False)
+                    torch.nn.utils.clip_grad_norm_(
+                        model.parameters(), max_norm, error_if_nonfinite=False
+                    )
                     scaler.step(optimizer)
                     scaler.update()
                 else:
@@ -1487,7 +1731,7 @@ torch_npu.npu.synchronize()
 
         self._run_scaling_case(run, unskipped=3, skipped=1)
 
-    @unittest.skipIf(IS_WINDOWS, 'FIXME: fix this test for Windows')
+    @unittest.skipIf(IS_WINDOWS, "FIXME: fix this test for Windows")
     def test_grad_scaling_penalty(self):
         def run(data, model, optimizer, scaler, loss_fn, skip_iter, try_scaling_api):
             for i, (input1, target) in enumerate(data):
@@ -1496,12 +1740,15 @@ torch_npu.npu.synchronize()
                 loss = loss_fn(output, target)
 
                 if try_scaling_api:
-                    grad_params = torch.autograd.grad(scaler.scale(loss),
-                                                      model.parameters(), create_graph=True)
-                    inv_scale = 1. / scaler.get_scale()
+                    grad_params = torch.autograd.grad(
+                        scaler.scale(loss), model.parameters(), create_graph=True
+                    )
+                    inv_scale = 1.0 / scaler.get_scale()
                     grad_params = [p * inv_scale for p in grad_params]
                 else:
-                    grad_params = torch.autograd.grad(loss, model.parameters(), create_graph=True)
+                    grad_params = torch.autograd.grad(
+                        loss, model.parameters(), create_graph=True
+                    )
 
                 grad_norm = 0
                 for grad in grad_params:
@@ -1512,7 +1759,7 @@ torch_npu.npu.synchronize()
                 if try_scaling_api:
                     scaler.scale(loss).backward()
                     if i == skip_iter and scaler.is_enabled():
-                        model[1].weight.grad.data.fill_(float('inf'))
+                        model[1].weight.grad.data.fill_(float("inf"))
                     scaler.step(optimizer)
                     scaler.update()
                 else:
@@ -1548,13 +1795,22 @@ torch_npu.npu.synchronize()
         # Tests gradient scaling with 2 models and 2 optimizers that both receive gradients from 2 losses.
         # Some of the logic here cannot reuse the generic helper functions created for the 1-optimizer cases.
         for enabled in True, False:
-            mod_control0, mod_scaling0, opt_control0, opt_scaling0, data, loss_fn, skip_iter = \
-                _create_scaling_case()
-            mod_control1, mod_scaling1, opt_control1, opt_scaling1 = \
+            (
+                mod_control0,
+                mod_scaling0,
+                opt_control0,
+                opt_scaling0,
+                data,
+                loss_fn,
+                skip_iter,
+            ) = _create_scaling_case()
+            mod_control1, mod_scaling1, opt_control1, opt_scaling1 = (
                 _create_scaling_models_optimizers()
+            )
 
-            scaler = torch_npu.npu.amp.GradScaler(init_scale=128., growth_factor=2.0,
-                                                  enabled=enabled, growth_interval=1)
+            scaler = torch_npu.npu.amp.GradScaler(
+                init_scale=128.0, growth_factor=2.0, enabled=enabled, growth_interval=1
+            )
 
             def run(model0, model1, optimizer0, optimizer1, try_scaling_api):
                 for i, (input1, target) in enumerate(data):
@@ -1569,7 +1825,7 @@ torch_npu.npu.synchronize()
                         scaler.scale(loss0).backward(retain_graph=True)
                         scaler.scale(loss1).backward()
                         if i == skip_iter and scaler.is_enabled():
-                            model1[1].weight.grad.data.fill_(float('inf'))
+                            model1[1].weight.grad.data.fill_(float("inf"))
 
                         # As an additional stress test, separately unscale for one of the optimizers.
                         scaler.unscale_(optimizer0)
@@ -1588,11 +1844,21 @@ torch_npu.npu.synchronize()
             run(mod_scaling0, mod_scaling1, opt_scaling0, opt_scaling1, True)
 
             # The loss scale should have been multiplied by the growth factor 3 times and the backoff factor once.
-            self.assertTrue(scaler.get_scale() == (128. * scaler.get_growth_factor()**3 *
-                                                   scaler.get_backoff_factor()**1) if enabled else 1.0)
+            self.assertTrue(
+                scaler.get_scale()
+                == (
+                    128.0
+                    * scaler.get_growth_factor() ** 3
+                    * scaler.get_backoff_factor() ** 1
+                )
+                if enabled
+                else 1.0
+            )
 
-            for c, s in zip(chain(mod_control0.parameters(), mod_control1.parameters()),
-                            chain(mod_scaling0.parameters(), mod_scaling1.parameters())):
+            for c, s in zip(
+                chain(mod_control0.parameters(), mod_control1.parameters()),
+                chain(mod_scaling0.parameters(), mod_scaling1.parameters()),
+            ):
                 self.assertEqual(c, s, rtol=1e-5, atol=1e-7)
 
     def test_grad_scaler_pass_itself(self):
@@ -1607,7 +1873,9 @@ torch_npu.npu.synchronize()
 
         class Optimizer1(_PlaceHolderOptimizer):
             def step(self, closure=None, *, grad_scaler=None):
-                self.tester.assertTrue(isinstance(grad_scaler, torch_npu.npu.amp.GradScaler))
+                self.tester.assertTrue(
+                    isinstance(grad_scaler, torch_npu.npu.amp.GradScaler)
+                )
                 self.tester.assertFalse(hasattr(self, "grad_scale"))
                 self.tester.assertFalse(hasattr(self, "found_inf"))
 
@@ -1641,7 +1909,7 @@ torch_npu.npu.synchronize()
         trials = 3
         test_iters = 100
 
-        weight = torch.ones((size, size), device='npu')
+        weight = torch.ones((size, size), device="npu")
         results = {}
         barrier = threading.Barrier(num_threads)
 
@@ -1669,10 +1937,11 @@ torch_npu.npu.synchronize()
 
         for _ in range(trials):
             for t in range(num_threads):
-                results[t] = torch.ones((size, size), device='npu')
+                results[t] = torch.ones((size, size), device="npu")
 
-            threads = [threading.Thread(target=_worker,
-                                        args=(t,)) for t in range(num_threads)]
+            threads = [
+                threading.Thread(target=_worker, args=(t,)) for t in range(num_threads)
+            ]
 
             for thread in threads:
                 thread.start()
@@ -1682,14 +1951,14 @@ torch_npu.npu.synchronize()
             for t in range(num_threads):
                 self.assertEqual(results[t].sum().item(), size * size)
 
-    @unittest.skipIf(IS_WINDOWS, 'Test is flaky on Windows (see issue 57401)')
-    @unittest.skipIf(not TEST_PRIVATEUSE1, 'NPU not available')
+    @unittest.skipIf(IS_WINDOWS, "Test is flaky on Windows (see issue 57401)")
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     @skipIfRocm
     def test_cudnn_multiple_threads_same_device(self):
         # This function is intended to test the lazy creation and reuse of per-thread
         # cudnn handles on each device in aten/src/ATen/cudnn/Handles.cpp.
         # Failure here likely indicates something wrong with that logic.
-        weight = torch.ones((1, 1, 2, 2), device='npu')
+        weight = torch.ones((1, 1, 2, 2), device="npu")
 
         results = {}
 
@@ -1699,6 +1968,7 @@ torch_npu.npu.synchronize()
         barrier = threading.Barrier(num_threads)
 
         with torch.backends.cudnn.flags(enabled=True):
+
             def _worker(t):
                 my_stream = torch_npu.npu.Stream()
                 # Hard sync so we don't need to worry about creating and using tensors
@@ -1717,16 +1987,20 @@ torch_npu.npu.synchronize()
                         #          its own stream, but is actually in thread 1's stream.
                         # thread 0 enqueues its div_, which IS is its own stream,
                         #          but now races with its convolution.
-                        results[t] = torch.nn.functional.conv2d(results[t], weight, padding=0)
+                        results[t] = torch.nn.functional.conv2d(
+                            results[t], weight, padding=0
+                        )
                         results[t].div_(4.0)
                 torch_npu.npu.synchronize()
 
             for _ in range(trials):
                 for t in range(num_threads):
-                    results[t] = torch.ones((1, 1, 2048, 2048), device='npu')
+                    results[t] = torch.ones((1, 1, 2048, 2048), device="npu")
 
-                threads = [threading.Thread(target=_worker,
-                                            args=(t,)) for t in range(num_threads)]
+                threads = [
+                    threading.Thread(target=_worker, args=(t,))
+                    for t in range(num_threads)
+                ]
 
                 for thread in threads:
                     thread.start()
@@ -1734,8 +2008,10 @@ torch_npu.npu.synchronize()
                     thread.join()
 
                 for t in range(num_threads):
-                    self.assertEqual(results[t].sum().item(),
-                                     (2048 - test_iters) * (2048 - test_iters))
+                    self.assertEqual(
+                        results[t].sum().item(),
+                        (2048 - test_iters) * (2048 - test_iters),
+                    )
 
     def test_cusparse_multiple_threads_same_device(self):
         size = 1024
@@ -1744,9 +2020,9 @@ torch_npu.npu.synchronize()
         test_iters = 500
 
         def ones_sparse(size):
-            a = torch.arange(size, device='npu')
+            a = torch.arange(size, device="npu")
             indices = torch.cartesian_prod(a, a).t()
-            values = torch.ones(size * size, device='npu')
+            values = torch.ones(size * size, device="npu")
             return torch.sparse_coo_tensor(indices, values)
 
         weight = ones_sparse(size)
@@ -1777,10 +2053,11 @@ torch_npu.npu.synchronize()
 
         for _ in range(trials):
             for t in range(num_threads):
-                results[t] = torch.ones((size, size), device='npu')
+                results[t] = torch.ones((size, size), device="npu")
 
-            threads = [threading.Thread(target=_worker,
-                                        args=(t,)) for t in range(num_threads)]
+            threads = [
+                threading.Thread(target=_worker, args=(t,)) for t in range(num_threads)
+            ]
 
             for thread in threads:
                 thread.start()
@@ -1790,7 +2067,9 @@ torch_npu.npu.synchronize()
             for t in range(num_threads):
                 self.assertEqual(results[t].sum().item(), size * size)
 
-    def _run_autocast_outofplace(self, op, args, run_as_type, out_type=None, module=torch, add_kwargs=None):
+    def _run_autocast_outofplace(
+        self, op, args, run_as_type, out_type=None, module=torch, add_kwargs=None
+    ):
         # helper to cast args
         def cast(val, to_type):
             if isinstance(val, torch.Tensor):
@@ -1804,7 +2083,7 @@ torch_npu.npu.synchronize()
             add_kwargs = {}
         fast_dtype = torch.bfloat16 if run_as_type == torch.bfloat16 else torch.float16
         self.assertFalse(torch.is_autocast_enabled())
-        with torch.autocast('npu', dtype=fast_dtype):
+        with torch.autocast("npu", dtype=fast_dtype):
             self.assertTrue(torch.is_autocast_enabled())
 
             out_type = out_type if out_type is not None else run_as_type
@@ -1814,19 +2093,24 @@ torch_npu.npu.synchronize()
             if module is not None and hasattr(module, op):
                 output = getattr(module, op)(*args, **add_kwargs)
                 if isinstance(output, torch.Tensor):
-                    self.assertTrue(out_type == output.dtype,
-                                    f"autocast for torch.{op} produced {output.dtype}, should produce {out_type}")
+                    self.assertTrue(
+                        out_type == output.dtype,
+                        f"autocast for torch.{op} produced {output.dtype}, should produce {out_type}",
+                    )
 
             # Try Tensor.* variant:
             if hasattr(torch.Tensor, op):
                 output_method = getattr(args[0], op)(*args[1:], **add_kwargs)
                 if isinstance(output_method, torch.Tensor):
-                    self.assertTrue(out_type == output_method.dtype,
-                                    "autocast for torch.{} produced {}, should produce torch.{}"
-                                    .format(op, output_method.dtype, out_type))
+                    self.assertTrue(
+                        out_type == output_method.dtype,
+                        f"autocast for torch.{op} produced {output_method.dtype}, should produce torch.{out_type}",
+                    )
 
-            self.assertTrue((output is not None) or (output_method is not None),
-                            f"{op} not found as an attribute on either Tensor or the requested module {module}")
+            self.assertTrue(
+                (output is not None) or (output_method is not None),
+                f"{op} not found as an attribute on either Tensor or the requested module {module}",
+            )
 
             # Accounts for ops that return Tensors, iterables, and other non-Tensors.
             # For example, lstm_cell returns a tuple and equal returns bool.
@@ -1842,18 +2126,24 @@ torch_npu.npu.synchronize()
             if (output is not None) and (output_method is not None):
                 self.assertTrue(type(output) == type(output_method))
                 comparison = compare(output, output_method)
-                self.assertTrue(comparison, f"torch.{op} result did not match Tensor.{op} result")
+                self.assertTrue(
+                    comparison, f"torch.{op} result did not match Tensor.{op} result"
+                )
 
             # Compare numerics to Python-side "autocasting" that (we expect) does the same thing
             # as the C++-side autocasting, and should be bitwise accurate.
             output_to_compare = output if output is not None else output_method
-            with torch.autocast('npu', enabled=False):
+            with torch.autocast("npu", enabled=False):
                 self.assertFalse(torch.is_autocast_enabled())
 
                 if module is not None and hasattr(module, op):
-                    control = getattr(module, op)(*cast(args, run_as_type), **add_kwargs)
+                    control = getattr(module, op)(
+                        *cast(args, run_as_type), **add_kwargs
+                    )
                 else:
-                    control = getattr(args[0].to(run_as_type), op)(*cast(args[1:], run_as_type), **add_kwargs)
+                    control = getattr(args[0].to(run_as_type), op)(
+                        *cast(args[1:], run_as_type), **add_kwargs
+                    )
                 self.assertTrue(type(output_to_compare) == type(control))
                 comparison = compare(output_to_compare, control)
                 self.assertTrue(comparison, f"torch.{op} result did not match control")
@@ -1866,7 +2156,7 @@ torch_npu.npu.synchronize()
         else:
             return op_with_args[0], op_with_args[1], op_with_args[2]
 
-    @unittest.skipIf(not TEST_PRIVATEUSE1, 'NPU not available')
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_autocast_torch_fp16(self):
         with torch.backends.cudnn.flags(enabled=True, deterministic=True):
             for op_with_args in self.autocast_lists.torch_fp16:
@@ -1877,7 +2167,7 @@ torch_npu.npu.synchronize()
                 if not skip_test:
                     self._run_autocast_outofplace(op, args, torch.float16)
 
-    @unittest.skipIf(not TEST_PRIVATEUSE1, 'NPU not available')
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_autocast_torch_bf16(self):
         with torch.backends.cudnn.flags(enabled=True, deterministic=True):
             for op_with_args in self.autocast_lists.torch_fp16:
@@ -1885,89 +2175,109 @@ torch_npu.npu.synchronize()
                 op, args = op_with_args[0], op_with_args[1]
                 if len(op_with_args) == 3:
                     skip_test = op_with_args[2]  # TEST_WITH_ROCM
-                should_error_from_cudnn = 'cudnn' in op and \
-                    ('TORCH_CUDNN_V8_API_DISABLED' in os.environ and
-                     int(os.environ['TORCH_CUDNN_V8_API_DISABLED']) or
-                     torch_npu.npu.get_device_capability() < (8, 0))
+                should_error_from_cudnn = "cudnn" in op and (
+                    "TORCH_CUDNN_V8_API_DISABLED" in os.environ
+                    and int(os.environ["TORCH_CUDNN_V8_API_DISABLED"])
+                    or torch_npu.npu.get_device_capability() < (8, 0)
+                )
                 should_error_from_not_implemented = should_error_from_cudnn
                 if not skip_test:
                     if should_error_from_not_implemented:
-                        with self.assertRaises(RuntimeError, msg=str(op) + ' should not be supported for bfloat16!'):
+                        with self.assertRaises(
+                            RuntimeError,
+                            msg=str(op) + " should not be supported for bfloat16!",
+                        ):
                             self._run_autocast_outofplace(op, args, torch.bfloat16)
                     else:
                         if torch_npu.npu.is_bf16_supported():
                             self._run_autocast_outofplace(op, args, torch.bfloat16)
                         else:
-                            with self.assertRaisesRegex(RuntimeError, 'Device does not support bfloat16'):
+                            with self.assertRaisesRegex(
+                                RuntimeError, "Device does not support bfloat16"
+                            ):
                                 self._run_autocast_outofplace(op, args, torch.bfloat16)
 
-    @unittest.skipIf(not TEST_PRIVATEUSE1, 'NPU not available')
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_autocast_torch_fp32(self):
         for op_with_args in self.autocast_lists.torch_fp32:
             op, args, maybe_kwargs = self.args_maybe_kwargs(op_with_args)
-            self._run_autocast_outofplace(op, args, torch.float32, add_kwargs=maybe_kwargs)
+            self._run_autocast_outofplace(
+                op, args, torch.float32, add_kwargs=maybe_kwargs
+            )
 
-    @unittest.skipIf(not TEST_PRIVATEUSE1, 'NPU not available')
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_autocast_torch_need_autocast_promote(self):
         for op, args in self.autocast_lists.torch_need_autocast_promote:
             self._run_autocast_outofplace(op, args, torch.float32)
 
-    @unittest.skipIf(not TEST_PRIVATEUSE1, 'NPU not available')
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_autocast_torch_expect_builtin_promote(self):
         for op, args, out_type in self.autocast_lists.torch_expect_builtin_promote:
             self._run_autocast_outofplace(op, args, torch.float32, out_type=out_type)
 
-    @unittest.skipIf(not TEST_PRIVATEUSE1, 'NPU not available')
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_autocast_nn_fp16(self):
         with torch.backends.cudnn.flags(enabled=True, deterministic=True):
             for op, args in self.autocast_lists.nn_fp16:
-                self._run_autocast_outofplace(op, args, torch.float16, module=torch._C._nn)
+                self._run_autocast_outofplace(
+                    op, args, torch.float16, module=torch._C._nn
+                )
 
-    @unittest.skipIf(not TEST_PRIVATEUSE1, 'NPU not available')
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_autocast_nn_bf16(self):
         with torch.backends.cudnn.flags(enabled=True, deterministic=True):
             for op, args in self.autocast_lists.nn_fp16:
                 if torch_npu.npu.is_bf16_supported():
-                    self._run_autocast_outofplace(op, args, torch.bfloat16, module=torch._C._nn)
+                    self._run_autocast_outofplace(
+                        op, args, torch.bfloat16, module=torch._C._nn
+                    )
                 else:
-                    with self.assertRaisesRegex(RuntimeError, 'Device does not support bfloat16'):
-                        self._run_autocast_outofplace(op, args, torch.bfloat16, module=torch._C._nn)
+                    with self.assertRaisesRegex(
+                        RuntimeError, "Device does not support bfloat16"
+                    ):
+                        self._run_autocast_outofplace(
+                            op, args, torch.bfloat16, module=torch._C._nn
+                        )
 
-    @unittest.skipIf(not TEST_PRIVATEUSE1, 'NPU not available')
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_autocast_nn_fp32(self):
         for op, args in self.autocast_lists.nn_fp32:
             self._run_autocast_outofplace(op, args, torch.float32, module=torch._C._nn)
 
-    @unittest.skipIf(not TEST_PRIVATEUSE1, 'NPU not available')
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_autocast_linalg_fp16(self):
         with torch.backends.cudnn.flags(enabled=True, deterministic=True):
             for op, args in self.autocast_lists.linalg_fp16:
-                self._run_autocast_outofplace(op, args, torch.float16, module=torch._C._linalg)
+                self._run_autocast_outofplace(
+                    op, args, torch.float16, module=torch._C._linalg
+                )
 
-    @unittest.skipIf(not TEST_PRIVATEUSE1, 'NPU not available')
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_autocast_methods_fp16(self):
         with torch.backends.cudnn.flags(enabled=True, deterministic=True):
             for op, args in self.autocast_lists.methods_fp16:
                 self._run_autocast_outofplace(op, args, torch.float16, module=None)
 
-    @unittest.skipIf(not TEST_PRIVATEUSE1, 'NPU not available')
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_autocast_methods_fp32(self):
         for op, args in self.autocast_lists.methods_fp32:
             self._run_autocast_outofplace(op, args, torch.float32, module=None)
 
-    @unittest.skipIf(not TEST_PRIVATEUSE1, 'NPU not available')
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_autocast_methods_expect_builtin_promote(self):
         for op, args, out_type in self.autocast_lists.methods_expect_builtin_promote:
-            self._run_autocast_outofplace(op, args, torch.float32, module=None, out_type=out_type)
+            self._run_autocast_outofplace(
+                op, args, torch.float32, module=None, out_type=out_type
+            )
 
     def test_autocast_banned(self):
-        with torch.autocast('npu'):
+        with torch.autocast("npu"):
             for op, args, module in self.autocast_lists.banned:
                 with self.assertRaises(RuntimeError):
                     getattr(module, op)(*args)
 
     def test_autocast_ignored_types(self):
-        with torch.autocast('npu'):
+        with torch.autocast("npu"):
             for ignore_type in (torch.double, torch.int32):
                 a_ignore = torch.ones((8, 8), dtype=ignore_type, device="npu:0")
                 b_ignore = torch.ones((8, 8), dtype=ignore_type, device="npu:0")
@@ -1978,24 +2288,26 @@ torch_npu.npu.synchronize()
                 if ignore_type is torch.double:
                     with self.assertRaises(RuntimeError):
                         torch.mm(a_ignore, c_16)
-                    with torch.autocast('npu', enabled=False):
+                    with torch.autocast("npu", enabled=False):
                         type_no_autocast = torch.mm(a_ignore, b_ignore).dtype
-                    self.assertTrue(torch.mm(a_ignore, b_ignore).dtype is type_no_autocast)
+                    self.assertTrue(
+                        torch.mm(a_ignore, b_ignore).dtype is type_no_autocast
+                    )
 
                 # Tests if CastPolicy::fp32 ops ignore double and int
-                with torch.autocast('npu', enabled=False):
+                with torch.autocast("npu", enabled=False):
                     type_no_autocast = torch.pow(a_ignore, 2.0).dtype
                 self.assertTrue(torch.pow(a_ignore, 2.0).dtype is type_no_autocast)
 
                 # Tests if CastPolicy::fp32_set_opt_dtype ops ignore double and int
-                with torch.autocast('npu', enabled=False):
+                with torch.autocast("npu", enabled=False):
                     type_no_autocast = torch.sum(a_ignore).dtype
                 self.assertTrue(torch.sum(a_ignore).dtype is type_no_autocast)
 
                 # Tests if CastPolicy::fp32_append_dtype ops ignore double and int
                 # Currently, no ops belonging to this policy support integer inputs.
                 if ignore_type is torch.double:
-                    with torch.autocast('npu', enabled=False):
+                    with torch.autocast("npu", enabled=False):
                         type_no_autocast = torch.norm(a_ignore).dtype
                     self.assertTrue(torch.norm(a_ignore).dtype is type_no_autocast)
 
@@ -2057,9 +2369,18 @@ torch_npu.npu.synchronize()
         # Puts one input tensor in a nested container.  y's contained Tensor won't receive a gradient,
         # because torch.autograd.Function can't hand gradients back to non-Tensor forward arguments.
         # Sets requires_grad=False explicitly so we don't lie about expecting a gradient.
-        y = (0, {0: torch.randn((8, 8), device="npu", dtype=torch.float16, requires_grad=False)})
+        y = (
+            0,
+            {
+                0: torch.randn(
+                    (8, 8), device="npu", dtype=torch.float16, requires_grad=False
+                )
+            },
+        )
 
-        with torch.autocast('npu', ):
+        with torch.autocast(
+            "npu",
+        ):
             output = mymm(x, y, torch.float32)
             self.assertTrue(output.dtype is torch.float32)
             loss = output.sum()
@@ -2072,7 +2393,6 @@ torch_npu.npu.synchronize()
         loss.backward()
 
     def test_autocast_cat_jit(self):
-
         class Model(torch.nn.Module):
             def forward(self):
                 a = torch.randn(1)
@@ -2086,7 +2406,7 @@ torch_npu.npu.synchronize()
         model = Model()
         model_jit_script = torch.jit.script(model)
 
-        with torch.autocast('npu', enabled=True):
+        with torch.autocast("npu", enabled=True):
             model()
             model_jit_script()
 
@@ -2094,7 +2414,7 @@ torch_npu.npu.synchronize()
     # so they get a dedicated test.
     # Despite the large number of RNN cases it tries, the test takes < 15 seconds on a Titan V (similar to V100).
     @skipIfRocm
-    @unittest.skipIf(not TEST_PRIVATEUSE1, 'NPU not available')
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_autocast_rnn(self):
         with torch.backends.cudnn.flags(enabled=True, deterministic=True):
             # seq, batch, features, hidden size
@@ -2103,10 +2423,27 @@ torch_npu.npu.synchronize()
             dtypes = (torch.float16, torch.float32)
             input_layouts = ("seq_first", "batch_first", "packed")
 
-            for (cls, num_layers, bias, input_layout, bidirectional, try_nonpreflattened_weights,
-                 input_dtype, hidden_dtype, weight_dtype) in \
-                    product(clses, (1, 2), (True, False), input_layouts, (True, False), (True, False),
-                            dtypes, dtypes, dtypes):
+            for (
+                cls,
+                num_layers,
+                bias,
+                input_layout,
+                bidirectional,
+                try_nonpreflattened_weights,
+                input_dtype,
+                hidden_dtype,
+                weight_dtype,
+            ) in product(
+                clses,
+                (1, 2),
+                (True, False),
+                input_layouts,
+                (True, False),
+                (True, False),
+                dtypes,
+                dtypes,
+                dtypes,
+            ):
                 if input_layout == "seq_first":
                     batch_first = False
                     x = torch.randn((T, B, F), device="npu", dtype=input_dtype)
@@ -2115,27 +2452,46 @@ torch_npu.npu.synchronize()
                     x = torch.randn((B, T, F), device="npu", dtype=input_dtype)
                 elif input_layout == "packed":
                     batch_first = False
-                    x = torch.nn.utils.rnn.pack_padded_sequence(torch.randn((T, B, F),
-                                                                            device="npu", dtype=input_dtype),
-                                                                lengths=(3, 2, 1, 3),
-                                                                enforce_sorted=False)
+                    x = torch.nn.utils.rnn.pack_padded_sequence(
+                        torch.randn((T, B, F), device="npu", dtype=input_dtype),
+                        lengths=(3, 2, 1, 3),
+                        enforce_sorted=False,
+                    )
 
-                rnn = getattr(torch.nn, cls)(F, H, num_layers=num_layers, bidirectional=bidirectional,
-                                             bias=bias, batch_first=batch_first).npu().to(dtype=weight_dtype)
+                rnn = (
+                    getattr(torch.nn, cls)(
+                        F,
+                        H,
+                        num_layers=num_layers,
+                        bidirectional=bidirectional,
+                        bias=bias,
+                        batch_first=batch_first,
+                    )
+                    .npu()
+                    .to(dtype=weight_dtype)
+                )
 
                 if try_nonpreflattened_weights:
                     for p in rnn.parameters():
                         with torch.no_grad():
                             p.set_(p.clone())
 
-                h = torch.randn((num_layers * (2 if bidirectional else 1), B, H),
-                                device="npu", dtype=hidden_dtype)
+                h = torch.randn(
+                    (num_layers * (2 if bidirectional else 1), B, H),
+                    device="npu",
+                    dtype=hidden_dtype,
+                )
                 if cls == "LSTM":
-                    c = torch.randn((num_layers * (2 if bidirectional else 1), B, H),
-                                    device="npu", dtype=hidden_dtype)
+                    c = torch.randn(
+                        (num_layers * (2 if bidirectional else 1), B, H),
+                        device="npu",
+                        dtype=hidden_dtype,
+                    )
                     h = (h, c)
 
-                with torch.autocast('npu', ):
+                with torch.autocast(
+                    "npu",
+                ):
                     out, h_out = rnn(x, h)
                 out = out.data if input_layout == "packed" else out
                 self.assertEqual(out.dtype, torch.float16)
@@ -2149,10 +2505,16 @@ torch_npu.npu.synchronize()
                 rnn.zero_grad()
 
                 if cls == "LSTM":
-                    out_control, h_out_control = rnn.to(dtype=torch.float16)(x.half(), (h[0].half(), h[1].half()))
+                    out_control, h_out_control = rnn.to(dtype=torch.float16)(
+                        x.half(), (h[0].half(), h[1].half())
+                    )
                 else:
-                    out_control, h_out_control = rnn.to(dtype=torch.float16)(x.half(), h.half())
-                out_control = out_control.data if input_layout == "packed" else out_control
+                    out_control, h_out_control = rnn.to(dtype=torch.float16)(
+                        x.half(), h.half()
+                    )
+                out_control = (
+                    out_control.data if input_layout == "packed" else out_control
+                )
                 out_control.sum().backward()
                 grads_control = [p.grad.clone() for p in rnn.parameters()]
 
@@ -2161,7 +2523,10 @@ torch_npu.npu.synchronize()
                 self.assertEqual(out, out_control)
 
                 if cls == "LSTM":
-                    self.assertTrue(h_out[0].dtype is torch.float16 and h_out[1].dtype is torch.float16)
+                    self.assertTrue(
+                        h_out[0].dtype is torch.float16
+                        and h_out[1].dtype is torch.float16
+                    )
                     self.assertEqual(h_out[0], h_out_control[0])
                     self.assertEqual(h_out[1], h_out_control[1])
                 else:
@@ -2171,11 +2536,12 @@ torch_npu.npu.synchronize()
                     self.assertEqual(grad.half(), grad_control)
 
     def test_autocast_cache_leak(self):
+        linear = torch.nn.Linear(10, 10).to("npu")
+        data = torch.randn(1, 10, device="npu")
 
-        linear = torch.nn.Linear(10, 10).to('npu')
-        data = torch.randn(1, 10, device='npu')
-
-        with torch.autocast('npu', ):
+        with torch.autocast(
+            "npu",
+        ):
             with torch.no_grad():
                 out = linear(data)
                 first_iter_mem = torch_npu.npu.memory_allocated()
@@ -2184,11 +2550,15 @@ torch_npu.npu.synchronize()
                 self.assertTrue(first_iter_mem == torch_npu.npu.memory_allocated())
 
     def test_autocast_checkpointing(self):
-        model = torch.nn.Sequential(torch.nn.Linear(8, 8),
-                                    torch.nn.Linear(8, 8),
-                                    torch.nn.Linear(8, 8)).npu()
-        input1 = torch.rand((8, 8), device="npu", dtype=torch.float16, requires_grad=True)
-        with torch.autocast('npu', ):
+        model = torch.nn.Sequential(
+            torch.nn.Linear(8, 8), torch.nn.Linear(8, 8), torch.nn.Linear(8, 8)
+        ).npu()
+        input1 = torch.rand(
+            (8, 8), device="npu", dtype=torch.float16, requires_grad=True
+        )
+        with torch.autocast(
+            "npu",
+        ):
             output = checkpoint_sequential(model, 2, input1, use_reentrant=True)
         self.assertTrue(output.requires_grad)
         self.assertTrue(output.dtype is torch.float16)
@@ -2197,7 +2567,7 @@ torch_npu.npu.synchronize()
     @slowTest
     @unittest.skipIf(not TEST_LARGE_TENSOR, "not enough memory")
     def test_max_large_axis(self):
-        x = torch.zeros(2**32, device='npu', dtype=torch.int8)
+        x = torch.zeros(2**32, device="npu", dtype=torch.int8)
         x[-1] = 1
         val, idx = x.max(0)
         self.assertEqual(val, 1)
@@ -2210,7 +2580,7 @@ torch_npu.npu.synchronize()
     def test_graph_is_current_stream_capturing(self):
         self.assertFalse(torch_npu.npu.is_current_stream_capturing())
 
-        if (TEST_PRIVATEUSE1 and (not TEST_WITH_ROCM)):
+        if TEST_PRIVATEUSE1 and (not TEST_WITH_ROCM):
             s = torch_npu.npu.Stream()
             with torch_npu.npu.stream(s):
                 g = torch_npu.npu.NPUGraph()
@@ -2236,7 +2606,7 @@ torch_npu.npu.synchronize()
 
         g.replay()
 
-        self.assertTrue(b.sum().item() == 11000.)
+        self.assertTrue(b.sum().item() == 11000.0)
 
     @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_graph_capture_reset_recapture(self):
@@ -2255,7 +2625,7 @@ torch_npu.npu.synchronize()
 
         g.replay()
 
-        self.assertTrue(b.sum().item() == 11000.)
+        self.assertTrue(b.sum().item() == 11000.0)
 
         g.reset()
 
@@ -2268,7 +2638,7 @@ torch_npu.npu.synchronize()
         torch_npu.npu.current_stream().wait_stream(s)
 
         g.replay()
-        self.assertTrue(b.sum().item() == 22000.)
+        self.assertTrue(b.sum().item() == 22000.0)
 
         g.reset()
         del g
@@ -2293,16 +2663,23 @@ exit(2)
 """
         try:
             a = subprocess.check_output(
-                [sys.executable, '-c', script],
+                [sys.executable, "-c", script],
                 stderr=subprocess.STDOUT,
                 # On Windows, opening the subprocess with the default CWD makes `import torch`
                 # fail, so just set CWD to this script's directory
-                cwd=os.path.dirname(os.path.realpath(__file__)),)
+                cwd=os.path.dirname(os.path.realpath(__file__)),
+            )
         except subprocess.CalledProcessError as e:
             if e.returncode == 1:
-                self.assertTrue(False, "Error raise by starting capture without a stream is not the expected one")
+                self.assertTrue(
+                    False,
+                    "Error raise by starting capture without a stream is not the expected one",
+                )
             elif e.returncode == 2:
-                self.assertTrue(False, "Error raised by starting capture without a stream was not caught")
+                self.assertTrue(
+                    False,
+                    "Error raised by starting capture without a stream was not caught",
+                )
 
     @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_graph_warn_if_has_zero_nodes(self):
@@ -2316,17 +2693,18 @@ exit(2)
 
     @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_graph_capture_oom(self):
-        oom_regex = "would exceed allowed memory" if TEST_NPUMALLOCASYNC else \
-                    "out of memory"
+        oom_regex = (
+            "would exceed allowed memory" if TEST_NPUMALLOCASYNC else "out of memory"
+        )
         with self.assertRaisesRegex(RuntimeError, oom_regex):
             with torch_npu.npu.graph(torch_npu.npu.NPUGraph()):
-                torch.zeros(2 ** 40, device="npu")
+                torch.zeros(2**40, device="npu")
 
     @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_repeat_graph_capture_cublas_workspace_memory(self):
         (x, y, z) = 1024, 512, 64
-        a = torch.rand((x, y), device='npu')
-        b = torch.rand((y, z), device='npu')
+        a = torch.rand((x, y), device="npu")
+        b = torch.rand((y, z), device="npu")
 
         # warmup
         torch.mm(a, b)
@@ -2346,9 +2724,155 @@ exit(2)
         self.assertFalse(used_gb_before + 0.1 < used_gb_after)
 
     @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graphsafe_set_get_rng_state(self):
+        def create_states(generator):
+            torch.rand(1, device="npu")
+            generator.manual_seed(0)
+            old_state = generator.graphsafe_get_state()
+            new_state = generator.clone_state()
+            return generator, old_state, new_state
+
+        def register_states_to_graph(generator_state, graph):
+            _, old_state, new_state = generator_state
+            graph.register_generator_state(old_state)
+            graph.register_generator_state(new_state)
+
+        def perform_random_generation_steps(generator_state):
+            generator, old_state, new_state = generator_state
+            random_values = []
+
+            generator.graphsafe_set_state(new_state)
+            random_values.append(torch.rand(5, device="npu", generator=generator))
+
+            generator.graphsafe_set_state(old_state)
+            random_values.extend(
+                [torch.rand(5, device="npu", generator=generator) for _ in range(2)]
+            )
+            return random_values
+
+        def get_final_offsets_of_states(generator_state):
+            _, old_state, new_state = generator_state
+            return old_state.get_offset(), new_state.get_offset()
+
+        generator = torch.Generator(device="npu")
+        generator_state = create_states(generator)
+
+        g = torch_npu.npu.NPUGraph()
+        s = torch_npu.npu.Stream()
+        default_generator = torch_npu.npu.default_generators[0]
+        default_generator_state = create_states(default_generator)
+        register_states_to_graph(default_generator_state, g)
+
+        with torch_npu.npu.stream(s):
+            g.capture_begin()
+            graphed_random_values = perform_random_generation_steps(
+                default_generator_state
+            )
+            g.capture_end()
+
+        torch_npu.npu.current_stream().wait_stream(s)
+        for _ in range(3):
+            random_values = perform_random_generation_steps(generator_state)
+            g.replay()
+
+            self.assertEqual(
+                get_final_offsets_of_states(generator_state),
+                get_final_offsets_of_states(default_generator_state),
+            )
+            self.assertEqual(random_values, graphed_random_values)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graph_get_set_rng_state(self):
+        torch_npu.npu.manual_seed(0)
+        eager_state = torch_npu.npu.get_rng_state()
+        eager_first = torch.rand(16, device="npu")
+        torch_npu.npu.set_rng_state(eager_state)
+        eager_second = torch.rand(16, device="npu")
+
+        self.assertEqual(eager_first, eager_second)
+
+        torch_npu.npu.manual_seed(0)
+        g = torch_npu.npu.NPUGraph()
+        with torch_npu.npu.graph(g):
+            graph_state = torch_npu.npu.get_rng_state()
+            graph_first = torch.rand(16, device="npu")
+            torch_npu.npu.set_rng_state(graph_state)
+            graph_second = torch.rand(16, device="npu")
+
+        torch_npu.npu.manual_seed(0)
+        g.replay()
+
+        self.assertEqual(graph_first, graph_second)
+        self.assertEqual(graph_first, eager_first)
+        self.assertEqual(graph_second, eager_second)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graph_checkpoint_preserve_rng_state(self):
+        torch_npu.npu.manual_seed(42)
+
+        def fn(x):
+            return x * torch.sigmoid(torch.rand(1, device="npu"))
+
+        fn(torch.ones(1, device="npu"))
+
+        torch_npu.npu.manual_seed(42)
+        eager_in = torch.ones(1, device="npu", requires_grad=True)
+        eager_out = torch.utils.checkpoint.checkpoint(
+            fn, eager_in, use_reentrant=False, preserve_rng_state=True
+        )
+        (eager_in_grad,) = torch.autograd.grad(eager_out, eager_in)
+
+        g = torch_npu.npu.NPUGraph()
+        with torch_npu.npu.graph(g):
+            graph_in = torch.ones(1, device="npu", requires_grad=True)
+            graph_out = torch.utils.checkpoint.checkpoint(
+                fn, graph_in, use_reentrant=False, preserve_rng_state=True
+            )
+            (graph_in_grad,) = torch.autograd.grad(graph_out, graph_in)
+
+        torch_npu.npu.manual_seed(42)
+        g.replay()
+
+        self.assertEqual(eager_in_grad, graph_in_grad, rtol=0.0, atol=0.0)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graph_manual_seed_same_seed_is_noop(self):
+        torch_npu.npu.manual_seed(123)
+        eager_first = torch.rand(16, device="npu")
+        eager_second = torch.rand(16, device="npu")
+
+        torch_npu.npu.manual_seed(123)
+        g = torch_npu.npu.NPUGraph()
+        with torch_npu.npu.graph(g):
+            torch_npu.npu.manual_seed(123)
+            graph_first = torch.rand(16, device="npu")
+            torch_npu.npu.manual_seed(123)
+            graph_second = torch.rand(16, device="npu")
+
+        torch_npu.npu.manual_seed(123)
+        g.replay()
+
+        self.assertEqual(graph_first, eager_first)
+        self.assertEqual(graph_second, eager_second)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
+    def test_graph_manual_seed_mismatch_raises(self):
+        torch_npu.npu.manual_seed(0)
+        g = torch_npu.npu.NPUGraph()
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "set_current_seed can be called during stream capture only if new seed is the same as the original seed.",
+        ):
+            with torch_npu.npu.graph(g):
+                torch_npu.npu.manual_seed(1)
+
+    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_graph_rng_functional(self):
-        ops_with_kwargs = ((torch.nn.functional.dropout, {"p": 0.1}),
-                           (torch.nn.functional.rrelu, {"training": True}),)
+        ops_with_kwargs = (
+            (torch.nn.functional.dropout, {"p": 0.1}),
+            (torch.nn.functional.rrelu, {"training": True}),
+        )
         size = 10000
 
         def run(op, kwargs):
@@ -2436,28 +2960,32 @@ exit(2)
         alloc = torch.empty((size,), device="npu", dtype=torch.float)
 
         # Torch ops to test with sample args (tuple) and kwargs (dict)
-        torch_with_args = (("bernoulli", (input1.clone(),), {}),
-                           ("normal", (input1.clone() + 1, 1.0), {}),
-                           ("poisson", (input1.clone(),), {}),
-                           ("rand", (size,), {"device": "npu", "dtype": torch.float}),
-                           ("randint", (0, 3, (size,)), {"device": "npu", "dtype": torch.float}),
-                           ("randn", (size,), {"device": "npu", "dtype": torch.float}),)
+        torch_with_args = (
+            ("bernoulli", (input1.clone(),), {}),
+            ("normal", (input1.clone() + 1, 1.0), {}),
+            ("poisson", (input1.clone(),), {}),
+            ("rand", (size,), {"device": "npu", "dtype": torch.float}),
+            ("randint", (0, 3, (size,)), {"device": "npu", "dtype": torch.float}),
+            ("randn", (size,), {"device": "npu", "dtype": torch.float}),
+        )
 
         # Tensor methods to test with sample args (tuple)
-        tensor_with_args = (("bernoulli_", (input1.clone(),)),
-                            ("cauchy_", ()),
-                            ("exponential_", ()),
-                            ("geometric_", (0.3,)),
-                            ("log_normal_", ()),
-                            ("normal_", ()),
-                            ("random_", ()),
-                            ("uniform_", ()),)
+        tensor_with_args = (
+            ("bernoulli_", (input1.clone(),)),
+            ("cauchy_", ()),
+            ("exponential_", ()),
+            ("geometric_", (0.3,)),
+            ("log_normal_", ()),
+            ("normal_", ()),
+            ("random_", ()),
+            ("uniform_", ()),
+        )
 
         def run(module, op, args, kwargs):
             torch_npu.npu.manual_seed(5)
 
             # Each path runs a dummy op to increment the state a bit before creating controls.
-            if (module == "torch"):
+            if module == "torch":
                 dummy = getattr(torch, op)(*args, **kwargs)
                 control1 = getattr(torch, op)(*args, **kwargs)
                 control2 = getattr(torch, op)(*args, **kwargs)
@@ -2476,7 +3004,7 @@ exit(2)
 
                 g = torch_npu.npu.NPUGraph()
                 torch_npu.npu.empty_cache()
-                if (module == "torch"):
+                if module == "torch":
                     g.capture_begin()
                     t1 = getattr(torch, op)(*args, **kwargs)
                     t2 = getattr(torch, op)(*args, **kwargs)
@@ -2509,7 +3037,7 @@ exit(2)
                 torch_npu.npu.manual_seed(seed)
                 # Runs a dummy op prelude, as for controls, to make sure replay()
                 # picks up the dummy op's state increment.
-                if (module == "torch"):
+                if module == "torch":
                     dummy = getattr(torch, op)(*args, **kwargs)
                     control1 = getattr(torch, op)(*args, **kwargs)
                     control2 = getattr(torch, op)(*args, **kwargs)
@@ -2519,7 +3047,7 @@ exit(2)
                     getattr(control2, op)(*args)
 
                 torch_npu.npu.manual_seed(seed)
-                if (module == "torch"):
+                if module == "torch":
                     dummy = getattr(torch, op)(*args, **kwargs)
                 else:
                     getattr(dummy, op)(*args)
@@ -2571,7 +3099,11 @@ exit(2)
 
             s.wait_stream(torch_npu.npu.current_stream())
             with torch_npu.npu.stream(s):
-                g0_args = (torch_npu.npu.graph_pool_handle(),) if share_mem == "via graph_pool_handle()" else ()
+                g0_args = (
+                    (torch_npu.npu.graph_pool_handle(),)
+                    if share_mem == "via graph_pool_handle()"
+                    else ()
+                )
                 g0.capture_begin(*g0_args)
                 b = a.clone()
                 for _ in range(5):
@@ -2601,11 +3133,15 @@ exit(2)
 
             if not TEST_NPUMALLOCASYNC:
                 # These stat checks are specific to the native allocator.
+                reserved_no_sharing = torch_npu.npu.memory_stats()[
+                    "reserved_bytes.all.current"
+                ]
                 if share_mem != "Don't share":
-                    self.assertEqual(reserved_no_sharing - torch_npu.npu.memory_stats()["reserved_bytes.all.current"],
-                                     kSmallBuffer)
-                else:
-                    reserved_no_sharing = torch_npu.npu.memory_stats()["reserved_bytes.all.current"]
+                    self.assertEqual(
+                        reserved_no_sharing
+                        - torch_npu.npu.memory_stats()["reserved_bytes.all.current"],
+                        kSmallBuffer,
+                    )
 
             del a, b, c, g0, g1
             # Tensors used across streams (a and b) were held until just now, so no need to call record_stream on them.
@@ -2636,7 +3172,11 @@ exit(2)
 
             s.wait_stream(torch_npu.npu.current_stream())
             with torch_npu.npu.stream(s):
-                g0_args = (torch_npu.npu.graph_pool_handle(),) if share_mem == "via graph_pool_handle()" else ()
+                g0_args = (
+                    (torch_npu.npu.graph_pool_handle(),)
+                    if share_mem == "via graph_pool_handle()"
+                    else ()
+                )
                 g0.capture_begin(*g0_args)
                 b = a.clone()
                 for _ in range(5):
@@ -2698,7 +3238,11 @@ exit(2)
 
             s.wait_stream(torch_npu.npu.current_stream())
             with torch_npu.npu.stream(s):
-                g0_args = (torch_npu.npu.graph_pool_handle(),) if share_mem == "via graph_pool_handle()" else ()
+                g0_args = (
+                    (torch_npu.npu.graph_pool_handle(),)
+                    if share_mem == "via graph_pool_handle()"
+                    else ()
+                )
                 g0.capture_begin(*g0_args)
                 b = a.clone()
                 c = b + 1
@@ -2730,10 +3274,14 @@ exit(2)
             g2.replay()
             g1.replay()
 
-            expect_corruption = (not TEST_NPUMALLOCASYNC) and (share_mem != "Don't share")
+            expect_corruption = (not TEST_NPUMALLOCASYNC) and (
+                share_mem != "Don't share"
+            )
             # If we used the native allocator and shared mempools, g2's capture should have reused c's memory for f.
             # We replayed g2 then g1, so we expect g1's captured "e = c + 3" mistakenly filled e with "f's vals + 3".
-            self.assertEqual(e.sum().item(), size * (7 + 3) if expect_corruption else size * 5)
+            self.assertEqual(
+                e.sum().item(), size * (7 + 3) if expect_corruption else size * 5
+            )
             self.assertEqual(f.sum().item(), size * 7)
 
             del a, b, d, e, f, g0, g1, g2
@@ -2752,33 +3300,49 @@ exit(2)
         elem = 4
 
         # this was annoying to write but stresses the expectations pretty rigorously
-        cases = ((512 // elem, 1, kSmallBuffer, kSmallBuffer, "small_pool"),
-                 (kSmallSize // elem, 2, 2 * kSmallBuffer, kSmallBuffer, "small_pool"),
-                 ((kSmallSize + 512) // elem, 1, kLargeBuffer, kLargeBuffer, "large_pool"),
-                 ((kMinLargeAlloc - 512) // elem, 2, 2 * kLargeBuffer, kLargeBuffer, "large_pool"),
-                 ((kMinLargeAlloc + 512) // elem, 3,
-                  3 * (kRoundLarge * ((kMinLargeAlloc + 512 + kRoundLarge - 1) // kRoundLarge)),
-                  kRoundLarge * ((kMinLargeAlloc + 512 + kRoundLarge - 1) // kRoundLarge),
-                  "large_pool"),)
+        cases = (
+            (512 // elem, 1, kSmallBuffer, kSmallBuffer, "small_pool"),
+            (kSmallSize // elem, 2, 2 * kSmallBuffer, kSmallBuffer, "small_pool"),
+            ((kSmallSize + 512) // elem, 1, kLargeBuffer, kLargeBuffer, "large_pool"),
+            (
+                (kMinLargeAlloc - 512) // elem,
+                2,
+                2 * kLargeBuffer,
+                kLargeBuffer,
+                "large_pool",
+            ),
+            (
+                (kMinLargeAlloc + 512) // elem,
+                3,
+                3
+                * (
+                    kRoundLarge
+                    * ((kMinLargeAlloc + 512 + kRoundLarge - 1) // kRoundLarge)
+                ),
+                kRoundLarge * ((kMinLargeAlloc + 512 + kRoundLarge - 1) // kRoundLarge),
+                "large_pool",
+            ),
+        )
 
-        stats_to_check = ("segment.",
-                          "reserved_bytes.",
-                          "active.",
-                          "active_bytes.")
+        stats_to_check = ("segment.", "reserved_bytes.", "active.", "active_bytes.")
 
         gc.collect()
         torch_npu.npu.empty_cache()
 
         s = torch_npu.npu.Stream()
 
-        for (numel,
-             delta_cudaMallocs,
-             delta_cudaMalloc_bytes,
-             delta_cudaMalloc_bytes_post_del_g,
-             pool_string) in cases:
+        for (
+            numel,
+            delta_cudaMallocs,
+            delta_cudaMalloc_bytes,
+            delta_cudaMalloc_bytes_post_del_g,
+            pool_string,
+        ) in cases:
             if pool_string == "small_pool":
                 delta_active_blocks = 3  # one from "b" plus a sneaky two from CUDAGraph's one-element rng seed and offset holders
-                delta_active_bytes = numel * elem + 1024  # + 1024 for CUDAGraph's rng seed and offset holders each
+                delta_active_bytes = (
+                    numel * elem + 1024
+                )  # + 1024 for CUDAGraph's rng seed and offset holders each
             else:
                 delta_active_blocks = 1  # We only check the large pool, which isn't affected by rng offset holder
                 delta_active_bytes = numel * elem
@@ -2804,17 +3368,24 @@ exit(2)
 
             postcapture_stats = torch_npu.npu.memory_stats()
 
-            expecteds = (delta_cudaMallocs,
-                         delta_cudaMalloc_bytes,
-                         delta_active_blocks,
-                         delta_active_bytes)
+            expecteds = (
+                delta_cudaMallocs,
+                delta_cudaMalloc_bytes,
+                delta_active_blocks,
+                delta_active_bytes,
+            )
             # Double checks replay and stats before and after a call to empty_cache
             for i in range(2):
                 for stat, expected in zip(stats_to_check, expecteds):
                     stat = stat + pool_string + ".current"
                     current = postcapture_stats[stat] - precapture_stats[stat]
-                    self.assertEqual(current, expected, "Pre to post capture delta of " +
-                                     stat + f" = {current}, expected = {expected}, numel = {numel}")
+                    self.assertEqual(
+                        current,
+                        expected,
+                        "Pre to post capture delta of "
+                        + stat
+                        + f" = {current}, expected = {expected}, numel = {numel}",
+                    )
 
                 g.replay()
                 self.assertEqual(b.sum().item(), 6 * numel)
@@ -2834,8 +3405,13 @@ exit(2)
             for stat, expected in zip(stats_to_check, expecteds):
                 stat = stat + pool_string + ".current"
                 current = postdel_stats[stat] - precapture_stats[stat]
-                self.assertEqual(current, expected, "Pre capture to post graph delete delta of " +
-                                 stat + f" = {current}, expected = {expected}, numel = {numel}")
+                self.assertEqual(
+                    current,
+                    expected,
+                    "Pre capture to post graph delete delta of "
+                    + stat
+                    + f" = {current}, expected = {expected}, numel = {numel}",
+                )
 
             # del a, b before the next case is essential, otherwise overwriting a and b in the next case
             # can throw off its allocation/deallocation counts.
@@ -2861,7 +3437,7 @@ exit(2)
         with torch_npu.npu.stream(s0):
             potential_problem.record_stream(s0)
             torch_npu.npu._sleep(TestNpu.FIFTY_MIL_CYCLES)
-            potential_problem.fill_(1.)
+            potential_problem.fill_(1.0)
         del potential_problem
 
         with torch_npu.npu.stream(s1):
@@ -2874,7 +3450,7 @@ exit(2)
             # Let's also see what happens if we record_stream on a tensor during capture.
             s2.wait_stream(s1)
             with torch_npu.npu.stream(s2):
-                b.fill_(1.)
+                b.fill_(1.0)
                 b.record_stream(s2)  # dummy record_stream
                 del b
             s1.wait_stream(s2)
@@ -2918,7 +3494,7 @@ exit(2)
     def test_graph_grad_scaling(self):
         torch_npu.npu.empty_cache()
 
-        scaler = torch_npu.npu.amp.GradScaler(init_scale=4.)
+        scaler = torch_npu.npu.amp.GradScaler(init_scale=4.0)
         g = torch_npu.npu.NPUGraph()
         s = torch_npu.npu.Stream()
 
@@ -2951,10 +3527,9 @@ exit(2)
         expected_growth_trackers = [1, 0, 1, 0]
         expected_grad_vals = [5 * 4, float("inf"), 5 * 2, float("inf")]
 
-        for data, scale, growth_tracker, grad_val in zip(input_vals,
-                                                         expected_scales,
-                                                         expected_growth_trackers,
-                                                         expected_grad_vals):
+        for data, scale, growth_tracker, grad_val in zip(
+            input_vals, expected_scales, expected_growth_trackers, expected_grad_vals
+        ):
             static_input.fill_(data)
             g.replay()
             self.assertEqual(weight.grad, torch.full_like(weight.grad, grad_val))
@@ -3086,15 +3661,20 @@ exit(2)
             model_graphed({"x": real_inputs[0]}), model_control({"x": real_inputs[0]})
         )
 
-    def _test_graphed_optimizer(self, steps_warmup, steps_train, optimizer_ctor, kwargs):
+    def _test_graphed_optimizer(
+        self, steps_warmup, steps_train, optimizer_ctor, kwargs
+    ):
         for actually_do_graphs in (True, False):
-            params = [
-                torch.randn((i + 5, i + 5), device="npu") for i in range(2)
-            ] + [torch.randn((), device="npu")]
+            params = [torch.randn((i + 5, i + 5), device="npu") for i in range(2)] + [
+                torch.randn((), device="npu")
+            ]
             params_control = [p.clone().requires_grad_() for p in params]
             params_graphed = [p.clone().requires_grad_() for p in params]
 
-            grads = [[torch.randn_like(p) for p in params] for _ in range(steps_warmup + steps_train)]
+            grads = [
+                [torch.randn_like(p) for p in params]
+                for _ in range(steps_warmup + steps_train)
+            ]
 
             # Control (capturable=False)
 
@@ -3137,22 +3717,61 @@ exit(2)
     @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_graph_optims(self):
         # Needs generalization if we want to extend this test to non-Adam-like optimizers.
-        cases = [
-            (optimizer_ctor, {"lr": 0.1, "betas": (0.8, 0.7), "foreach": foreach,
-                              "decoupled_weight_decay": decoupled_weight_decay})
-            for optimizer_ctor, foreach, decoupled_weight_decay in product(
-                (torch.optim.NAdam,), (False, True), (False, True),)
-        ] + [
-            (optimizer_ctor, {"lr": 0.1, "betas": (0.8, 0.7), "foreach": foreach, "amsgrad": amsgrad})
-            for optimizer_ctor, foreach, amsgrad in product(
-                (torch.optim.Adam, torch.optim.AdamW), (False, True), (False, True),)
-        ] + [
-            (optimizer_ctor, {"lr": 0.1, "betas": (0.8, 0.7), "fused": True, "amsgrad": amsgrad})
-            for optimizer_ctor, amsgrad in product((torch.optim.Adam, torch.optim.AdamW), (False, True))
-        ] + [
-            (torch.optim.ASGD, {"lr": 0.1, "foreach": True, "maximize": maximize, "weight_decay": weight_decay})
-            for maximize, weight_decay in product((False, True), (0.0, 0.1))
-        ]
+        cases = (
+            [
+                (
+                    optimizer_ctor,
+                    {
+                        "lr": 0.1,
+                        "betas": (0.8, 0.7),
+                        "foreach": foreach,
+                        "decoupled_weight_decay": decoupled_weight_decay,
+                    },
+                )
+                for optimizer_ctor, foreach, decoupled_weight_decay in product(
+                    (torch.optim.NAdam,),
+                    (False, True),
+                    (False, True),
+                )
+            ]
+            + [
+                (
+                    optimizer_ctor,
+                    {
+                        "lr": 0.1,
+                        "betas": (0.8, 0.7),
+                        "foreach": foreach,
+                        "amsgrad": amsgrad,
+                    },
+                )
+                for optimizer_ctor, foreach, amsgrad in product(
+                    (torch.optim.Adam, torch.optim.AdamW),
+                    (False, True),
+                    (False, True),
+                )
+            ]
+            + [
+                (
+                    optimizer_ctor,
+                    {"lr": 0.1, "betas": (0.8, 0.7), "fused": True, "amsgrad": amsgrad},
+                )
+                for optimizer_ctor, amsgrad in product(
+                    (torch.optim.Adam, torch.optim.AdamW), (False, True)
+                )
+            ]
+            + [
+                (
+                    torch.optim.ASGD,
+                    {
+                        "lr": 0.1,
+                        "foreach": True,
+                        "maximize": maximize,
+                        "weight_decay": weight_decay,
+                    },
+                )
+                for maximize, weight_decay in product((False, True), (0.0, 0.1))
+            ]
+        )
 
         for optimizer_ctor, kwargs in cases:
             with self.subTest(optimizer_ctor=optimizer_ctor, kwargs=kwargs):
@@ -3162,21 +3781,33 @@ exit(2)
     def test_graph_optims_with_explicitly_capturable_param_groups(self):
         # mimicking `_test_graphed_optimizer` maladroitly to pass two param_groups to optimizer.__init__
         n_warmup, n_replay = 3, 2
-        for optimizer, second_param_group_capturable in product((torch.optim.Adam, torch.optim.AdamW,
-                                                                 torch.optim.NAdam), (True, False)):
-            ref_p1, param1 = (torch.nn.Parameter(torch.ones(1, device="npu")) for _ in range(2))
-            ref_p2, param2 = (torch.nn.Parameter(torch.ones(1, device="npu")) for _ in range(2))
-            grads1, grads2 = ([torch.randn_like(param1) for _ in range(n_warmup + n_replay)] for _ in range(2))
-            ref_grads1, ref_grads2 = ([t.clone() for t in tensors] for tensors in (grads1, grads2))
+        for optimizer, second_param_group_capturable in product(
+            (torch.optim.Adam, torch.optim.AdamW, torch.optim.NAdam), (True, False)
+        ):
+            ref_p1, param1 = (
+                torch.nn.Parameter(torch.ones(1, device="npu")) for _ in range(2)
+            )
+            ref_p2, param2 = (
+                torch.nn.Parameter(torch.ones(1, device="npu")) for _ in range(2)
+            )
+            grads1, grads2 = (
+                [torch.randn_like(param1) for _ in range(n_warmup + n_replay)]
+                for _ in range(2)
+            )
+            ref_grads1, ref_grads2 = (
+                [t.clone() for t in tensors] for tensors in (grads1, grads2)
+            )
             params = [
                 {"params": [param1], "capturable": True},
                 {"params": [param2], "capturable": second_param_group_capturable},
             ]
             opt = optimizer(params)
-            opt_ = optimizer([
-                {"params": [ref_p1], "capturable": False},
-                {"params": [ref_p2], "capturable": False},
-            ])
+            opt_ = optimizer(
+                [
+                    {"params": [ref_p1], "capturable": False},
+                    {"params": [ref_p2], "capturable": False},
+                ]
+            )
 
             for i in range(n_warmup + n_replay):
                 ref_p1.grad = ref_grads1[i]
@@ -3207,8 +3838,13 @@ exit(2)
     @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
     def test_graph_scaling_fused_optimizers(self):
         cases = [
-            (optimizer_ctor, {"lr": 0.1, "betas": (0.8, 0.7), "fused": True, "amsgrad": amsgrad})
-            for optimizer_ctor, amsgrad in product((torch.optim.Adam, torch.optim.AdamW), (False, True))
+            (
+                optimizer_ctor,
+                {"lr": 0.1, "betas": (0.8, 0.7), "fused": True, "amsgrad": amsgrad},
+            )
+            for optimizer_ctor, amsgrad in product(
+                (torch.optim.Adam, torch.optim.AdamW), (False, True)
+            )
         ]
 
         steps_warmup = 3
@@ -3221,7 +3857,10 @@ exit(2)
                 params_graphed = [p.clone().requires_grad_() for p in params]
 
                 # `GradScaler` in-place updates gradients thus it's necessary to duplicate gradients.
-                grads = [[torch.randn_like(p) for p in params] for _ in range(steps_warmup + steps_train)]
+                grads = [
+                    [torch.randn_like(p) for p in params]
+                    for _ in range(steps_warmup + steps_train)
+                ]
                 with torch.no_grad():
                     grads_control = [[g.clone() for g in gs] for gs in grads]
                     grads_graphed = [[g.clone() for g in gs] for gs in grads]
@@ -3229,12 +3868,16 @@ exit(2)
                 # Gradient Scaler
                 scaler_for_control = torch_npu.npu.amp.GradScaler(init_scale=128.0)
                 with torch.no_grad():
-                    scaler_for_control._lazy_init_scale_growth_tracker(torch.device("npu"))
+                    scaler_for_control._lazy_init_scale_growth_tracker(
+                        torch.device("npu")
+                    )
 
                 scaler_for_graphed = torch_npu.npu.amp.GradScaler()
                 scaler_for_graphed.load_state_dict(scaler_for_control.state_dict())
                 with torch.no_grad():
-                    scaler_for_graphed._lazy_init_scale_growth_tracker(torch.device("npu"))
+                    scaler_for_graphed._lazy_init_scale_growth_tracker(
+                        torch.device("npu")
+                    )
 
                 # Control (capturable=False)
 
@@ -3315,7 +3958,9 @@ exit(2)
             torch_npu.npu.current_stream().wait_stream(stream)
             torch_npu.npu.synchronize()
             try:
-                with torch_npu.npu.graph(graph, stream=stream, capture_error_mode=capture_error_mode):
+                with torch_npu.npu.graph(
+                    graph, stream=stream, capture_error_mode=capture_error_mode
+                ):
                     out = fn()
                     thread = threading.Thread(target=raw_malloc)
                     thread.start()
@@ -3353,18 +3998,28 @@ exit(2)
         with torch_npu.npu.stream(s0):
             g.capture_end()
         segments = torch_npu.npu.memory_snapshot()
-        x = [s["segment_pool_id"] for s in segments if s["segment_pool_id"] not in existing_pools]
+        x = [
+            s["segment_pool_id"]
+            for s in segments
+            if s["segment_pool_id"] not in existing_pools
+        ]
         self.assertEqual(len(x), 2)
         self.assertEqual(x[0], x[1])
 
     def test_batch_norm_gather_stats(self):
-        input1 = torch.randn(1, 3, 3, 3, device='npu')
+        input1 = torch.randn(1, 3, 3, 3, device="npu")
         mean, invstd = torch.batch_norm_gather_stats(
-            input1, mean=torch.ones(2, 3, device='npu'), invstd=torch.ones(2, 3, device='npu'),
-            running_mean=None, running_var=None, momentum=.1, eps=1e-5, count=2
+            input1,
+            mean=torch.ones(2, 3, device="npu"),
+            invstd=torch.ones(2, 3, device="npu"),
+            running_mean=None,
+            running_var=None,
+            momentum=0.1,
+            eps=1e-5,
+            count=2,
         )
-        self.assertEqual(mean, torch.ones(3, device='npu'))
-        self.assertEqual(invstd, torch.ones(3, device='npu'))
+        self.assertEqual(mean, torch.ones(3, device="npu"))
+        self.assertEqual(invstd, torch.ones(3, device="npu"))
 
     def test_matmul_memory_use(self):
         def get_max_used():
@@ -3419,7 +4074,7 @@ exit(2)
                 return MyFunction.apply(x, self.a)
 
         model = MyModule()
-        criterion = torch.nn.MSELoss(reduction='sum')
+        criterion = torch.nn.MSELoss(reduction="sum")
         optimizer = torch.optim.SGD(model.parameters(), lr=1e-6)
 
         x = torch.randn(5, 5)
@@ -3432,25 +4087,38 @@ exit(2)
     def test_matmul_device_mismatch(self):
         cpu = torch.rand((10, 10))
         npu = cpu.npu()
-        with self.assertRaisesRegex(RuntimeError, "Expected all tensors to be on the same device"):
+        with self.assertRaisesRegex(
+            RuntimeError, "Expected all tensors to be on the same device"
+        ):
             cpu @ npu
-        with self.assertRaisesRegex(RuntimeError, "Expected all tensors to be on the same device"):
+        with self.assertRaisesRegex(
+            RuntimeError, "Expected all tensors to be on the same device"
+        ):
             npu @ cpu
 
         for s, m1, m2 in product((cpu, npu), repeat=3):
             if s.device == m1.device == m2.device:
                 torch.addmm(s, m1, m2)
             else:
-                with self.assertRaisesRegex(RuntimeError, "Expected all tensors to be on the same device"):
+                with self.assertRaisesRegex(
+                    RuntimeError, "Expected all tensors to be on the same device"
+                ):
                     torch.addmm(s, m1, m2)
 
     @unittest.skipIf(TEST_MULTINPU, "Testing on one NPU is sufficient")
     def test_lazy_init(self):
-        """ Validate that no NPU calls are made during `import torch_npu` call"""
-        def check_output(script: str) -> str:
-            return subprocess.check_output([sys.executable, "-c", script]).decode("ascii").strip()
+        """Validate that no NPU calls are made during `import torch_npu` call"""
 
-        VISIBLE_DEVICES = "HIP_VISIBLE_DEVICES" if TEST_WITH_ROCM else "ASCEND_RT_VISIBLE_DEVICES"
+        def check_output(script: str) -> str:
+            return (
+                subprocess.check_output([sys.executable, "-c", script])
+                .decode("ascii")
+                .strip()
+            )
+
+        VISIBLE_DEVICES = (
+            "HIP_VISIBLE_DEVICES" if TEST_WITH_ROCM else "ASCEND_RT_VISIBLE_DEVICES"
+        )
         # Check that `rts` was not called during the import
         # By using torch_npu._C._npu_getDeviceCount() because it will not change if `rts` was called
         # torch_npu.npu.device_count() will parses ASCEND_RT_VISIBLE_DEVICES and will change along with it
@@ -3485,49 +4153,54 @@ print(f"{{r1}}, {{r2}}")
 
 
 class TestNpuMallocAsync(TestCase):
-    @unittest.skipIf(TEST_NPUMALLOCASYNC, "setContextRecorder not supported by NPUMallocAsync")
+    @unittest.skipIf(
+        TEST_NPUMALLOCASYNC, "setContextRecorder not supported by NPUMallocAsync"
+    )
     def test_memory_snapshot(self):
         try:
             torch_npu.npu.memory.empty_cache()
             torch_npu.npu.memory._record_memory_history("state", stacks="python")
             # make x the second block in a segment
-            torch.rand(2 * 311, 411, device='npu')
-            unused = torch.rand(310, 410, device='npu')
-            x = torch.rand(311, 411, device='npu')
+            torch.rand(2 * 311, 411, device="npu")
+            unused = torch.rand(310, 410, device="npu")
+            x = torch.rand(311, 411, device="npu")  # noqa: F841
 
             # create a bunch of tensors that all will tile into the
             # same segment to  exercise the history merging code
             # 512B is the minimum block size,
             # so we allocate all the tensors to this size to make sure
             # they tile evenly
-            tensors = [torch.rand(128, device='npu') for _ in range(1000)]
+            tensors = [torch.rand(128, device="npu") for _ in range(1000)]
             while tensors:
                 del tensors[randint(0, len(tensors) - 1)]
 
             # exercise the history trimming code
-            torch.rand(128 * 5, device='npu')
+            torch.rand(128 * 5, device="npu")
 
             ss = torch_npu.npu.memory._snapshot()
             found_it = False
-            for seg in ss['segments']:
-                self.assertTrue('frames' in seg)
-                for b in seg['blocks']:
-                    if b['requested_size'] == 311 * 411 * 4:
-                        self.assertTrue('test_npu' in b['frames'][0]['filename'])
+            for seg in ss["segments"]:
+                self.assertTrue("frames" in seg)
+                for b in seg["blocks"]:
+                    if b["requested_size"] == 311 * 411 * 4:
+                        self.assertTrue("test_npu" in b["frames"][0]["filename"])
                         found_it = True
-                        self.assertEqual(x.untyped_storage().data_ptr(), b['address'])
+                        self.assertEqual(x.untyped_storage().data_ptr(), b["address"])
             self.assertTrue(found_it)
 
             if not IS_WINDOWS:
                 with tempfile.NamedTemporaryFile() as f:
                     torch_npu.npu.memory._save_segment_usage(f.name)
                     with open(f.name) as f2:
-                        self.assertTrue('test_npu.py' in f2.read())
+                        self.assertTrue("test_npu.py" in f2.read())
             del unused
             del x
             torch_npu.npu.empty_cache()
             ss = torch_npu.npu.memory._snapshot()
-            self.assertTrue(ss['device_traces'][0][-1]['action'] in ('segment_free', 'segment_unmap'))
+            self.assertTrue(
+                ss["device_traces"][0][-1]["action"]
+                in ("segment_free", "segment_unmap")
+            )
 
         finally:
             torch_npu.npu.memory._record_memory_history(None)
@@ -3535,26 +4208,29 @@ class TestNpuMallocAsync(TestCase):
     @unittest.skipIf(not IS_LINUX, "linux only cpp unwinding")
     def test_direct_traceback(self):
         from torch._C._profiler import gather_traceback, symbolize_tracebacks
+
         c = gather_traceback(True, True, True)
-        r, = symbolize_tracebacks([c])
+        (r,) = symbolize_tracebacks([c])
         r = str(r)
         self.assertTrue("test_npu.py" in r)
         self.assertTrue("unwind" in r)
 
-    @unittest.skipIf(TEST_NPUMALLOCASYNC, "setContextRecorder not supported by NPUMallocAsync")
+    @unittest.skipIf(
+        TEST_NPUMALLOCASYNC, "setContextRecorder not supported by NPUMallocAsync"
+    )
     @unittest.skipIf(not IS_LINUX, "cpp contexts are linux only")
     def test_memory_snapshot_with_cpp(self):
         try:
             torch_npu.npu.memory.empty_cache()
             torch_npu.npu.memory._record_memory_history("state", stacks="all")
-            x = torch.rand(311, 411, device='npu')
+            x = torch.rand(311, 411, device="npu")  # noqa: F841
 
-            ss = torch_npu.npu.memory._snapshot()['segments']
+            ss = torch_npu.npu.memory._snapshot()["segments"]
             found_it = False
             for seg in ss:
-                for b in seg['blocks']:
-                    if b['requested_size'] == 311 * 411 * 4:
-                        self.assertTrue('::rand' in str(b['frames']))
+                for b in seg["blocks"]:
+                    if b["requested_size"] == 311 * 411 * 4:
+                        self.assertTrue("::rand" in str(b["frames"]))
                         found_it = True
             self.assertTrue(found_it)
 
@@ -3564,19 +4240,19 @@ class TestNpuMallocAsync(TestCase):
     @skipIfRocm
     def test_memory_profiler_viz(self):
         with torch.profiler.profile(
-            with_stack=True,
-            profile_memory=True,
-            record_shapes=True
+            with_stack=True, profile_memory=True, record_shapes=True
         ) as prof:
-            x = torch.rand(128, 128, device='npu')
+            x = torch.rand(128, 128, device="npu")
             x * x + x * x
         plot = profile_plot(prof)
         plot = json.dumps(_profile_to_snapshot(prof))
         self.assertTrue("test_npu.py" in plot)
         self.assertTrue("test_memory_profiler_viz" in plot)
-        self.assertTrue('category' in plot)
+        self.assertTrue("category" in plot)
 
-    @unittest.skipIf(TEST_NPUMALLOCASYNC, "setContextRecorder not supported by NPUMallocAsync")
+    @unittest.skipIf(
+        TEST_NPUMALLOCASYNC, "setContextRecorder not supported by NPUMallocAsync"
+    )
     @unittest.skipIf(not IS_LINUX, "cpp contexts are linux only")
     def test_cycles(self):
         fired = False
@@ -3584,9 +4260,9 @@ class TestNpuMallocAsync(TestCase):
         def observer(html):
             nonlocal fired
             fired = True
-            self.assertTrue('torch.Tensor' in html)
-            self.assertTrue('test_npu' in html)
-            self.assertTrue('cell_contents' in html)
+            self.assertTrue("torch.Tensor" in html)
+            self.assertTrue("test_npu" in html)
+            self.assertTrue("cell_contents" in html)
 
         disarm = observe_tensor_cycles(observer)
 
@@ -3594,15 +4270,18 @@ class TestNpuMallocAsync(TestCase):
             pass
 
         try:
+
             def create():
-                x = torch.empty(3, 4, device='npu')
+                x = torch.empty(3, 4, device="npu")
 
                 def foo(p):
                     if p:
                         return foo(not p)
                     else:
                         return x
+
                 return foo
+
             create()
             gc.collect()
             # the callback has to run outside of the collect
@@ -3613,16 +4292,24 @@ class TestNpuMallocAsync(TestCase):
         finally:
             disarm()
 
-    @unittest.skipIf(TEST_NPUMALLOCASYNC, "setContextRecorder not supported by NPUMallocAsync")
+    @unittest.skipIf(
+        TEST_NPUMALLOCASYNC, "setContextRecorder not supported by NPUMallocAsync"
+    )
     @unittest.skipIf(not IS_LINUX, "cpp contexts are linux only")
     def test_memory_plots(self):
-        for context, stacks in (("all", "all" if IS_LINUX else "python"), ("all", "python"), (None, "python")):
+        for context, stacks in (
+            ("all", "all" if IS_LINUX else "python"),
+            ("all", "python"),
+            (None, "python"),
+        ):
             try:
                 torch_npu.npu.memory.empty_cache()
-                torch_npu.npu.memory._record_memory_history("all", context=context, stacks=stacks)
+                torch_npu.npu.memory._record_memory_history(
+                    "all", context=context, stacks=stacks
+                )
 
                 def run():
-                    x = torch.rand(128, 128, device='npu')
+                    x = torch.rand(128, 128, device="npu")
                     x * x + x * x
 
                 run()
@@ -3641,7 +4328,9 @@ class TestNpuMallocAsync(TestCase):
             finally:
                 torch_npu.npu.memory._record_memory_history(None)
 
-    @unittest.skipIf(TEST_NPUMALLOCASYNC, "setContextRecorder not supported by NPUMallocAsync")
+    @unittest.skipIf(
+        TEST_NPUMALLOCASYNC, "setContextRecorder not supported by NPUMallocAsync"
+    )
     @unittest.skipIf(not IS_LINUX, "cpp contexts are linux only")
     def test_memory_plots_free_stack(self):
         for context in ["alloc", "all", "state"]:
@@ -3652,7 +4341,7 @@ class TestNpuMallocAsync(TestCase):
 
                 def thealloc():
                     nonlocal x
-                    x = torch.rand(3, 4, device='npu')
+                    x = torch.rand(3, 4, device="npu")
 
                 def thefree():
                     nonlocal x
@@ -3661,12 +4350,14 @@ class TestNpuMallocAsync(TestCase):
                 thealloc()
                 thefree()
                 ss = json.dumps(torch_npu.npu.memory._snapshot())
-                self.assertTrue(('thefree' in ss) == (context == 'all'))
-                self.assertTrue(('thealloc' in ss) == (context != 'state'))
+                self.assertTrue(("thefree" in ss) == (context == "all"))
+                self.assertTrue(("thealloc" in ss) == (context != "state"))
             finally:
                 torch_npu.npu.memory._record_memory_history(None)
 
-    @unittest.skipIf(TEST_NPUMALLOCASYNC, "setContextRecorder not supported by NPUMallocAsync")
+    @unittest.skipIf(
+        TEST_NPUMALLOCASYNC, "setContextRecorder not supported by NPUMallocAsync"
+    )
     def test_memory_snapshot_script(self):
         try:
             torch_npu.npu.memory.empty_cache()
@@ -3674,16 +4365,16 @@ class TestNpuMallocAsync(TestCase):
 
             @torch.jit.script
             def foo():
-                return torch.rand(311, 411, device='npu')
+                return torch.rand(311, 411, device="npu")
 
             x = foo()
 
-            ss = torch_npu.npu.memory._snapshot()['segments']
+            ss = torch_npu.npu.memory._snapshot()["segments"]
             found_it = False
             for seg in ss:
-                for b in seg['blocks']:
-                    if b['requested_size'] == 311 * 411 * 4:
-                        self.assertTrue(b['frames'][0]['name'] == 'foo')
+                for b in seg["blocks"]:
+                    if b["requested_size"] == 311 * 411 * 4:
+                        self.assertTrue(b["frames"][0]["name"] == "foo")
                         found_it = True
             self.assertTrue(found_it)
 
@@ -3704,8 +4395,12 @@ class TestNpuMallocAsync(TestCase):
             return ret
 
         torch_npu.npu.memory.empty_cache()
-        key_allocated = 'active_bytes.all.allocated' if not TEST_NPUMALLOCASYNC else 'allocated_bytes.all.current'
-        key_requested = 'requested_bytes.all.allocated'
+        key_allocated = (
+            "active_bytes.all.allocated"
+            if not TEST_NPUMALLOCASYNC
+            else "allocated_bytes.all.current"
+        )
+        key_requested = "requested_bytes.all.allocated"
 
         nelems = 21 * 1024 * 1024
         nbytes = 4 * nelems  # floats are 4 bytes
@@ -3715,13 +4410,13 @@ class TestNpuMallocAsync(TestCase):
 
         start_mem = torch_npu.npu.memory_stats()[key_allocated]
         torch_npu.npu.memory._set_allocator_settings("")
-        x = torch.rand(nelems, device='npu')
+        x = torch.rand(nelems, device="npu")  # noqa: F841
 
         # test roundup_power2_divisions single value syntax
         reg_mem = torch_npu.npu.memory_stats()[key_allocated]
         start_requested = torch_npu.npu.memory_stats()[key_requested]
         torch_npu.npu.memory._set_allocator_settings("roundup_power2_divisions:4")
-        y = torch.rand(nelems, device='npu')
+        y = torch.rand(nelems, device="npu")  # noqa: F841
 
         pow2_div4_mem = torch_npu.npu.memory_stats()[key_allocated]
         current_requested = torch_npu.npu.memory_stats()[key_requested]
@@ -3733,21 +4428,24 @@ class TestNpuMallocAsync(TestCase):
             self.assertTrue(current_requested - start_requested == nbytes)
 
         torch_npu.npu.memory._set_allocator_settings("garbage_collection_threshold:0.5")
-        torch_npu.npu.memory._set_allocator_settings("garbage_collection_threshold:0.5,max_split_size_mb:40")
+        torch_npu.npu.memory._set_allocator_settings(
+            "garbage_collection_threshold:0.5,max_split_size_mb:40"
+        )
 
         # should have reset the power2 divisions now
         torch_npu.npu.memory.empty_cache()
         start_mem = torch_npu.npu.memory_stats()[key_allocated]
-        z = torch.rand(nelems, device='npu')
+        z = torch.rand(nelems, device="npu")  # noqa: F841
         reg_mem = torch_npu.npu.memory_stats()[key_allocated]
         self.assertTrue(reg_mem - start_mem == nbytes)
 
         # roundup_power2_divisions knob array syntax
         torch_npu.npu.memory.empty_cache()
         torch_npu.npu.memory._set_allocator_settings(
-            "garbage_collection_threshold:0.5,roundup_power2_divisions:[64:8,128:2,256:2,512:2,1024:1,>:1]")
+            "garbage_collection_threshold:0.5,roundup_power2_divisions:[64:8,128:2,256:2,512:2,1024:1,>:1]"
+        )
         start_mem = torch_npu.npu.memory_stats()[key_allocated]
-        w = torch.rand(nelems, device='npu')
+        w = torch.rand(nelems, device="npu")  # noqa: F841
 
         pow2_div8_mem = torch_npu.npu.memory_stats()[key_allocated]
         if not TEST_NPUMALLOCASYNC:
@@ -3756,7 +4454,7 @@ class TestNpuMallocAsync(TestCase):
 
         torch_npu.npu.memory.empty_cache()
         start_mem = torch_npu.npu.memory_stats()[key_allocated]
-        v = torch.rand(nelems_big, device='npu')
+        v = torch.rand(nelems_big, device="npu")  # noqa: F841
 
         pow2_div2_mem = torch_npu.npu.memory_stats()[key_allocated]
         if not TEST_NPUMALLOCASYNC:
@@ -3766,7 +4464,7 @@ class TestNpuMallocAsync(TestCase):
         torch_npu.npu.memory.empty_cache()
         torch_npu.npu.memory._set_allocator_settings("release_lock_on_npumalloc:True")
         start_mem = torch_npu.npu.memory_stats()[key_allocated]
-        w = torch.rand(nelems, device='npu')
+        w = torch.rand(nelems, device="npu")  # noqa: F841
         reg_mem = torch_npu.npu.memory_stats()[key_allocated]
         self.assertTrue(reg_mem - start_mem == nbytes)
 
@@ -3774,31 +4472,46 @@ class TestNpuMallocAsync(TestCase):
             torch_npu.npu.memory._set_allocator_settings("foo:1,bar:2")
 
         with self.assertRaises(RuntimeError):
-            torch_npu.npu.memory._set_allocator_settings("garbage_collection_threshold:1.2")
+            torch_npu.npu.memory._set_allocator_settings(
+                "garbage_collection_threshold:1.2"
+            )
 
         with self.assertRaises(RuntimeError):
             torch_npu.npu.memory._set_allocator_settings("max_split_size_mb:2")
 
         with self.assertRaises(RuntimeError):
-            torch_npu.npu.memory._set_allocator_settings("release_lock_on_npumalloc:none")
+            torch_npu.npu.memory._set_allocator_settings(
+                "release_lock_on_npumalloc:none"
+            )
 
         with self.assertRaises(RuntimeError):
-            torch_npu.npu.memory._set_allocator_settings("pinned_use_npu_host_register:none")
+            torch_npu.npu.memory._set_allocator_settings(
+                "pinned_use_npu_host_register:none"
+            )
 
         with self.assertRaises(RuntimeError):
-            torch_npu.npu.memory._set_allocator_settings("pinned_num_register_threads:none")
+            torch_npu.npu.memory._set_allocator_settings(
+                "pinned_num_register_threads:none"
+            )
 
         with self.assertRaises(RuntimeError):
-            torch_npu.npu.memory._set_allocator_settings("pinned_num_register_threads:1024")
+            torch_npu.npu.memory._set_allocator_settings(
+                "pinned_num_register_threads:1024"
+            )
 
     def test_raises_oom(self):
         with self.assertRaises(torch_npu.npu.OutOfMemoryError):
-            torch.empty(1024 * 1024 * 1024 * 1024, device='npu')
+            torch.empty(1024 * 1024 * 1024 * 1024, device="npu")
 
-    @unittest.skipIf(not (IS_LINUX and os.uname().machine == "x86_64"), 'cpp traces only on linux')
-    @unittest.skipIf(TEST_NPUMALLOCASYNC, "setContextRecorder not supported by NPUMallocAsync")
+    @unittest.skipIf(
+        not (IS_LINUX and os.uname().machine == "x86_64"), "cpp traces only on linux"
+    )
+    @unittest.skipIf(
+        TEST_NPUMALLOCASYNC, "setContextRecorder not supported by NPUMallocAsync"
+    )
     def test_cpp_memory_snapshot_pickle(self):
         from torch.utils.cpp_extension import load_inline
+
         source = """
         #include <torch/csrc/cuda/memory_snapshot.h>
         py::object do_snapshot() {
@@ -3809,14 +4522,16 @@ class TestNpuMallocAsync(TestCase):
             torch::cuda::_record_memory_history(e, ctx, 10, ctx, ctx);
         }
         """
-        m = load_inline(name='snapshot', cpp_sources=[source], functions=['do_snapshot', 'record'])
+        m = load_inline(
+            name="snapshot", cpp_sources=[source], functions=["do_snapshot", "record"]
+        )
         for ctx in (False, True):
             try:
                 m.record(True, ctx)
 
                 @torch.jit.script
                 def the_script_fn():
-                    return torch.rand(311, 411, device='npu')
+                    return torch.rand(311, 411, device="npu")
 
                 def run():
                     t = the_script_fn()
@@ -3824,22 +4539,22 @@ class TestNpuMallocAsync(TestCase):
 
                 mem = run()
                 found = False
-                for s in mem['segments']:
-                    for b in s['blocks']:
-                        if b['state'] == 'active_allocated':
-                            if b['requested_size'] == 311 * 411 * 4:
+                for s in mem["segments"]:
+                    for b in s["blocks"]:
+                        if b["state"] == "active_allocated":
+                            if b["requested_size"] == 311 * 411 * 4:
                                 if ctx:
-                                    frame_text = str(b['frames'])
+                                    frame_text = str(b["frames"])
                                     # C++ frame
-                                    self.assertTrue('::rand' in frame_text)
+                                    self.assertTrue("::rand" in frame_text)
                                     # script frame
-                                    self.assertTrue('the_script_fn' in frame_text)
+                                    self.assertTrue("the_script_fn" in frame_text)
                                     # python frame
-                                    self.assertTrue('case.py' in frame_text)
+                                    self.assertTrue("case.py" in frame_text)
                                 found = True
-                last_action = mem['device_traces'][0][-1]
-                self.assertTrue(last_action['action'] == 'alloc')
-                self.assertTrue(last_action['size'] == 311 * 411 * 4)
+                last_action = mem["device_traces"][0][-1]
+                self.assertTrue(last_action["action"] == "alloc")
+                self.assertTrue(last_action["size"] == 311 * 411 * 4)
                 self.assertTrue(found)
             finally:
                 m.record(False, False)
@@ -3851,9 +4566,10 @@ class TestNpuMallocAsync(TestCase):
         def cb(device, alloc, device_alloc, device_free):
             nonlocal x
             x = True
+
         torch._C._cuda_attach_out_of_memory_observer(cb)
         with self.assertRaises(torch_npu.npu.OutOfMemoryError):
-            torch.empty(1024 * 1024 * 1024 * 1024, device='npu')
+            torch.empty(1024 * 1024 * 1024 * 1024, device="npu")
         self.assertTrue(x)
 
     def test_allocator_fuzz(self):
@@ -3869,7 +4585,7 @@ class TestNpuMallocAsync(TestCase):
             def alloc():
                 nonlocal total, c
                 b = random.randrange(2 * 1024 * 1024 // 4, 200 * 1024 * 1024 // 4)
-                mem.append((c, torch.full((b,), c, dtype=torch.int32, device='npu')))
+                mem.append((c, torch.full((b,), c, dtype=torch.int32, device="npu")))
                 c += 1
                 total += b
 
@@ -3884,7 +4600,7 @@ class TestNpuMallocAsync(TestCase):
             for i in range(N):
                 while total >= 1024 * 1024 * 1024 / 4:
                     free()
-                action, = random.choices(choices, weights=[1, 1 if mem else 0, .1])
+                (action,) = random.choices(choices, weights=[1, 1 if mem else 0, 0.1])
                 action()
         finally:
             random.setstate(state)
@@ -3984,7 +4700,6 @@ def reconstruct_from_tensor_metadata(metadata):
 @unittest.skipIf(TEST_NPUMALLOCASYNC or TEST_WITH_ROCM, "NYI")
 @torch.testing._internal.common_utils.markDynamoStrictTest
 class TestBlockStateAbsorption(TestCase):
-
     def checkCheckpointedBlock(self, before_block, after_block):
         for field in ("size", "state"):
             self.assertEqual(before_block[field], after_block[field])
@@ -3992,24 +4707,45 @@ class TestBlockStateAbsorption(TestCase):
     def checkCheckpointedState(self, before_segments, after_segments):
         # after may contain additional segments, but all of the segments in before
         # should be exactly equivalent to after
-        after_ptr_to_segment = {segment["address"]: segment for segment in after_segments}
+        after_ptr_to_segment = {
+            segment["address"]: segment for segment in after_segments
+        }
 
         for before_segment in before_segments:
             self.assertTrue(before_segment["address"] in after_ptr_to_segment)
             after_segment = after_ptr_to_segment[before_segment["address"]]
 
-            for field in ("device", "total_size", "allocated_size", "active_size", "segment_type", "segment_pool_id"):
+            for field in (
+                "device",
+                "total_size",
+                "allocated_size",
+                "active_size",
+                "segment_type",
+                "segment_pool_id",
+            ):
                 self.assertEqual(before_segment[field], after_segment[field])
 
-            self.assertEqual(len(before_segment["blocks"]), len(after_segment["blocks"]))
-            for before_block, after_block in zip(before_segment["blocks"], after_segment["blocks"]):
+            self.assertEqual(
+                len(before_segment["blocks"]), len(after_segment["blocks"])
+            )
+            for before_block, after_block in zip(
+                before_segment["blocks"], after_segment["blocks"]
+            ):
                 self.checkCheckpointedBlock(before_block, after_block)
 
     @staticmethod
-    def setCheckpointPoolState(device, state, stale_storages_ptr, storages_deleters=None):
+    def setCheckpointPoolState(
+        device, state, stale_storages_ptr, storages_deleters=None
+    ):
         stale_storages_ptr = [t.untyped_storage()._cdata for t in stale_storages_ptr]
-        storages_deleters = [] if not storages_deleters else [t.untyped_storage()._cdata for t in storages_deleters]
-        torch._C._cuda_setCheckpointPoolState(device, state, stale_storages_ptr, storages_deleters)
+        storages_deleters = (
+            []
+            if not storages_deleters
+            else [t.untyped_storage()._cdata for t in storages_deleters]
+        )
+        torch._C._cuda_setCheckpointPoolState(
+            device, state, stale_storages_ptr, storages_deleters
+        )
 
     def checkFunction(self, fn, inputs, pool=None):
         graph, outputs = cudagraphify(fn, inputs, pool=pool)
@@ -4022,7 +4758,9 @@ class TestBlockStateAbsorption(TestCase):
         state = torch._C._cuda_getCheckpointState(device, pool_id)
         self.setCheckpointPoolState(device, state, [], [])
 
-        self.checkCheckpointedState(segments_before_checkpoint, get_cudagraph_segments(pool_id))
+        self.checkCheckpointedState(
+            segments_before_checkpoint, get_cudagraph_segments(pool_id)
+        )
 
     def setUp(self):
         super().setUp()
@@ -4038,7 +4776,6 @@ class TestBlockStateAbsorption(TestCase):
         super().tearDown()
 
     def test_simple(self):
-
         def foo():
             x = torch.zeros([SMALL_SIZE * 8], device="npu", dtype=torch.uint8)
             x = x + x
@@ -4050,7 +4787,6 @@ class TestBlockStateAbsorption(TestCase):
         self.checkFunction(foo, [])
 
     def test_allocated_in_middle_of_segment(self):
-
         def foo():
             small_buffers = [int8_npu(MIN_BLOCK_SIZE) for _ in range(11)]
             return small_buffers[5].add_(2)
@@ -4058,7 +4794,6 @@ class TestBlockStateAbsorption(TestCase):
         self.checkFunction(foo, [])
 
     def test_multiple_middle_allocations(self):
-
         def foo():
             small_buffers = [int8_npu(MIN_BLOCK_SIZE) for _ in range(11)]
             return small_buffers[5], small_buffers[8]
@@ -4073,12 +4808,11 @@ class TestBlockStateAbsorption(TestCase):
         self.checkFunction(foo, [])
 
     def test_additional_free_following_checkpoint(self):
-
         def foo():
-            return int8_npu(MIN_BLOCK_SIZE),
+            return (int8_npu(MIN_BLOCK_SIZE),)
 
         def foo2():
-            return int8_npu(MIN_BLOCK_SIZE),
+            return (int8_npu(MIN_BLOCK_SIZE),)
 
         graph, outputs = cudagraphify(foo, [])
         pool_id = graph.pool()
@@ -4093,10 +4827,11 @@ class TestBlockStateAbsorption(TestCase):
 
         del outputs2
 
-        self.checkCheckpointedState(segments_before_checkpoint, get_cudagraph_segments(pool_id))
+        self.checkCheckpointedState(
+            segments_before_checkpoint, get_cudagraph_segments(pool_id)
+        )
 
     def test_tensor_dies_after_checkpoint(self):
-
         def foo():
             return int8_npu(MIN_BLOCK_SIZE), int8_npu(MIN_BLOCK_SIZE)
 
@@ -4120,9 +4855,12 @@ class TestBlockStateAbsorption(TestCase):
         self.assertEqual(live_blocks(pool_id), 0)
 
     def test_assigning_back_deleter_fns_to_tensor(self):
-
         def foo(x):
-            return int8_npu(SMALL_BUFFER) + x, int8_npu(SMALL_BUFFER) + x, int8_npu(LARGE_BUFFER) + x
+            return (
+                int8_npu(SMALL_BUFFER) + x,
+                int8_npu(SMALL_BUFFER) + x,
+                int8_npu(LARGE_BUFFER) + x,
+            )
 
         inp = torch.tensor([1], device="npu")
         graph, outputs = cudagraphify(foo, [inp])
@@ -4145,7 +4883,9 @@ class TestBlockStateAbsorption(TestCase):
 
         self.assertEqual(live_blocks(pool_id), 0)
 
-        reconstructed_tensors = [reconstruct_from_tensor_metadata(metadata) for metadata in ten_metadata]
+        reconstructed_tensors = [
+            reconstruct_from_tensor_metadata(metadata) for metadata in ten_metadata
+        ]
 
         for i in range(len(reconstructed_tensors)):
             self.assertTrue(reconstructed_tensors[i].mean(dtype=torch.float) == 2)
@@ -4156,7 +4896,9 @@ class TestBlockStateAbsorption(TestCase):
         for i in range(len(reconstructed_tensors)):
             self.assertTrue(reconstructed_tensors[i].mean(dtype=torch.float) == 3)
 
-        self.setCheckpointPoolState(device, state, [], [reconstructed_tensors[0], reconstructed_tensors[1]])
+        self.setCheckpointPoolState(
+            device, state, [], [reconstructed_tensors[0], reconstructed_tensors[1]]
+        )
 
         self.assertEqual(live_blocks(pool_id), 3)
 
@@ -4184,7 +4926,6 @@ class TestBlockStateAbsorption(TestCase):
         self.checkFunction(m, [inp])
 
     def test_check_pool_live_allocations(self):
-
         def foo():
             return torch.ones([4], device="npu")
 
@@ -4205,7 +4946,6 @@ class TestBlockStateAbsorption(TestCase):
         self.assertTrue(check(set()))
 
     def test_allocate_in_thread_to_pool(self):
-
         def foo():
             return torch.rand([4], device="npu")
 
@@ -4276,14 +5016,19 @@ class TestBlockStateAbsorption(TestCase):
         self.assertEqual(len(get_cudagraph_segments(pool)), 0)
 
     def test_no_triton_on_import(self):
-        """ Test that Trition is not imported on first NPU use """
+        """Test that Trition is not imported on first NPU use"""
         script = "import sys; import torch; import torch_npu; torch.rand(2, device='npu'); print('triton' in sys.modules)"
 
-        rc = subprocess.check_output(
-            [sys.executable, '-c', script],
-            # On Windows, opening the subprocess with the default CWD makes `import torch`
-            # fail, so just set CWD to this script's directory
-            cwd=os.path.dirname(os.path.realpath(__file__))).strip().decode('ascii')
+        rc = (
+            subprocess.check_output(
+                [sys.executable, "-c", script],
+                # On Windows, opening the subprocess with the default CWD makes `import torch`
+                # fail, so just set CWD to this script's directory
+                cwd=os.path.dirname(os.path.realpath(__file__)),
+            )
+            .strip()
+            .decode("ascii")
+        )
         self.assertEqual(rc, "False", "Triton was imported when importing torch!")
 
 
@@ -4353,5 +5098,5 @@ class TestMemPool(TestCase):
 
 instantiate_parametrized_tests(TestNpu)
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     run_tests()
