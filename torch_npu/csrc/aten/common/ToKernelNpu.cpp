@@ -33,19 +33,6 @@ at::Tensor NPUNativeFunctions::_to_copy(
     bool non_blocking,
     c10::optional<c10::MemoryFormat> optional_memory_format)
 {
-    if (dtype.has_value() && !layout.has_value() && !device.has_value()) {
-        // _to_copy is used by to(..., copy=True). Same dtype tensors must
-        // still fall through to the existing copy path instead of returning self.
-        if (self.dtype() != dtype) {
-            if (dtype == at::ScalarType::Double) {
-                TORCH_NPU_WARN_ONCE(
-                    "Device do not support double dtype now, "
-                    "dtype cast replace with float.");
-            }
-            dtype = (dtype == at::ScalarType::Double) ? at::ScalarType::Float : dtype;
-        }
-    }
-
     c10::TensorOptions options_ = c10::TensorOptions()
         .dtype(dtype)
         .layout(layout)
