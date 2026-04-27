@@ -16,7 +16,11 @@ from torch.serialization import _default_to_weights_only, UNSAFE_MESSAGE, _open_
 
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error
+<<<<<<< HEAD
 from .utils import _should_print_warning
+=======
+from torch_npu._init.common.warning_utils import _should_print_warning
+>>>>>>> b43094853 (refactor for torch_npu init module.)
 
 __all__ = ["load", "save", "save_async"]
 
