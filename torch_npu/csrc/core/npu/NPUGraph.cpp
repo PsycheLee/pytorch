@@ -182,7 +182,6 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
     // default generator is always registered
     auto* gen = at::get_generator_or_default<at_npu::NPUGeneratorImpl>(c10::nullopt, at_npu::detail::getDefaultNPUGenerator());
     gen->register_graph(this);
-    gen->set_secondary_stream_capture_state(false);
 
     for (auto& [generator_state, wholegraph_increments] : captured_generator_states_) {
         generator_state->capture_prologue();
