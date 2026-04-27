@@ -1,4 +1,3 @@
-import math
 import torch
 from torch._inductor import decomposition as inductor_decomp
 from torch._decomp import remove_decompositions
@@ -52,6 +51,9 @@ decomps_to_exclude_npu = [
 FP32_MIN_V2 = -8.8
 FP32_MAX_V2 = 8.8
 DOUBLE_X = 2.0
+GELU_KAPPA = 0.044715
+GELU_TANH_APPROX_FACTOR = 1 / GELU_KAPPA
+GELU_NEG_SQRT_EIGHT_OVER_PI = -1.595769121 * GELU_KAPPA
 
 
 def tanh(a):
@@ -74,21 +76,18 @@ def tanh(a):
 
 def gelu(a: torch.Tensor, approximate: str = "none"):
     """
-    y = -sqrt(8/pi) * (x + 0.044715 * x^3)
+    DVM follows the CANN vector GELU DAG:
+    y = -sqrt(8/pi) * 0.044715 * (x / 0.044715 + x^3)
     out = x / (1 + exp(y))
     """
     orig_dtype = a.dtype
     if orig_dtype != torch.float32:
         a = a.to(torch.float32)
 
-    M_SQRT2 = math.sqrt(2)
-    M_2_SQRTPI = 2.0 / math.sqrt(math.pi)
-    kBeta = M_SQRT2 * M_2_SQRTPI
-    kKappa = 0.044715
-
-    a_cube = a * a * a
-    inner = a + kKappa * a_cube
-    y = -kBeta * inner
+    a_square = a * a
+    a_cube = a_square * a
+    inner = a * GELU_TANH_APPROX_FACTOR + a_cube
+    y = inner * GELU_NEG_SQRT_EIGHT_OVER_PI
     out = a / (1.0 + torch.exp(y))
 
     if orig_dtype != torch.float32:
@@ -101,24 +100,16 @@ def gelu_backward(grad, self, approximate: str = "none"):
     if orig_dtype != torch.float32:
         grad = grad.to(torch.float32)
         self = self.to(torch.float32)
-    M_SQRT2 = math.sqrt(2)
-    M_2_SQRTPI = 2.0 / math.sqrt(math.pi)
-    kBeta = M_SQRT2 * M_2_SQRTPI * 0.5
-    kKappa = 0.044715
+
     x_sq = self * self
     x_cube = x_sq * self
-    inner = kBeta * (self + kKappa * x_cube)
-    tanh_inner = torch.tanh(inner)
-
-    left = 0.5 * self
-    right = 1.0 + tanh_inner
-
-    left_derivative = 0.5 * right
-
-    tanh_derivative = (tanh_inner * tanh_inner) * -1.0 + 1.0
-    inner_derivative = kBeta * (1.0 + 3.0 * kKappa * x_sq)
-    right_derivative = left * tanh_derivative * inner_derivative
-    out = grad * (left_derivative + right_derivative)
+    inner = self * GELU_TANH_APPROX_FACTOR + x_cube
+    y = inner * GELU_NEG_SQRT_EIGHT_OVER_PI
+    exp_y = torch.exp(y)
+    denom = 1.0 + exp_y
+    sigmoid = 1.0 / denom
+    dy_dx = GELU_NEG_SQRT_EIGHT_OVER_PI * (GELU_TANH_APPROX_FACTOR + 3.0 * x_sq)
+    out = grad * (sigmoid - self * exp_y * dy_dx / (denom * denom))
 
     if orig_dtype != torch.float32:
         out = out.to(orig_dtype)

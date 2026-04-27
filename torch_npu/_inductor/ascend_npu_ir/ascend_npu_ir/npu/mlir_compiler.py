@@ -623,16 +623,12 @@ class NpuMlirCompiler:
     def run(self, *args, **kwargs):
         args = list(args)
         
-        if self.non_contiguous_inputs is None:
-            self.non_contiguous_inputs = []
-            if self.num_call_functions > 0:
-                for idx, arg in enumerate(args[:-self.num_outputs]):
-                    if isinstance(arg, torch.Tensor) and not arg.is_contiguous():
-                        args[idx] = args[idx].contiguous()
-                        self.non_contiguous_inputs.append(idx)
-        else:
-            for idx in self.non_contiguous_inputs:
-                args[idx] = args[idx].contiguous()
+        self.non_contiguous_inputs = []
+        if self.num_call_functions > 0:
+            for idx, arg in enumerate(args[:-self.num_outputs]):
+                if isinstance(arg, torch.Tensor) and not arg.is_contiguous():
+                    args[idx] = args[idx].contiguous()
+                    self.non_contiguous_inputs.append(idx)
 
         contiguous_outputs = []
         
