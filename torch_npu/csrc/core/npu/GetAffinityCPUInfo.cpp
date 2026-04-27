@@ -74,6 +74,12 @@ CoreIdList parseAffinityCores(const std::string cpuString)
 void GetExclusiveAffinityCPU()
 {
     DcmiInit();
+    static bool initialized = false;
+    if (initialized) {
+        return;
+    }
+    initialized = true;
+    
     int device_count = 0;
     int card_id_list[16];
     int list_len = 16;

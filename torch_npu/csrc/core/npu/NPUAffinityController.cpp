@@ -144,6 +144,7 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdList> &devices_aff_c
             ASCEND_LOGW("device_id in CPU_AFFINITY_CONF is %d, should be in range [0, %d)", device_id, device_nums);
             continue;
         }
+        devices_aff_cores[device_id].clear();
         if (isAllDigits(value)) {
             CoreId singleCore = static_cast<CoreId>(std::stoi(value));
             devices_aff_cores[device_id].push_back(singleCore);
@@ -151,7 +152,7 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdList> &devices_aff_c
         }
         std::stringstream ss_value(value);
         std::string range;
-        while (std::getline(ss_value, range, ';')) {
+        while (std::getline(ss_value, range, '_')) {
             size_t dashPos = range.find('-');
             if (dashPos != std::string::npos) {
                 std::string startStr = range.substr(0, dashPos);
