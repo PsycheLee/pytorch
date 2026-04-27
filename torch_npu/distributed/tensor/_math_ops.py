@@ -580,6 +580,13 @@ def custom_cross_entropy_loss_backward_strategy(op_schema: OpSchema):
     lse_for_zloss_strategy = args_schema[5] if len(args_schema) > 5 else None
     reduction = args_schema[6] if len(args_schema) > 6 else 'mean'
 
+    # [wtd#23] Validate grad_loss_strategy is not None to prevent .mesh attribute error
+    if grad_loss_strategy is None:
+        raise ValueError("grad_loss_strategy must not be None")
+    # [wtd#23] Validate reduction is one of valid enum values
+    if reduction not in ('none', 'sum', 'mean'):
+        raise ValueError(f"reduction must be one of 'none', 'sum', 'mean', got '{reduction}'")
+
     mesh = grad_loss_strategy.mesh
 
     all_replicate: PlacementList = [
