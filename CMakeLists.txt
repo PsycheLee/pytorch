@@ -12,6 +12,7 @@ endif()
 
 project(TORCHNPU CXX C)
 add_compile_options(-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=)
+list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 
 find_program(MOLD_LINKER mold)
 if(MOLD_LINKER)
@@ -235,6 +236,8 @@ else()
   message(FATAL_ERROR "Cannot find installed Python head file directory")
 endif()
 
+include(cmake/Codegen.cmake)
+
 # sources
 set(ATEN_SRCS)
 set(CORE_SRCS)
@@ -306,6 +309,7 @@ else()
 endif()
 
 add_library(${PLUGIN_NAME} SHARED ${CPP_SRCS})
+add_dependencies(${PLUGIN_NAME} torch_npu_codegen)
 include(CheckCXXCompilerFlag)
 check_cxx_compiler_flag("-fvisibility=hidden" COMPILER_SUPPORTS_HIDDEN_VISIBILITY)
 if(${COMPILER_SUPPORTS_HIDDEN_VISIBILITY})
@@ -336,7 +340,7 @@ target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/lib
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libgraph.so)
 
 if (DEFINED BUILD_TENSORPIPE)
-  target_link_libraries(${PLUGIN_NAME} PUBLIC ${PROJECT_SOURCE_DIR}/build/packages/torch_npu/lib/libtensorpipe.so)
+  target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_INSTALL_LIBDIR}/libtensorpipe.so)
 endif()
 
 target_link_libraries(${PLUGIN_NAME} PUBLIC torch torch_cpu c10 fmt::fmt-header-only)
@@ -383,5 +387,10 @@ if (DEFINED BUILD_LIBTORCH)
     ${PROJECT_SOURCE_DIR}/cmake/Torch_npuConfig.cmake.in
     ${PROJECT_SOURCE_DIR}/build/Torch_npuConfig.cmake
     @ONLY)
+endif()
+
+include(cmake/Summary.cmake OPTIONAL)
+if(COMMAND torch_npu_print_configuration_summary)
+  torch_npu_print_configuration_summary()
 endif()
 
