@@ -303,7 +303,7 @@ def merge_traced_graphs(input_graphs: List[TracedGraph], origin_fn, node_name, *
             for node in input_graph.graph.nodes:
                 if node.name in exist_nodes:
                     continue
-                new_node = new_graph.graph.node_copy(node, lambda n: exist_nodes[n.name])
+                new_node = new_graph.graph.node_copy(node, lambda n: exist_nodes.get(n.name, n))
                 exist_nodes[node.name] = new_node
                 if node.name in input_graph.sym_nodes:
                     new_graph.sym_nodes.update({node.name: new_node})
@@ -361,7 +361,7 @@ def merge_fx_graphs(traced_graphs: List[TracedGraph]):
             for node in input_graph.graph.nodes:
                 if node.name in exist_nodes:
                     continue
-                new_node = new_graph.graph.node_copy(node, lambda n: exist_nodes[n.name])
+                new_node = new_graph.graph.node_copy(node, lambda n: exist_nodes.get(n.name, n))
                 exist_nodes[node.name] = new_node
             last_nodes.append(exist_nodes[input_graph.last_node.name])
     merge_graph(traced_graphs)
@@ -381,7 +381,7 @@ def subtract_graph(graph1: TracedGraph, graph2: TracedGraph, node_name=None) -> 
     for node in graph1.graph.nodes:
         if node.name in graph2_node_names and node.name not in graph1.sym_nodes:
             continue
-        new_node = new_graph.graph.node_copy(node, lambda n: exist_nodes[n.name])
+        new_node = new_graph.graph.node_copy(node, lambda n: exist_nodes.get(n.name, n))
         exist_nodes[node.name] = new_node
     new_graph.last_node = exist_nodes[graph1.last_node.name]
     new_graph.sym_nodes = graph1.sym_nodes
@@ -1743,6 +1743,9 @@ def quantized_decomposed_quantize_per_tensor_default(
     assert input.get_dtype() == torch.float32, (
         f"Expecting input to have dtype torch.float32, but got dtype: {input.get_dtype()}"
     )
+    # [wtd#19] Check scale==0 to prevent 1.0/scale division by zero
+    if scale == 0:
+        raise ValueError("scale must not be zero in quantize_per_tensor")
 
     input_loader = input.make_loader()
 
@@ -2110,6 +2113,9 @@ def split(x, sizes, dim=0):
     # If sizes is an integer (or a SymInt), we turn it into a list of sizes
     # by computing what the actual size of each chunk should be.
     if not isinstance(sizes, (list, tuple)):
+        # [wtd#20] Check sizes==0 to prevent FloorDiv division by zero
+        if sizes == 0:
+            raise ValueError("split sizes must be non-zero")
         x_size = x.get_size()[dim]
         chunks = V.graph.sizevars.evaluate_static_shape(
             FloorDiv(x_size + sizes - 1, sizes)
@@ -3496,8 +3502,9 @@ def _full(fill_value, device, dtype, size):
             return value_loader([])
     
     node_name = f'full_{next(node_id)}'
+    # [wtd#18] Use passed-in device param instead of hardcoded 'npu' to avoid device mismatch
     new_graph = merge_traced_graphs([size, fill_value], aten.full.default, node_name, \
-                                    device='npu', dtype=dtype, layout = torch.strided, pin_memory = False)
+                                    device=device, dtype=dtype, layout = torch.strided, pin_memory = False)
 
     return Pointwise.create(
         device=device,
@@ -6317,6 +6324,9 @@ def var_mean(x, axis=None, *, correction=None, keepdim=False):
 
 def pow_recursive(x, y, dtype):
     if y < 0:
+        # [wtd#1] Prevent reciprocal(x) division by zero when x==0, return inf
+        if ops.reciprocal(x) == ops.constant(0, dtype):
+            return ops.constant(float('inf'), dtype)
         return pow_recursive(ops.reciprocal(x), -y, dtype)
     if y == 0:
         return ops.constant(1, dtype)

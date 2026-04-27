@@ -50,6 +50,11 @@ AOTIRuntimeError AOTInductorModelContainerCreateWithDevice(AOTInductorModelConta
                                                            size_t num_models, const char* device_str,
                                                            const char* cubin_dir)
 {
+    // [wtd#2] Add null check for container_handle to prevent dereferencing nullptr
+    if (container_handle == nullptr) {
+        std::cerr << "Error: container_handle is nullptr\n";
+        return AOTI_RUNTIME_FAILURE;
+    }
     if (num_models == 0) {
         std::cerr << "Error: num_models must be positive, but got 0" << std::endl;
         return AOTI_RUNTIME_FAILURE;
@@ -81,6 +86,15 @@ AOTIRuntimeError AOTInductorModelContainerRun(AOTInductorModelContainerHandle co
                                               AOTIProxyExecutorHandle proxy_executor_handle)
 {
     auto* container = reinterpret_cast<torch::aot_inductor::AOTInductorModelContainer*>(container_handle);
+    // [wtd#8] Add null checks for input_handles/output_handles to prevent nullptr access
+    if (num_inputs > 0 && input_handles == nullptr) {
+        std::cerr << "Error: input_handles is nullptr but num_inputs > 0\n";
+        return AOTI_RUNTIME_FAILURE;
+    }
+    if (num_outputs > 0 && output_handles == nullptr) {
+        std::cerr << "Error: output_handles is nullptr but num_outputs > 0\n";
+        return AOTI_RUNTIME_FAILURE;
+    }
     AOTI_VECTOR_SIZE_CHECK(num_inputs, container->num_inputs(), "inputs");
     AOTI_VECTOR_SIZE_CHECK(num_outputs, container->num_outputs(), "outputs");
 
@@ -154,6 +168,11 @@ AOTIRuntimeError AOTInductorModelContainerUpdateConstantBuffer(AOTInductorModelC
                                                                AOTInductorConstantMapHandle constant_map_handle,
                                                                bool use_inactive, bool validate_full_update)
 {
+    // [wtd#9] Add null check for constant_map_handle to prevent dereferencing nullptr
+    if (constant_map_handle == nullptr) {
+        std::cerr << "Error: constant_map_handle is nullptr\n";
+        return AOTI_RUNTIME_FAILURE;
+    }
     auto* container = reinterpret_cast<torch::aot_inductor::AOTInductorModelContainer*>(container_handle);
     auto input_map = reinterpret_cast<std::unordered_map<std::string, AtenTensorHandle>*>(constant_map_handle);
     CONVERT_EXCEPTION_TO_ERROR_CODE(
@@ -230,10 +249,11 @@ AOTIRuntimeError AOTInductorModelCreate(AOTInductorModelHandle* model_handle,
         auto constant_array = std::make_shared<std::vector<torch::aot_inductor::ConstantHandle> >();
         auto input_map = reinterpret_cast<std::unordered_map<std::string, AtenTensorHandle>*>(constant_map_handle);
 
-        auto model = new torch::aot_inductor::AOTInductorModel(
+        // [wtd#7] Use unique_ptr to manage model object, auto-release on exception to prevent memory leak
+        auto model = std::unique_ptr<torch::aot_inductor::AOTInductorModel>(new torch::aot_inductor::AOTInductorModel(
             constant_map, constant_array,
             "cpu", // device_str is hardcoded, as AOTInductorModelCreate is only use for CPU models
-            "");
+            ""));
 
         if (input_map) {
             for (auto const& kv : *input_map) {
@@ -243,7 +263,7 @@ AOTIRuntimeError AOTInductorModelCreate(AOTInductorModelHandle* model_handle,
             model->load_constants();
         }
 
-        *model_handle = reinterpret_cast<AOTInductorModelHandle>(model);
+        *model_handle = reinterpret_cast<AOTInductorModelHandle>(model.release());
     })
 }
 
@@ -279,6 +299,11 @@ AOTIRuntimeError AOTInductorModelGetNumOutputs(AOTInductorModelHandle model_hand
 AOTIRuntimeError AOTInductorModelUpdateConstantsMap(AOTInductorModelHandle model_handle,
                                                     AOTInductorConstantMapHandle constant_map_handle)
 {
+    // [wtd#10] Add null check for constant_map_handle to prevent iterating nullptr
+    if (constant_map_handle == nullptr) {
+        std::cerr << "Error: constant_map_handle is nullptr\n";
+        return AOTI_RUNTIME_FAILURE;
+    }
     auto model = reinterpret_cast<torch::aot_inductor::AOTInductorModel*>(model_handle);
     CONVERT_EXCEPTION_TO_ERROR_CODE({
         auto constant_map = std::make_shared<torch::aot_inductor::ConstantMap>();
