@@ -36,7 +36,7 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         self.current_node = None
         self.cont_flag_input = []
         self.need_trans_input = []
-        self.use_view = uncont_policy == "fuse"
+        self.use_view = False
         self.code = IndentedBuffer()
 
         self.spec_nodes = set()

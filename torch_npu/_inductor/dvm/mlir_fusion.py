@@ -27,7 +27,7 @@ from .fx_test import generate_dvm_fx_case
 
 
 dump_fx_test = False
-uncont_policy = "fuse"
+uncont_policy = "unfuse"
 disable_post_reduce_fusion = False
 aten = torch.ops.aten
 prims = torch.ops.prims
