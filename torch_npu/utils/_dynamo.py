@@ -223,6 +223,32 @@ def patch_inductor_wrapper():
             from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
             from torch_npu._inductor.dvm import mlir_fusion
 
+                elif self.config.get("npu_backend") == "default" or torch._inductor.config.npu_backend == "default":
+            os.environ["TORCHINDUCTOR_COMPREHENSIVE_PADDING"] = "0"
+            torch._inductor.config.comprehensive_padding = False
+
+            compile_threads = int(os.environ.get("TORCHINDUCTOR_COMPILE_THREADS") or "1")
+            os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = str(compile_threads)
+            torch._inductor.config.compile_threads = compile_threads
+
+            _fasta_autotune = os.environ.get("FASTAUTOTUNE", "0") == "1"
+            _fasta_autotune_method = os.getenv("AUTOTUNE_METHOD", "Expert")
+            if _fasta_autotune:
+                if os.environ.get("ENABLE_PRINT_UB_BITS", "0") == "0":
+                    warnings.warn(
+                        "Please set ENABLE_PRINT_UB_BITS to 1. Fasta autotune need to know real ub usage."
+                    )
+                    os.environ["ENABLE_PRINT_UB_BITS"] = "1"
+
+                if _fasta_autotune_method == "SampleStack" and torch._inductor.config.compile_threads != 1:
+                    warnings.warn(
+                        "fasta SampleStack method is not temporarily compatible with multi-process compile, "
+                        "fasta_autotune set TORCHINDUCTOR_COMPILE_THREADS "
+                        f"from {torch._inductor.config.compile_threads} to 1."
+                    )
+                    os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
+                    torch._inductor.config.compile_threads = 1
+                    
     _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.apply_options = new_apply_options
     _TorchCompileInductorWrapper.__init__ = new_init
