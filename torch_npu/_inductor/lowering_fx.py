@@ -1825,10 +1825,6 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
             fn = register_fn_to_aten_fn(fn, aten.mul)
             return make_pointwise(fn)(a, b)
 
-    @register_lowering([aten.reciprocal], broadcast=True, )
-    def reciprocal(a):
-        return div(1.0, a)
-
     @register_lowering([prims.div], broadcast=True)
     def div_prim(a, b):
         is_integral = all(lowering.is_boolean_type(x) or lowering.is_integer_type(x) for x in [a, b])
@@ -1947,6 +1943,7 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
         return fn
 
     rsqrt = register_pointwise_numeric(aten.rsqrt)
+    register_pointwise_numeric(aten.reciprocal)
     exp = register_pointwise_numeric_ldf64(aten.exp)
     exp2 = register_pointwise_numeric(aten.exp2)
     expm1 = register_pointwise_numeric(aten.expm1)
