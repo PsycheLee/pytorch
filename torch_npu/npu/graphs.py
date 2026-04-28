@@ -15,6 +15,7 @@ __all__ = [
 import gc
 import logging
 import re
+import traceback
 import typing
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -28,6 +29,8 @@ from torch_npu._C import _weak_ref_tensor as TensorWeakRef
 from torch_npu.npu._npugraph_handlers.npugraph_handler import _NPU_GRAPH_OP_HANDLERS
 from torch_npu.utils._error_code import ErrCode, pta_error
 from torch_npu._compiler._config import force_npugraph_gc
+
+log = logging.getLogger("torch_npu.npugraph")
 from .utils import _dummy_type
 
 
@@ -412,6 +415,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
 
     def replay(self):
         r"""Replay the NPU work captured by this graph."""
+        log.debug(f"[NPUGRAPH][Replay] graph_id={id(self)}")
         super().replay()
 
     def reset(self):
@@ -427,13 +431,22 @@ class NPUGraph(torch_npu._C._NPUGraph):
         return super().pool()
 
     def update(self, cpu_update_input):
+        log.info(f"NPUGraph: updating graph ({len(cpu_update_input)} inputs)...")
         if not self.auto_dispatch_capture:
+            log.error("NPUGraph: ERROR — update needs auto_dispatch_capture=True")
+            log.warning("[NPUGRAPH][DFX] Fix: set auto_dispatch_capture=True in torch.npu.graph()")
             raise RuntimeError(
                 "The current graph configuration does not support update,"
                 "Try to capture by setting auto_dispatch_capture=True during capture",
                 pta_error(ErrCode.PARAM),
             )
-        self.graph_dispatch_mode.update_capture_record(cpu_update_input)
+        log.debug(f"[NPUGRAPH][Update] records={len(self.graph_dispatch_records) if hasattr(self, 'graph_dispatch_records') else 0}")
+        try:
+            self.graph_dispatch_mode.update_capture_record(cpu_update_input)
+        except Exception as e:
+            log.error(f"[NPUGRAPH][Update] Update failed, error={type(e).__name__}: {e}")
+            log.debug(f"[NPUGRAPH][Update] Traceback:\n{traceback.format_exc()}")
+            raise
 
     def debug_dump(self, debug_path):
         r"""Calls a function to dump the graph in JSON format.
@@ -585,10 +598,14 @@ class graph:
         self.npu_graph.auto_dispatch_capture = auto_dispatch_capture
 
     def __enter__(self):
+        log.info(f"NPUGraph: capturing graph on device {torch.npu.current_device()}...")
+        log.debug(f"[NPUGRAPH][Capture] begin: pool={self.pool}, mode={self.capture_error_mode}, auto_dispatch={self.npu_graph.auto_dispatch_capture}")
         torch.npu.synchronize()
         if force_npugraph_gc:
+            log.debug("[NPUGRAPH][GC] forcing GC before capture")
             gc.collect()
         torch.npu.empty_cache()
+        log.debug("[NPUGRAPH][Memory] cache cleared before capture")
 
         # Stackoverflow seems comfortable with this pattern
         self.stream_ctx.__enter__()
@@ -599,11 +616,17 @@ class graph:
         )
 
     def __exit__(self, exc_type, exc_value, traceback):
+        if exc_type is not None:
+            log.error(f"NPUGraph: ERROR — capture failed: {exc_type.__name__}: {exc_value}")
+            log.warning("[NPUGRAPH][DFX] common causes: default stream, CPU ops, multi-device tensors, "
+                        "dynamic control flow on tensor values")
         self.npu_graph.capture_end()
+        if exc_type is None:
+            log.info("NPUGraph: capture completed")
+            log.debug(f"[NPUGRAPH][Capture] end, graph_id={id(self.npu_graph)}")
         if self.npu_graph.auto_dispatch_capture:
             self.npu_graph.graph_dispatch_mode.__exit__(exc_type, exc_value, traceback)
         self.stream_ctx.__exit__(exc_type, exc_value, traceback)
-        # returning None should propagate exceptions from either capture_end or stream_ctx.__exit__()
 
 
 def make_graphed_callables(
@@ -676,6 +699,8 @@ def make_graphed_callables(
         caching. The context manager `torch.cuda.amp.autocast()` must have `cache_enabled=False`.
     """
     if torch_npu.npu.is_autocast_enabled() and torch.is_autocast_cache_enabled():
+        log.error("NPUGraph: ERROR — autocast caching not supported")
+        log.warning("[NPUGRAPH][DFX] Fix: set cache_enabled=False in torch.autocast()")
         raise RuntimeError(
             "make_graphed_callables does not support the autocast caching. Please set `cache_enabled=False`."
         )
@@ -687,11 +712,15 @@ def make_graphed_callables(
         callables = (callables,)
         sample_args = (sample_args,)
 
+    log.info(f"NPUGraph: make_graphed_callables (callables={len(callables)}, warmup={num_warmup_iters})...")
+
     flatten_sample_args = []
 
     for c, args in zip(callables, sample_args):
         if isinstance(c, torch.nn.Module):
             if len(c._backward_hooks) > 0 or len(c._forward_hooks) > 0 or len(c._forward_pre_hooks) > 0:
+                log.error(f"NPUGraph: ERROR — hooks registered on module {type(c).__name__}")
+                log.warning("[NPUGRAPH][DFX] Fix: remove hooks before make_graphed_callables, re-register after")
                 raise RuntimeError("Modules must not have hooks registered at the time they are passed. However, "
                     + "registering hooks on modules after passing them through make_graphed_callables is allowed.")
             if any(b.requires_grad for b in c.buffers()):
@@ -897,6 +926,8 @@ def make_graphed_callables(
             ret.append(func)
         else:
             ret.append(graphed)
+
+    log.info("NPUGraph: graphed callables ready")
 
     if just_one_callable:
         return ret[0]
