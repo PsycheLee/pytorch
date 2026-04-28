@@ -12,6 +12,7 @@ BU
 contiguities
 contiguity
 coo
+cann
 DEPENDEES
 deser
 din
