@@ -249,8 +249,8 @@ py::object TorchKernelPy::Run(py::args args)
     const auto num_outputs = stores_.size();
     TORCH_CHECK(args.size() == num_inputs + num_outputs, "DVM kernel run expects ", num_inputs + num_outputs,
                 " tensors, got ", args.size());
-    std::vector<at::Tensor> tensor_list;
-    std::vector<std::pair<at::Tensor, at::Tensor> > out_refs;
+    auto& tensor_list = tensor_list_;
+    auto& out_refs = out_refs_;
     auto addr = std::make_shared<std::vector<void*> >();
     tensor_list.reserve(args.size());
     out_refs.reserve(num_outputs);
@@ -280,9 +280,11 @@ py::object TorchKernelPy::Run(py::args args)
         at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
     }
 
-    for (auto [ori_tensor, cur_tensor] : out_refs) {
+    for (auto& [ori_tensor, cur_tensor] : out_refs) {
         ori_tensor.copy_(cur_tensor);
     }
+    tensor_list.clear();
+    out_refs.clear();
     return py::none();
 }
 
@@ -656,8 +658,8 @@ py::object DynKernelPy::Run(py::args args)
     const auto num_sym = sym_scalar_input_.size();
     TORCH_CHECK(args.size() == num_inputs + num_outputs + num_sym, "DynKernel expects ",
                 num_inputs + num_outputs + num_sym, " args, got ", args.size());
-    std::vector<at::Tensor> tensor_list;
-    std::vector<std::pair<at::Tensor, at::Tensor> > out_refs;
+    auto& tensor_list = tensor_list_;
+    auto& out_refs = out_refs_;
 
     auto info = std::make_shared<DynamicInfo>();
     info->shape.reserve(num_inputs);
@@ -719,9 +721,11 @@ py::object DynKernelPy::Run(py::args args)
 
     at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
 
-    for (auto [ori_tensor, cur_tensor] : out_refs) {
+    for (auto& [ori_tensor, cur_tensor] : out_refs) {
         ori_tensor.copy_(cur_tensor);
     }
+    tensor_list.clear();
+    out_refs.clear();
     return py::none();
 }
 
