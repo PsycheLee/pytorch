@@ -54,7 +54,7 @@ from torch.multiprocessing.reductions import StorageWeakRef
 import torch_npu.npu.aclnn
 
 
-log = logging.getLogger("torch_npu.aclgraph")
+log = logging.getLogger("torch_npu.npugraph")
 
 
 def npugraph_mark_step_begin():
@@ -73,7 +73,8 @@ def check_multiple_devices_or_any_cpu_nodes(
     if cpu_node:
         msg = f"cpu device ({cpu_node.name})"
         stack_trace = _get_use_stack_trace(cpu_node)
-        log.info(f"skip with cpu node, msg is {msg}, stack_trace is {stack_trace}")
+        log.info(f"NPUGraph: skipped — CPU node detected ({cpu_node.name})")
+        log.warning(f"[NPUGRAPH][DFX] Fix: use .to('npu'), stack:\n{stack_trace}")
         if stack_trace:
             return format_default_skip_message(f"{msg}. Found from : \n {stack_trace}")
         return format_default_skip_message(msg)
@@ -85,6 +86,8 @@ def check_multiple_devices_or_any_cpu_nodes(
         return None
 
     keys_repr = (repr(key) for key in device_node_mapping.keys())
+    log.info(f"NPUGraph: skipped — multiple devices ({list(device_node_mapping.keys())})")
+    log.warning("[NPUGRAPH][DFX] Fix: ensure all tensors on same NPU device")
     return format_default_skip_message(f"multiple devices: {', '.join(keys_repr)}")
 
 
@@ -285,6 +288,8 @@ def npugraphs(dynamo_model, dynamo_inputs):
         fixed = num_fw_fixed_arguments(len(dynamo_inputs), len(aot_inputs))
         skip_msg = check_for_skip(aot_model, fixed)
         if skip_msg:
+            log.info(f"NPUGraph: skipped — {skip_msg}")
+            log.warning(f"[NPUGRAPH][DFX] Fix: check skip reason above, common causes: input mutation, incompatible ops, data-dependent control flow")
             BoxedBool.disable(do_npugraphs)
             log_cudagraph_skip_and_bump_counter(
                 f"skipping npugraphs due to {skip_msg}"
