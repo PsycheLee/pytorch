@@ -567,7 +567,7 @@ class HuggingfaceRunner(BenchmarkRunner):
         if is_training and current_device == "npu":
             learning_rate = 1e-2
         if is_training and name in NPU_REQUIRE_LEARNING_RATE:
-            learning_rate = 1e-3
+            learning_rate = 1e-4
         return learning_rate
 
     def get_tolerance_and_cosine_flag(self, is_training, current_device, name):
