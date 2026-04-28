@@ -70,15 +70,15 @@ class TestStorageWriterBase(TestCase):
         writer = _MinimalStorageWriter()
         self.assertIsNone(writer.storage_meta())
 
-    
-
 
 class TestFileSystemWriterStorageMeta(TestCase):
     # FileSystemWriter overrides storage_meta and exposes StorageMeta fields directly.
 
     def setUp(self):
         self.temp_dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.temp_dir, ignore_errors=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def test_storage_meta_is_storage_meta_instance(self):
         writer = FileSystemWriter(self.temp_dir)
@@ -119,7 +119,9 @@ class TestStorageMetaSaveIntegration(TestCase):
 
     def setUp(self):
         self.temp_dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.temp_dir, ignore_errors=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def _assert_writer_meta_valid(self, writer: FileSystemWriter) -> None:
         meta = writer.storage_meta()
@@ -181,7 +183,9 @@ class TestStorageMetaPlanner(TestCase):
 
     def setUp(self):
         self.temp_dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.temp_dir, ignore_errors=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def test_storage_meta_passed_to_planner(self):
         captured = {}
