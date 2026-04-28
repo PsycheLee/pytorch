@@ -96,7 +96,6 @@ bool force_stop_error_flag = false;
 const char* nslb_path = c10_npu::option::OptionsManager::GetNslbPath();
 bool status_save_enable = c10_npu::option::OptionsManager::CheckStatusSaveEnable();
 std::string status_save_path = c10_npu::option::OptionsManager::GetStatusSavePath();
-std::shared_ptr<npu_logging::Logger> loggerEnv = npu_logging::logging().getLogger("torch_npu.env");
 
 inline c10_npu::NPUStream getNPUStreamByCurrentType(c10::DeviceIndex device = -1)
 {
@@ -134,9 +133,18 @@ uint64_t getNumelForHCCL(const at::Tensor& self)
 
 HcclReduceOp getHcclReduceOp(const c10d::ReduceOp reduceOp, at::Tensor& input)
 {
-    if (reduceOp == c10d::ReduceOp::AVG || reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+    if (reduceOp == c10d::ReduceOp::AVG) {
         // HCCL does not support ReduceOp::AVG yet
         // PTA supports it by summing first, then dividing
+        return HCCL_REDUCE_SUM;
+    }
+
+    if (reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+        TORCH_CHECK(
+            input.scalar_type() == at::kHalf || input.scalar_type() == at::kFloat ||
+            input.scalar_type() == at::kBFloat16 || input.scalar_type() == at::kDouble,
+            "PreMulSum Data type must be half, float, bfloat16 or double",
+            DIST_ERROR(ErrCode::TYPE));
         return HCCL_REDUCE_SUM;
     }
 
@@ -276,7 +284,7 @@ bool getDeterministicState()
         // The env variable has a higher priority.
         const char* envValue = std::getenv("HCCL_DETERMINISTIC");
         if (envValue != nullptr) {
-            loggerEnv->info("get env HCCL_DETERMINISTIC = %s", envValue);
+            TORCH_NPU_ENV_LOGI("get env HCCL_DETERMINISTIC = %s", envValue);
             std::string valueStr(envValue);
             std::transform(valueStr.begin(), valueStr.end(), valueStr.begin(), ::tolower);
             if (valueStr == "true") {
