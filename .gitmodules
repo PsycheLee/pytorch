@@ -8,7 +8,7 @@
 	url = https://gitee.com/mirrors/googletest.git
 [submodule "third_party/torchair/torchair"]
 	path = third_party/torchair/torchair
-	url = hhttps://gitcode.com/fft1374/torchair_ZJ.git
+	url = https://gitcode.com/fft1374/torchair_ZJ.git
 	branch = 26.0.0_ZJ
 [submodule "third_party/Tensorpipe"]
 	path = third_party/Tensorpipe
