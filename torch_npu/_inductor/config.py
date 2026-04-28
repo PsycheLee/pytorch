@@ -101,7 +101,7 @@ npugraph_trees = _npugraph_trees()
 # path to register fallback lowerings, so optimized/fused lowerings are not
 # used. User-defined Triton kernel wrappers are still allowed to keep
 # handwritten kernels runnable.
-enable_full_lowering_fallback = os.environ.get("NPU_INDUCTOR_FALLBACK_ALL", "0").lower() in ("1", "true", "yes")
+enable_full_lowering_fallback = os.environ.get("NPU_INDUCTOR_FALLBACK_LIST", "")
 traced_fx_graph_cache = os.environ.get("INDUCTOR_ASCEND_FX_GRAPH_CACHE", None)
 check_accuracy = os.environ.get("INDUCTOR_ASCEND_CHECK_ACCURACY", False)
 auto_fallback = os.environ.get("INDUCTOR_ASCEND_AUTO_FALLBACK", True)
@@ -236,6 +236,7 @@ if "TORCHNPU_PRECOMPILE_THREADS" in os.environ:
     max_precompiled_thread_num = int(os.environ["TORCHNPU_PRECOMPILE_THREADS"])
 
 lowering_axis_count = None
+inductor_ascend_linear_mode = "linear"
 
 def disable_comprehensive_padding():
     torch._inductor.config.comprehensive_padding = False
