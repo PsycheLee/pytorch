@@ -9,7 +9,6 @@ Add validation cases for torch.distributed.checkpoint.StorageWriter.storage_meta
 """
 
 import os
-import shutil
 import tempfile
 import uuid
 from typing import List, Optional, Union
@@ -65,54 +64,48 @@ class TestStorageWriterBase(TestCase):
 
     def test_storage_meta_method_is_callable_on_base(self):
         self.assertTrue(callable(StorageWriter.storage_meta))
-        
+
     def test_storage_meta_default_returns_none(self):
         writer = _MinimalStorageWriter()
         self.assertIsNone(writer.storage_meta())
-
-    
 
 
 class TestFileSystemWriterStorageMeta(TestCase):
     # FileSystemWriter overrides storage_meta and exposes StorageMeta fields directly.
 
-    def setUp(self):
-        self.temp_dir = tempfile.mkdtemp()
-
-    def tearDown(self):
-        shutil.rmtree(self.temp_dir, ignore_errors=True)
-
     def test_storage_meta_is_storage_meta_instance(self):
-        writer = FileSystemWriter(self.temp_dir)
-        self.assertIsInstance(writer.storage_meta(), StorageMeta)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            writer = FileSystemWriter(temp_dir)
+            self.assertIsInstance(writer.storage_meta(), StorageMeta)
 
     def test_storage_meta_checkpoint_id(self):
-        writer = FileSystemWriter(self.temp_dir)
-        self.assertEqual(str(writer.storage_meta().checkpoint_id), self.temp_dir)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            writer = FileSystemWriter(temp_dir)
+            self.assertEqual(str(writer.storage_meta().checkpoint_id), temp_dir)
 
     def test_storage_meta_save_id_is_uuid(self):
-        writer = FileSystemWriter(self.temp_dir)
-        uuid.UUID(writer.storage_meta().save_id)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            writer = FileSystemWriter(temp_dir)
+            uuid.UUID(writer.storage_meta().save_id)
 
     def test_storage_meta_modules_default_empty(self):
-        writer = FileSystemWriter(self.temp_dir)
-        modules = writer.storage_meta().modules
-        self.assertIsInstance(modules, list)
-        self.assertEqual(modules, [])
+        with tempfile.TemporaryDirectory() as temp_dir:
+            writer = FileSystemWriter(temp_dir)
+            modules = writer.storage_meta().modules
+            self.assertIsInstance(modules, list)
+            self.assertEqual(modules, [])
 
     def test_storage_meta_after_reset(self):
-        writer = FileSystemWriter(self.temp_dir)
-        meta1_save_id = writer.storage_meta().save_id
+        with tempfile.TemporaryDirectory() as temp_dir, \
+                tempfile.TemporaryDirectory() as new_dir:
+            writer = FileSystemWriter(temp_dir)
+            meta1_save_id = writer.storage_meta().save_id
 
-        new_dir = tempfile.mkdtemp()
-        try:
             writer.reset(checkpoint_id=new_dir)
-
             meta2 = writer.storage_meta()
+
             self.assertEqual(str(meta2.checkpoint_id), new_dir)
             self.assertNotEqual(meta1_save_id, meta2.save_id)
-        finally:
-            shutil.rmtree(new_dir, ignore_errors=True)
 
 
 class TestStorageMetaSaveIntegration(TestCase):
@@ -121,75 +114,68 @@ class TestStorageMetaSaveIntegration(TestCase):
     # PyTorch 2.9+ leaves it None on the no_dist=True path (community Issue #177887);
     # the writer-side API contract is what StorageWriter.storage_meta defines.
 
-    def setUp(self):
-        self.temp_dir = tempfile.mkdtemp()
-
-    def tearDown(self):
-        shutil.rmtree(self.temp_dir, ignore_errors=True)
-
-    def _assert_writer_meta_valid(self, writer: FileSystemWriter) -> None:
+    def _assert_writer_meta_valid(self, writer: FileSystemWriter,
+                                  expected_dir: str) -> None:
         meta = writer.storage_meta()
         self.assertIsInstance(meta, StorageMeta)
-        self.assertEqual(str(meta.checkpoint_id), self.temp_dir)
+        self.assertEqual(str(meta.checkpoint_id), expected_dir)
         uuid.UUID(meta.save_id)
 
     def test_storage_meta_after_save(self):
-        state_dict = {"weight": torch.randn(4, 4).npu()}
-        writer = FileSystemWriter(self.temp_dir)
-        dcp.save(state_dict, storage_writer=writer, no_dist=True)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            state_dict = {"weight": torch.randn(4, 4).npu()}
+            writer = FileSystemWriter(temp_dir)
+            dcp.save(state_dict, storage_writer=writer, no_dist=True)
 
-        self._assert_writer_meta_valid(writer)
+            self._assert_writer_meta_valid(writer, temp_dir)
 
     def test_storage_meta_with_multiple_dtypes(self):
-        state_dict = {
-            "fp32": torch.randn(2, 2, dtype=torch.float32).npu(),
-            "fp64": torch.randn(2, 2, dtype=torch.float64).npu(),
-            "i32": torch.randint(0, 10, (2, 2), dtype=torch.int32).npu(),
-            "i64": torch.randint(0, 10, (2, 2), dtype=torch.int64).npu(),
-        }
-        writer = FileSystemWriter(self.temp_dir)
-        dcp.save(state_dict, storage_writer=writer, no_dist=True)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            state_dict = {
+                "fp32": torch.randn(2, 2, dtype=torch.float32).npu(),
+                "fp64": torch.randn(2, 2, dtype=torch.float64).npu(),
+                "i32": torch.randint(0, 10, (2, 2), dtype=torch.int32).npu(),
+                "i64": torch.randint(0, 10, (2, 2), dtype=torch.int64).npu(),
+            }
+            writer = FileSystemWriter(temp_dir)
+            dcp.save(state_dict, storage_writer=writer, no_dist=True)
 
-        self._assert_writer_meta_valid(writer)
+            self._assert_writer_meta_valid(writer, temp_dir)
 
     def test_storage_meta_with_nested_state_dict(self):
-        state_dict = {
-            "model": {
-                "layer1": {"weight": torch.randn(8, 8).npu(),
-                           "bias": torch.randn(8).npu()},
-                "layer2": {"weight": torch.randn(4, 8).npu(),
-                           "bias": torch.randn(4).npu()},
-            },
-            "optimizer": {"state": torch.randn(8).npu()},
-        }
-        writer = FileSystemWriter(self.temp_dir)
-        dcp.save(state_dict, storage_writer=writer, no_dist=True)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            state_dict = {
+                "model": {
+                    "layer1": {"weight": torch.randn(8, 8).npu(),
+                               "bias": torch.randn(8).npu()},
+                    "layer2": {"weight": torch.randn(4, 8).npu(),
+                               "bias": torch.randn(4).npu()},
+                },
+                "optimizer": {"state": torch.randn(8).npu()},
+            }
+            writer = FileSystemWriter(temp_dir)
+            dcp.save(state_dict, storage_writer=writer, no_dist=True)
 
-        self._assert_writer_meta_valid(writer)
+            self._assert_writer_meta_valid(writer, temp_dir)
 
     def test_storage_meta_after_save_with_reset(self):
         # save -> reset -> save: writer.storage_meta() reflects the new save_id.
-        writer = FileSystemWriter(self.temp_dir)
-        dcp.save({"w": torch.randn(4, 4).npu()},
-                 storage_writer=writer, no_dist=True)
-        save_id_1 = writer.storage_meta().save_id
+        with tempfile.TemporaryDirectory() as temp_dir:
+            writer = FileSystemWriter(temp_dir)
+            dcp.save({"w": torch.randn(4, 4).npu()},
+                     storage_writer=writer, no_dist=True)
+            save_id_1 = writer.storage_meta().save_id
 
-        writer.reset(checkpoint_id=self.temp_dir)
-        dcp.save({"w": torch.randn(4, 4).npu()},
-                 storage_writer=writer, no_dist=True)
-        save_id_2 = writer.storage_meta().save_id
+            writer.reset(checkpoint_id=temp_dir)
+            dcp.save({"w": torch.randn(4, 4).npu()},
+                     storage_writer=writer, no_dist=True)
+            save_id_2 = writer.storage_meta().save_id
 
-        self.assertNotEqual(save_id_1, save_id_2)
+            self.assertNotEqual(save_id_1, save_id_2)
 
 
 class TestStorageMetaPlanner(TestCase):
     # SavePlanner.set_up_planner receives the storage_meta returned by the writer.
-
-    def setUp(self):
-        self.temp_dir = tempfile.mkdtemp()
-
-    def tearDown(self):
-        shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def test_storage_meta_passed_to_planner(self):
         captured = {}
@@ -200,22 +186,24 @@ class TestStorageMetaPlanner(TestCase):
                 captured["meta"] = storage_meta
                 super().set_up_planner(state_dict, storage_meta, is_coordinator)
 
-        state_dict = {"w": torch.randn(4, 4).npu()}
-        writer = FileSystemWriter(self.temp_dir)
-        expected = writer.storage_meta()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            state_dict = {"w": torch.randn(4, 4).npu()}
+            writer = FileSystemWriter(temp_dir)
+            expected = writer.storage_meta()
 
-        dcp.save(
-            state_dict,
-            storage_writer=writer,
-            planner=_CapturingPlanner(),
-            no_dist=True,
-        )
+            dcp.save(
+                state_dict,
+                storage_writer=writer,
+                planner=_CapturingPlanner(),
+                no_dist=True,
+            )
 
-        self.assertIsInstance(captured.get("meta"), StorageMeta)
-        self.assertEqual(
-            str(captured["meta"].checkpoint_id), str(expected.checkpoint_id)
-        )
-        self.assertEqual(captured["meta"].save_id, expected.save_id)
+            self.assertIsInstance(captured.get("meta"), StorageMeta)
+            self.assertEqual(
+                str(captured["meta"].checkpoint_id),
+                str(expected.checkpoint_id),
+            )
+            self.assertEqual(captured["meta"].save_id, expected.save_id)
 
 
 class TestStorageMetaDistributed(ShardedTensorTestBase):
@@ -231,50 +219,47 @@ class TestStorageMetaDistributed(ShardedTensorTestBase):
     def world_size(self) -> int:
         return 2
 
-    def setUp(self):
-        self.temp_dir = tempfile.mkdtemp()
-
-    def tearDown(self):
-        shutil.rmtree(self.temp_dir, ignore_errors=True)
-
     @with_comms
     @skipIfUnsupportMultiNPU(2)
     def test_storage_meta_checkpoint_id_consistency_across_ranks(self) -> None:
-        writer = FileSystemWriter(self.temp_dir)
-        dcp.save({"t": torch.randn(4, 4).npu()}, storage_writer=writer)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            writer = FileSystemWriter(temp_dir)
+            dcp.save({"t": torch.randn(4, 4).npu()}, storage_writer=writer)
 
-        local_id = str(writer.storage_meta().checkpoint_id)
-        gathered: List[Optional[str]] = [None] * dist.get_world_size()
-        dist.all_gather_object(gathered, local_id)
-        for cid in gathered:
-            self.assertEqual(cid, gathered[0])
+            local_id = str(writer.storage_meta().checkpoint_id)
+            gathered: List[Optional[str]] = [None] * dist.get_world_size()
+            dist.all_gather_object(gathered, local_id)
+            for cid in gathered:
+                self.assertEqual(cid, gathered[0])
 
     @with_comms
     @skipIfUnsupportMultiNPU(2)
     def test_storage_meta_save_id_changes_after_reset_distributed(self) -> None:
-        writer = FileSystemWriter(self.temp_dir)
-        dcp.save({"t": torch.randn(4, 4).npu()}, storage_writer=writer)
-        save_id_1 = writer.storage_meta().save_id
+        with tempfile.TemporaryDirectory() as temp_dir:
+            writer = FileSystemWriter(temp_dir)
+            dcp.save({"t": torch.randn(4, 4).npu()}, storage_writer=writer)
+            save_id_1 = writer.storage_meta().save_id
 
-        dist.barrier()
-        writer.reset(checkpoint_id=self.temp_dir)
-        dcp.save({"t": torch.randn(4, 4).npu()}, storage_writer=writer)
-        save_id_2 = writer.storage_meta().save_id
+            dist.barrier()
+            writer.reset(checkpoint_id=temp_dir)
+            dcp.save({"t": torch.randn(4, 4).npu()}, storage_writer=writer)
+            save_id_2 = writer.storage_meta().save_id
 
-        self.assertNotEqual(save_id_1, save_id_2)
+            self.assertNotEqual(save_id_1, save_id_2)
 
     @with_comms
     @skipIfUnsupportMultiNPU(2)
     def test_storage_meta_returned_in_distributed_save(self) -> None:
-        writer = FileSystemWriter(self.temp_dir)
-        dcp.save(
-            {f"rank_{dist.get_rank()}": torch.randn(4, 4).npu()},
-            storage_writer=writer,
-        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            writer = FileSystemWriter(temp_dir)
+            dcp.save(
+                {f"rank_{dist.get_rank()}": torch.randn(4, 4).npu()},
+                storage_writer=writer,
+            )
 
-        meta = writer.storage_meta()
-        self.assertIsInstance(meta, StorageMeta)
-        uuid.UUID(meta.save_id)
+            meta = writer.storage_meta()
+            self.assertIsInstance(meta, StorageMeta)
+            uuid.UUID(meta.save_id)
 
 
 if __name__ == "__main__":
