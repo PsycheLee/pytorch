@@ -85,7 +85,7 @@ def generate_bindings_code(base_dir):
     generate_code_cmd = ["bash", os.path.join(base_dir, 'generate_code.sh'), python_execute, VERSION]
     if subprocess.call(generate_code_cmd) != 0:
         print(
-            'Failed to generate ATEN bindings: {}'.format(generate_code_cmd),
+            f'Failed to generate ATEN bindings: {generate_code_cmd}',
             file=sys.stderr)
         sys.exit(1)
 
@@ -94,14 +94,14 @@ def build_stub(base_dir):
     build_stub_cmd = ["sh", os.path.join(base_dir, 'third_party/acl/libs/build_stub.sh')]
     if subprocess.call(build_stub_cmd) != 0:
         print(
-            'Failed to build stub: {}'.format(build_stub_cmd),
+            f'Failed to build stub: {build_stub_cmd}',
             file=sys.stderr)
         sys.exit(1)
 
 
 def clean_generated_files():
-    f_ignore = open(os.path.join(BASE_DIR, '.gitignore'), 'r')
-    ignores = f_ignore.read()
+    with open(os.path.join(BASE_DIR, '.gitignore')) as f_ignore:
+        ignores = f_ignore.read()
     pat = re.compile(r'^#( BEGIN NOT-CLEAN-FILES )?')
     for wildcard in filter(None, ignores.split('\n')):
         match = pat.match(wildcard)
@@ -113,7 +113,6 @@ def clean_generated_files():
         else:
             for filename in glob.glob(wildcard):
                 shutil.rmtree(filename, ignore_errors=True)
-    f_ignore.close()
     clean_files = ['torch_npu/csrc/aten/RegisterCPU.cpp', 'torch_npu/csrc/aten/RegisterNPU.cpp',
                    'torch_npu/csrc/aten/RegisterAutogradNPU.cpp', 'torch_npu/csrc/aten/NPUNativeFunctions.h']
     for file in clean_files:
@@ -135,8 +134,10 @@ def generate_dbg_files_and_strip():
     os.makedirs(dbg_dir, exist_ok=True)
     library_files = [Path(i) for i in library_dir.rglob('*.so')]
     for library_file in library_files:
-        subprocess.check_call(["eu-strip", library_file, "-f",
-                                str(dbg_dir.joinpath(library_file.name)) + ".debug"], cwd=BASE_DIR)  # Compliant
+        subprocess.check_call(
+            ["eu-strip", library_file, "-f",
+             str(dbg_dir.joinpath(library_file.name)) + ".debug"],
+            cwd=BASE_DIR)
 
 
 def run_cmake():
@@ -171,14 +172,27 @@ def run_cmake():
 
     if os.getenv('_GLIBCXX_USE_CXX11_ABI') is not None:
         cmake_args.append('-DGLIBCXX_USE_CXX11_ABI=' + os.getenv('_GLIBCXX_USE_CXX11_ABI'))
-    
+
     if os.getenv('_ABI_VERSION') is not None:
         cmake_args.append('-DABI_VERSION=' + os.getenv('_ABI_VERSION'))
 
-    build_args = ['-j', str(multiprocessing.cpu_count())]
+    use_ninja = os.environ["CMAKE_GENERATOR"].lower() == "ninja" if "CMAKE_GENERATOR" in os.environ else which("ninja") is not None
+    if use_ninja:
+        cmake_args.append("-GNinja")
+
+    max_jobs = os.getenv("MAX_JOBS")
+    if max_jobs is not None or not use_ninja:
+        max_jobs = max_jobs or str(multiprocessing.cpu_count())
+        jobs_args = ["-j", max_jobs]
+    else:
+        jobs_args = []
 
     subprocess.check_call([cmake, BASE_DIR] + cmake_args, cwd=build_type_dir, env=os.environ)
-    subprocess.check_call(['make'] + build_args, cwd=build_type_dir, env=os.environ)
+
+    build_cmd = [cmake, "--build", "."]
+    if jobs_args:
+        build_cmd += ["--"] + jobs_args
+    subprocess.check_call(build_cmd, cwd=build_type_dir, env=os.environ)
     if which('eu-strip') is not None:
         generate_dbg_files_and_strip()
 
