@@ -38,7 +38,7 @@ extern "C" {
 #endif
 #endif
 
-enum class aclskOtionType : uint32_t {
+enum class aclskOptionType : uint32_t {
     PRELOAD_CODE = 0,
     SPLIT_MODE = 1,
     STREAM_FUSION = 2,
@@ -80,7 +80,7 @@ typedef struct aclskKernelMapOption {
 } aclskKernelMapOption;
 
 struct aclskOption {
-    aclskOtionType optionType;
+    aclskOptionType optionType;
     union {
         aclskPreloadOption preload;
         aclskSplitModeOption splitMode;
