@@ -14,6 +14,8 @@ import hashlib
 import csv
 import uuid
 import threading
+import portalocker
+import psutil
 from itertools import count
 from typing import Any, Callable, Literal, Optional, TYPE_CHECKING, Union, List
 from contextlib import contextmanager
@@ -68,7 +70,7 @@ from torch._inductor.runtime.triton_heuristics import ( # noqa: F401
 from torch._inductor.runtime.runtime_utils import triton_hash_to_path_key
 from triton.compiler import CompiledKernel
 from torch._inductor.triton_bundler import TritonBundler
-
+from datetime import datetime
 try:
     from triton.backends.compiler import GPUTarget
     from triton.runtime.autotuner import OutOfResources
@@ -86,6 +88,7 @@ from ..codegen.triton_utils import NPUKernelType
 from ..config import log
 from .. import config as npu_config
 from ..profiler import simple_trace_handler, mspti_batch_benchmark
+from ..autotune_stats import AutotuneStatsManager
 
 kernel_idx = count()
 
@@ -113,6 +116,11 @@ class CompileThreadPool:
 
 
 compile_thread_pool = CompileThreadPool()
+
+
+stats = AutotuneStatsManager(
+    enabled=os.getenv("AUTOTUNE_STATS", "false").lower() in ("1", "true"), log=log
+)
 
 
 @contextmanager
@@ -627,6 +635,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         exc = None
         exc_stack = ""
         compile_start_time = time.perf_counter()
+
         for c in self.configs:
             try:
                 compile_results.append(self._precompile_config(c))
@@ -950,6 +959,11 @@ class NPUCachingAutotuner(CachingAutotuner):
         start_time = time.time_ns()
         timings = self.benchmark_all_configs(*args, **kwargs)
         benchmark_time_taken_ns = time.time_ns() - start_time
+        if stats.enabled:
+            benchmark_time_taken_ms = benchmark_time_taken_ns / 1e6
+            stats.write("duration-stats",
+                        [self.get_fn_name(), "Benchmark configs", benchmark_time_taken_ms, len(self.launchers), None, None])
+            log.info(f"{self.get_fn_name()} - Duration time of benchmarking all configs (ms): {benchmark_time_taken_ms:.6f}")
         self.launchers = [builtins.min(timings, key=timings.get)]
         self.autotune_time_taken_ns = (
                 self.precompile_time_taken_ns + benchmark_time_taken_ns
@@ -1123,6 +1137,10 @@ class NPUCachingAutotuner(CachingAutotuner):
                 if isinstance(arg, (int, float)) and arg == 0:
                     return
 
+        self.cache_hit = True
+
+        if stats.enabled: start_time = time.perf_counter()
+
         if self.triton_interpret:
             args, grid = self._interpret_args_grid(args, self.configs[0])
             copied_kwargs = copy.copy(self.configs[0].kwargs)
@@ -1157,7 +1175,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             self.save_gpu_kernel(stream, launcher)
 
         if self.dump_launch_params:
-            _dump_launch_params(args, kwargs, launcher, self.fn.__name__)
+            _dump_launch_params(args, kwargs, launcher, self.fn.__name__, "")
 
         if self.is_run_debug():
             _, grid = self._interpret_args_grid(args, launcher.config)
@@ -1185,6 +1203,12 @@ class NPUCachingAutotuner(CachingAutotuner):
                     stream=stream,
                 )
         else:
+            if stats.enabled:
+                duration_ms = (time.perf_counter() - start_time)*1000
+                log.info(f"{self.get_fn_name()} - Duration time of autotuning process (no tile gen): {duration_ms:.6f} ms. cache hit: {self.cache_hit}")
+                if not self.cache_hit:
+                    stats.write("duration-stats",
+                                [self.get_fn_name(), "Autotuning (no tile gen)", duration_ms, len(self.launchers), None, None])
             return launcher(
                 *args,
                 **kwargs,
@@ -1205,7 +1229,8 @@ class NPUCachingAutotuner(CachingAutotuner):
                         self.save_cache_hook(self.launchers[0].config, 0)
                 else:
                     self.autotune_to_one_config(*args, **kwargs)
-            log.info(f"{self.get_fn_name()} benchmark elapsed time {time.perf_counter() - autotune_start_time}s")
+                    log.info(f"{self.get_fn_name()} benchmark elapsed time {time.perf_counter() - autotune_start_time}s")
+                    self.cache_hit = False
 
     def _interpret_args_grid(
             self, args: tuple[Any, ...], cfg: Config
@@ -1339,7 +1364,7 @@ def cached_autotune(
             )
 
         if npu_config.fasta_autotune:
-            from .fasta_autotune import NPUFastAutotuner
+            from ..fasta_autotune import NPUFastAutotuner
             return NPUFastAutotuner(
                 fn,
                 triton_meta=triton_meta,
@@ -1417,8 +1442,9 @@ def triton_config_npu_index(
     npu_kernel_type = NPUKernelType(inductor_meta.get("npu_kernel_type", "simd"))
     size_hints = [size_hints.get(axis_name, 1) for axis_name in axis_names]
 
+    if stats.enabled: start_split_tiling = time.perf_counter()
     if npu_config.fasta_autotune:
-        from .fasta_autotune import FastATileGenerator
+        from ..fasta_autotune import FastATileGenerator
         tile_generator = FastATileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
                                             persistent_reduction=is_persistent_reduction,
                                             dtype=split_axis_dtype,
@@ -1484,6 +1510,14 @@ def triton_config_npu_index(
 
     # if fast run, we prune the configs to the last max_num configs
     configs = brutal_prune_tiling_configs_if_fast_run(configs, inductor_meta)
+
+    if stats.enabled:
+        end_split_tiling = time.perf_counter()
+        duration_split_tiling_ms = (end_split_tiling - start_split_tiling) * 1000
+        stats.write("duration-stats",
+                    [inductor_meta['kernel_name'], "Tile generation", duration_split_tiling_ms, len(configs), start_split_tiling, end_split_tiling])
+        log.info(f"{inductor_meta['kernel_name']} - Tile generation - Duration time (ms): {duration_split_tiling_ms:.6f}")
+
     return configs
 
 def pointwise(
@@ -1591,9 +1625,10 @@ def _benchmark_all_configs(self, *args, **kwargs):
                 **cloned_kwargs,
                 stream=stream,
             )
-
+        call_kernel.config = launcher.config
         return call_kernel
 
+    if stats.enabled: compile_start_time = time.perf_counter()
     for idx, launcher in enumerate(self.launchers):
         if not self.custom_kernel and launcher.n_spills > config.triton.spill_threshold:
             return float("inf")
@@ -1615,6 +1650,12 @@ def _benchmark_all_configs(self, *args, **kwargs):
     valid_tiling_length = len([launcher for launcher in self.launchers if launcher.runnable])
     if not valid_tiling_length:
         raise RuntimeError(f"All tiling for [{self.fn.__name__}] are not runnable.")
+
+    if stats.enabled:
+        compile_duration = time.perf_counter() - compile_start_time
+        log.info(f"kernel: {self.get_fn_name()} compile cost time: {compile_duration}s")
+        stats.write("duration-stats",
+                    [self.get_fn_name(), "Compile configs", (compile_duration*1000), len(self.launchers), None, None])
 
     def do_batch_benchmark(tilling_kernel_list):
 
@@ -1668,7 +1709,8 @@ def _benchmark_all_configs(self, *args, **kwargs):
                     valid_tiling_index += 1
 
                 time_cost = list(map(lambda x: x / ACTIVE, time_cost))
-                delete_file(autotune_path)
+                if not stats.enabled:
+                    delete_file(autotune_path)
                 return time_cost
 
         delete_file(autotune_path)
@@ -1719,15 +1761,18 @@ def precompile_parallel(
         warm_cache_only=False,
         reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
 ):
-    start_time = time.perf_counter()
+    precompile_start_time = time.perf_counter()
+    log.info(f"kernel: {self.get_fn_name()} enter precompile")
+
     if hasattr(self, "skip_precompile"):
         if self.skip_precompile:
+            log.info(f"kernel: {self.get_fn_name()} self.skip_precompile")
             return
 
     if warm_cache_only:
         self.kernel_name = self.get_fn_name()
         self._precompile_worker_parallel()
-        log.info(f"kernel: {self.get_fn_name()} precompile elapsed time: {time.perf_counter() - start_time}s")
+        log.info(f"kernel: {self.get_fn_name()} precompile elapsed time: {time.perf_counter() - precompile_start_time}s")
         return
 
     if self.compile_results:
@@ -1741,4 +1786,9 @@ def precompile_parallel(
 
     self._precompile_worker_parallel()
     self._make_launchers()
-    log.info(f"kernel: {self.get_fn_name()} precompile elapsed time: {time.perf_counter() - start_time}s")
+    precompile_end_time = time.perf_counter()
+    precompile_duration = precompile_end_time - precompile_start_time
+    log.info(f"kernel: {self.get_fn_name()} - precompile elapsed time: {precompile_duration}s.")
+    if stats.enabled:
+        stats.write("duration-stats",
+                    [self.get_fn_name(), "Precompile configs", (precompile_duration * 1000), len(self.compile_results), precompile_start_time, precompile_end_time])
