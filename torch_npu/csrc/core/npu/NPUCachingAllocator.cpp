@@ -954,7 +954,7 @@ bool saveDevMemUsageInfo(const int& device)
 //    - taskqueue wait a empty signal from the sub-thread.
 //
 // 2. Sub-thread:
-//    - Python function (tbe op compile) called in CANN may trigger GC that introduces a resource release operation.
+//    - Python function (the op compile) called in CANN may trigger GC that introduces a resource release operation.
 //    - The release operation (`free`) cannot acquire the same lock holded in main thread.
 //    - Unable to send a signal to the main thread.
 class UnlockGuard {
@@ -1468,7 +1468,7 @@ public:
 
         block->allocated = false;
 
-        // following logic might modifying underlaying Block, causing the size
+        // following logic might modifying underlying Block, causing the size
         // changed. We store ahead for reporting
         auto orig_block_ptr = block->ptr;
         auto orig_block_size = block->size;
@@ -1587,7 +1587,7 @@ public:
         std::lock_guard<std::recursive_mutex> lock(mutex);
         block->stream_uses.erase(stream);
 
-        // free block, lazy destory block related events
+        // free block, lazy destroy block related events
         for (auto it = npu_events[stream].begin(); it != npu_events[stream].end();) {
             if (block != it->second) {
                 it++;
@@ -2003,7 +2003,7 @@ public:
         const auto all_blocks = get_all_blocks();
 
         for (const Block * const head_block : all_blocks) {
-            // For expandable segments, we report one segment for each continguous
+            // For expandable segments, we report one segment for each contiguous
             // mapped range of memory
             if (head_block->prev && head_block->prev->mapped) {
                 continue;
@@ -2391,7 +2391,7 @@ private:
             // cannot be freed when requested, but fully free pages
             // of expandable blocks can always be freed.
             // The logic to track this as statistic is pretty involved,
-            // so we simply just exclude expandable segements from
+            // so we simply just exclude expandable segments from
             // inactive_split
             if (!block->expandable_segment_) {
                 update_stat(stats.inactive_split[stat_type], net_change_inactive_split_blocks);
@@ -3018,7 +3018,7 @@ private:
             npu_events[stream].emplace_back(std::move(event), block);
         }
         if (ret_ctx == ACL_ERROR_NONE) {
-            NPU_CHECK_ERROR(aclrtSetCurrentContext(compiler_ctx)); 
+            NPU_CHECK_ERROR(aclrtSetCurrentContext(compiler_ctx));
             // Setting context will exchange device implicitly, so we need to reset the cached device here to ensure consistency.
             NPU_CHECK_ERROR(c10_npu::SetDevice(pre_device));
         }
@@ -3386,7 +3386,7 @@ public:
         if (C10_UNLIKELY(trigger)) {
             trigger->traceNpuRecordStream(
                 reinterpret_cast<uintptr_t>(ptr.get()),
-                reinterpret_cast<uintptr_t>(stream.stream()));
+                reinterpret_cast<uintptr_t>(stream.stream(false)));
         }
 #endif
         device_allocator[block->device]->recordStream(block, stream);
@@ -3415,13 +3415,22 @@ public:
 
         if (block->stream != c10_npu::getCurrentNPUStream(block->device).stream(false)) {
             // If the Stream applying for tensor block different from
-            // the stream of submiting event wait task in HCCL synchronize()
+            // the stream of submitting event wait task in HCCL synchronize()
             // method, the recordSteam can not be erased.
             // New tensor creation may use the block before HCCL op is complete.
             return;
         }
 
         device_allocator[block->device]->eraseStream(block, stream);
+#ifndef BUILD_LIBTORCH
+        const c10_npu::impl::PyCallbackTrigger* trigger =
+            c10_npu::impl::NPUTrace::getTrace();
+        if (C10_UNLIKELY(trigger)) {
+          trigger->traceNpuEraseStream(
+              reinterpret_cast<uintptr_t>(ptr.get()),
+              reinterpret_cast<uintptr_t>(stream.stream(false)));
+        }
+#endif
     }
 
     void eraseStreamWithBlockPtr(void* block_ptr, c10_npu::NPUStream stream, void* work_ptr) override
@@ -3437,13 +3446,22 @@ public:
 
         if (block->stream != c10_npu::getCurrentNPUStream(block->device).stream(false) || block->hccl_work_ptr != work_ptr) {
             // If the Stream applying for tensor block different from
-            // the stream of submiting event wait task in HCCL synchronize()
+            // the stream of submitting event wait task in HCCL synchronize()
             // method, the recordSteam can not be erased.
             // New tensor creation may use the block before HCCL op is complete.
             return;
         }
 
         device_allocator[block->device]->eraseStream(block, stream);
+#ifndef BUILD_LIBTORCH
+        const c10_npu::impl::PyCallbackTrigger* trigger =
+            c10_npu::impl::NPUTrace::getTrace();
+        if (C10_UNLIKELY(trigger)) {
+        trigger->traceNpuEraseStream(
+            reinterpret_cast<uintptr_t>(block->ptr),
+            reinterpret_cast<uintptr_t>(stream.stream(false)));
+        }
+#endif
     }
 
     void* getBlockPtr(const c10::DataPtr& ptr) override
@@ -3554,7 +3572,7 @@ public:
             TORCH_NPU_MEMORY_LOGE("%s", retmsg.c_str());
             TORCH_CHECK_WITH(OutOfMemoryError, false, retmsg.c_str());
         }
-        
+
         int device = 0;
         NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
         LazySetDevice(device);
