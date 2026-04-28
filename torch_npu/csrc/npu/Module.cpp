@@ -1970,19 +1970,38 @@ PyObject* THNPModule_aclnn_reselect_static_kernel(PyObject* self, PyObject* noar
 PyObject* THNPModule_npu_set_thread_affinity(PyObject* self, PyObject* args)
 {
     HANDLE_TH_ERRORS
-    int core_start;
-    int core_end;
-    if (!PyArg_ParseTuple(args, "ii", &core_start, &core_end)) {
-        throw torch::TypeError("Pybind failed to parse parameters." + PTA_ERROR(ErrCode::TYPE));
+    try {
+        int core_start, core_end;
+        if (PyArg_ParseTuple(args, "ii", &core_start, &core_end)) {
+            if (core_start == -1) {
+                c10_npu::SetThreadAffinity(c10_npu::ThreadType::OTHER_THREAD);
+            } else {
+                c10_npu::SetThreadAffinity(core_start, core_end);
+            }
+            Py_RETURN_NONE;
+        }
+        PyErr_Clear();
+
+        PyObject* py_list;
+        if (PyArg_ParseTuple(args, "O", &py_list) && PyList_Check(py_list)) {
+            c10_npu::CoreIdList coreList;
+            for (Py_ssize_t i = 0; i < PyList_Size(py_list); ++i) {
+                PyObject* item = PyList_GetItem(py_list, i);
+                if (!PyLong_Check(item)) {
+                    throw std::invalid_argument("List elements must be integers");
+                }
+                c10_npu::CoreId core_id = PyLong_AsUnsignedLong(item);
+                coreList.push_back(core_id);
+            }
+            c10_npu::SetThreadAffinity(coreList);
+            Py_RETURN_NONE;
+        }
+        PyErr_Clear();
+        throw std::invalid_argument("Invalid arguments");
+    } catch (const std::exception& e) {
+        throw torch::TypeError(e.what());
     }
 
-    if (core_start == -1) {
-        c10_npu::SetThreadAffinity(c10_npu::ThreadType::OTHER_THREAD);
-    } else {
-        c10_npu::SetThreadAffinity(core_start, core_end);
-    }
-
-    Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }
 
