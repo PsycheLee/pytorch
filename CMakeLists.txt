@@ -331,6 +331,9 @@ add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/dvm)
 add_dependencies(${PLUGIN_NAME} dvm_build)
 target_link_libraries(${PLUGIN_NAME} PRIVATE ${PROJECT_SOURCE_DIR}/third_party/dvm/dvm/libdvm.a)
 
+add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/mfusion)
+add_dependencies(${PLUGIN_NAME} copy_mfusion_pyfiles)
+
 link_directories(${PYTORCH_INSTALL_DIR}/lib)
 link_directories(${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs)
 
