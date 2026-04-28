@@ -12,6 +12,7 @@ from torch_npu.utils._inductor import NPUDeviceOpOverrides
 
 from . import config as npu_config
 from . import codegen
+from .fx_passes import register_fav3_partition_pass
 from .npu_fusion_attention_graph import register_fa_pass
 from .config import aggresive_autotune, num_vector_core, set_compile_threads, disable_comprehensive_padding
 from .config import log as npulog
@@ -127,6 +128,7 @@ def patch_device_override_func():
     torch._inductor.graph.get_device_op_overrides = get_device_op_overrides_patch
 
 register_fa_pass()
+register_fav3_partition_pass()
 patch_cache_base_get_system()
 patch_is_gpu()
 patch_has_triton()
