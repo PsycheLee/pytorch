@@ -11,7 +11,7 @@ index 06e728c..569947e 100644
  # Copyright (c) Meta Platforms, Inc. and affiliates
  # Owner(s): ["oncall: distributed"]
  
-@@ -47,12 +52,13 @@ from torch.testing._internal.common_utils import (
+@@ -47,16 +52,19 @@ from torch.testing._internal.common_utils import (
  from torch.testing._internal.distributed._tensor.common_dtensor import (
      DTensorTestBase,
      MLPModule,
@@ -26,3 +26,9 @@ index 06e728c..569947e 100644
  
  
  dev_type = torch.device(get_devtype())
+ 
++import os
++os.environ['TORCH_NPU_DEVICE_CAPABILITY']='9.0'
+ 
+ class SimpleModel(nn.Module):
+     def __init__(self, device):
