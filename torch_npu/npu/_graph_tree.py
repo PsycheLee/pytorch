@@ -115,7 +115,7 @@ StorageWeakRefPointer = int
 StorageDataPtr = int
 NBytes = int
 S = TypeVar("S", bound="StorageWeakRefWrapper")
-log = logging.getLogger("torch_npu.aclgraph")
+log = logging.getLogger("torch_npu.npugraph")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -209,6 +209,7 @@ class TreeManagerContainer:
         self.live_npugraphify_fns = 0
 
         self.device_index = device_index
+        log.info(f"NPUGraph: TreeManager created on device {device_index}")
 
         # Following two objects are only set in the case that Tensor outputs outlive
         # the npugraphify_fns. Reference to the Graph is needed to keep the private pool from
@@ -238,6 +239,7 @@ class TreeManagerContainer:
     def _finalize_tree_manager(self) -> None:
         if not self.lock.locked():
             raise RuntimeError("check self.lock.locked() fail")
+        log.debug(f"[NPUGRAPH][TreeManager] finalizing, live_fns={self.live_npugraphify_fns}, live_storages={self.live_storages_count}")
         self.tree_manager = None
 
     def add_strong_reference(self, fn: Callable[..., Any]) -> None:
@@ -333,6 +335,7 @@ def npugraphify_impl(
     **kwargs: Any,
 ) -> ModelType:
     fn_cache: Dict[Tuple[int, ...], Callable[..., Any]] = {}
+    log.info(f"NPUGraph: compiling (model={type(model).__name__}, inputs={len(inputs)})...")
 
     # Detect int inputs: we need to index on these
     int_key = [i for i, v in enumerate(inputs) if isinstance(v, int)]
@@ -348,12 +351,13 @@ def npugraphify_impl(
         int_key = get_ints(inputs)
         fn = fn_cache.get(int_key)
         if fn is not None:
+            log.debug(f"[NPUGRAPH][Compile] cache hit, key={int_key}")
             return fn(inputs)
 
         if int_key is None:
-            log.info("recording npugraph tree for graph without symints")
+            log.debug("[NPUGRAPH][Compile] recording, key=None")
         else:
-            log.info("recording npugraph tree for symint key %s", int_key)
+            log.debug(f"[NPUGRAPH][Compile] recording, key={int_key}")
 
         if not has_warn:
             has_warn = maybe_warning_due_to_dynamic_shape(fn_cache, int_key)
@@ -367,6 +371,7 @@ def npugraphify_impl(
         fn, out = npugraphify(model, inputs, new_static_input_idxs, *args, **kwargs)
         fn = align_inputs_from_check_idxs(fn, inputs_to_check=check_input_idxs, mutated_input_idxs=OrderedSet())
         fn_cache[int_key] = fn
+        log.info(f"NPUGraph: compilation done (fwd=ok, bwd=ok)")
 
         return out
 
@@ -438,7 +443,7 @@ class StorageWeakRefWrapper:
 
     @classmethod
     def from_weakref_and_data_ptr(
-        cls: type[StorageWeakRefWrapper],
+        cls: Type[S],
         cdata: Any,
         data_ptr: int,
         extra_ref_check: Optional[Callable[[], bool]] = None,
@@ -470,15 +475,9 @@ class StorageWeakRefWrapper:
         if self.extra_ref_check is not None and not self.extra_ref_check():
             return False
 
-        stor_count = torch._C._storage_Use_Count(self.ref.cdata)
-        if self.extra_ref_check is not None:
-            # if extra_ref_check is not None we expect two additional references:
-            #  - one from the Python storage object
-            #  - one from the cached Tensor
-            stor_count -= 2
-        if stor_count < 0:
-            raise RuntimeError("check stor_count >= 0 fail")
-        return stor_count == 0
+        # if extra_ref_check is not None we expect an additional reference
+        stor_count = torch_npu._C._storage_Use_Count(self.ref.cdata)
+        return (stor_count - (self.extra_ref_check is not None)) == 0
 
     def __repr__(self) -> str:
         if self.ref is None or self.ref.expired():
@@ -641,7 +640,7 @@ class NPUWarmupNode:
             s = storage()
             if s is not None:
                 non_npugraph_inps_storage_ptrs.add(s._cdata)
-
+    
         if not len(new_inputs) == 0:
             raise RuntimeError("check len(new_inputs) == 0 fail")
 
@@ -843,7 +842,7 @@ class NPUGraphNode:
         )
 
         self.non_static_input_idx: LevelList[int] = [
-            i
+            i 
             for i in range(len(inputs))
             if i not in self.static_input_idxs
         ]
@@ -1064,10 +1063,9 @@ class NPUGraphNode:
         return outputs
 
     def run(self, new_inputs: List[InputType]) -> OutputType:
+        log.debug(f"[NPUGRAPH][Node][Run] node={self.id}")
         self.check_static_inputs_are_stable(new_inputs)
-        for item in new_inputs:
-            if isinstance(item, torch.Tensor) and item.dtype == torch.int32 and item.device.type == "cpu":
-                self.graph.update(cpu_update_input=[{"context_lens": item}, {"actual_seq_lengths_kv": item}])
+
         self._copy_inputs_and_remove_from_src(self.reconstructed_inputs, new_inputs)
 
         self.run_graph()
@@ -1199,13 +1197,14 @@ class NPUGraphNode:
 
     def _record(self, model: ModelType, inputs: List[InputType]) -> OutputType:
         "Record the model"
+        log.debug(f"[NPUGRAPH][Node][Record] node={self.id}, graph_id={self.graph_id.id}, input_count={len(inputs)}")
 
         def static_input_iter() -> Generator[torch.Tensor, None, None]:
             for i in self.wrapped_function.static_input_idxs:
                 _inp = inputs[i]
                 if isinstance(
                     _inp, torch.Tensor
-                ) and not self._is_npu_graph_recorded_tensor(_inp) and _inp.device.type != "cpu":
+                ) and not self._is_npu_graph_recorded_tensor(_inp):
                     yield _inp
 
         # see: output_is_alias_of_persistent_static_inputs above
@@ -1229,16 +1228,10 @@ class NPUGraphNode:
             memory += [
                 StorageWeakRefWrapper(elem)
                 for i, elem in enumerate(inputs)
-                if _check_elem(i, elem) and elem.device.type != "cpu"
+                if _check_elem(i, elem)
             ]
 
             check_memory_pool(self.device, self.npu_graphs_pool, memory)
-
-        cpu_tensor = None
-        for item in inputs:
-            if isinstance(item, torch.Tensor) and item.dtype == torch.int32 and item.device.type == "cpu":
-                cpu_tensor = item.clone()
-            del item
 
         with preserve_rng_state(), torch.npu.device(
             self.device
@@ -1247,13 +1240,8 @@ class NPUGraphNode:
             stream=self.stream,
             pool=self.npu_graphs_pool,
             capture_error_mode="thread_local",
-            auto_dispatch_capture=True,
         ), get_history_recording():
             static_outputs = model(inputs)
-
-        if cpu_tensor is not None:
-            self.graph.update(cpu_update_input=[{"context_lens": cpu_tensor},
-                                                {"actual_seq_lengths_kv": cpu_tensor}])
 
         # running model should reclaim memory
         if not len(inputs) == 0:
@@ -1262,6 +1250,7 @@ class NPUGraphNode:
             static_outputs = (static_outputs,)
 
         self._add_first_outputs(static_outputs, static_input_persistent_storage_ptrs)
+        log.debug(f"[NPUGRAPH][Node][Record] done, outputs={len(static_outputs)}")
 
         return static_outputs
 
