@@ -165,7 +165,7 @@ void NPUGraph::register_generator_state(const at::Generator& generator)
 
 void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode, bool report_shape)
 {
-    NPUGRAPH_LOGI("NPUGraph: capturing graph on device %d...", c10_npu::current_device());
+    NPUGRAPH_LOGD("NPUGraph: capturing graph on device %d...", c10_npu::current_device());
     NPUGRAPH_LOGD("[NPUGRAPH][Capture] pool=(%lu,%lu), mode=%d", pool.first, pool.second, static_cast<int>(capture_mode));
     static const auto _task_queue_enable = c10_npu::option::OptionsManager::GetTaskQueueEnable();
     TORCH_CHECK(_task_queue_enable != 2,
@@ -243,7 +243,7 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
 
 void NPUGraph::capture_end()
 {
-    NPUGRAPH_LOGI("NPUGraph: capture completed");
+    NPUGRAPH_LOGD("NPUGraph: capture completed");
     NPUGRAPH_LOGD("[NPUGRAPH][Capture] end, model_ri=%p", static_cast<void*>(model_ri_));
     auto stream = c10_npu::getCurrentNPUStream();
 
