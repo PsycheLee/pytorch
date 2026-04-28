@@ -303,11 +303,13 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
     torch_N_m.def("_graph_pool_handle", &c10_npu::graph_pool_handle)
         .def("_graph_task_group_begin", [](py::object py_stream) {
             auto stream = (*py_stream).ptr();
-            c10_npu::graph_task_group_begin(THNPUtils_PyObject_to_NPUStream(stream));
+            auto npu_stream = THNPUtils_PyObject_to_NPUStream(stream);
+            c10_npu::graph_task_group_begin(npu_stream);
         })
         .def("_graph_task_group_end", [](py::object py_stream) {
             auto stream = (*py_stream).ptr();
-            return c10_npu::graph_task_group_end(THNPUtils_PyObject_to_NPUStream(stream));
+            auto handle = c10_npu::graph_task_group_end(THNPUtils_PyObject_to_NPUStream(stream));
+            return handle;
         })
         .def("_graph_task_update_begin", [](py::object py_stream, c10_npu::NPUTaskGroupHandle handle) {
             auto stream = (*py_stream).ptr();
