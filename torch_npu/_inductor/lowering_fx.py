@@ -1955,6 +1955,7 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
         return fn
 
     rsqrt = register_pointwise_numeric(aten.rsqrt)
+    register_pointwise_numeric(aten.reciprocal)
     exp = register_pointwise_numeric_ldf64(aten.exp)
     exp2 = register_pointwise_numeric(aten.exp2)
     expm1 = register_pointwise_numeric(aten.expm1)
