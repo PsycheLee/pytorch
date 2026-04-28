@@ -4,7 +4,6 @@ from typing import cast, Optional, Sequence, Union
 import operator
 
 import torch
-from torch import distributed as dist
 from torch.distributed.fsdp import fully_shard as torch_fully_shard
 from torch.distributed.fsdp._fully_shard._fsdp_common import TrainingState
 from torch.distributed.fsdp._fully_shard._fsdp_param import FSDPParam, ShardedState
@@ -65,25 +64,6 @@ class FSDPMemCache:
 _fsdp_mem_cache = FSDPMemCache()
 
 
-def _patched_finalize_backward(self):
-    self._wait_for_post_backward()
-    for fsdp_param in self.fsdp_params:
-        if fsdp_param.grad_offload_event is not None:
-            fsdp_param.grad_offload_event.synchronize()
-            fsdp_param.grad_offload_event = None
-    if self._all_gather_result is not None:
-        # If there was a mistargeted unshard without a corresponding wait,
-        # then we wait here and clear the unshard
-        event = self._all_gather_result.all_gather_event
-        if event is not None:
-            torch.npu.current_stream().wait_event(event)
-        work = self._all_gather_result.all_gather_work
-        if isinstance(work, dist.distributed_c10d.Work):
-            work.wait()
-        self._all_gather_result = None
-    self._post_forward_indices.clear()
-
-
 def _patched_get_param_all_gather_inputs(
     fsdp_params: list[FSDPParam],
 ) -> list[list[torch.Tensor]]:
@@ -125,11 +105,7 @@ def _patched_get_param_all_gather_inputs(
             (sum(foreach_copy_input_numels),), device=device, dtype=param_dtype
         )
         splits = torch.split(flat_foreach_copy_input, foreach_copy_input_numels)
-        # patch in npu: set non_blocking=True
-        if splits[0].device == foreach_copy_inputs[0].device:
-            torch._foreach_copy_(splits, foreach_copy_inputs, non_blocking=True)
-        else:
-            torch._foreach_copy_(splits, foreach_copy_inputs)
+        torch._foreach_copy_(splits, foreach_copy_inputs, non_blocking=True)
         for i, split in zip(foreach_copy_indices, splits):
             param_all_gather_inputs[i] = [split]
 
@@ -148,11 +124,7 @@ def _patched_all_gather_copy_in(
     )
     foreach_copy_dsts = torch.split(all_gather_input, inp_split_sizes)
     with torch.no_grad():
-        # patch in npu: set non_blocking=True
-        if foreach_copy_dsts[0].device == all_gather_inputs[0].device:
-            torch._foreach_copy_(foreach_copy_dsts, all_gather_inputs, non_blocking=True)
-        else:
-            torch._foreach_copy_(foreach_copy_dsts, all_gather_inputs)
+        torch._foreach_copy_(foreach_copy_dsts, all_gather_inputs, non_blocking=True)
     return all_gather_input, all_gather_output
 
 
@@ -273,7 +245,6 @@ def _patched_fsdp_state_post_forward(original_post_forward):
 
 def _apply_fsdp_patch():
     # essential patch to run on NPU
-    FSDPParamGroup.finalize_backward = _patched_finalize_backward
     torch.distributed.fsdp._fully_shard._fsdp_collectives._get_param_all_gather_inputs \
         = _patched_get_param_all_gather_inputs
     torch.ops.fsdp.all_gather_copy_in = _patched_all_gather_copy_in
