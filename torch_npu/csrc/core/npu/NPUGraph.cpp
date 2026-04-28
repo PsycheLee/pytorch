@@ -165,18 +165,29 @@ void NPUGraph::register_generator_state(const at::Generator& generator)
 
 void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode, bool report_shape)
 {
+    NPUGRAPH_LOGD("NPUGraph: capturing graph on device %d...", c10_npu::current_device());
+    NPUGRAPH_LOGD("[NPUGRAPH][Capture] pool=(%lu,%lu), mode=%d", pool.first, pool.second, static_cast<int>(capture_mode));
     static const auto _task_queue_enable = c10_npu::option::OptionsManager::GetTaskQueueEnable();
+    if (_task_queue_enable == 2) {
+        NPUGRAPH_LOGE("[NPUGRAPH][Capture] ERROR: TASK_QUEUE_ENABLE=2 not supported during graph capture");
+    }
     TORCH_CHECK(_task_queue_enable != 2,
         "Do not support TASK_QUEUE_ENABLE = 2 during NPU graph capture, please "
         "export TASK_QUEUE_ENABLE=1/0.",
         PTA_ERROR(ErrCode::NOT_SUPPORT));
 
+    if (has_graph_exec_) {
+        NPUGRAPH_LOGE("[NPUGRAPH][Capture] ERROR: This NPUGraph instance already owns a captured graph");
+    }
     TORCH_CHECK(!has_graph_exec_,
                 "This NPUGraph instance already owns a captured graph. "
                 "To capture a new graph, create a new instance.");
 
     auto stream = c10_npu::getCurrentNPUStream();
 
+    if (stream == c10_npu::getDefaultNPUStream()) {
+        NPUGRAPH_LOGE("[NPUGRAPH][Capture] ERROR: NPU graphs must be captured on a non-default stream");
+    }
     TORCH_CHECK(stream != c10_npu::getDefaultNPUStream(),
                 "NPU graphs must be captured on a non-default stream. "
                 "(However, after capture, it's ok to replay them on the "
@@ -241,8 +252,13 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
 
 void NPUGraph::capture_end()
 {
+    NPUGRAPH_LOGD("NPUGraph: capture completed");
+    NPUGRAPH_LOGD("[NPUGRAPH][Capture] end, model_ri=%p", static_cast<void*>(model_ri_));
     auto stream = c10_npu::getCurrentNPUStream();
 
+    if (stream != capture_stream_) {
+        NPUGRAPH_LOGE("[NPUGRAPH][Capture] ERROR: Capture must end on the same stream it began on");
+    }
     TORCH_CHECK(stream == capture_stream_,
                 "Capture must end on the same stream it began on.");
 
@@ -275,6 +291,10 @@ void NPUGraph::capture_end()
 
 void NPUGraph::replay()
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][Replay] model_ri=%p, device=%d", static_cast<void*>(model_ri_), capture_dev_);
+    if (!has_graph_exec_) {
+        NPUGRAPH_LOGE("[NPUGRAPH][Replay] ERROR: Called replay without a preceding successful capture");
+    }
     TORCH_CHECK(has_graph_exec_,
                 "Called NPUGraph::replay without a preceding successful capture.");
 
@@ -301,6 +321,7 @@ void NPUGraph::enable_debug_mode()
 
 void NPUGraph::debug_dump(const std::string& debug_path)
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][Debug] dump to %s", debug_path.c_str());
     if (has_graph_exec_) {
         TORCH_WARN("calling NPUGraph::debug_dump() for model id ", model_ri_);
         NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIDebugJsonPrint(model_ri_, debug_path.c_str(), 1));
