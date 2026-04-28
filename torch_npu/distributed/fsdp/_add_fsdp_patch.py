@@ -1,33 +1,36 @@
-from collections import defaultdict
-from functools import reduce
-from typing import cast, Optional, Sequence, Union
 import operator
+from collections import defaultdict
+from collections.abc import Sequence
+from functools import reduce
+from typing import Optional, Union
 
 import torch
-from torch import distributed as dist
 from torch.distributed.fsdp import fully_shard as torch_fully_shard
+<<<<<<< HEAD
 from torch.distributed.fsdp._fully_shard._fsdp_common import compiled_autograd_enabled, TrainingState
 from torch.distributed.fsdp._fully_shard._fsdp_param import FSDPParam, ShardedState
+=======
+from torch.distributed.fsdp._fully_shard._fsdp_common import TrainingState
+>>>>>>> 6d4c503bd (Optimize the patch for FSDP)
 from torch.distributed.fsdp._fully_shard._fsdp_param_group import FSDPParamGroup
 from torch.distributed.fsdp._fully_shard._fsdp_state import FSDPState
 
 import torch_npu
-
 
 _FSDP_ENHANCE_PATCH_APPLIED = False
 
 
 class FSDPMemCache:
     def __init__(self):
-        self.buffers = defaultdict(list) # dtype -> buffer list
-        self.used = defaultdict(list)    # dtype -> bool list
+        self.buffers = defaultdict(list)  # dtype -> buffer list
+        self.used = defaultdict(list)  # dtype -> bool list
 
     def _get_storage_ptr(self, tensor: torch.Tensor) -> int:
         return tensor.storage().data_ptr()
 
     def allocate(
         self,
-        size: Sequence[int | torch.SymInt],
+        size: Sequence[Union[int, torch.SymInt]],
         *,
         dtype: torch.dtype,
         device: torch.device
@@ -65,6 +68,7 @@ class FSDPMemCache:
 _fsdp_mem_cache = FSDPMemCache()
 
 
+<<<<<<< HEAD
 def _patched_finalize_backward(self):
     self._wait_for_post_backward()
     for fsdp_param in self.fsdp_params:
@@ -159,6 +163,8 @@ def _patched_all_gather_copy_in(
     return all_gather_input, all_gather_output
 
 
+=======
+>>>>>>> 6d4c503bd (Optimize the patch for FSDP)
 def _patched_fsdp_param_group_init(original_func):
     def wrapper(self, *args, **kwargs):
         original_func(self, *args, **kwargs)
@@ -246,7 +252,7 @@ def move_attr(src_obj, src_attr, dst_obj, dst_attr):
     src_value = getattr(src_obj, src_attr, None)
     setattr(dst_obj, dst_attr, src_value)
     if type(src_value) in (list, tuple, set, dict):
-        setattr(src_obj, src_attr, type(src_value)()) # [] / () / set() / {}
+        setattr(src_obj, src_attr, type(src_value)())  # [] / () / set() / {}
     else:
         setattr(src_obj, src_attr, None)
 
@@ -274,15 +280,6 @@ def _patched_fsdp_state_post_forward(original_post_forward):
     return wrapper
 
 
-def _apply_fsdp_patch():
-    # essential patch to run on NPU
-    FSDPParamGroup.finalize_backward = _patched_finalize_backward
-    torch.distributed.fsdp._fully_shard._fsdp_collectives._get_param_all_gather_inputs \
-        = _patched_get_param_all_gather_inputs
-    torch.ops.fsdp.all_gather_copy_in = _patched_all_gather_copy_in
-    torch.ops.fsdp.all_gather_copy_in.default = _patched_all_gather_copy_in
-
-
 def _apply_fsdp_enhance_patch():
     global _FSDP_ENHANCE_PATCH_APPLIED
     if _FSDP_ENHANCE_PATCH_APPLIED:
@@ -304,7 +301,6 @@ def _apply_fsdp_enhance_patch():
         = _patched_reduce_scatter_allocate
     torch.distributed.fsdp._fully_shard._fsdp_param_group.foreach_reduce \
         = _patched_foreach_reduce(origin_foreach_reduce)
-
 
     # optimize communication, e.g. removing redundant all-gather when recomputing in backward
     FSDPState._post_forward = _patched_fsdp_state_post_forward(FSDPState._post_forward)
