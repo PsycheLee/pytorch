@@ -25,3 +25,7 @@
 	path = third_party/dvm/dvm
 	url = https://gitcode.com/mindspore/dvm.git
 	branch = r2.9
+[submodule "third_party/mfusion"]
+	path = third_party/mfusion
+	url = https://gitcode.com/shuqian0/akg
+	branch = br_mfusion

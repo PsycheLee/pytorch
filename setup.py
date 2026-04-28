@@ -356,6 +356,38 @@ class CPPLibBuild(build_clib, object):
             if check_tensorpipe_valid(BASE_DIR):
                 cmake_args.append('-DBUILD_TENSORPIPE=on')
 
+        # Build and install mfusion
+        mfusion_dir = os.path.join(BASE_DIR, 'third_party', 'mfusion', 'mfusion')
+        if os.path.exists(mfusion_dir):
+            print('Building mfusion package...')
+            # Run build.sh to compile mfusion and generate wheel
+            subprocess.check_call(
+                ['bash', 'build.sh'],
+                cwd=mfusion_dir,
+                env=os.environ.copy()
+            )
+            
+            # Install the generated wheel package
+            print('Installing mfusion wheel package...')
+            output_dir = os.path.join(mfusion_dir, 'output')
+            if os.path.exists(output_dir):
+                # Find the latest wheel file
+                import glob
+                wheel_files = glob.glob(os.path.join(output_dir, '*.whl'))
+                if wheel_files:
+                    # Sort by modification time (newest first)
+                    wheel_files.sort(key=os.path.getmtime, reverse=True)
+                    latest_wheel = wheel_files[0]
+                    print(f'Installing wheel: {latest_wheel}')
+                    subprocess.check_call(
+                        [sys.executable, '-m', 'pip', 'install', latest_wheel],
+                        env=os.environ.copy()
+                    )
+                else:
+                    print('Warning: No wheel files found in output directory')
+            else:
+                print('Warning: mfusion output directory not found')
+
         if ENABLE_LTO == "TRUE":
             cmake_args.append('-DENABLE_LTO=on')
         if PGO_MODE != 0:
