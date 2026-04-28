@@ -14,11 +14,11 @@
 #include <c10d/Utils.hpp>
 #include <c10d/Work.hpp>
 
-#include "third_party/hccl/inc/hccl/hccl.h"
-#include "torch_npu/csrc/logging/LogContext.h"
-#include "torch_npu/csrc/core/npu/interface/HcclInterface.h"
-#include "torch_npu/csrc/distributed/HCCLUtils.hpp"
-#include "torch_npu/csrc/core/npu/NPUEvent.h"
+#include <third_party/hccl/inc/hccl/hccl.h>
+#include <torch_npu/csrc/core/npu/NPUEvent.h>
+#include <torch_npu/csrc/core/npu/interface/HcclInterface.h>
+#include <torch_npu/csrc/distributed/HCCLUtils.hpp>
+#include <torch_npu/csrc/logging/LogContext.h>
 
 inline std::shared_ptr<npu_logging::Logger>& GetLoggerHccl()
 {
@@ -112,12 +112,12 @@ static std::vector<std::string> TORCH_HCCL_HIGH_PRIORITY = {
 // A struct to hold the latest status of the process group.
 struct ProcessGroupStatus {
     // the sequential number of the last collective enqueued into workMetaList_
-    // This is useful for indentifying a rank that has not join a collective
+    // This is useful for identifying a rank that has not join a collective
     // initialized to be -1 to indicate no collective has been enqueued
     int64_t lastEnqueuedSeq{-1};
     // the sequential number of the last collective started as the kernel
     int64_t lastStartedSeq{-1};
-    // the sequential number of the last colletive completed marked by
+    // the sequential number of the last collective completed marked by
     // the watchdog thread
     // initialized to be -1 to indicate no collective has been completed
     int64_t lastCompletedSeq{-1};
@@ -256,7 +256,7 @@ enum class WatchdogStatus {
 // specifically, each HCCL call is scheduled on a separate runtime stream that
 // is different from the current runtime stream. This is for the purpose of
 // achieving potentially concurrency and better performance. As a result,
-// it is the callers' responsibilty to make sure that the runtime stream their
+// it is the callers' responsibility to make sure that the runtime stream their
 // code works on needs to wait for the HCCL operation from
 // this class.
 //
@@ -401,7 +401,7 @@ public:
         // for tests.
         virtual std::exception_ptr checkForHCCLErrors(
             const std::vector<std::shared_ptr<HCCLComm>>& hcclComms) const;
-        
+
         friend std::ostream& operator<<(
         std::ostream& output,
         const WorkHCCL& workHCCL);
@@ -444,13 +444,13 @@ public:
         std::vector<std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10_npu::NPUStream>> recorded_outputs_;
 
         std::vector<at::Tensor> lazy_destroy_tensors_;
-		
+
         std::vector<at::Tensor> stashed_for_allocator_safety_;
         // unique id used to tell the trace buffer that this
         // work has completed
         c10::optional<uint64_t> trace_id_;
-        
-        mutable std::once_flag print_flag;
+
+        mutable c10::once_flag print_flag;
 
         friend class ProcessGroupHCCL;
     };
@@ -591,7 +591,7 @@ public:
     {
         return std::string(HCCL_BACKEND_NAME);
     }
-    
+
     bool supportsCoalescing() const override
     {
         return true;
@@ -627,14 +627,14 @@ public:
         const c10d::ReduceOptions& opts = c10d::ReduceOptions());
 
     c10::intrusive_ptr<c10d::Work> batch_isend_irecv(
-	    std::vector<std::string>& op_type,
-	    std::vector<at::Tensor>& tensors,
-	    std::vector<int64_t> remote_rank_list);
+        std::vector<std::string>& op_type,
+        std::vector<at::Tensor>& tensors,
+        std::vector<int64_t> remote_rank_list);
 
     c10::intrusive_ptr<c10d::Work> batch_isend_irecv_inner(
-	    std::vector<std::string>& op_type,
-	    std::vector<at::Tensor>& tensors,
-	    std::vector<int64_t> remote_rank_list);
+        std::vector<std::string>& op_type,
+        std::vector<at::Tensor>& tensors,
+        std::vector<int64_t> remote_rank_list);
 
     at::Tensor byte_alignment(at::Tensor& tensors) const;
 
@@ -796,6 +796,8 @@ public:
 
     int64_t getStreamId(bool p2p, int peer);
 
+    int64_t getCollNpuStreamId(at::Device device);
+
     int64_t getP2PStreamId(at::Device device, int peer, int is_batched);
 
     void windowRegisterAndExchange(int64_t windowSize, std::vector<uint32_t>& peerRanks);
@@ -860,7 +862,7 @@ protected:
     {
         return pg_desc_;
     }
-    
+
     void setP2pPeer(int newPeer)
     {
         peer_ = newPeer;
@@ -870,7 +872,7 @@ protected:
     {
         return peer_;
     }
-    
+
     // In the timeout case and we will dump debug info such as the NCCL flight
     // recorder to storage. Down the road, if we have more complicated or blocking
     // operations, we might need to use a side thread to do it.
@@ -886,7 +888,7 @@ protected:
     // we can dump the debugging information and abort the process.
     virtual void heartbeatMonitor();
 #endif
-    
+
     // Instance of the watchdog thread.
     std::unique_ptr<Watchdog> watchdog_;
     // Function that directly trigger std::abort so that the whole process
@@ -973,7 +975,7 @@ protected:
     std::unordered_map<std::string, std::vector<std::shared_ptr<HCCLComm>>> devHCCLCommMap_;
 
     std::unordered_set<std::string> reportedErrorComms_;
-    
+
     std::unordered_map<int, std::vector<std::string>> p2pSendRecvKeys_;
 
     std::unordered_map<std::string, std::string> devHCCLCommNameMap_;
@@ -1018,7 +1020,7 @@ protected:
     std::atomic<bool> collectiveDebugInfoMode_;
 
     // This is the signal from watchdog threads to indicate whether the monitor
-    // thread should dump. Making it static so that it is accessiable from all the
+    // thread should dump. Making it static so that it is accessible from all the
     // PGs. With this flag, monitor thread would dump debug info under any one of
     // the 3 conditions: 1: this flag is set to true by the watchdog thread when
     // it detects a timeout. 2: timeout signal is received from
@@ -1052,7 +1054,7 @@ protected:
     // Mutex for watchdog.
     std::mutex watchdogCVMutex_;
 
-    // The NPU steams used by HCCL kernels
+    // The NPU streams used by HCCL kernels
     std::unordered_map<std::string, std::vector<c10_npu::NPUStream>>
         hcclStreams_;
 
@@ -1062,7 +1064,7 @@ protected:
     // The NPU events used to control task rate to protect streams
     std::unordered_map<std::string, std::vector<c10_npu::NPUEvent>>
         rateCtrlEvents_;
-    
+
     std::unordered_map<std::string, std::vector<uint64_t>> collectiveCnts_;
 
     // Device Indexes used for all collectives in this group
@@ -1144,7 +1146,7 @@ protected:
     uint64_t seqP2P_{0};
 
     // Counting for the sequential number of HCCL collective call.
-    // (specfically, how many actual kernels we launched, which differs from)
+    // (specifically, how many actual kernels we launched, which differs from)
     // op_id_ when coalescing is enabled)
     uint64_t seq_{0};
 
@@ -1209,7 +1211,7 @@ private:
         std::vector<at::Tensor>& output,
         Fn fn,
         c10d::OpType opType);
-    
+
     template <typename Fn, typename PreProcess, typename PostProcess>
     c10::intrusive_ptr<c10d::Work> collective(
         std::vector<at::Tensor>& input,
@@ -1330,7 +1332,7 @@ private:
     // Util function to assign timeout to each work.
     void assignTimeoutToWork(const c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work,
         const c10::intrusive_ptr<Options>& option);
-    
+
     void silenceCheck(at::Tensor &input, c10d::OpType opType);
 
     HcclCommConfig createHcclCommConfigWithOptions();
@@ -1357,7 +1359,7 @@ private:
     c10::optional<at::Tensor> windowMem_;
 
     uint32_t cached_aic_num;
-    
+
     uint32_t cached_aiv_num;
 
 };

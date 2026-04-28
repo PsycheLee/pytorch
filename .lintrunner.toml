@@ -659,6 +659,7 @@ exclude_patterns = [
     # These specializations are non-orphan
     'torch/csrc/distributed/c10d/init.cpp',
     'torch/csrc/jit/python/pybind.h',
+    'torch_npu/csrc/utils/pybind.h',
     'fb/**',
     '**/fb/**',
     # These are safe to exclude as they do not have Python

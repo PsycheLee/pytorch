@@ -17,18 +17,20 @@
 #include <torch/csrc/utils/tensor_flatten.h>
 #include <torch/csrc/distributed/c10d/python_comm_hook.h>
 
-#include "torch_npu/csrc/distributed/rpc/init.h"
-#include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
-#include "torch_npu/csrc/distributed/ProcessGroupLCCL.hpp"
-#include "torch_npu/csrc/distributed/reducer.hpp"
-#include "torch_npu/csrc/distributed/ParallelTcpStore.hpp"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/aten/CustomFunctions.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
-#include "torch_npu/csrc/distributed/Init.h"
+#include <torch_npu/csrc/distributed/rpc/init.h>
+#include <torch_npu/csrc/distributed/ProcessGroupHCCL.hpp>
+#include <torch_npu/csrc/distributed/ProcessGroupLCCL.hpp>
+#include <torch_npu/csrc/distributed/reducer.hpp>
+#include <torch_npu/csrc/distributed/ParallelTcpStore.hpp>
+#include <torch_npu/csrc/aten/NPUNativeFunctions.h>
+#include <torch_npu/csrc/aten/CustomFunctions.h>
+#include <torch_npu/csrc/core/NPUBridge.h>
+#include <torch_npu/csrc/distributed/Init.h>
+#include <torch_npu/csrc/utils/pybind.h>
 
 
-namespace {
+namespace torch_npu {
+namespace distributed {
 
 // Wrapper to ensure GIL is released before destructing ProcessGroupGloo
 template <typename T>
@@ -63,7 +65,7 @@ public:
     T* operator->() const noexcept {
         return impl_.get();
     }
-    C10_NODISCARD T* get() const noexcept {
+    [[nodiscarnodiscardd]] T* get() const noexcept {
         return impl_.get();
     }
     void reset() noexcept {
@@ -73,14 +75,6 @@ public:
         return impl_;
     }
 };
-
-} // anonymous namespace
-
-PYBIND11_DECLARE_HOLDER_TYPE(T, IntrusivePtrNoGilDestructor<T>, true);
-
-
-namespace torch_npu {
-namespace distributed {
 
 template <typename T>
 using shared_ptr_class_ = py::class_<T, std::shared_ptr<T>>;
@@ -207,6 +201,7 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
 {
     auto torch_npu_C_module = THPObjectPtr(PyImport_ImportModule("torch_npu._C"));
     if (!torch_npu_C_module) {
+        // @allow-raw-throw: python_error is used for Python bindings
         throw python_error();
     }
     auto torch_npu_C_m = py::handle(torch_npu_C_module).cast<py::module>();
@@ -418,6 +413,8 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
         .def("_get_stream_id", &::c10d_npu::ProcessGroupHCCL::getStreamId,
              py::arg("p2p") = false,
              py::arg("peer") = -1)
+        .def("get_coll_npu_stream_id", &::c10d_npu::ProcessGroupHCCL::getCollNpuStreamId,
+             py::arg("device"))
         .def("get_p2p_stream_id", &::c10d_npu::ProcessGroupHCCL::getP2PStreamId,
              py::arg("device"),
              py::arg("peer"),
