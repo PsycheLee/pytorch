@@ -1,87 +1,81 @@
-import logging
 from unittest.mock import patch
 
 import torch
-import torch.nn as nn
-from torch.distributed.fsdp._fully_shard._fsdp_common import TrainingState
-from torch.distributed.fsdp._fully_shard._fsdp_param import FSDPParam, ShardedState
-from torch.distributed.fsdp._fully_shard._fsdp_param_group import FSDPParamGroup, AllGatherState
-from torch.distributed.utils import _to_kwargs
-from torch_npu.distributed.fsdp._add_fsdp_patch import _patched_finalize_backward
+from torch.distributed.fsdp._fully_shard._fsdp_param_group import FSDPParamGroup
 import torch_npu.distributed.fsdp._add_fsdp_patch as add_fsdp_patch
 from torch_npu.testing.testcase import TestCase, run_tests
 
 
 class TestAddFsdpPatch(TestCase):
-    def test_get_param_all_gather_inputs_compiled_autograd(self):
+    def test_apply_fsdp_patch_does_not_override_finalize_backward_or_get_param_inputs(self):
+        original_finalize_backward = FSDPParamGroup.finalize_backward
+        original_get_param_inputs = (
+            torch.distributed.fsdp._fully_shard._fsdp_collectives._get_param_all_gather_inputs
+        )
+        add_fsdp_patch._apply_fsdp_patch()
+        self.assertIs(FSDPParamGroup.finalize_backward, original_finalize_backward)
+        self.assertIs(
+            torch.distributed.fsdp._fully_shard._fsdp_collectives._get_param_all_gather_inputs,
+            original_get_param_inputs,
+        )
+        self.assertEqual(
+            FSDPParamGroup.finalize_backward.__module__,
+            "torch.distributed.fsdp._fully_shard._fsdp_param_group",
+        )
+
+    def test_all_gather_copy_in_calls_torch_foreach_copy_non_blocking(self):
+        all_gather_inputs = [torch.tensor([1.0, 2.0]), torch.tensor([3.0])]
+        all_gather_output = torch.zeros(6)
+        inp_split_sizes = [2, 1]
+        all_gather_input_numel = 3
+        rank = 1
+
+        with patch("torch._foreach_copy_") as mock_foreach_copy:
+            all_gather_input, all_gather_output_ret = add_fsdp_patch._patched_all_gather_copy_in(
+                all_gather_inputs=all_gather_inputs,
+                all_gather_output=all_gather_output,
+                inp_split_sizes=inp_split_sizes,
+                all_gather_input_numel=all_gather_input_numel,
+                rank=rank,
+            )
+
+        mock_foreach_copy.assert_called_once()
+        _, kwargs = mock_foreach_copy.call_args
+        self.assertTrue(kwargs.get("non_blocking", False))
+        self.assertEqual(all_gather_input.numel(), all_gather_input_numel)
+        self.assertIs(all_gather_output_ret, all_gather_output)
+
+    def test_native_get_param_all_gather_inputs_on_npu(self):
+        if not hasattr(torch, "npu") or not torch.npu.is_available():
+            self.skipTest("NPU is not available")
+
+        from torch.distributed.fsdp._fully_shard._fsdp_collectives import (
+            _get_param_all_gather_inputs,
+        )
+        from torch.distributed.fsdp._fully_shard._fsdp_param import ShardedState
+
         class MockFSDPParam:
-            def __init__(self):
-                self.all_gather_inputs = [torch.tensor([3.0, 4.0])]
-                self.param_dtype = torch.float32
-                self.offload_to_cpu = False
-                self._sharded_local_tensor = torch.tensor([1.0, 2.0])
-                self.sharded_state = ShardedState.SHARDED
-                self._sharded_param_data = torch.tensor([3.0, 4.0])
-                self._sharded_post_forward_param_data = torch.tensor([5.0, 6.0])
-                self.device = torch.device("cpu")
+            pass
 
         fsdp_param = MockFSDPParam()
-        fsdp_params = [fsdp_param]
-        pass
+        fsdp_param.param_dtype = torch.float32
+        fsdp_param.offload_to_cpu = False
+        fsdp_param._sharded_local_tensor = torch.empty(0, device="npu")
+        fsdp_param.sharded_state = ShardedState.SHARDED
+        fsdp_param._sharded_param_data = torch.randn(8, device="npu", dtype=torch.float32)
+        fsdp_param._sharded_post_forward_param_data = torch.randn(
+            8, device="npu", dtype=torch.float32
+        )
+        fsdp_param.device = torch.device("npu")
+        fsdp_param.all_gather_inputs = [
+            torch.zeros(8, device="npu", dtype=torch.float32)
+        ]
 
-    def test_patched_finalize_backward_with_events(self):
-        class MockFSDPParamGroup:
-            def __init__(self):
-                self.fsdp_params = []
-                self._all_gather_result = MockAllGatherResult()
-                self._post_forward_indices = [1, 2, 3]
-
-            def _wait_for_post_backward(self):
-                pass
-
-        class MockAllGatherResult:
-            def __init__(self):
-                self.all_gather_event = MockEvent()
-                self.all_gather_work = MockWork()
-
-        class MockEvent:
-            def synchronize(self):
-                pass
-
-            def wait(self, *args):
-                pass
-
-        class MockWork:
-            def wait(self):
-                pass
-
-        class MockFSDPParam:
-            def __init__(self):
-                self.grad_offload_event = MockEvent()
-
-        mock_group = MockFSDPParamGroup()
-        mock_group.fsdp_params = [MockFSDPParam()]
-
-        _patched_finalize_backward(mock_group)
-
-        self.assertIsNone(mock_group._all_gather_result)
-        self.assertEqual(len(mock_group._post_forward_indices), 0)
-
-    def test_get_param_all_gather_inputs_no_foreach_copy(self):
-        class MockFSDPParam:
-            def __init__(self):
-                self.param_dtype = torch.float32
-                self.offload_to_cpu = True
-                self._sharded_local_tensor = torch.tensor([1.0, 2.0])
-                self.sharded_state = ShardedState.SHARDED
-                self._sharded_param_data = torch.tensor([3.0, 4.0])
-                self._sharded_post_forward_param_data = torch.tensor([5.0, 6.0])
-                self.device = torch.device("cpu")
-                self.all_gather_inputs = [torch.tensor([7.0, 8.0])]
-
-        fsdp_param = MockFSDPParam()
-        fsdp_params = [fsdp_param]
-        pass
+        out = _get_param_all_gather_inputs([fsdp_param])
+        self.assertEqual(len(out), 1)
+        self.assertEqual(len(out[0]), 1)
+        self.assertEqual(out[0][0].device.type, "npu")
+        self.assertEqual(out[0][0], fsdp_param._sharded_param_data)
 
 
 if __name__ == "__main__":
