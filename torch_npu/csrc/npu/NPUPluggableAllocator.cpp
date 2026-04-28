@@ -122,6 +122,14 @@ void* NPUPluggableAllocator::malloc(
         const std::lock_guard<std::mutex> lock(allocator_mutex_);
         allocation_metadata_.emplace(r, _AllocationMetadata(size, device, stream));
     }
+#ifndef BUILD_LIBTORCH
+    if (r) {
+        const c10_npu::impl::PyCallbackTrigger *trigger = c10_npu::impl::NPUTrace::getTrace();
+        if (C10_UNLIKELY(trigger)) {
+            trigger->traceNpuMemoryAllocation(reinterpret_cast<uintptr_t>(r));
+        }
+    }
+#endif
     return r;
 }
 
@@ -185,6 +193,12 @@ void NPUPluggableAllocator::raw_delete(void* ptr)
         stream = metadata.stream;
         allocation_metadata_.erase(ptr);
     }
+#ifndef BUILD_LIBTORCH
+    const c10_npu::impl::PyCallbackTrigger *trigger = c10_npu::impl::NPUTrace::getTrace();
+    if (C10_UNLIKELY(trigger)) {
+        trigger->traceNpuMemoryDeallocation(reinterpret_cast<uintptr_t>(ptr));
+    }
+#endif
     free_fn_(ptr, size, device_idx, stream);
 }
 

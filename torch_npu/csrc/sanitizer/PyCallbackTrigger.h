@@ -21,7 +21,7 @@ namespace impl {
 enum class SanitizerMode { STREAM = 0, KERNEL };
 
 struct PyCallbackTrigger {
-    const SanitizerMode sanitizer_mode;
+    SanitizerMode sanitizer_mode;
 
     PyCallbackTrigger(const int mode) : sanitizer_mode(static_cast<SanitizerMode>(mode)){};
     void traceNpuAclStartExecution(std::string acl_name) const
@@ -110,7 +110,8 @@ struct PyCallbackTrigger {
     }
     static PyCallbackTrigger* instance(const int mode)
     {
-        static PyCallbackTrigger trigger = PyCallbackTrigger(mode);
+        static PyCallbackTrigger trigger(mode);
+        trigger.sanitizer_mode = static_cast<SanitizerMode>(mode);
         return &trigger;
     }
     void traceNpuExternalEventWrite(uintptr_t event, uintptr_t stream) const

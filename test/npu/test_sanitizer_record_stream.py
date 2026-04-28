@@ -792,6 +792,576 @@ class TestRecordStreamTiming(TestCase):
         self.assertEqual(len(warnings), 0)
 
 
+class TestRecordStreamSequenceBoundaries(TestCase):
+    """Sequence-sensitive coverage for deferred record_stream checks."""
+
+    def setUp(self):
+        reset_sanitizer()
+        setup_sanitizer()
+
+    def tearDown(self):
+        reset_sanitizer()
+
+    def test_creation_waits_usage_only_covers_prior_uses(self):
+        """Midway creation.wait(usage) must not cover later cross-stream uses."""
+        x = torch.randn(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            _ = x + 1
+
+        default_stream.wait_stream(stream1)
+
+        with torch_npu.npu.stream(stream1):
+            _ = x + 2
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertGreater(len(warnings), 0,
+            "creation.wait(usage) in the middle only covers prior uses, not later ones")
+
+    def test_creation_waits_usage_after_last_use_covers_all_uses(self):
+        """A final creation.wait(usage) must cover multiple prior uses on one stream."""
+        x = torch.randn(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            _ = x + 1
+            _ = x + 2
+
+        default_stream.wait_stream(stream1)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0,
+            "A final creation.wait(usage) should cover all earlier uses on that stream")
+
+    def test_non_default_allocation_stream_without_record_stream_warns(self):
+        """Tensor allocated on a non-default stream still needs record_stream or reverse sync."""
+        usage_stream = torch_npu.npu.Stream()
+        allocation_stream = torch_npu.npu.Stream()
+
+        with torch_npu.npu.stream(allocation_stream):
+            x = torch.randn(100, device='npu')
+
+        usage_stream.wait_stream(allocation_stream)
+        with torch_npu.npu.stream(usage_stream):
+            _ = x + 1
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertGreater(len(warnings), 0,
+            "usage.wait(allocation) resolves data race only; memory safety still needs reverse sync "
+            "or record_stream even for non-default allocation streams")
+
+    def test_non_default_allocation_stream_with_reverse_sync_no_warning(self):
+        """Reverse sync from allocation stream covers non-default allocation streams."""
+        usage_stream = torch_npu.npu.Stream()
+        allocation_stream = torch_npu.npu.Stream()
+
+        with torch_npu.npu.stream(allocation_stream):
+            x = torch.randn(100, device='npu')
+
+        usage_stream.wait_stream(allocation_stream)
+        with torch_npu.npu.stream(usage_stream):
+            _ = x + 1
+
+        allocation_stream.wait_stream(usage_stream)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0,
+            "allocation_stream.wait_stream(usage_stream) should replace record_stream")
+
+    def test_creation_wait_event_only_covers_prior_uses(self):
+        """Midway creation.wait_event(event_on_usage) must not cover later uses."""
+        x = torch.randn(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            _ = x + 1
+            event = torch_npu.npu.Event()
+            event.record(stream1)
+
+        default_stream.wait_event(event)
+
+        with torch_npu.npu.stream(stream1):
+            _ = x + 2
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertGreater(len(warnings), 0,
+            "wait_event in the middle only covers work before that event")
+
+    def test_creation_wait_event_after_last_use_covers_all_uses(self):
+        """A final event on the usage stream covers all earlier uses."""
+        x = torch.randn(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            _ = x + 1
+            _ = x + 2
+            event = torch_npu.npu.Event()
+            event.record(stream1)
+
+        default_stream.wait_event(event)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0,
+            "A final event sync should cover all earlier uses on that stream")
+
+
+class TestCpuNpuHeterogeneousRecordStream(TestCase):
+    """CPU-NPU heterogeneous copies should track only the NPU storage side."""
+
+    def setUp(self):
+        reset_sanitizer()
+        setup_sanitizer()
+
+    def tearDown(self):
+        reset_sanitizer()
+
+    def test_cpu_to_npu_copy_cross_stream_warns_for_npu_destination(self):
+        """CPU source is ignored, but NPU destination still needs lifetime safety."""
+        cpu_src = torch.randn(100)
+        npu_dst = torch.empty(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            npu_dst.copy_(cpu_src, non_blocking=True)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertGreater(len(warnings), 0,
+            "CPU->NPU copy writes NPU storage on a non-allocation stream")
+
+    def test_cpu_to_npu_copy_with_record_stream_no_warning(self):
+        """record_stream should cover the NPU destination in CPU->NPU copies."""
+        cpu_src = torch.randn(100)
+        npu_dst = torch.empty(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        npu_dst.record_stream(stream1)
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            npu_dst.copy_(cpu_src, non_blocking=True)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0)
+
+    def test_npu_to_cpu_copy_cross_stream_warns_for_npu_source(self):
+        """CPU destination is ignored, but NPU source is read on another stream."""
+        npu_src = torch.randn(100, device='npu')
+        cpu_dst = torch.empty(100)
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            cpu_dst.copy_(npu_src, non_blocking=True)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertGreater(len(warnings), 0,
+            "NPU->CPU copy reads NPU storage on a non-allocation stream")
+
+    def test_npu_to_cpu_copy_with_reverse_sync_no_warning(self):
+        """Reverse sync should cover NPU source lifetime in NPU->CPU copies."""
+        npu_src = torch.randn(100, device='npu')
+        cpu_dst = torch.empty(100)
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            cpu_dst.copy_(npu_src, non_blocking=True)
+
+        default_stream.wait_stream(stream1)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0)
+
+    def test_cpu_only_work_inside_npu_stream_is_ignored(self):
+        """CPU-only tensors should not be tracked by record_stream detection."""
+        cpu_x = torch.randn(100)
+        stream1 = torch_npu.npu.Stream()
+
+        with torch_npu.npu.stream(stream1):
+            _ = cpu_x + 1
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0)
+
+
+class TestHeterogeneousPipelineRecordStream(TestCase):
+    """Pipeline-like model stream plus data stream with NPU-CPU-NPU transfers."""
+
+    def setUp(self):
+        reset_sanitizer()
+        setup_sanitizer()
+
+    def tearDown(self):
+        reset_sanitizer()
+
+    def test_model_stream_output_to_cpu_to_npu_on_data_stream_warns(self):
+        """Reading model output on data stream needs record_stream or reverse sync."""
+        model_input = torch.randn(32, 32, device='npu')
+        model_weight = torch.randn(32, 32, device='npu')
+        cpu_stage = torch.empty(32, 32)
+        data_stream = torch_npu.npu.Stream()
+        model_stream = torch_npu.npu.default_stream()
+
+        model_output = torch.matmul(model_input, model_weight).relu()
+        ready = torch_npu.npu.Event()
+        ready.record(model_stream)
+
+        with torch_npu.npu.stream(data_stream):
+            data_stream.wait_event(ready)
+            cpu_stage.copy_(model_output, non_blocking=True)
+            cpu_stage = cpu_stage + 1
+            npu_stage = cpu_stage.to('npu', non_blocking=True)
+            _ = npu_stage * 2
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        model_output_storage = model_output.untyped_storage().data_ptr()
+        model_output_warnings = [w for w in warnings if w.data_ptr == model_output_storage]
+        self.assertGreater(len(model_output_warnings), 0,
+            "NPU->CPU copy on data stream reads model_output cross-stream and should warn "
+            "without record_stream or model_stream.wait_stream(data_stream)")
+
+    def test_model_stream_output_to_cpu_to_npu_with_record_stream_no_warning(self):
+        """record_stream covers the model output while data stream performs NPU->CPU."""
+        model_input = torch.randn(32, 32, device='npu')
+        model_weight = torch.randn(32, 32, device='npu')
+        cpu_stage = torch.empty(32, 32)
+        data_stream = torch_npu.npu.Stream()
+        model_stream = torch_npu.npu.default_stream()
+
+        model_output = torch.matmul(model_input, model_weight).relu()
+        model_output.record_stream(data_stream)
+        ready = torch_npu.npu.Event()
+        ready.record(model_stream)
+
+        with torch_npu.npu.stream(data_stream):
+            data_stream.wait_event(ready)
+            cpu_stage.copy_(model_output, non_blocking=True)
+            cpu_stage = cpu_stage + 1
+            npu_stage = cpu_stage.to('npu', non_blocking=True)
+            _ = npu_stage * 2
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0)
+
+
+class TestHeterogeneousPipelineEdgeCases(TestCase):
+    """Additional CPU-NPU pipeline edge cases."""
+
+    def setUp(self):
+        reset_sanitizer()
+        setup_sanitizer()
+
+    def tearDown(self):
+        reset_sanitizer()
+
+    def test_model_output_to_cpu_without_wait_event_raises_data_race(self):
+        """Data stream must wait for model stream before reading model output."""
+        model_input = torch.randn(32, 32, device='npu')
+        model_weight = torch.randn(32, 32, device='npu')
+        cpu_stage = torch.empty(32, 32)
+        data_stream = torch_npu.npu.Stream()
+
+        model_output = torch.matmul(model_input, model_weight).relu()
+
+        with self.assertRaises(csan.CUDASanitizerErrors):
+            with torch_npu.npu.stream(data_stream):
+                cpu_stage.copy_(model_output, non_blocking=True)
+
+    def test_blocking_npu_to_cpu_copy_after_wait_event_no_warning(self):
+        """Blocking D2H copy should not warn after explicit stream wait and sync."""
+        model_input = torch.randn(32, 32, device='npu')
+        model_weight = torch.randn(32, 32, device='npu')
+        cpu_stage = torch.empty(32, 32)
+        data_stream = torch_npu.npu.Stream()
+        model_stream = torch_npu.npu.default_stream()
+
+        model_output = torch.matmul(model_input, model_weight).relu()
+        ready = torch_npu.npu.Event()
+        ready.record(model_stream)
+
+        with torch_npu.npu.stream(data_stream):
+            data_stream.wait_event(ready)
+            cpu_stage.copy_(model_output, non_blocking=False)
+
+        data_stream.synchronize()
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0,
+            "explicit data_stream.synchronize() should cover the D2H use before flush")
+
+    def test_non_contiguous_npu_cpu_npu_pipeline_with_record_stream_no_warning(self):
+        """Non-contiguous D2H plus H2D path should still be covered by record_stream."""
+        model_input = torch.randn(16, 32, device='npu')
+        model_weight = torch.randn(32, 16, device='npu')
+        cpu_stage = torch.empty(15, 16)
+        data_stream = torch_npu.npu.Stream()
+        model_stream = torch_npu.npu.default_stream()
+
+        model_output = torch.matmul(model_input, model_weight).relu()
+        model_view = model_output.transpose(0, 1)[1:]
+        model_output.record_stream(data_stream)
+        ready = torch_npu.npu.Event()
+        ready.record(model_stream)
+
+        with torch_npu.npu.stream(data_stream):
+            data_stream.wait_event(ready)
+            cpu_stage.copy_(model_view, non_blocking=True)
+            cpu_stage = cpu_stage.to(torch.float16)
+            npu_stage = cpu_stage.to('npu', non_blocking=True)
+            _ = npu_stage.to(torch.float32) + 1
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0,
+            "record_stream on the base tensor should cover non-contiguous view reads "
+            "and dtype-converting NPU-CPU-NPU pipeline work")
+
+    def test_non_contiguous_npu_cpu_npu_pipeline_without_record_stream_warns(self):
+        """Non-contiguous D2H reads the base NPU storage on the data stream."""
+        model_input = torch.randn(16, 32, device='npu')
+        model_weight = torch.randn(32, 16, device='npu')
+        cpu_stage = torch.empty(15, 16)
+        data_stream = torch_npu.npu.Stream()
+        model_stream = torch_npu.npu.default_stream()
+
+        model_output = torch.matmul(model_input, model_weight).relu()
+        model_view = model_output.transpose(0, 1)[1:]
+        ready = torch_npu.npu.Event()
+        ready.record(model_stream)
+
+        with torch_npu.npu.stream(data_stream):
+            data_stream.wait_event(ready)
+            cpu_stage.copy_(model_view, non_blocking=True)
+            cpu_stage = cpu_stage.to(torch.float16)
+            npu_stage = cpu_stage.to('npu', non_blocking=True)
+            _ = npu_stage.to(torch.float32) + 1
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        model_output_storage = model_output.untyped_storage().data_ptr()
+        model_output_warnings = [w for w in warnings if w.data_ptr == model_output_storage]
+        self.assertGreater(len(model_output_warnings), 0,
+            "non-contiguous D2H still reads the original NPU storage on data_stream")
+
+
+class TestBlockingD2HDataRace(TestCase):
+    def setUp(self):
+        reset_sanitizer()
+        setup_sanitizer()
+
+    def tearDown(self):
+        reset_sanitizer()
+
+    def test_blocking_npu_to_cpu_without_wait_event_raises_data_race(self):
+        """blocking D2H 也不能替代 stream 依赖；无 wait_event 仍应报 data race。"""
+        model_input = torch.randn(32, 32, device='npu')
+        model_weight = torch.randn(32, 32, device='npu')
+        cpu_stage = torch.empty(32, 32)
+        data_stream = torch_npu.npu.Stream()
+
+        model_output = torch.matmul(model_input, model_weight).relu()
+
+        with self.assertRaises(csan.CUDASanitizerErrors):
+            with torch_npu.npu.stream(data_stream):
+                cpu_stage.copy_(model_output, non_blocking=False)
+
+
+class TestBlockingD2HSequenceBoundary(TestCase):
+    def setUp(self):
+        reset_sanitizer()
+        setup_sanitizer()
+
+    def tearDown(self):
+        reset_sanitizer()
+
+    def test_blocking_copy_sync_only_covers_prior_use_not_later_use(self):
+        """blocking D2H 的同步只覆盖该次 copy，不能覆盖后续新的跨流 NPU 使用。"""
+        model_input = torch.randn(32, 32, device='npu')
+        model_weight = torch.randn(32, 32, device='npu')
+        cpu_stage = torch.empty(32, 32)
+        data_stream = torch_npu.npu.Stream()
+        model_stream = torch_npu.npu.default_stream()
+
+        model_output = torch.matmul(model_input, model_weight).relu()
+        ready = torch_npu.npu.Event()
+        ready.record(model_stream)
+
+        with torch_npu.npu.stream(data_stream):
+            data_stream.wait_event(ready)
+
+            # blocking D2H：这次读 model_output 已经完成，不应产生 warning
+            cpu_stage.copy_(model_output, non_blocking=False)
+
+            # 后续又在 data_stream 上异步使用 model_output。
+            # 这次使用没有 record_stream，也没有 model_stream.wait_stream(data_stream)，应产生 warning。
+            _ = model_output + 1
+
+        with torch_npu.npu.stream(data_stream):
+            _ = model_output + 1
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        model_output_storage = model_output.untyped_storage().data_ptr()
+        model_output_warnings = [
+            w for w in warnings if w.data_ptr == model_output_storage
+        ]
+
+        add_warnings = [w for w in model_output_warnings if "add" in w.usage.operator]
+        self.assertGreater(
+            len(add_warnings), 0,
+            "blocking D2H 只能覆盖之前的 copy，不能覆盖后续 data_stream 上新的 NPU 使用"
+        )
+
+class TestAsyncD2HStreamSynchronize(TestCase):
+    def setUp(self):
+        reset_sanitizer()
+        setup_sanitizer()
+
+    def tearDown(self):
+        reset_sanitizer()
+
+    def test_async_d2h_then_stream_synchronize_no_warning(self):
+        """non_blocking=True 的 D2H 后，如果显式同步 data_stream，应无 record_stream warning。"""
+        model_input = torch.randn(32, 32, device='npu')
+        model_weight = torch.randn(32, 32, device='npu')
+        cpu_stage = torch.empty(32, 32)
+        data_stream = torch_npu.npu.Stream()
+        model_stream = torch_npu.npu.default_stream()
+
+        model_output = torch.matmul(model_input, model_weight).relu()
+        ready = torch_npu.npu.Event()
+        ready.record(model_stream)
+
+        with torch_npu.npu.stream(data_stream):
+            data_stream.wait_event(ready)
+            cpu_stage.copy_(model_output, non_blocking=True)
+
+        data_stream.synchronize()
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        model_output_storage = model_output.untyped_storage().data_ptr()
+        model_output_warnings = [
+            w for w in warnings if w.data_ptr == model_output_storage
+        ]
+
+        self.assertEqual(
+            len(model_output_warnings), 0,
+            "data_stream.synchronize() 后，该 stream 上对 model_output 的异步 D2H 使用已完成，不应 warning"
+        )
+
+
+class TestAsyncD2HStreamSynchronizeBoundary(TestCase):
+    def setUp(self):
+        reset_sanitizer()
+        setup_sanitizer()
+
+    def tearDown(self):
+        reset_sanitizer()
+
+    def test_stream_synchronize_only_covers_prior_async_d2h(self):
+        """stream.synchronize 只覆盖同步点之前的使用，不覆盖之后的新跨流使用。"""
+        model_input = torch.randn(32, 32, device='npu')
+        model_weight = torch.randn(32, 32, device='npu')
+        cpu_stage = torch.empty(32, 32)
+        data_stream = torch_npu.npu.Stream()
+        model_stream = torch_npu.npu.default_stream()
+
+        model_output = torch.matmul(model_input, model_weight).relu()
+        ready = torch_npu.npu.Event()
+        ready.record(model_stream)
+
+        with torch_npu.npu.stream(data_stream):
+            data_stream.wait_event(ready)
+            cpu_stage.copy_(model_output, non_blocking=True)
+
+        data_stream.synchronize()
+
+        with torch_npu.npu.stream(data_stream):
+            _ = model_output + 1
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        model_output_storage = model_output.untyped_storage().data_ptr()
+        model_output_warnings = [
+            w for w in warnings if w.data_ptr == model_output_storage
+        ]
+
+        add_warnings = [w for w in model_output_warnings if "add" in w.usage.operator]
+        self.assertGreater(
+            len(add_warnings), 0,
+            "stream.synchronize 只能覆盖同步点之前的 D2H，不能覆盖之后新的 data_stream 使用"
+        )
+
+
+class TestPinnedCpuH2DRecordStream(TestCase):
+    def setUp(self):
+        reset_sanitizer()
+        setup_sanitizer()
+
+    def tearDown(self):
+        reset_sanitizer()
+
+    def _make_pinned_cpu_tensor(self, *shape):
+        try:
+            return torch.randn(*shape).pin_memory()
+        except RuntimeError as e:
+            self.skipTest(f"pin_memory is not available in this environment: {e}")
+
+    def test_pinned_cpu_to_npu_cross_stream_warns_for_npu_destination(self):
+        """CPU pinned source 不追踪，但 H2D 的 NPU destination 仍应按 NPU storage 检查。"""
+        cpu_src = self._make_pinned_cpu_tensor(1024)
+        npu_dst = torch.empty(1024, device='npu')
+
+        data_stream = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        data_stream.wait_stream(default_stream)
+        with torch_npu.npu.stream(data_stream):
+            npu_dst.copy_(cpu_src, non_blocking=True)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        npu_dst_storage = npu_dst.untyped_storage().data_ptr()
+        npu_dst_warnings = [
+            w for w in warnings if w.data_ptr == npu_dst_storage
+        ]
+
+        self.assertGreater(
+            len(npu_dst_warnings), 0,
+            "H2D copy writes NPU destination on data_stream; NPU dst should need record_stream or reverse sync"
+        )
+
+    def test_pinned_cpu_to_npu_with_record_stream_no_warning(self):
+        """record_stream 应覆盖 pinned CPU -> NPU 的 NPU destination。"""
+        cpu_src = self._make_pinned_cpu_tensor(1024)
+        npu_dst = torch.empty(1024, device='npu')
+
+        data_stream = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        npu_dst.record_stream(data_stream)
+
+        data_stream.wait_stream(default_stream)
+        with torch_npu.npu.stream(data_stream):
+            npu_dst.copy_(cpu_src, non_blocking=True)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        npu_dst_storage = npu_dst.untyped_storage().data_ptr()
+        npu_dst_warnings = [
+            w for w in warnings if w.data_ptr == npu_dst_storage
+        ]
+
+        self.assertEqual(len(npu_dst_warnings), 0)
+
+
 class TestVariousOps(TestCase):
     """Verify the chokepoint trace works across a variety of op types."""
 
