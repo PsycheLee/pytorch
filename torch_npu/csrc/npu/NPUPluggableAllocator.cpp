@@ -122,6 +122,14 @@ void* NPUPluggableAllocator::malloc(
         const std::lock_guard<std::mutex> lock(allocator_mutex_);
         allocation_metadata_.emplace(r, _AllocationMetadata(size, device, stream));
     }
+#ifndef BUILD_LIBTORCH
+    if (r) {
+        const c10_npu::impl::PyCallbackTrigger *trigger = c10_npu::impl::NPUTrace::getTrace();
+        if (C10_UNLIKELY(trigger)) {
+            trigger->traceNpuMemoryAllocation(reinterpret_cast<uintptr_t>(r));
+        }
+    }
+#endif
     return r;
 }
 
@@ -143,7 +151,7 @@ c10::DataPtr NPUPluggableAllocator::allocate(size_t size)
 
 c10::DataPtr NPUPluggableAllocator::allocate_with_aligned(size_t size, size_t base_addr_aligned_kb) const
 {
-    TORCH_CHECK(false, "NPUPluggableAllocator does't has allocate_with_aligned", PTA_ERROR(ErrCode::NOT_SUPPORT));
+    TORCH_CHECK(false, "NPUPluggableAllocator doesn't has allocate_with_aligned", PTA_ERROR(ErrCode::NOT_SUPPORT));
     return c10::DataPtr();
 }
 
@@ -185,6 +193,12 @@ void NPUPluggableAllocator::raw_delete(void* ptr)
         stream = metadata.stream;
         allocation_metadata_.erase(ptr);
     }
+#ifndef BUILD_LIBTORCH
+    const c10_npu::impl::PyCallbackTrigger *trigger = c10_npu::impl::NPUTrace::getTrace();
+    if (C10_UNLIKELY(trigger)) {
+        trigger->traceNpuMemoryDeallocation(reinterpret_cast<uintptr_t>(ptr));
+    }
+#endif
     free_fn_(ptr, size, device_idx, stream);
 }
 
@@ -260,7 +274,7 @@ void NPUPluggableAllocator::recordStream(
         if (C10_UNLIKELY(trigger)) {
             trigger->traceNpuRecordStream(
                 reinterpret_cast<uintptr_t>(ptr.get()),
-                reinterpret_cast<uintptr_t>(stream.stream()));
+                reinterpret_cast<uintptr_t>(stream.stream(false)));
         }
     }
 #endif
@@ -275,6 +289,17 @@ void NPUPluggableAllocator::eraseStream(
 {
     if (erase_stream_fn_) {
         erase_stream_fn_(ptr.get(), stream);
+#ifndef BUILD_LIBTORCH
+        if (ptr.get()) {
+        const c10_npu::impl::PyCallbackTrigger* trigger =
+            c10_npu::impl::NPUTrace::getTrace();
+        if (C10_UNLIKELY(trigger)) {
+            trigger->traceNpuEraseStream(
+                reinterpret_cast<uintptr_t>(ptr.get()),
+                reinterpret_cast<uintptr_t>(stream.stream(false)));
+        }
+        }
+#endif
     }
 }
 
