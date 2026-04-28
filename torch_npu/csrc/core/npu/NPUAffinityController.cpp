@@ -230,7 +230,7 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdList> &devices_aff_c
     parseLazyBindMode(inputStr);
     parseForceMode(inputStr);
     // Parse device-specific core ranges defined by user
-    parseDeviceCoreRange(inputStr, device_nums, devices_aff_cores)
+    parseDeviceCoreRange(inputStr, device_nums, devices_aff_cores);
 }
 
 void printCoreRanges(const uint32_t mode, const std::vector<CoreIdList> &devices_aff_cores)
