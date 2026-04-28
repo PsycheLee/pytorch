@@ -792,6 +792,211 @@ class TestRecordStreamTiming(TestCase):
         self.assertEqual(len(warnings), 0)
 
 
+class TestRecordStreamSequenceBoundaries(TestCase):
+    """Sequence-sensitive coverage for deferred record_stream checks."""
+
+    def setUp(self):
+        reset_sanitizer()
+        setup_sanitizer()
+
+    def tearDown(self):
+        reset_sanitizer()
+
+    def test_creation_waits_usage_only_covers_prior_uses(self):
+        """Midway creation.wait(usage) must not cover later cross-stream uses."""
+        x = torch.randn(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            _ = x + 1
+
+        default_stream.wait_stream(stream1)
+
+        with torch_npu.npu.stream(stream1):
+            _ = x + 2
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertGreater(len(warnings), 0,
+            "creation.wait(usage) in the middle only covers prior uses, not later ones")
+
+    def test_creation_waits_usage_after_last_use_covers_all_uses(self):
+        """A final creation.wait(usage) must cover multiple prior uses on one stream."""
+        x = torch.randn(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            _ = x + 1
+            _ = x + 2
+
+        default_stream.wait_stream(stream1)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0,
+            "A final creation.wait(usage) should cover all earlier uses on that stream")
+
+    def test_non_default_allocation_stream_without_record_stream_warns(self):
+        """Tensor allocated on a non-default stream still needs record_stream or reverse sync."""
+        usage_stream = torch_npu.npu.Stream()
+        allocation_stream = torch_npu.npu.Stream()
+
+        with torch_npu.npu.stream(allocation_stream):
+            x = torch.randn(100, device='npu')
+
+        usage_stream.wait_stream(allocation_stream)
+        with torch_npu.npu.stream(usage_stream):
+            _ = x + 1
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertGreater(len(warnings), 0,
+            "usage.wait(allocation) resolves data race only; memory safety still needs reverse sync "
+            "or record_stream even for non-default allocation streams")
+
+    def test_non_default_allocation_stream_with_reverse_sync_no_warning(self):
+        """Reverse sync from allocation stream covers non-default allocation streams."""
+        usage_stream = torch_npu.npu.Stream()
+        allocation_stream = torch_npu.npu.Stream()
+
+        with torch_npu.npu.stream(allocation_stream):
+            x = torch.randn(100, device='npu')
+
+        usage_stream.wait_stream(allocation_stream)
+        with torch_npu.npu.stream(usage_stream):
+            _ = x + 1
+
+        allocation_stream.wait_stream(usage_stream)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0,
+            "allocation_stream.wait_stream(usage_stream) should replace record_stream")
+
+    def test_creation_wait_event_only_covers_prior_uses(self):
+        """Midway creation.wait_event(event_on_usage) must not cover later uses."""
+        x = torch.randn(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            _ = x + 1
+            event = torch_npu.npu.Event()
+            event.record(stream1)
+
+        default_stream.wait_event(event)
+
+        with torch_npu.npu.stream(stream1):
+            _ = x + 2
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertGreater(len(warnings), 0,
+            "wait_event in the middle only covers work before that event")
+
+    def test_creation_wait_event_after_last_use_covers_all_uses(self):
+        """A final event on the usage stream covers all earlier uses."""
+        x = torch.randn(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            _ = x + 1
+            _ = x + 2
+            event = torch_npu.npu.Event()
+            event.record(stream1)
+
+        default_stream.wait_event(event)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0,
+            "A final event sync should cover all earlier uses on that stream")
+
+
+class TestCpuNpuHeterogeneousRecordStream(TestCase):
+    """CPU-NPU heterogeneous copies should track only the NPU storage side."""
+
+    def setUp(self):
+        reset_sanitizer()
+        setup_sanitizer()
+
+    def tearDown(self):
+        reset_sanitizer()
+
+    def test_cpu_to_npu_copy_cross_stream_warns_for_npu_destination(self):
+        """CPU source is ignored, but NPU destination still needs lifetime safety."""
+        cpu_src = torch.randn(100)
+        npu_dst = torch.empty(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            npu_dst.copy_(cpu_src, non_blocking=True)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertGreater(len(warnings), 0,
+            "CPU->NPU copy writes NPU storage on a non-allocation stream")
+
+    def test_cpu_to_npu_copy_with_record_stream_no_warning(self):
+        """record_stream should cover the NPU destination in CPU->NPU copies."""
+        cpu_src = torch.randn(100)
+        npu_dst = torch.empty(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        npu_dst.record_stream(stream1)
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            npu_dst.copy_(cpu_src, non_blocking=True)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0)
+
+    def test_npu_to_cpu_copy_cross_stream_warns_for_npu_source(self):
+        """CPU destination is ignored, but NPU source is read on another stream."""
+        npu_src = torch.randn(100, device='npu')
+        cpu_dst = torch.empty(100)
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            cpu_dst.copy_(npu_src, non_blocking=True)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertGreater(len(warnings), 0,
+            "NPU->CPU copy reads NPU storage on a non-allocation stream")
+
+    def test_npu_to_cpu_copy_with_reverse_sync_no_warning(self):
+        """Reverse sync should cover NPU source lifetime in NPU->CPU copies."""
+        npu_src = torch.randn(100, device='npu')
+        cpu_dst = torch.empty(100)
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            cpu_dst.copy_(npu_src, non_blocking=True)
+
+        default_stream.wait_stream(stream1)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0)
+
+    def test_cpu_only_work_inside_npu_stream_is_ignored(self):
+        """CPU-only tensors should not be tracked by record_stream detection."""
+        cpu_x = torch.randn(100)
+        stream1 = torch_npu.npu.Stream()
+
+        with torch_npu.npu.stream(stream1):
+            _ = cpu_x + 1
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0)
+
+
 class TestVariousOps(TestCase):
     """Verify the chokepoint trace works across a variety of op types."""
 
