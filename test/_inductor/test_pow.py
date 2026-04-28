@@ -45,7 +45,7 @@ class TestPow(TestUtils):
 
         compiled_op_calc = torch.compile(self.op_calc, backend="inductor")
         inductor_result = compiled_op_calc(first_element, second_element)
-        self.assertEqual(std_result, inductor_result) 
+        self.assertEqual(std_result, inductor_result)
 
 
 instantiate_parametrized_tests(TestPow)
