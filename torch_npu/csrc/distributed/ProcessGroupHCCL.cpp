@@ -2930,6 +2930,23 @@ int64_t ProcessGroupHCCL::getStreamId(bool p2p, int peer)
     return hcclStreams_[key][0].id();
 }
 
+int64_t ProcessGroupHCCL::getCollNpuStreamId(at::Device device)
+{
+    const auto key = getKeyFromDevice({device});
+
+    if (hcclStreams_.find(key) == hcclStreams_.end() || hcclStreams_[key].empty()) {
+        LOG(INFO) << "getCollNpuStreamId: keys: (";
+        for (const auto& pair : hcclStreams_) {
+            LOG(INFO) <<"<"<< pair.first << ">, ";
+        }
+        LOG(INFO) << ")" << std::endl;
+        LOG(INFO) << "the key to look for: <" << key << ">" << std::endl;
+        return -1;
+    }
+
+    auto hcclStream = hcclStreams_[key][0];
+    return hcclStream.id();
+}
 int64_t ProcessGroupHCCL::getP2PStreamId(
     at::Device device,
     int peer,
