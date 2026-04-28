@@ -1728,7 +1728,7 @@ result = (x * 2.0).cpu()
 # =============================================================================
 
 class TestDvmBatchNorm(_DvmTestBase):
-    """BatchNorm ops: native_batch_norm, stats, gather_stats_with_counts, elemt, backward_elemt."""
+    """BatchNorm ops: native_batch_norm, native_batch_norm_backward, stats, gather_stats_with_counts, elemt, backward_elemt."""
 
     def test_native_batch_norm_inference(self):
         shapes = [(4, 32), (2, 32, 4, 8)]
@@ -1787,6 +1787,67 @@ result = {{
                     self._assert_match(
                         r_off, r_on, atol=1e-4,
                         msg=f" shape={shape} with_weight={with_weight} with_bias={with_bias}"
+                    )
+
+    def test_native_batch_norm_backward_inference(self):
+        shapes = [(4, 32), (2, 32, 4, 8)]
+        output_masks = [
+            [True, True, True],
+            [True, False, False],
+            [False, True, False],
+            [False, False, True],
+            [True, True, False],
+            [True, False, True],
+            [False, True, True],
+        ]
+        for output_mask in output_masks:
+            for shape in shapes:
+                with self.subTest(shape=shape, output_mask=output_mask):
+                    r_off, r_on = compare_dvm_on_off(f"""
+shape = {shape}
+output_mask = {output_mask}
+c = shape[1]
+
+x_np = np.random.normal(0, 1, shape).astype(np.float32)
+dy_np = np.random.normal(0, 1, shape).astype(np.float32)
+weight_np = np.random.normal(0, 1, (c,)).astype(np.float32)
+running_mean_np = np.random.normal(0, 1, (c,)).astype(np.float32)
+running_var_np = np.abs(np.random.normal(0, 1, (c,)).astype(np.float32)) + 1e-3
+save_mean_np = np.random.normal(0, 1, (c,)).astype(np.float32)
+save_invstd_np = np.abs(np.random.normal(0, 1, (c,)).astype(np.float32)) + 1e-3
+
+x = torch.from_numpy(x_np).npu()
+dy = torch.from_numpy(dy_np).npu()
+weight = torch.from_numpy(weight_np).npu()
+running_mean = torch.from_numpy(running_mean_np).npu()
+running_var = torch.from_numpy(running_var_np).npu()
+save_mean = torch.from_numpy(save_mean_np).npu()
+save_invstd = torch.from_numpy(save_invstd_np).npu()
+
+grad_input, grad_weight, grad_bias = torch.ops.aten.native_batch_norm_backward.default(
+    dy,
+    x,
+    weight,
+    running_mean,
+    running_var,
+    save_mean,
+    save_invstd,
+    False,
+    1e-5,
+    output_mask,
+)
+
+result = {{}}
+if output_mask[0]:
+    result["grad_input"] = grad_input.cpu()
+if output_mask[1]:
+    result["grad_weight"] = grad_weight.cpu()
+if output_mask[2]:
+    result["grad_bias"] = grad_bias.cpu()
+""")
+                    self._assert_match(
+                        r_off, r_on, atol=1e-4,
+                        msg=f" shape={shape} output_mask={output_mask}"
                     )
 
     def test_batch_norm_stats(self):
