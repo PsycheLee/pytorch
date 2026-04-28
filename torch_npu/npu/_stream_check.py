@@ -202,6 +202,14 @@ class NPUEventHandler(csan.EventHandler):
             existing = info.cross_stream_usages.get(stream)
             if existing is not None:
                 existing.seq_num = current_seq
+                existing.operator = operator
+                if stack_trace is None:
+                    stack_trace = traceback.StackSummary.extract(
+                        traceback.walk_stack(inspect.currentframe()),
+                        lookup_lines=False,
+                    )
+                    stack_trace.reverse()
+                existing.stack_trace = stack_trace
                 continue
             if stack_trace is None:
                 stack_trace = traceback.StackSummary.extract(
@@ -280,7 +288,6 @@ class NPUEventHandler(csan.EventHandler):
         if data_ptr not in self._npu_tensors:
             self._npu_tensors[data_ptr] = NPUTensorInfo()
         self._npu_tensors[data_ptr].recorded_streams.add(stream)
-
 
 class NPUArgumentHandler:
     def __init__(self):
@@ -388,6 +395,13 @@ class NPUSanitizerDispatchMode(TorchDispatchMode):
         outputs = func(*args, **kwargs)
 
         self.parse_outputs(func._schema, outputs, is_factory=is_factory)
+        if (
+            not self.args_handler.dataptrs_read
+            and not self.args_handler.dataptrs_written
+            and not self.args_handler.outputs
+            and not self.args_handler.storage_dataptrs_accessed
+        ):
+            return outputs
 
         npu_stream = 0
         try:
