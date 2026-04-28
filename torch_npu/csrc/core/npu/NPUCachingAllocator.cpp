@@ -19,6 +19,7 @@
 #include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/core/npu/NPUGraph.h"
 #include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 #include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 #include "torch_npu/csrc/core/npu/NPURecovery.h"
@@ -3516,12 +3517,14 @@ public:
     void beginAllocateToPool(c10::DeviceIndex device, MempoolId_t mempool_id,
         std::function<bool(aclrtStream)> filter) override
     {
+        NPUGRAPH_LOGD("[NPUGRAPH][Allocator] begin pool=(%lu,%lu), device=%d", mempool_id.first, mempool_id.second, device);
         assertValidDevice(device);
         device_allocator[device]->beginAllocateToPool(std::move(mempool_id), std::move(filter));
     }
 
     void endAllocateToPool(c10::DeviceIndex device, MempoolId_t mempool_id) override
     {
+        NPUGRAPH_LOGD("[NPUGRAPH][Allocator] end pool=(%lu,%lu), device=%d", mempool_id.first, mempool_id.second, device);
         assertValidDevice(device);
         device_allocator[device]->endAllocateToPool(mempool_id);
     }
