@@ -54,7 +54,7 @@ from torch.multiprocessing.reductions import StorageWeakRef
 import torch_npu.npu.aclnn
 
 
-log = logging.getLogger("torch_npu.aclgraph")
+log = logging.getLogger("torch_npu.npugraph")
 
 
 def npugraph_mark_step_begin():
@@ -73,7 +73,8 @@ def check_multiple_devices_or_any_cpu_nodes(
     if cpu_node:
         msg = f"cpu device ({cpu_node.name})"
         stack_trace = _get_use_stack_trace(cpu_node)
-        log.info(f"skip with cpu node, msg is {msg}, stack_trace is {stack_trace}")
+        log.info(f"NPUGraph: skipped — CPU node detected ({cpu_node.name})")
+        log.debug(f"[NPUGRAPH][DFX] Fix: use .to('npu'), stack:\n{stack_trace}")
         if stack_trace:
             return format_default_skip_message(f"{msg}. Found from : \n {stack_trace}")
         return format_default_skip_message(msg)
@@ -85,6 +86,8 @@ def check_multiple_devices_or_any_cpu_nodes(
         return None
 
     keys_repr = (repr(key) for key in device_node_mapping.keys())
+    log.info(f"NPUGraph: skipped — multiple devices ({list(device_node_mapping.keys())})")
+    log.debug("[NPUGRAPH][DFX] Fix: ensure all tensors on same NPU device")
     return format_default_skip_message(f"multiple devices: {', '.join(keys_repr)}")
 
 
@@ -140,7 +143,7 @@ def npugraphify_impl(
     Assumes inputs[static_input_idxs[i]] are always the same memory address
     """
     check_input_idxs = get_input_idxs_to_check(inputs, static_input_idxs)  # type: ignore[arg-type]
-    static_input_idxs= OrderedSet(
+    static_input_idxs = OrderedSet(
         remove_unaligned_input_idxs(inputs, static_input_idxs)  # type: ignore[arg-type]
     )
     copy_misaligned_inputs(inputs, check_input_idxs)  # type: ignore[arg-type]
@@ -175,8 +178,8 @@ def npugraphify_impl(
     # copy static_inputs because it will be cleared in model
     if torch_npu.npu.aclnn._use_static_aclnn_kernel:
         from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler
-        static_kernel_complier = StaticKernelCompiler()
-        with static_kernel_complier:
+        static_kernel_compiler = StaticKernelCompiler()
+        with static_kernel_compiler:
             with torch.npu.stream(stream):
                 model(list(static_inputs))
     else:
@@ -235,7 +238,7 @@ def npugraphify_impl(
             graph.replay()
             return static_outputs
 
-    return align_inputs_from_check_idxs(run, check_input_idxs)
+    return align_inputs_from_check_idxs(run, inputs_to_check=check_input_idxs)
 
 
 def check_for_skip(aot_model: torch.fx.GraphModule, num_fixed) -> Optional[str]:
@@ -273,6 +276,8 @@ def get_device_index(gm) -> int:
 def npugraphs(dynamo_model, dynamo_inputs):
     from torch_npu.npu._graph_tree import npugraphify_impl as new_npugraphify_impl
 
+    log.info(f"NPUGraph: compiling (model={type(dynamo_model).__name__}, inputs={len(dynamo_inputs)})...")
+
     do_npugraphs = BoxedBool(True)
     boxed_device_index = BoxedDeviceIndex(None)
 
@@ -281,6 +286,8 @@ def npugraphs(dynamo_model, dynamo_inputs):
         fixed = num_fw_fixed_arguments(len(dynamo_inputs), len(aot_inputs))
         skip_msg = check_for_skip(aot_model, fixed)
         if skip_msg:
+            log.info(f"NPUGraph: skipped — {skip_msg}")
+            log.debug(f"[NPUGRAPH][DFX] Fix: check skip reason above, common causes: input mutation, incompatible ops, data-dependent control flow")
             BoxedBool.disable(do_npugraphs)
             log_cudagraph_skip_and_bump_counter(
                 f"skipping npugraphs due to {skip_msg}"
@@ -294,7 +301,7 @@ def npugraphs(dynamo_model, dynamo_inputs):
             range(fixed),
             device_index=boxed_device_index.value,
             is_backward=False,
-            is_inference=False,
+            is_inference=is_inference,
             stack_traces=get_stack_traces(aot_model),
             placeholders=get_placeholder_info(aot_model.graph),
             mutated_input_idxs=find_input_mutations(aot_model.graph),
@@ -351,6 +358,7 @@ def npugraphs(dynamo_model, dynamo_inputs):
         inference_compiler=functools.partial(forward_npugraphs, is_inference=True),
         keep_inference_input_mutations=torch._dynamo.config.cudagraph_backend_keep_input_mutation,
     )
+    log.info(f"NPUGraph: compilation done (fwd={'enabled' if do_npugraphs.val else 'disabled'}, bwd={'enabled' if do_npugraphs.val else 'disabled'})")
     return aot_npugraphs(dynamo_model, dynamo_inputs)
 
 
