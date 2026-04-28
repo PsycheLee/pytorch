@@ -32,11 +32,6 @@ from .npu_kernel_features import NumelList, NPUKernelFeatures
 from .split_tiling import SplitTiling
 from .triton import NPUIndexTritonKernel
 from .. import config as npu_config
-<<<<<<< HEAD
-from ..lowering import (create_fx_from_snodes_by_traced_graph,
-                        create_compile_kwargs, generate_fx_graph_code,
-                        dump_fx_graph_code)
-=======
 from ..lowering import (
     create_fx_from_snodes_by_traced_graph,
     create_compile_kwargs,
@@ -44,7 +39,6 @@ from ..lowering import (
     dump_fx_graph_code
 )
 from ..fx_passes.utils.schedule_node_utils import is_multi_stream
->>>>>>> 388836c3a... [feat]modify parallel scheduler strategy
 from ..config import log
 
 
