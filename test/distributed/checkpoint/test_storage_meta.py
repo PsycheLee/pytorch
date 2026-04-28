@@ -8,7 +8,9 @@ Add validation cases for torch.distributed.checkpoint.StorageWriter.storage_meta
    integration, and distributed multi-NPU consistency.
 """
 
+import contextlib
 import os
+import shutil
 import tempfile
 import uuid
 from typing import List, Optional, Union
@@ -219,10 +221,32 @@ class TestStorageMetaDistributed(ShardedTensorTestBase):
     def world_size(self) -> int:
         return 2
 
+    @contextlib.contextmanager
+    def _shared_temp_dir(self):
+        # A distributed checkpoint must live in a single directory shared by
+        # all ranks. tempfile.TemporaryDirectory() is per-process and would
+        # produce a different path on each rank, so rank 0 creates the
+        # directory and broadcasts its path to the other ranks. This mirrors
+        # the upstream torch.testing._internal.distributed.checkpoint_utils
+        # .with_temp_dir helper.
+        if dist.get_rank() == 0:
+            temp_dir = tempfile.mkdtemp()
+        else:
+            temp_dir = ""
+        object_list = [temp_dir]
+        dist.broadcast_object_list(object_list, src=0)
+        temp_dir = object_list[0]
+        try:
+            yield temp_dir
+        finally:
+            dist.barrier()
+            if dist.get_rank() == 0:
+                shutil.rmtree(temp_dir, ignore_errors=True)
+
     @with_comms
     @skipIfUnsupportMultiNPU(2)
     def test_storage_meta_checkpoint_id_consistency_across_ranks(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with self._shared_temp_dir() as temp_dir:
             writer = FileSystemWriter(temp_dir)
             dcp.save({"t": torch.randn(4, 4).npu()}, storage_writer=writer)
 
@@ -235,7 +259,7 @@ class TestStorageMetaDistributed(ShardedTensorTestBase):
     @with_comms
     @skipIfUnsupportMultiNPU(2)
     def test_storage_meta_save_id_changes_after_reset_distributed(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with self._shared_temp_dir() as temp_dir:
             writer = FileSystemWriter(temp_dir)
             dcp.save({"t": torch.randn(4, 4).npu()}, storage_writer=writer)
             save_id_1 = writer.storage_meta().save_id
@@ -250,7 +274,7 @@ class TestStorageMetaDistributed(ShardedTensorTestBase):
     @with_comms
     @skipIfUnsupportMultiNPU(2)
     def test_storage_meta_returned_in_distributed_save(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with self._shared_temp_dir() as temp_dir:
             writer = FileSystemWriter(temp_dir)
             dcp.save(
                 {f"rank_{dist.get_rank()}": torch.randn(4, 4).npu()},
