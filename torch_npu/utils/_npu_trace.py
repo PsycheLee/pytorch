@@ -14,6 +14,17 @@ class CallbackRegistry:
         self.callback_list = []
 
     def add_callback(self, cb: Callable, cb_name: str) -> None:
+        updated = False
+        deduplicated_callbacks = []
+        for registered_cb, registered_name in self.callback_list:
+            if registered_name != cb_name:
+                deduplicated_callbacks.append((registered_cb, registered_name))
+            elif not updated:
+                deduplicated_callbacks.append((cb, cb_name))
+                updated = True
+        if updated:
+            self.callback_list = deduplicated_callbacks
+            return
         self.callback_list.append((cb, cb_name))
 
     def fire_callbacks(self, *args, **kwargs) -> None:
@@ -22,7 +33,8 @@ class CallbackRegistry:
                 cb(*args, **kwargs)
             except Exception as e:
                 _print_error_log(
-                    f"Exception in callback {cb_name} for {self.name} registered with NPU trace"
+                    f"Exception in callback {cb_name} for {self.name} registered with NPU trace. "
+                    f"error info is: {e}"
                 )
 
 

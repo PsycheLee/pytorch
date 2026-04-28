@@ -202,6 +202,14 @@ class NPUEventHandler(csan.EventHandler):
             existing = info.cross_stream_usages.get(stream)
             if existing is not None:
                 existing.seq_num = current_seq
+                existing.operator = operator
+                if stack_trace is None:
+                    stack_trace = traceback.StackSummary.extract(
+                        traceback.walk_stack(inspect.currentframe()),
+                        lookup_lines=False,
+                    )
+                    stack_trace.reverse()
+                existing.stack_trace = stack_trace
                 continue
             if stack_trace is None:
                 stack_trace = traceback.StackSummary.extract(
@@ -281,7 +289,6 @@ class NPUEventHandler(csan.EventHandler):
             self._npu_tensors[data_ptr] = NPUTensorInfo()
         self._npu_tensors[data_ptr].recorded_streams.add(stream)
 
-
 class NPUArgumentHandler:
     def __init__(self):
         self.dataptrs_read: set[csan.DataPtr] = set()
@@ -339,7 +346,6 @@ class NPUArgumentHandler:
             )
 
     def parse_outputs(self, schema, outputs, *, is_factory: bool = False) -> None:
-        from torch.cuda._sanitizer import zip_arguments
         for res, value in zip(schema.returns, (outputs,)):
             metadata_only = is_factory or (
                 res.alias_info is not None and not res.alias_info.is_write
@@ -388,6 +394,13 @@ class NPUSanitizerDispatchMode(TorchDispatchMode):
         outputs = func(*args, **kwargs)
 
         self.parse_outputs(func._schema, outputs, is_factory=is_factory)
+        if (
+            not self.args_handler.dataptrs_read
+            and not self.args_handler.dataptrs_written
+            and not self.args_handler.outputs
+            and not self.args_handler.storage_dataptrs_accessed
+        ):
+            return outputs
 
         npu_stream = 0
         try:
@@ -395,8 +408,7 @@ class NPUSanitizerDispatchMode(TorchDispatchMode):
         except RuntimeError as err:
             logger.info(
                 "Failed to get current stream, ignore this kernel launch record. error info is: %s",
-                err
-            )
+                str(err))
             return outputs
         self.check_errors(func, npu_stream)
 

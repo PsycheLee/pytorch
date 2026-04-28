@@ -1,4 +1,4 @@
-# Owner(s): ["module: npu"]
+# Owner(s): ["module: unknown"]
 """
 Tests for NPU Sanitizer record_stream detection.
 
@@ -151,7 +151,7 @@ class TestMissingRecordStream(TestCase):
 
         warnings = get_event_handler().flush_record_stream_warnings()
         self.assertGreater(len(warnings), 0,
-            "Should warn: cross-stream use without record_stream or creation→usage sync")
+                           "Should warn: cross-stream use without record_stream or creation→usage sync")
 
     def test_usage_waits_creation_still_needs_record_stream(self):
         """usage.wait(creation) resolves data race but NOT memory safety → warning."""
@@ -165,7 +165,7 @@ class TestMissingRecordStream(TestCase):
 
         warnings = get_event_handler().flush_record_stream_warnings()
         self.assertGreater(len(warnings), 0,
-            "usage.wait(creation) does not replace record_stream for memory safety")
+                           "usage.wait(creation) does not replace record_stream for memory safety")
 
     def test_multiple_streams_need_record_stream(self):
         """Tensor used on multiple non-creation streams without record_stream."""
@@ -184,7 +184,7 @@ class TestMissingRecordStream(TestCase):
 
         warnings = get_event_handler().flush_record_stream_warnings()
         self.assertGreaterEqual(len(warnings), 2,
-            "Should warn for each non-creation stream that lacks record_stream")
+                                "Should warn for each non-creation stream that lacks record_stream")
 
     def test_matmul_cross_stream_no_record_stream(self):
         """matmul on non-creation stream without record_stream → warning."""
@@ -201,8 +201,7 @@ class TestMissingRecordStream(TestCase):
             torch.matmul(a, b, out=c)
 
         warnings = get_event_handler().flush_record_stream_warnings()
-        self.assertGreater(len(warnings), 0,
-            "Cross-stream matmul without record_stream should warn")
+        self.assertGreater(len(warnings), 0, "Cross-stream matmul without record_stream should warn")
 
     def test_producer_consumer_no_record_stream(self):
         """Producer-consumer pattern without record_stream → warning."""
@@ -222,8 +221,7 @@ class TestMissingRecordStream(TestCase):
             _ = buf.sum()
 
         warnings = get_event_handler().flush_record_stream_warnings()
-        self.assertGreater(len(warnings), 0,
-            "Producer-consumer without record_stream should warn")
+        self.assertGreater(len(warnings), 0, "Producer-consumer without record_stream should warn")
 
 
 class TestRecordStreamNotNeeded(TestCase):
@@ -262,8 +260,7 @@ class TestRecordStreamNotNeeded(TestCase):
         torch_npu.npu.synchronize()
 
         warnings = get_event_handler().flush_record_stream_warnings()
-        self.assertEqual(len(warnings), 0,
-            "Device sync covers all streams, no record_stream needed")
+        self.assertEqual(len(warnings), 0, "Device sync covers all streams, no record_stream needed")
 
     def test_creation_waits_usage_via_wait_stream(self):
         """creation_stream.wait_stream(usage_stream) ensures memory safety."""
@@ -278,8 +275,7 @@ class TestRecordStreamNotNeeded(TestCase):
         default_stream.wait_stream(stream1)
 
         warnings = get_event_handler().flush_record_stream_warnings()
-        self.assertEqual(len(warnings), 0,
-            "creation.wait(usage) ensures memory safety")
+        self.assertEqual(len(warnings), 0, "creation.wait(usage) ensures memory safety")
 
     def test_creation_waits_usage_via_event(self):
         """creation_stream.wait_event(event_on_usage) ensures memory safety."""
@@ -296,8 +292,7 @@ class TestRecordStreamNotNeeded(TestCase):
         default_stream.wait_event(event)
 
         warnings = get_event_handler().flush_record_stream_warnings()
-        self.assertEqual(len(warnings), 0,
-            "creation.wait_event(event_on_usage) ensures memory safety")
+        self.assertEqual(len(warnings), 0, "creation.wait_event(event_on_usage) ensures memory safety")
 
     def test_record_stream_suppresses_warning(self):
         """Calling record_stream suppresses the warning for that stream."""
@@ -311,8 +306,7 @@ class TestRecordStreamNotNeeded(TestCase):
             _ = x + 1
 
         warnings = get_event_handler().flush_record_stream_warnings()
-        self.assertEqual(len(warnings), 0,
-            "record_stream should suppress the warning")
+        self.assertEqual(len(warnings), 0, "record_stream should suppress the warning")
 
     def test_multiple_streams_with_device_sync_between(self):
         """Multiple cross-stream uses with device sync between each."""
@@ -332,8 +326,7 @@ class TestRecordStreamNotNeeded(TestCase):
         torch_npu.npu.synchronize()
 
         warnings = get_event_handler().flush_record_stream_warnings()
-        self.assertEqual(len(warnings), 0,
-            "Device sync between uses covers record_stream")
+        self.assertEqual(len(warnings), 0, "Device sync between uses covers record_stream")
 
     def test_matmul_with_event_sync_and_device_sync(self):
         """matmul with event sync for data race + device sync for memory safety."""
@@ -546,8 +539,7 @@ class TestSanitizerDisabled(TestCase):
         except Exception:
             error_raised = True
 
-        self.assertFalse(error_raised,
-            "Sanitizer disabled: no errors should be raised")
+        self.assertFalse(error_raised, "Sanitizer disabled: no errors should be raised")
 
 
 class TestViewAndSlice(TestCase):
@@ -583,9 +575,8 @@ class TestViewAndSlice(TestCase):
             _ = view + 1
 
         warnings = get_event_handler().flush_record_stream_warnings()
-        self.assertGreater(len(warnings), 0,
-            "Cross-stream use of a view shares the underlying storage and "
-            "must be tracked back to it")
+        self.assertGreater(len(warnings), 0, "Cross-stream use of a view shares the underlying "
+                           "storage and must be tracked back to it")
 
     def test_full_record_stream_covers_view_use(self):
         """record_stream on full tensor should suppress warning for view use."""
@@ -602,7 +593,7 @@ class TestViewAndSlice(TestCase):
 
         warnings = get_event_handler().flush_record_stream_warnings()
         self.assertEqual(len(warnings), 0,
-            "record_stream on full tensor covers any view of the same storage")
+                         "record_stream on full tensor covers any view of the same storage")
 
     def test_view_record_stream_covers_full_use(self):
         """record_stream on a view should suppress warning for the full tensor use.
@@ -623,7 +614,7 @@ class TestViewAndSlice(TestCase):
 
         warnings = get_event_handler().flush_record_stream_warnings()
         self.assertEqual(len(warnings), 0,
-            "record_stream on a view records against the shared storage")
+                         "record_stream on a view records against the shared storage")
 
     def test_transpose_view_tracking(self):
         """Transposed (non-contiguous) view shares storage with original."""
@@ -671,12 +662,10 @@ class TestViewAndSlice(TestCase):
             _ = y + 1
 
         warnings = get_event_handler().flush_record_stream_warnings()
-        self.assertGreater(len(warnings), 0,
-            "y has no record_stream, must warn")
+        self.assertGreater(len(warnings), 0, "y has no record_stream, must warn")
         x_storage = x.untyped_storage().data_ptr()
         x_warnings = [w for w in warnings if w.data_ptr == x_storage]
-        self.assertEqual(len(x_warnings), 0,
-            "x has record_stream and was not used cross-stream")
+        self.assertEqual(len(x_warnings), 0, "x has record_stream and was not used cross-stream")
 
 
 class TestMemoryReuse(TestCase):
@@ -706,7 +695,7 @@ class TestMemoryReuse(TestCase):
 
         warnings = get_event_handler().flush_record_stream_warnings()
         self.assertGreater(len(warnings), 0,
-            "y must not inherit x's record_stream state even at the same address")
+                           "y must not inherit x's record_stream state even at the same address")
 
     def test_realloc_with_explicit_record_stream(self):
         """Free, realloc, record_stream on new tensor → no warning."""
@@ -751,8 +740,7 @@ class TestRecordStreamTiming(TestCase):
         x.record_stream(stream1)  # AFTER the cross-stream use
 
         warnings = get_event_handler().flush_record_stream_warnings()
-        self.assertEqual(len(warnings), 0,
-            "record_stream after use but before dealloc must suppress")
+        self.assertEqual(len(warnings), 0,  "record_stream after use but before dealloc must suppress")
 
     def test_idempotent_record_stream(self):
         """Calling record_stream multiple times with the same stream is idempotent."""
@@ -787,6 +775,150 @@ class TestRecordStreamTiming(TestCase):
             s.wait_stream(default_stream)
             with torch_npu.npu.stream(s):
                 _ = x + 1
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0)
+
+
+class TestRecordStreamSequenceBoundaries(TestCase):
+    """Sequence-sensitive coverage for deferred record_stream checks."""
+
+    def setUp(self):
+        reset_sanitizer()
+        setup_sanitizer()
+
+    def tearDown(self):
+        reset_sanitizer()
+
+    def test_creation_waits_usage_only_covers_prior_uses(self):
+        """Midway creation.wait(usage) must not cover later cross-stream uses."""
+        x = torch.randn(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            _ = x + 1
+
+        default_stream.wait_stream(stream1)
+
+        with torch_npu.npu.stream(stream1):
+            _ = x + 2
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertGreater(len(warnings), 0,
+                           "creation.wait(usage) in the middle only covers prior uses, not later ones")
+
+    def test_creation_waits_usage_after_last_use_covers_all_uses(self):
+        """A final creation.wait(usage) must cover multiple prior uses on one stream."""
+        x = torch.randn(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            _ = x + 1
+            _ = x + 2
+
+        default_stream.wait_stream(stream1)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0,
+                         "A final creation.wait(usage) should cover all earlier uses on that stream")
+
+    def test_non_default_allocation_stream_without_record_stream_warns(self):
+        """Tensor allocated on a non-default stream still needs record_stream or reverse sync."""
+        usage_stream = torch_npu.npu.Stream()
+        allocation_stream = torch_npu.npu.Stream()
+
+        with torch_npu.npu.stream(allocation_stream):
+            x = torch.randn(100, device='npu')
+
+        usage_stream.wait_stream(allocation_stream)
+        with torch_npu.npu.stream(usage_stream):
+            _ = x + 1
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertGreater(len(warnings), 0, "usage.wait(allocation) resolves data race only; "
+                           "memory safety still needs reverse sync or record_stream even "
+                           "for non-default allocation streams.")
+
+    def test_non_default_allocation_stream_with_reverse_sync_no_warning(self):
+        """Reverse sync from allocation stream covers non-default allocation streams."""
+        usage_stream = torch_npu.npu.Stream()
+        allocation_stream = torch_npu.npu.Stream()
+
+        with torch_npu.npu.stream(allocation_stream):
+            x = torch.randn(100, device='npu')
+
+        usage_stream.wait_stream(allocation_stream)
+        with torch_npu.npu.stream(usage_stream):
+            _ = x + 1
+
+        allocation_stream.wait_stream(usage_stream)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0,
+                         "allocation_stream.wait_stream(usage_stream) should replace record_stream")
+
+    def test_creation_wait_event_only_covers_prior_uses(self):
+        """Midway creation.wait_event(event_on_usage) must not cover later uses."""
+        x = torch.randn(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            _ = x + 1
+            event = torch_npu.npu.Event()
+            event.record(stream1)
+
+        default_stream.wait_event(event)
+
+        with torch_npu.npu.stream(stream1):
+            _ = x + 2
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertGreater(len(warnings), 0,
+                           "wait_event in the middle only covers work before that event")
+
+    def test_creation_wait_event_after_last_use_covers_all_uses(self):
+        """A final event on the usage stream covers all earlier uses."""
+        x = torch.randn(100, device='npu')
+        stream1 = torch_npu.npu.Stream()
+        default_stream = torch_npu.npu.default_stream()
+
+        stream1.wait_stream(default_stream)
+        with torch_npu.npu.stream(stream1):
+            _ = x + 1
+            _ = x + 2
+            event = torch_npu.npu.Event()
+            event.record(stream1)
+
+        default_stream.wait_event(event)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        self.assertEqual(len(warnings), 0,
+                         "A final event sync should cover all earlier uses on that stream")
+
+
+class TestCpuNpuHeterogeneousRecordStream(TestCase):
+    """CPU-NPU heterogeneous copies should track only the NPU storage side."""
+
+    def setUp(self):
+        reset_sanitizer()
+        setup_sanitizer()
+
+    def tearDown(self):
+        reset_sanitizer()
+
+    def test_cpu_only_work_inside_npu_stream_is_ignored(self):
+        """CPU-only tensors should not be tracked by record_stream detection."""
+        cpu_x = torch.randn(100)
+        stream1 = torch_npu.npu.Stream()
+
+        with torch_npu.npu.stream(stream1):
+            _ = cpu_x + 1
 
         warnings = get_event_handler().flush_record_stream_warnings()
         self.assertEqual(len(warnings), 0)
@@ -933,7 +1065,7 @@ class TestFlushBehavior(TestCase):
         gc.collect()
 
         self.assertGreater(len(get_event_handler().record_stream_errors), 0,
-            "dealloc-time warnings should accumulate in record_stream_errors")
+                           "dealloc-time warnings should accumulate in record_stream_errors")
 
 
 if __name__ == "__main__":
