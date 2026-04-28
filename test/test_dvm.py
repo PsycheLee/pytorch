@@ -540,7 +540,8 @@ x = torch.randn(4, 128)
 
 result = {
     "sigmoid": torch.sigmoid(x.npu()).cpu(),
-    "gelu": torch.nn.functional.gelu(x.npu(), approximate="tanh").cpu(),
+    "gelu_tanh": torch.nn.functional.gelu(x.npu(), approximate="tanh").cpu(),
+    "gelu_none": torch.nn.functional.gelu(x.npu(), approximate="none").cpu(),
     "relu": torch.relu(x.npu()).cpu(),
     "silu": torch.nn.functional.silu(x.npu()).cpu(),
     "tanh": torch.tanh(x.npu()).cpu(),
@@ -602,15 +603,48 @@ result = x_npu.cpu()
 """)
         self._assert_match(r_off, r_on)
 
-    def test_tanh_inplace(self):
+    def test_activation_boundary_values(self):
+        """Boundary-heavy activation inputs should match ACL-aligned behavior."""
         r_off, r_on = compare_dvm_on_off("""
-x = torch.randn(4, 128)
-x_npu = x.clone().npu()
-x_npu.tanh_()
-result = x_npu.cpu()
+base = np.array(
+    [-1000.0, -100.0, -20.0, -10.0, -8.8, -8.7, -5.0, -1.0, -1e-3,
+     0.0, 1e-3, 1.0, 5.0, 8.7, 8.8, 10.0, 20.0, 100.0, 1000.0],
+    dtype=np.float32,
+)
+x_np = np.tile(base, int(np.ceil((4 * 128) / base.size)))[: 4 * 128].reshape(4, 128)
+x = torch.from_numpy(x_np)
+x_tanh_inplace = x.clone().npu()
+x_tanh_inplace.tanh_()
+
+gelu_base = np.array(
+    [-100.0, -20.0, -10.0, -8.8, -8.7, -5.0, -1.0, -1e-3,
+     0.0, 1e-3, 1.0, 5.0, 8.7, 8.8, 10.0, 20.0, 100.0],
+    dtype=np.float32,
+)
+gelu_x_np = np.tile(gelu_base, int(np.ceil((4 * 128) / gelu_base.size)))[: 4 * 128].reshape(4, 128)
+grad_np = np.linspace(-1.5, 1.5, num=4 * 128, dtype=np.float32).reshape(4, 128)
+x_gelu_npu = torch.from_numpy(gelu_x_np).npu()
+grad_npu = torch.from_numpy(grad_np).npu()
+
+result = {
+    "tanh_fp32": torch.tanh(x.npu()).cpu(),
+    "tanh_fp16": torch.tanh(x.npu().to(torch.float16)).cpu(),
+    "tanh_bf16": torch.tanh(x.npu().to(torch.bfloat16)).to(torch.float32).cpu(),
+    "tanh_inplace": x_tanh_inplace.cpu(),
+    "gelu_tanh_fp32": torch.nn.functional.gelu(x.npu(), approximate="tanh").cpu(),
+    "gelu_none_fp32": torch.nn.functional.gelu(x.npu(), approximate="none").cpu(),
+    "gelu_backward_tanh": torch.ops.aten.gelu_backward.default(
+        grad_npu, x_gelu_npu, approximate="tanh"
+    ).cpu(),
+}
 """)
-        # tanh decomposition via 1 - 2/(exp(2x)+1) — ~1 ULP drift vs native kernel
-        self._assert_match(r_off, r_on, atol=5e-7)
+        self._assert_match(r_off["tanh_fp32"], r_on["tanh_fp32"], atol=5e-7)
+        self._assert_match(r_off["tanh_inplace"], r_on["tanh_inplace"], atol=5e-7)
+        self._assert_match(r_off["tanh_fp16"], r_on["tanh_fp16"], atol=5e-7)
+        self._assert_match(r_off["tanh_bf16"], r_on["tanh_bf16"], atol=5e-7)
+        self._assert_match(r_off["gelu_tanh_fp32"], r_on["gelu_tanh_fp32"], atol=5e-7)
+        self._assert_match(r_off["gelu_none_fp32"], r_on["gelu_none_fp32"], atol=5e-7)
+        self._assert_match(r_off["gelu_backward_tanh"], r_on["gelu_backward_tanh"], atol=1e-5)
 
     def test_tanh_dtypes(self):
         """tanh is decomposed via exp; verify fp16/bf16 inputs stay within tolerance."""
