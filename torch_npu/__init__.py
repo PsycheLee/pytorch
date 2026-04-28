@@ -43,16 +43,22 @@ except ImportError as e:
     if "libhccl.so" in str(e):
         if "ASCEND_OPP_PATH" in os.environ:
             # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
-            e.msg += ". Please check that the compiler package is installed. "\
-                       "Please run 'source set_env.sh' in the CANN installation path."
+            e.msg += (
+                ". Please check that the compiler package is installed. "
+                "Please run 'source set_env.sh' in the CANN installation path."
+            )
         else:
             # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
-            e.msg += ". Please check that the cann package is installed. "\
-                       "Please run 'source set_env.sh' in the CANN installation path."
+            e.msg += (
+                ". Please check that the cann package is installed. "
+                "Please run 'source set_env.sh' in the CANN installation path."
+            )
     elif "libascendcl.so" in str(e):
         # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
-        e.msg += ". Please check that the runtime package is installed. "\
-                   "Please run 'source set_env.sh' in the CANN installation path."
+        e.msg += (
+            ". Please check that the runtime package is installed. "
+            "Please run 'source set_env.sh' in the CANN installation path."
+        )
     raise
 
 import torch_npu.npu.amp
@@ -79,7 +85,6 @@ import torch_npu.utils.custom_ops
 import torch_npu.distributed.rpc
 import torch_npu.op_plugin
 from torch_npu.profiler._add_mstx_patch import _apply_mstx_patch
-from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
 from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
 from torch_npu.utils import _cann_package_check, _add_intercept_methods
 from torch_npu.utils.exposed_api import public_npu_functions
@@ -181,7 +186,6 @@ def _apply_class_patches():
     _apply_mstx_patch()
     _add_reductions_methods()
     _apply_npu_format_patch()
-    _apply_fsdp_patch()
     _apply_npugraph_tree_methods()
     npu_patch_meta()
 
@@ -196,11 +200,21 @@ def _apply_distributed_methods_patch():
     torch.distributed.distributed_c10d.gather_object = torch_npu.distributed.distributed_c10d._gather_object
     torch.distributed.is_hccl_available = torch_npu.distributed.is_hccl_available
     torch.distributed.reinit_process_group = torch_npu.distributed.reinit_process_group
-    torch.distributed.distributed_c10d.rendezvous = torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(torch.distributed.distributed_c10d.rendezvous)    
-    torch.distributed.launcher.api._get_addr_and_port = torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(torch.distributed.launcher.api._get_addr_and_port)
+    torch.distributed.distributed_c10d.rendezvous = (
+        torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(
+            torch.distributed.distributed_c10d.rendezvous
+        )
+    )
+    torch.distributed.launcher.api._get_addr_and_port = (
+        torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(
+            torch.distributed.launcher.api._get_addr_and_port
+        )
+    )
     torch._C._distributed_c10d.ProcessGroup._get_sequence_number_for_group = (
         torch_npu.distributed.distributed_c10d._hccl_get_sequence_number_for_group)
-    torch.distributed.distributed_c10d._add_ephemeral_timeout_for_all_pgs = torch_npu.distributed.distributed_c10d._hccl_add_ephemeral_timeout_for_all_pgs
+    torch.distributed.distributed_c10d._add_ephemeral_timeout_for_all_pgs = (
+        torch_npu.distributed.distributed_c10d._hccl_add_ephemeral_timeout_for_all_pgs
+    )
 
 
 torch.utils.rename_privateuse1_backend("npu")
@@ -221,8 +235,14 @@ _asd_patch()
 _except_handler.patch_excepthook()
 
 _warn_msg = {
-    "DropoutWithByteMask" : "torch.nn.DropoutWithByteMask is deprecated and will be removed in future version. Use torch_npu.contrib.module.DropoutWithByteMask instead.",
-    "dropout_with_byte_mask" : "torch.nn.functional.dropout_with_byte_mask is deprecated and will be removed in future version. Use torch_npu.contrib.function.dropout_with_byte_mask instead.",
+    "DropoutWithByteMask": (
+        "torch.nn.DropoutWithByteMask is deprecated and will be removed in future version. "
+        "Use torch_npu.contrib.module.DropoutWithByteMask instead."
+    ),
+    "dropout_with_byte_mask": (
+        "torch.nn.functional.dropout_with_byte_mask is deprecated and will be removed in future version. "
+        "Use torch_npu.contrib.function.dropout_with_byte_mask instead."
+    ),
 }
 
 
@@ -319,7 +339,9 @@ _transfer_to_npu_env = os.getenv("TORCH_TRANSFER_TO_NPU", "0")
 if _transfer_to_npu_env == "1":
     from torch_npu.contrib import transfer_to_npu
 elif _transfer_to_npu_env != "0":
-    raise ValueError(f"Invalid value for TORCH_TRANSFER_TO_NPU: {_transfer_to_npu_env}. Only '0' or '1' is supported.")
+    raise ValueError(
+        f"Invalid value for TORCH_TRANSFER_TO_NPU: {_transfer_to_npu_env}. Only '0' or '1' is supported."
+    )
 
 
 # This function is an entrypoint called by PyTorch
