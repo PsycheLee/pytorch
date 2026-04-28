@@ -62,6 +62,10 @@ from torch._inductor.kernel.flex_attention import (
     create_num_blocks_fake_generator
 )
 from torch_npu._inductor.select_algorithm import NPUTritonTemplate
+from torch_npu._inductor.kernel.flex_attention_fai import (
+    create_catlass_fai_kernel,
+    should_use_catlass_fai,
+)
 aten = torch.ops.aten
 Expr = sympy.Expr
 
@@ -1333,6 +1337,19 @@ def _register_npu_inductor_flex_attention():
             else v
             for k, v in kernel_options.items()
         }
+
+        if should_use_catlass_fai(
+            query,
+            key,
+            value,
+            subgraph,
+            mask_graph,
+            scale,
+            kernel_options,
+            score_mod_other_buffers,
+            mask_mod_other_buffers,
+        ):
+            return create_catlass_fai_kernel(query, key, value)
 
         if _use_flex_decoding(query, kernel_options):
             return create_flex_decoding_kernel(
