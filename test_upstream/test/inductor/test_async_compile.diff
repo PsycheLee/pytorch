@@ -27,8 +27,6 @@ index d05fa47..5660cf3 100644
  class TestAsyncCompile(TestCase):
 -    @requires_gpu()
 -    @requires_triton()
--    @parametrize("method", ("subprocess", "fork", "spawn"))
-+    @parametrize("method", ("spawn", ))
+     @parametrize("method", ("subprocess", "fork", "spawn"))
      def test_pool(self, method):
          def fn(x, y):
-             return x + y
