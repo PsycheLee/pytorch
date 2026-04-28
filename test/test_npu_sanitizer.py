@@ -1,11 +1,15 @@
-# Owner(s): ["module: npu"]
+# Owner(s): ["module: unknown"]
 
 import sys
 
 import torch
 import torch.cuda._sanitizer as csan
-from torch.testing._internal.common_utils import NoTest, run_tests, TEST_PRIVATEUSE1, TestCase
-from torch_npu.contrib import transfer_to_npu
+from torch.testing._internal.common_utils import (
+    NoTest,
+    run_tests,
+    TEST_PRIVATEUSE1,
+    TestCase,
+)
 
 
 if not TEST_PRIVATEUSE1:
@@ -54,7 +58,6 @@ class TestArgumentHandler(TestCase):
         out = torch.split(a, 2)
         argument_handler.parse_outputs(split_func._schema, out, is_factory=False)
 
-        outputs = {out[0].data_ptr(), out[1].data_ptr(), out[2].data_ptr()}
         # Split is a view op, no data is read or written!
         self.assertEqual(len(argument_handler.dataptrs_read), 0)
         self.assertEqual(len(argument_handler.dataptrs_written), 0)
