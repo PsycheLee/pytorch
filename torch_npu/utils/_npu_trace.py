@@ -1,5 +1,6 @@
 import os
-from typing import Callable
+from collections.abc import Callable
+
 from torch_npu.utils.utils import _print_error_log
 
 
@@ -22,7 +23,8 @@ class CallbackRegistry:
                 cb(*args, **kwargs)
             except Exception as e:
                 _print_error_log(
-                    f"Exception in callback {cb_name} for {self.name} registered with NPU trace"
+                    f"Exception in callback {cb_name} for {self.name} registered with NPU trace. "
+                    f"error info is: {e}"
                 )
 
 
@@ -65,57 +67,86 @@ NPUEventSynchronizationCallbacks: "CallbackRegistry" = CallbackRegistry(
 NPURecordStreamCallbacks: "CallbackRegistry" = CallbackRegistry(
     "[stream check] NPU record_stream"
 )
+NPUEraseStreamCallbacks: "CallbackRegistry" = CallbackRegistry(
+    "[stream check] NPU erase_stream"
+)
 
 
-def register_callback_for_acl_start_execution(cb: Callable[[str], None], cb_name: str) -> None:
+def register_callback_for_acl_start_execution(
+    cb: Callable[[str], None], cb_name: str
+) -> None:
     NPUACLStartExecuteCallbacks.add_callback(cb, cb_name)
 
 
-def register_callback_for_acl_finish_execution(cb: Callable[[str], None], cb_name: str) -> None:
+def register_callback_for_acl_finish_execution(
+    cb: Callable[[str], None], cb_name: str
+) -> None:
     NPUACLFinishExecuteCallbacks.add_callback(cb, cb_name)
 
 
-def register_callback_for_npu_event_creation(cb: Callable[[int], None], cb_name: str) -> None:
+def register_callback_for_npu_event_creation(
+    cb: Callable[[int], None], cb_name: str
+) -> None:
     NPUEventCreationCallbacks.add_callback(cb, cb_name)
 
 
-def register_callback_for_npu_event_deletion(cb: Callable[[int], None], cb_name: str) -> None:
+def register_callback_for_npu_event_deletion(
+    cb: Callable[[int], None], cb_name: str
+) -> None:
     NPUEventDeletionCallbacks.add_callback(cb, cb_name)
 
 
-def register_callback_for_npu_event_record(cb: Callable[[int, int], None], cb_name: str) -> None:
+def register_callback_for_npu_event_record(
+    cb: Callable[[int, int], None], cb_name: str
+) -> None:
     NPUEventRecordCallbacks.add_callback(cb, cb_name)
 
 
-def register_callback_for_npu_event_wait(cb: Callable[[int, int], None], cb_name: str) -> None:
+def register_callback_for_npu_event_wait(
+    cb: Callable[[int, int], None], cb_name: str
+) -> None:
     NPUEventWaitCallbacks.add_callback(cb, cb_name)
 
 
-def register_callback_for_npu_memory_allocation(cb: Callable[[int], None], cb_name: str) -> None:
+def register_callback_for_npu_memory_allocation(
+    cb: Callable[[int], None], cb_name: str
+) -> None:
     NPUMemoryAllocationCallbacks.add_callback(cb, cb_name)
 
 
-def register_callback_for_npu_memory_deallocation(cb: Callable[[int], None], cb_name: str) -> None:
+def register_callback_for_npu_memory_deallocation(
+    cb: Callable[[int], None], cb_name: str
+) -> None:
     NPUMemoryDeallocationCallbacks.add_callback(cb, cb_name)
 
 
-def register_callback_for_npu_stream_creation(cb: Callable[[int], None], cb_name: str) -> None:
+def register_callback_for_npu_stream_creation(
+    cb: Callable[[int], None], cb_name: str
+) -> None:
     NPUStreamCreationCallbacks.add_callback(cb, cb_name)
 
 
-def register_callback_for_npu_device_synchronization(cb: Callable[[], None], cb_name: str) -> None:
+def register_callback_for_npu_device_synchronization(
+    cb: Callable[[], None], cb_name: str
+) -> None:
     NPUDeviceSynchronizationCallbacks.add_callback(cb, cb_name)
 
 
-def register_callback_for_npu_stream_synchronization(cb: Callable[[int], None], cb_name: str) -> None:
+def register_callback_for_npu_stream_synchronization(
+    cb: Callable[[int], None], cb_name: str
+) -> None:
     NPUStreamSynchronizationCallbacks.add_callback(cb, cb_name)
 
 
-def register_callback_for_npu_event_synchronization(cb: Callable[[int], None], cb_name: str) -> None:
+def register_callback_for_npu_event_synchronization(
+    cb: Callable[[int], None], cb_name: str
+) -> None:
     NPUEventSynchronizationCallbacks.add_callback(cb, cb_name)
 
 
-def register_callback_for_npu_record_stream(cb: Callable[[int, int], None], cb_name: str) -> None:
+def register_callback_for_npu_record_stream(
+    cb: Callable[[int, int], None], cb_name: str
+) -> None:
     """Register callback for record_stream calls.
 
     Args:
@@ -123,3 +154,10 @@ def register_callback_for_npu_record_stream(cb: Callable[[int, int], None], cb_n
         cb_name: Name of the callback for debugging
     """
     NPURecordStreamCallbacks.add_callback(cb, cb_name)
+
+
+def register_callback_for_npu_erase_stream(
+    cb: Callable[[int, int], None], cb_name: str
+) -> None:
+    """Register callback for eraseStream calls."""
+    NPUEraseStreamCallbacks.add_callback(cb, cb_name)
