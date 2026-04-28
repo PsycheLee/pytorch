@@ -48,12 +48,14 @@ MempoolId_t graph_pool_handle()
 
 void graph_task_group_begin(c10_npu::NPUStream stream)
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][TaskGroup] begin, stream=%p", static_cast<void*>(stream.stream(false)));
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskGrpBegin(stream));
 }
 
 NPUTaskGroupHandle graph_task_group_end(c10_npu::NPUStream stream)
 {
     aclrtTaskGrp group;
+    NPUGRAPH_LOGD("[NPUGRAPH][TaskGroup] end");
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskGrpEnd(stream, &group));
     NPUTaskGroupHandle handle;
     handle.task_group = group;
@@ -62,11 +64,13 @@ NPUTaskGroupHandle graph_task_group_end(c10_npu::NPUStream stream)
 
 void graph_task_update_begin(c10_npu::NPUStream stream, NPUTaskGroupHandle handle)
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][TaskGroup] update begin, handle=%p", static_cast<void*>(handle.task_group));
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskUpdateBegin(stream, handle.task_group));
 }
 
 void graph_task_update_end(c10_npu::NPUStream stream)
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][TaskGroup] update end");
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskUpdateEnd(stream));
 }
 
@@ -165,6 +169,7 @@ void NPUGraph::register_generator_state(const at::Generator& generator)
 
 void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode, bool report_shape)
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][Capture] begin");
     static const auto _task_queue_enable = c10_npu::option::OptionsManager::GetTaskQueueEnable();
     TORCH_CHECK(_task_queue_enable != 2,
         "Do not support TASK_QUEUE_ENABLE = 2 during NPU graph capture, please "
@@ -218,6 +223,8 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
         aclmdlRICaptureStatus status;
         aclmdlRI model_ri;
         NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureGetInfo(stream, &status, &model_ri));
+        NPUGRAPH_LOGD("[NPUGRAPH][Capture] beginAllocateToPool: stream=%p, status=%d, mempool_id=(%lu,%lu)",
+                      static_cast<void*>(stream), static_cast<int>(status), mempool_id_.first, mempool_id_.second);
         return status == aclmdlRICaptureStatus::ACL_MODEL_RI_CAPTURE_STATUS_ACTIVE && model_ri == model_ri_;
     });
 
@@ -241,6 +248,7 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
 
 void NPUGraph::capture_end()
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][Capture] end");
     auto stream = c10_npu::getCurrentNPUStream();
 
     TORCH_CHECK(stream == capture_stream_,
@@ -275,6 +283,7 @@ void NPUGraph::capture_end()
 
 void NPUGraph::replay()
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][Replay] model_ri=%p, device=%d", static_cast<void*>(model_ri_), capture_dev_);
     TORCH_CHECK(has_graph_exec_,
                 "Called NPUGraph::replay without a preceding successful capture.");
 
@@ -301,6 +310,7 @@ void NPUGraph::enable_debug_mode()
 
 void NPUGraph::debug_dump(const std::string& debug_path)
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][Debug] dump to %s", debug_path.c_str());
     if (has_graph_exec_) {
         TORCH_WARN("calling NPUGraph::debug_dump() for model id ", model_ri_);
         NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIDebugJsonPrint(model_ri_, debug_path.c_str(), 1));
