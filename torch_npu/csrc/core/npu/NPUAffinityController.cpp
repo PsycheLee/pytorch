@@ -3,6 +3,7 @@
 #include <sys/syscall.h>
 #include <sys/prctl.h>
 #include <string>
+#include <set>
 #include <unordered_map>
 #include <mutex>
 #include <numeric>
@@ -149,42 +150,45 @@ static bool parseModeOnly(const std::string &inputStr, uint32_t &mode)
             } else {
                 ASCEND_LOGW("mode is %s, should be all digits", value.c_str());
             }
-            return true;
+            break;
         }
     }
     return false;
 }
 
 // Parse device-specific core range from CPU_AFFINITY_CONF (e.g., npu0:0-1)
-static void parseDeviceCoreRange(const std::string &option, int device_nums, std::vector<CoreIdList> &devices_aff_cores)
+static void parseDeviceCoreRange(const std::string &inputStr, int device_nums, std::vector<CoreIdList> &devices_aff_cores)
 {
-    size_t colonPos = option.find(':');
-    std::string key = option.substr(0, colonPos);
-    std::string value = option.substr(colonPos + 1);
+    std::istringstream stream(inputStr);
+    std::string option;
+    std::set<int> user_def_devices;
+    while (std::getline(stream, option, ',')) {
+        size_t colonPos = option.find(':');
+        std::string key = option.substr(0, colonPos);
+        std::string value = option.substr(colonPos + 1);
 
-    std::regex npuPattern("^npu[0-9]{1,2}$");
-    if (!std::regex_match(key, npuPattern)) {
-        ASCEND_LOGW("Invalid key:%s in CPU_AFFINITY_CONF.", key.c_str());
-        return;
-    }
-    int device_id = std::stoi(key.substr(3)); // Skip first 3 chars ("npu").
-    if (device_id >= device_nums || device_id < 0) {
-        ASCEND_LOGW("device_id in CPU_AFFINITY_CONF is %d, should be in range [0, %d)", device_id, device_nums);
-        return;
-    }
-    devices_aff_cores[device_id].clear();
-    if (isAllDigits(value)) {
-        CoreId singleCore = static_cast<CoreId>(std::stoi(value));
-        devices_aff_cores[device_id].push_back(singleCore);
-        return;
-    }
-    std::stringstream ss_value(value);
-    std::string range;
-    while (std::getline(ss_value, range, '_')) {
-        size_t dashPos = range.find('-');
+        std::regex npuPattern("^npu[0-9]{1,2}$");
+        if (!std::regex_match(key, npuPattern)) {
+            continue;
+        }
+        int device_id = std::stoi(key.substr(3)); // Skip first 3 chars ("npu").
+        if (device_id >= device_nums || device_id < 0) {
+            ASCEND_LOGW("device_id in CPU_AFFINITY_CONF is %d, should be in range [0, %d)", device_id, device_nums);
+            continue;
+        }
+        if (user_def_devices.count(device_id) == 0) {
+            user_def_devices.insert(device_id);
+            devices_aff_cores[device_id].clear();
+        }
+        if (isAllDigits(value)) {
+            CoreId singleCore = static_cast<CoreId>(std::stoi(value));
+            devices_aff_cores[device_id].push_back(singleCore);
+            continue;
+        }
+        size_t dashPos = value.find('-');
         if (dashPos != std::string::npos) {
-            std::string startStr = range.substr(0, dashPos);
-            std::string endStr = range.substr(dashPos + 1);
+            std::string startStr = value.substr(0, dashPos);
+            std::string endStr = value.substr(dashPos + 1);
             if (isAllDigits(startStr) && isAllDigits(endStr)) {
                 CoreId start = static_cast<CoreId>(std::stoi(startStr));
                 CoreId end = static_cast<CoreId>(std::stoi(endStr));
@@ -193,13 +197,6 @@ static void parseDeviceCoreRange(const std::string &option, int device_nums, std
                 }
             } else {
                 ASCEND_LOGW("core range is %s-%s, should be all digits", startStr.c_str(), endStr.c_str());
-            }
-        } else {
-            if (isAllDigits(range)) {
-                CoreId singleCore = static_cast<CoreId>(std::stoi(range));
-                devices_aff_cores[device_id].push_back(singleCore);
-            } else {
-                ASCEND_LOGW("core is %s, should be all digits", range.c_str());
             }
         }
     }
@@ -223,27 +220,17 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdList> &devices_aff_c
     ASCEND_LOGD("Get env var CPU_AFFINITY_CONF: %s", input);
 
     const std::string inputStr(input);
-    
-    // Parse npu_affine setting
-    parseNpuAffineMode(inputStr, device_nums, devices_aff_cores);
-    
-    // Parse lazy_bind setting
-    parseLazyBindMode(inputStr);
-    
-    // Parse force setting
-    parseForceMode(inputStr);
-    
+
     // Parse mode if only digits or mode:xxx is provided
     if (parseModeOnly(inputStr, mode)) {
         return;
     }
 
-    // Parse device-specific core ranges
-    std::istringstream stream(inputStr);
-    std::string option;
-    while (std::getline(stream, option, ',')) {
-        parseDeviceCoreRange(option, device_nums, devices_aff_cores);
-    }
+    parseNpuAffineMode(inputStr, device_nums, devices_aff_cores);
+    parseLazyBindMode(inputStr);
+    parseForceMode(inputStr);
+    // Parse device-specific core ranges defined by user
+    parseDeviceCoreRange(inputStr, device_nums, devices_aff_cores)
 }
 
 void printCoreRanges(const uint32_t mode, const std::vector<CoreIdList> &devices_aff_cores)
@@ -283,7 +270,7 @@ static bool checkThreadAffinityConflict(const std::vector<CoreIdList> &devices_a
 {
     // Print affinity mask for conflict warning
     std::string affinity_mask_str = formatCPUSetMask(mask);
-    
+
     for (auto &cores : devices_aff_cores) {
         for (auto &core : cores) {
             if (!CPU_ISSET(core, &mask)) {
