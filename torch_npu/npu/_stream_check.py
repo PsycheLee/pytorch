@@ -1,17 +1,17 @@
-import sys
+import functools
+import inspect
 import logging
 import re
-import functools
+import sys
 import textwrap
 import traceback
-import inspect
 from dataclasses import dataclass, field
 
 import torch
 import torch.cuda._sanitizer as csan
+import torch_npu
 from torch.utils import _pytree as pytree
 from torch.utils._python_dispatch import TorchDispatchMode
-import torch_npu
 
 
 logger = logging.getLogger(__name__)
@@ -24,6 +24,7 @@ FACTORY_FUNCTION_REGEX = re.compile("(new_.*|.*_like)")
 @dataclass
 class CrossStreamUsage:
     """Records when a tensor is used on a stream different from its allocation stream."""
+
     usage_stream: csan.StreamId
     seq_num: csan.SeqNum
     operator: str
@@ -37,10 +38,13 @@ class NPUTensorInfo:
     Maintained independently from the parent EventHandler's TensorInfo, which tracks
     read/write accesses for data race detection.
     """
+
     allocation_stream: csan.StreamId | None = None
     allocation_stack_trace: traceback.StackSummary | None = None
     recorded_streams: set[csan.StreamId] = field(default_factory=set)
-    cross_stream_usages: dict[csan.StreamId, CrossStreamUsage] = field(default_factory=dict)
+    cross_stream_usages: dict[csan.StreamId, CrossStreamUsage] = field(
+        default_factory=dict
+    )
 
 
 class MissingRecordStreamError(csan.SynchronizationError):
@@ -202,6 +206,14 @@ class NPUEventHandler(csan.EventHandler):
             existing = info.cross_stream_usages.get(stream)
             if existing is not None:
                 existing.seq_num = current_seq
+                existing.operator = operator
+                if stack_trace is None:
+                    stack_trace = traceback.StackSummary.extract(
+                        traceback.walk_stack(inspect.currentframe()),
+                        lookup_lines=False,
+                    )
+                    stack_trace.reverse()
+                existing.stack_trace = stack_trace
                 continue
             if stack_trace is None:
                 stack_trace = traceback.StackSummary.extract(
@@ -216,7 +228,9 @@ class NPUEventHandler(csan.EventHandler):
                 stack_trace=stack_trace,
             )
 
-    def _get_record_stream_errors(self, data_ptr: csan.DataPtr) -> list[MissingRecordStreamError]:
+    def _get_record_stream_errors(
+        self, data_ptr: csan.DataPtr
+    ) -> list[MissingRecordStreamError]:
         info = self._npu_tensors.get(data_ptr)
         if info is None or info.allocation_stream is None:
             return []
@@ -228,14 +242,16 @@ class NPUEventHandler(csan.EventHandler):
                 info.allocation_stream, usage_stream, usage.seq_num
             ):
                 continue
-            errors.append(MissingRecordStreamError(
-                data_ptr=data_ptr,
-                allocation_stack_trace=info.allocation_stack_trace,
-                allocation_stream=info.allocation_stream,
-                usage_stream=usage_stream,
-                usage=usage,
-                recorded_streams=info.recorded_streams.copy(),
-            ))
+            errors.append(
+                MissingRecordStreamError(
+                    data_ptr=data_ptr,
+                    allocation_stack_trace=info.allocation_stack_trace,
+                    allocation_stream=info.allocation_stream,
+                    usage_stream=usage_stream,
+                    usage=usage,
+                    recorded_streams=info.recorded_streams.copy(),
+                )
+            )
         return errors
 
     def flush_record_stream_warnings(self) -> list[MissingRecordStreamError]:
@@ -275,7 +291,9 @@ class NPUEventHandler(csan.EventHandler):
         except (AttributeError, KeyError):
             return False
 
-    def _handle_record_stream(self, data_ptr: csan.DataPtr, stream: csan.StreamId) -> None:
+    def _handle_record_stream(
+        self, data_ptr: csan.DataPtr, stream: csan.StreamId
+    ) -> None:
         """Track a record_stream call for memory safety checking."""
         if data_ptr not in self._npu_tensors:
             self._npu_tensors[data_ptr] = NPUTensorInfo()
@@ -323,6 +341,7 @@ class NPUArgumentHandler:
 
     def parse_inputs(self, schema, args, kwargs, *, is_factory: bool = False) -> None:
         from torch.cuda._sanitizer import zip_arguments
+
         for argument, value in zip_arguments(schema, args, kwargs):
             is_write = argument.alias_info is not None and argument.alias_info.is_write
             metadata_only = is_factory or (
@@ -339,7 +358,6 @@ class NPUArgumentHandler:
             )
 
     def parse_outputs(self, schema, outputs, *, is_factory: bool = False) -> None:
-        from torch.cuda._sanitizer import zip_arguments
         for res, value in zip(schema.returns, (outputs,)):
             metadata_only = is_factory or (
                 res.alias_info is not None and not res.alias_info.is_write
@@ -356,25 +374,31 @@ class NPUArgumentHandler:
 
 
 class NPUSanitizerDispatchMode(TorchDispatchMode):
-
-    def __init__(self, event_handler: csan.EventHandler, check_record_stream: bool = False):
+    def __init__(
+        self, event_handler: csan.EventHandler, check_record_stream: bool = False
+    ):
         super().__init__()
         self.event_handler = event_handler
         self.args_handler = None
         self.check_record_stream = check_record_stream
         self.npu_adjust_autograd = [
-            "adaptive_avg_pool2d", "batch_norm",
-            "log_softmax", "nll_loss", "to"
+            "adaptive_avg_pool2d",
+            "batch_norm",
+            "log_softmax",
+            "nll_loss",
+            "to",
         ]
 
     def enable_autograd(self, aten_api):
         if aten_api in self.npu_adjust_autograd:
-            torch._C._dispatch_tls_set_dispatch_key_excluded(torch._C.DispatchKey.AutogradFunctionality, False)
+            torch._C._dispatch_tls_set_dispatch_key_excluded(
+                torch._C.DispatchKey.AutogradFunctionality, False
+            )
 
     def __torch_dispatch__(self, func, types, args=(), kwargs=None):
         kwargs = {} if kwargs is None else kwargs
 
-        func_name = func.__name__ if hasattr(func, '__name__') else str(func)
+        func_name = func.__name__ if hasattr(func, "__name__") else str(func)
         if "record_stream" in func_name:
             return self._handle_record_stream_op(func, args, kwargs)
 
@@ -388,14 +412,21 @@ class NPUSanitizerDispatchMode(TorchDispatchMode):
         outputs = func(*args, **kwargs)
 
         self.parse_outputs(func._schema, outputs, is_factory=is_factory)
+        if (
+            not self.args_handler.dataptrs_read
+            and not self.args_handler.dataptrs_written
+            and not self.args_handler.outputs
+            and not self.args_handler.storage_dataptrs_accessed
+        ):
+            return outputs
 
         npu_stream = 0
         try:
             npu_stream = int(torch_npu.npu.current_stream().npu_stream)
-        except RuntimeError as err:
+        except RuntimeError:
             logger.info(
-                "Failed to get current stream, ignore this kernel launch record. error info is: %s",
-                err
+                "Failed to get current stream, ignore this kernel launch record.",
+                exc_info=True,
             )
             return outputs
         self.check_errors(func, npu_stream)
