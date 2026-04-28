@@ -78,7 +78,9 @@ class TestFileSystemWriterStorageMeta(TestCase):
 
     def setUp(self):
         self.temp_dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.temp_dir, ignore_errors=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def test_storage_meta_is_storage_meta_instance(self):
         writer = FileSystemWriter(self.temp_dir)
@@ -103,12 +105,14 @@ class TestFileSystemWriterStorageMeta(TestCase):
         meta1_save_id = writer.storage_meta().save_id
 
         new_dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, new_dir, ignore_errors=True)
-        writer.reset(checkpoint_id=new_dir)
+        try:
+            writer.reset(checkpoint_id=new_dir)
 
-        meta2 = writer.storage_meta()
-        self.assertEqual(str(meta2.checkpoint_id), new_dir)
-        self.assertNotEqual(meta1_save_id, meta2.save_id)
+            meta2 = writer.storage_meta()
+            self.assertEqual(str(meta2.checkpoint_id), new_dir)
+            self.assertNotEqual(meta1_save_id, meta2.save_id)
+        finally:
+            shutil.rmtree(new_dir, ignore_errors=True)
 
 
 class TestStorageMetaSaveIntegration(TestCase):
@@ -119,7 +123,9 @@ class TestStorageMetaSaveIntegration(TestCase):
 
     def setUp(self):
         self.temp_dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.temp_dir, ignore_errors=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def _assert_writer_meta_valid(self, writer: FileSystemWriter) -> None:
         meta = writer.storage_meta()
@@ -181,7 +187,9 @@ class TestStorageMetaPlanner(TestCase):
 
     def setUp(self):
         self.temp_dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.temp_dir, ignore_errors=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def test_storage_meta_passed_to_planner(self):
         captured = {}
@@ -223,13 +231,16 @@ class TestStorageMetaDistributed(ShardedTensorTestBase):
     def world_size(self) -> int:
         return 2
 
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
     @with_comms
     @skipIfUnsupportMultiNPU(2)
     def test_storage_meta_checkpoint_id_consistency_across_ranks(self) -> None:
-        temp_dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, temp_dir, ignore_errors=True)
-
-        writer = FileSystemWriter(temp_dir)
+        writer = FileSystemWriter(self.temp_dir)
         dcp.save({"t": torch.randn(4, 4).npu()}, storage_writer=writer)
 
         local_id = str(writer.storage_meta().checkpoint_id)
@@ -241,15 +252,12 @@ class TestStorageMetaDistributed(ShardedTensorTestBase):
     @with_comms
     @skipIfUnsupportMultiNPU(2)
     def test_storage_meta_save_id_changes_after_reset_distributed(self) -> None:
-        temp_dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, temp_dir, ignore_errors=True)
-
-        writer = FileSystemWriter(temp_dir)
+        writer = FileSystemWriter(self.temp_dir)
         dcp.save({"t": torch.randn(4, 4).npu()}, storage_writer=writer)
         save_id_1 = writer.storage_meta().save_id
 
         dist.barrier()
-        writer.reset(checkpoint_id=temp_dir)
+        writer.reset(checkpoint_id=self.temp_dir)
         dcp.save({"t": torch.randn(4, 4).npu()}, storage_writer=writer)
         save_id_2 = writer.storage_meta().save_id
 
@@ -258,10 +266,7 @@ class TestStorageMetaDistributed(ShardedTensorTestBase):
     @with_comms
     @skipIfUnsupportMultiNPU(2)
     def test_storage_meta_returned_in_distributed_save(self) -> None:
-        temp_dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, temp_dir, ignore_errors=True)
-
-        writer = FileSystemWriter(temp_dir)
+        writer = FileSystemWriter(self.temp_dir)
         dcp.save(
             {f"rank_{dist.get_rank()}": torch.randn(4, 4).npu()},
             storage_writer=writer,
