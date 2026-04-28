@@ -50,6 +50,7 @@ else:
     from .config import aggresive_autotune, log as npulog, num_vector_core
     from .cpp_builder import patch_get_optimization_cflags
     from .decomposition import _register_npu_inductor_decompositons
+    from .fx_passes import register_fav3_partition_pass
     from .lowering import make_reduction, npu_make_fallback
     from .npu_choices import should_use_persistent_reduction
     from .npu_device import NewNPUDeviceOpOverrides
@@ -61,7 +62,6 @@ else:
         patch_device_supports_tma,
         patch_get_first_incompatible_cudagraph_node,
         patch_has_triton,
-        patch_is_cudagraph_unsafe_op,
         patch_is_gpu,
     )
 
@@ -148,6 +148,7 @@ else:
     autotune_cache._load_cached_autotuning = _load_cached_autotuning
 
     register_fa_pass()
+    register_fav3_partition_pass()
     patch_cache_base_get_system()
     patch_is_gpu()
     patch_has_triton()
@@ -155,4 +156,3 @@ else:
     disable_foreach()
     patch_get_first_incompatible_cudagraph_node()
     patch_get_optimization_cflags()
-    patch_is_cudagraph_unsafe_op()
