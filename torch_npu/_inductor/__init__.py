@@ -50,6 +50,7 @@ else:
     from .npu_device import NewNPUDeviceOpOverrides
     from .npu_fusion_attention_graph import register_fa_pass
     from .runtime import _load_cached_autotuning
+    from .fx_passes import register_fav3_partition_pass
     from .utils import (
         disable_foreach,
         get_current_raw_stream,
@@ -136,9 +137,9 @@ else:
     autotune_cache._load_cached_autotuning = _load_cached_autotuning
 
     register_fa_pass()
+    register_fav3_partition_pass()
     patch_cache_base_get_system()
     patch_is_gpu()
     patch_has_triton()
     disable_foreach()
     patch_get_optimization_cflags()
-    patch_fx_node_is_input_dependent_cudagraph_unsafe()
