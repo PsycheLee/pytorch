@@ -280,7 +280,7 @@ py::object TorchKernelPy::Run(py::args args)
         at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
     }
 
-    for (auto [ori_tensor, cur_tensor] : out_refs) {
+    for (auto& [ori_tensor, cur_tensor] : out_refs) {
         ori_tensor.copy_(cur_tensor);
     }
     return py::none();
@@ -719,7 +719,7 @@ py::object DynKernelPy::Run(py::args args)
 
     at_npu::native::OpCommand::RunOpApiV2(op_name_, dvm_call);
 
-    for (auto [ori_tensor, cur_tensor] : out_refs) {
+    for (auto& [ori_tensor, cur_tensor] : out_refs) {
         ori_tensor.copy_(cur_tensor);
     }
     return py::none();
