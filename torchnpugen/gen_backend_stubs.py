@@ -935,7 +935,7 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
             None,
         )
 
-        gen_per_operator_headers(ops_fm, native_functions, grouped_native_functions, [backend_dispatch_key, autograd_dispatch_key], selector)
+        gen_per_operator_headers(ops_fm, native_functions, grouped_native_functions, backend_indices, [backend_dispatch_key, autograd_dispatch_key], selector)
 
         for dispatch_key in [backend_dispatch_key, autograd_dispatch_key]:
             if not dispatch_key:
@@ -1016,7 +1016,7 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
         if not os.path.exists(aoti_output_dir):
             os.makedirs(aoti_output_dir, exist_ok=True)
         aoti_fm = make_file_manager(aoti_output_dir)
-        gen_npu_c_shim_files(aoti_fm, ops_fm, native_functions, grouped_native_functions, backend_indices)
+        gen_npu_c_shim_files(aoti_fm, ops_fm, native_functions, grouped_native_functions, backend_indices, [backend_dispatch_key, autograd_dispatch_key])
 
 
 def apply_torchgen_patch():
