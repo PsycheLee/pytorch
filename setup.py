@@ -88,7 +88,17 @@ def check_submodules():
         try:
             print(" --- Trying to initialize submodules")
             start = time.time()
-            subprocess.check_call(["git", "submodule", "update", "--init", "--recursive"], cwd=BASE_DIR)  # Compliant
+            mfusion_submodules = [f for f in folders if 'mfusion' in f]
+            other_submodules = [f for f in folders if 'mfusion' not in f]
+            if other_submodules:
+                for other_path in other_submodules:
+                    rel_path = os.path.relpath(other_path, BASE_DIR)
+                    subprocess.check_call(["git", "submodule", "update", "--init", "--recursive", rel_path], cwd=BASE_DIR)  # Compliant
+            if mfusion_submodules:
+                print(" --- Initializing mfusion submodule (non-recursive)")
+                for mfusion_path in mfusion_submodules:
+                    rel_path = os.path.relpath(mfusion_path, BASE_DIR)
+                    subprocess.check_call(["git", "submodule", "update", "--init", rel_path], cwd=BASE_DIR)  # Compliant
             end = time.time()
             print(f" --- Submodule initialization took {end - start:.2f} sec")
         except Exception:
