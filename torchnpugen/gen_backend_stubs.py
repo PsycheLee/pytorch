@@ -416,10 +416,10 @@ def gen_dispatcher_registrations(
 ):
     backend_index = backend_indices[backend_dispatch_key]
     ns_helper = NamespaceHelper(namespace_str="at")
-    
+
     # 获取环境变量
     env_aclnn_extension_switch = os.getenv('ACLNN_EXTENSION_SWITCH')
-    
+
     native_func_header = """\
 #include "torch_npu/csrc/core/npu/NPURecovery.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
@@ -432,16 +432,17 @@ def gen_dispatcher_registrations(
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "torch_npu/csrc/aten/NPUOpApiNativeFunctions.h"
 """
-    
+
     # 根据环境变量决定是否包含FormatHelper.h
     if env_aclnn_extension_switch:
         native_func_header += ""
     else:
         native_func_header += """#include "torch_npu/csrc/framework/FormatHelper.h"
 """
-    
+
     native_func_header += """#include "torch_npu/csrc/framework/utils/ForceAclnnList.h"
 #include "torch_npu/csrc/framework/OpHook.h"
+#include "torch_npu/csrc/aten/mirror/NPUMemoryOverlap.h"
 #include "op_plugin/OpInterface.h"
 """
     #过滤aten类中的npu自定义接口
@@ -626,13 +627,13 @@ def _gen_special_registration_body(
         KERNEL_TEMPLATE.substitute(schema=op_name, kernel=metadata.kernel)
         for op_name, metadata in backend_indices.index.items()
     ]
-    
+
     template = CodeTemplate("""\
 TORCH_LIBRARY_IMPL(aten, $dispatch_key, m) {
 $kernel_registrations
 $extra_impls
 };""")
-    
+
     return template.substitute(
         dispatch_key=config.dispatch_key,
         kernel_registrations=kernel_regs,
@@ -647,7 +648,7 @@ def _write_special_register(
 ) -> None:
     """写入特殊注册文件"""
     ns_helper = NamespaceHelper(namespace_str="at")
-    
+
     dispatch_definitions = fm.substitute_with_template(
         'RegisterDispatchDefinitions.ini',
         lambda: {
@@ -660,7 +661,7 @@ def _write_special_register(
             'dispatch_anonymous_definitions': '',
         },
     ).split('\n')
-    
+
     fm.write_with_template(
         f'{config.filename}.cpp',
         'RegisterDispatchKey.cpp',
@@ -879,7 +880,7 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
 
         pta_template_dir = os.path.join(pathlib.Path(__file__).parent.absolute(), "templates")
         fm = FileManager(install_dir=output_dir, template_dir=pta_template_dir, dry_run=dry_run)
-        
+
         custom_functions, custom_backend_indices = parse_custom_yaml(source_yaml, tags_yaml_path)
         grouped_custom_functions = get_grouped_native_functions_optional_out(custom_functions)
         gen_functionalization(fm, selector, grouped_custom_functions)
@@ -897,7 +898,7 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
         gen_custom_ops_patch(fm, custom_functions)
 
         filt_exposed_list = filt_exposed_api(source_yaml)
-        
+
         env_aclnn_extension_switch = os.getenv('ACLNN_EXTENSION_SWITCH')
         env_aclnn_extension_path = os.getenv('ACLNN_EXTENSION_PATH')
         # if apply aclnn extension
@@ -906,7 +907,7 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
         # original code logic
         else:
             exposed_path = pathlib.Path(__file__).parents[1].joinpath('torch_npu/utils/exposed_api.py')
-            
+
         PathManager.remove_path_safety(exposed_path)
         with os.fdopen(os.open(exposed_path, os.O_RDWR | os.O_CREAT, stat.S_IWUSR | stat.S_IRUSR), 'w') as f:
             f.write(f'public_npu_functions = {filt_exposed_list}')

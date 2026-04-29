@@ -333,18 +333,29 @@ def _patch_OverlappingCpuLoader_init_(self, resolve_fun: Callable, stream: Optio
 
 
 def _patch_cuda():
-    patchs = [
+    patches = [
         ['cuda', torch_npu.npu], ['cuda.amp', torch_npu.npu.amp],
         ['cuda.random', torch_npu.npu.random],
         ['cuda.amp.autocast_mode', torch_npu.npu.amp.autocast_mode],
         ['cuda.amp.common', torch_npu.npu.amp.common],
         ['cuda.amp.grad_scaler', torch_npu.npu.amp.grad_scaler]
     ]
-    torch_npu._apply_patches(patchs)
+    torch_npu._apply_patches(patches)
+
+
+_QUANTIZED_STORAGE_DTYPES = {torch.quint8, torch.quint4x2, torch.quint2x4, torch.qint32, torch.qint8}
+
+
+def _storage_cuda(self, device=None, non_blocking=False, **kwargs):
+    if isinstance(self, torch.storage.TypedStorage) and self.dtype in _QUANTIZED_STORAGE_DTYPES:
+        raise RuntimeError("Cannot create NPU storage with quantized dtype")
+    if device is not None:
+        device = _replace_cuda_to_npu_in_list([device], None)[0]
+    return self.npu(device=device, non_blocking=non_blocking, **kwargs)
 
 
 def _patch_profiler():
-    patchs = [
+    patches = [
         ['profiler.profile', torch_npu.profiler.profile],
         ['profiler.schedule', torch_npu.profiler.schedule],
         ['profiler.tensorboard_trace_handler', torch_npu.profiler.tensorboard_trace_handler],
@@ -352,7 +363,7 @@ def _patch_profiler():
         ['profiler.ProfilerActivity.CUDA', torch_npu.profiler.ProfilerActivity.NPU],
         ['profiler.ProfilerActivity.CPU', torch_npu.profiler.ProfilerActivity.CPU]
     ]
-    torch_npu._apply_patches(patchs)
+    torch_npu._apply_patches(patches)
 
 
 def _warning_fn(msg, rank0=True):
@@ -447,6 +458,13 @@ def _init():
     # torch.*
     _device_wrapper(torch, torch_fn_white_list)
     torch.UntypedStorage.__new__ = _wrapper_cuda(torch.UntypedStorage.__new__)
+    torch.storage._StorageBase.cuda = _storage_cuda
+    torch.storage.TypedStorage.cuda = _storage_cuda
+    torch.storage._StorageBase.is_cuda = torch.storage._StorageBase.is_npu
+    torch.storage.TypedStorage.is_cuda = torch.storage.TypedStorage.is_npu
+    for _storage_class in torch._storage_classes:
+        if hasattr(_storage_class, "npu"):
+            _storage_class.cuda = _storage_cuda
     torch.Generator = _GeneratorProxy
     torch.Event = _EventProxy
     torch.amp.autocast_mode.autocast.__init__ = _wrapper_cuda(torch.amp.autocast_mode.autocast.__init__)
