@@ -2,7 +2,13 @@ import torch
 import torch.utils._pytree as pytree
 from torch.fx.node import Argument, Target
 from torch._inductor.utils import IndentedBuffer
-from .op_emitter import DVM_OP_REGISTRY, load, store, view_load
+from .op_emitter import (
+    DVM_OP_REGISTRY,
+    _is_last2_transpose_tensor,
+    load,
+    store,
+    view_load,
+)
 from .fx_pass import annotate_mm_transpose_flags
 
 aten = torch.ops.aten
@@ -37,6 +43,8 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         self.cont_flag_input = []
         self.need_trans_input = []
         self.use_view = uncont_policy == "fuse"
+        self.mm_input_nodes = set()
+        self._collect_mm_input_nodes()
         self.code = IndentedBuffer()
 
         self.spec_nodes = set()
@@ -50,6 +58,20 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         self.code.splice(decorator)
         self.code.splice(f"def {self.KERNEL_NAME_PLACEHOLDER}(k):")
         self.code.do_indent()
+
+    def _collect_mm_input_nodes(self):
+        for node in self.gm.graph.nodes:
+            if node.op != "call_function":
+                continue
+            if node.target in (aten.mm.default, aten.bmm.default):
+                inputs = node.args[:2]
+            elif node.target is aten.addmm.default:
+                inputs = node.args[1:3]
+            else:
+                continue
+            for inp in inputs:
+                if isinstance(inp, torch.fx.Node) and inp.op == "placeholder":
+                    self.mm_input_nodes.add(inp)
 
     def need_spec(self) -> bool:
         self.spec_nodes.clear()
@@ -91,22 +113,42 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
             return "k.scalar(dvm.float32)"
 
         is_contiguous = val.is_contiguous()
-        shape, stride, dtype = val.shape, val.stride(), val.dtype
+        raw_shape, raw_stride, dtype = val.shape, val.stride(), val.dtype
         is_symbolic = any(
-            isinstance(s, torch.SymInt) and s.node.is_symbolic() for s in shape
+            isinstance(s, torch.SymInt) and s.node.is_symbolic() for s in raw_shape
         )
-        shape = [-1 if isinstance(s, torch.SymInt) else s for s in shape]
-        stride = [-1 if isinstance(s, torch.SymInt) else s for s in stride]
-        self.need_trans_input.append(meta.get("trans", False))
-        if self.is_mix_kernel:
-            if meta.get("trans", False):
+        has_symbolic_stride = any(
+            isinstance(s, torch.SymInt) and s.node.is_symbolic() for s in raw_stride
+        )
+        shape = [-1 if isinstance(s, torch.SymInt) else s for s in raw_shape]
+        stride = [-1 if isinstance(s, torch.SymInt) else s for s in raw_stride]
+        if self.is_mix_kernel and self.current_node in self.mm_input_nodes:
+            meta["dvm_view_trans"] = False
+            if is_contiguous:
                 self.cont_flag_input.append(True)
+                self.need_trans_input.append(False)
+                return load(shape, dtype)
+            if _is_last2_transpose_tensor(val):
+                if self.use_view and not has_symbolic_stride:
+                    meta["dvm_view_trans"] = True
+                    self.cont_flag_input.append(True)
+                    self.need_trans_input.append(False)
+                    return view_load(shape, stride, dtype)
+                self.cont_flag_input.append(True)
+                self.need_trans_input.append(meta.get("trans", False))
                 shape = val.mT.shape
                 shape = [-1 if isinstance(s, torch.SymInt) else s for s in shape]
                 return load(shape, dtype)
             else:
-                self.cont_flag_input.append(is_contiguous)
-                return load(shape, dtype)
+                assert False, (
+                    "DVM matmul input only supports contiguous tensor or "
+                    "last-two-dims transpose view"
+                )
+
+        self.need_trans_input.append(False)
+        if self.is_mix_kernel:
+            self.cont_flag_input.append(is_contiguous)
+            return load(shape, dtype)
         else:
             if is_contiguous:
                 self.cont_flag_input.append(True)
@@ -123,6 +165,11 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
                         self.cont_flag_input.append(False)
                         return load(shape, dtype)
 
+    def _input_view_trans(self, input_node) -> bool:
+        if not isinstance(input_node, torch.fx.Node):
+            return False
+        return input_node.meta.get("dvm_view_trans", False)
+
     def call_function(
         self, target: "Target", args: tuple[Argument, ...], kwargs: dict[str, Argument]
     ) -> Argument:
@@ -132,14 +179,25 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         meta = self.current_node.meta
 
         if target in (aten.mm.default, aten.bmm.default):
-            args = (*args, meta.get("trans_a", False),
-                    meta.get("trans_b", False))
+            trans_a = meta.get("trans_a", False) ^ self._input_view_trans(
+                self.current_node.args[0]
+            )
+            trans_b = meta.get("trans_b", False) ^ self._input_view_trans(
+                self.current_node.args[1]
+            )
+            args = (*args, trans_a, trans_b)
 
         elif target is aten.addmm.default:
+            trans_a = meta.get("trans_a", False) ^ self._input_view_trans(
+                self.current_node.args[1]
+            )
+            trans_b = meta.get("trans_b", False) ^ self._input_view_trans(
+                self.current_node.args[2]
+            )
             args = (
                 *args,
-                meta.get("trans_a", False),
-                meta.get("trans_b", False),
+                trans_a,
+                trans_b,
                 meta.get("use_bias", False),
             )
 
