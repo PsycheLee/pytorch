@@ -194,6 +194,13 @@ def patch_inductor_wrapper():
             
         elif self.config.get("npu_backend") == "dvm" or torch._inductor.config.npu_backend == "dvm":
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'dvm'
+
+        elif self.config.get("npu_backend") == "default" or torch._inductor.config.npu_backend == "default":
+            os.environ["TORCHINDUCTOR_COMPREHENSIVE_PADDING"] = "0"
+            torch._inductor.config.comprehensive_padding = False
+            os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
+            torch._inductor.config.compile_threads = 1
+
     _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.__init__ = new_init
     ConfigModule.get_config_copy = new_get_config_copy
