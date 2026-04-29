@@ -140,7 +140,7 @@ static bool parseModeOnly(const std::string &inputStr, uint32_t &mode)
         size_t colonPos = option.find(':');
         if (colonPos == std::string::npos && isAllDigits(option)) {
             mode = static_cast<uint32_t>(std::stoi(option));
-            return true;
+            break;
         }
         std::string key = option.substr(0, colonPos);
         if (key == "mode") {
@@ -223,6 +223,7 @@ void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdList> &devices_aff_c
 
     // Parse mode if only digits or mode:xxx is provided
     if (parseModeOnly(inputStr, mode)) {
+        ASCEND_LOGD("Only mode is provided, mode: %s", mode);
         return;
     }
 
