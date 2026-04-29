@@ -3,7 +3,7 @@ import contextlib
 import itertools
 import functools
 import os
-from typing import Sequence, List, Any, Union
+from typing import Sequence, List, Any, Union, Iterable
 import sympy
 
 import torch
@@ -26,7 +26,6 @@ from torch._inductor.dependencies import MemoryDep, StarDep
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.codegen.simd import CandidateTiling
 
-from .kernel_analysis import ReductionAnalysis
 from .npu_kernel_features import NumelList, NPUKernelFeatures
 from .triton import NPUIndexTritonKernel, NPUTritonKernel, NPUTritonKernelWithLoop, flatten
 from .triton_combo_kernel import NPUComboKernel
@@ -79,7 +78,7 @@ class NPUTritonScheduling(TritonScheduling):
     @classmethod
     def create_tiling(
             cls, pw_tiling: Sequence[sympy.Expr], reduction_tiling: Sequence[sympy.Expr]
-    ) -> Dict[str, sympy.Expr]:
+    ) -> dict[str, sympy.Expr]:
         """
         Create a tiling dict from pointwise and reduction splits.
         """

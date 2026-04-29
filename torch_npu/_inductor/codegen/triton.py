@@ -3245,11 +3245,11 @@ class NPUIndexTritonKernel(TritonKernel):
                 if src_dtype == torch.bool:
                     accumulator = f"{accumulator}.to(tl.int8)"
                     result_type = triton_compute_type(dtype)
-                    self.post_loop_store.writeline(
+                    self.compute.writeline(
                         f"{result_var} = {final_reduction(accumulator)}.to({result_type})"
                     )
                 else:
-                    self.post_loop_store.writeline(
+                    self.compute.writeline(
                         f"{result_var} = {final_reduction(accumulator)}"
                     )
 
