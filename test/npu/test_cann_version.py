@@ -59,10 +59,13 @@ class TestCANNversion(TestCase):
             result = _is_gte_cann_version("8.1.RC1", module="CANN")
             self.assertTrue(result, f"The env version is {version_env}, the result from _is_gte_cann_version is False")
 
-            tags = get_cann_version(module="CANN")
+            version = get_cann_version(module="CANN")
+            tags = version.split(".")
             major = int(tags[0]) + 1
+            minor = int(tags[1])
             result1 = _is_gte_cann_version(f"{major}.0.0", module="CANN")
-            if tags[0] <= 8 and tags[2] < 5:
+            
+            if major <= 8 and minor < 5:
                 result2 = _is_gte_cann_version(f"{major}.0.T10", module="CANN")
                 result3 = _is_gte_cann_version(f"{major}.0.RC1.alpha001", module="CANN")
             else:
