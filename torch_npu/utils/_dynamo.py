@@ -191,9 +191,16 @@ def patch_inductor_wrapper():
             torch._inductor.lowering.make_fallback = ori_make_fallback
             from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
             from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import torch_mlir_patch
-            
+
         elif self.config.get("npu_backend") == "dvm" or torch._inductor.config.npu_backend == "dvm":
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'dvm'
+
+        elif self.config.get("npu_backend") == "default" or torch._inductor.config.npu_backend == "default":
+            os.environ["TORCHINDUCTOR_COMPREHENSIVE_PADDING"] = "0"
+            torch._inductor.config.comprehensive_padding = False
+            os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
+            torch._inductor.config.compile_threads = 1
+
     _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.__init__ = new_init
     ConfigModule.get_config_copy = new_get_config_copy
@@ -321,11 +328,9 @@ def patch_event_variable_python_type():
     """
     def python_type(self):
         return type(self.value)
-    
+
     if "python_type" not in torch._dynamo.variables.ctx_manager.EventVariable.__dict__:
-        torch._dynamo.variables.ctx_manager.EventVariable.python_type = (
-            python_type
-        )
+        torch._dynamo.variables.ctx_manager.EventVariable.python_type = python_type
 
 
 def add_dynamo_methods():
