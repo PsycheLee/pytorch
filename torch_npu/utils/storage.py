@@ -137,7 +137,42 @@ def _typed_storage_release_ipc_counter_npu(*args, device: Union[str, torch.devic
     return torch.UntypedStorage._release_ipc_counter_npu(*args, **kwargs)
 
 
+_ORIGIN_STORAGE_BASE_NPU = None
+_ORIGIN_TYPED_STORAGE_NPU = None
+
+
+def _normalize_npu_storage_device(device):
+    if device is None:
+        return torch.device("npu")
+    if isinstance(device, int):
+        return torch.device("npu", device)
+    device = torch.device(device)
+    if device.type == "cuda":
+        return torch.device("npu", device.index)
+    return device
+
+
+def _storage_base_npu(self, device=None, non_blocking=False, **kwargs):
+    if self.device.type != "npu" and self.size() == 0:
+        return torch.empty(0, device=_normalize_npu_storage_device(device)).untyped_storage()
+    return _ORIGIN_STORAGE_BASE_NPU(self, device=device, non_blocking=non_blocking, **kwargs)
+
+
+def _typed_storage_npu(self, device=None, non_blocking=False, **kwargs):
+    if self._untyped_storage.device.type != "npu" and self._untyped_storage.size() == 0:
+        return torch.empty(0, dtype=self.dtype, device=_normalize_npu_storage_device(device))._typed_storage()
+    return _ORIGIN_TYPED_STORAGE_NPU(self, device=device, non_blocking=non_blocking, **kwargs)
+
+
 def _add_storage_methods():
+    global _ORIGIN_STORAGE_BASE_NPU, _ORIGIN_TYPED_STORAGE_NPU
+    if hasattr(torch.storage._StorageBase, "npu") and _ORIGIN_STORAGE_BASE_NPU is None:
+        _ORIGIN_STORAGE_BASE_NPU = torch.storage._StorageBase.npu
+        torch.storage._StorageBase.npu = _storage_base_npu
+    if hasattr(torch.storage.TypedStorage, "npu") and _ORIGIN_TYPED_STORAGE_NPU is None:
+        _ORIGIN_TYPED_STORAGE_NPU = torch.storage.TypedStorage.npu
+        torch.storage.TypedStorage.npu = _typed_storage_npu
+
     torch.storage.UntypedStorage.cpu = _cpu
     torch.storage.TypedStorage._deepcopy = _deepcopy
 
