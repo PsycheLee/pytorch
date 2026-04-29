@@ -142,6 +142,7 @@ __all__ = [
     "super_kernel_scope_end",
 ]
 
+import collections
 from typing import Tuple, Union, List, cast, Optional
 from multiprocessing.util import register_after_fork as _register_after_fork
 import traceback
@@ -649,6 +650,48 @@ class _NPUBase:
     __new__ = _lazy_new
 
 
+def _npu_legacy_storage_new(cls, *args, wrap_storage=None, dtype=None, device=None, _internal=False):
+    if not _internal:
+        _warn_typed_storage_removal()
+
+    arg_error_msg = (
+        f"{cls}.__new__ received an invalid combination "
+        f"of arguments. Expected one of:\n"
+        " * no arguments\n"
+        " * (int size)\n"
+        " * (Sequence data)\n"
+        " * (*, UntypedStorage wrap_storage)"
+    )
+
+    if device is not None:
+        raise RuntimeError(arg_error_msg + "\nKeyword argument 'device' cannot be specified")
+    if dtype is not None:
+        raise RuntimeError(arg_error_msg + "\nKeyword argument 'dtype' cannot be specified")
+
+    if wrap_storage is None:
+        if len(args) > 1:
+            raise RuntimeError(arg_error_msg + "\nToo many positional arguments")
+        if len(args) == 1 and not isinstance(args[0], int) and not isinstance(args[0], collections.abc.Sequence):
+            raise TypeError(arg_error_msg + f"\nArgument type not recognized: {type(args[0])}")
+        if len(args) == 0 or (len(args) == 1 and args[0] == 0):
+            return torch.empty(0, dtype=cls._dtype, device="npu")._typed_storage()
+        return torch.TypedStorage(*args, dtype=cls._dtype, device="npu", _internal=True)
+
+    if len(args) != 0:
+        raise RuntimeError(
+            arg_error_msg + "\nNo positional arguments should be given when using 'wrap_storage'"
+        )
+    if not isinstance(wrap_storage, torch.UntypedStorage):
+        raise TypeError(
+            arg_error_msg + f"\nArgument 'wrap_storage' must be UntypedStorage, but got {type(wrap_storage)}"
+        )
+    if wrap_storage.device.type != "npu":
+        raise RuntimeError(
+            arg_error_msg + f"\nDevice of 'wrap_storage' must be npu, but got {wrap_storage.device.type}"
+        )
+    return torch.TypedStorage(wrap_storage=wrap_storage, dtype=cls._dtype, _internal=True)
+
+
 class _NPULegacyStorage(_LegacyStorage):
     @classmethod
     def from_buffer(cls, *args, **kwargs):
@@ -786,6 +829,10 @@ class BFloat16Storage(_NPULegacyStorage):
 
 del _LegacyStorage
 del _NPULegacyStorage
+
+for _npu_storage_class in [DoubleStorage, FloatStorage, LongStorage, IntStorage, ShortStorage,
+                           CharStorage, ByteStorage, HalfStorage, BoolStorage, BFloat16Storage]:
+    _npu_storage_class.__new__ = staticmethod(_npu_legacy_storage_new)
 
 torch._storage_classes.add(DoubleStorage)
 torch._storage_classes.add(FloatStorage)
