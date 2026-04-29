@@ -120,3 +120,8 @@
 |torch.distributed.elastic.events.api.EventSource|是|-|
 |torch.distributed.elastic.events.api.EventMetadataValue|是|-|
 |torch.distributed.elastic.events.construct_and_record_rdzv_event|是|-|
+|torch.distributed.elastic.multiprocessing.api.DefaultLogsSpecs|是|-|
+|torch.distributed.elastic.multiprocessing.api.DefaultLogsSpecs.reify|是|-|
+|torch.distributed.elastic.multiprocessing.api.LogsDest|是|-|
+|torch.distributed.elastic.multiprocessing.api.LogsSpecs|是|-|
+|torch.distributed.elastic.multiprocessing.api.LogsSpecs.reify|是|-|
