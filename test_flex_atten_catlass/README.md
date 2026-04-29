@@ -48,3 +48,13 @@ python test_flex_atten_catlass/run_gpu_reference_suite.py --output gpu_reference
 
 The GPU script compares SDPA and compiled FlexAttention for no-mask and causal
 cases, and includes a smoke test for `score_mod`.
+
+## One-Click CATLASS FAI Smoke
+
+Inside the `flexatten-910b:v1` container, run:
+
+```bash
+/home/whzhang/pytorch-flexatten/test_flex_atten_catlass/run_catlass_fai_mvp_oneclick.sh
+```
+
+The detailed smoke-test manual is `test_flex_atten_catlass/CATLASS_FAI_MVP_TEST_MANUAL.md`. The 2026-04-29 smoke run record is `plans/flexattention-catlass-fai-mvp-smoke-record-20260429.md`.
