@@ -10,6 +10,10 @@ os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
 from .codegen.common import register_device_op_overrides_npu
 register_device_op_overrides_npu()
 
+# Prevent RecursionError when formatting LoweringException for huge output tuples (e.g. many permute nodes).
+from .safe_inductor_exc import apply_safe_operator_str_patch_if_enabled
+apply_safe_operator_str_patch_if_enabled()
+
 if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
     try:
         import torch_mlir
@@ -219,3 +223,9 @@ else:
 
 
     add_additional_op()
+
+# Optional MFusion integration: patch Inductor fallback / post-grad when explicitly enabled.
+if os.getenv("TORCHINDUCTOR_ENABLE_MFUSION", "0") == "1":
+    from .mfusion.graph_fusion import MFusionPatch
+
+    MFusionPatch.enable()
