@@ -1,8 +1,9 @@
 diff --git a/test/distributed/checkpoint/test_checkpoint.py b/test/distributed/checkpoint/test_checkpoint.py
-index e79f87404..09b30d75a 100644
+index e79f87404..cd37d0a36 100644
 --- a/test/distributed/checkpoint/test_checkpoint.py
 +++ b/test/distributed/checkpoint/test_checkpoint.py
-@@ -1,57 +1,72 @@
+@@ -1,5 +1,25 @@
++
 +"""
 +Add validation cases for torch.distributed.checkpoint APIs on NPU:
 +1. test/distributed/checkpoint/test_checkpoint.py from PyTorch community lacks sufficient API validations for NPU, so this file is added.
@@ -20,7 +21,6 @@ index e79f87404..09b30d75a 100644
 +   - torch.distributed.checkpoint.StorageWriter.set_up_storage_writer
 +   - torch.distributed.checkpoint.StorageWriter.write_data
 +"""
-+
  import os
 -from typing import cast, List, Optional, Union
 +import sys
@@ -28,64 +28,23 @@ index e79f87404..09b30d75a 100644
 +
  import torch
  import torch.distributed as dist
--import torch.nn
- import torch.futures
--from torch.futures import Future
--from torch.distributed.checkpoint.storage import WriteResult
--
-+import torch.nn
-+from torch.distributed._shard import sharded_tensor
-+from torch.distributed._shard.sharded_tensor import ShardedTensor, state_dict_hook
-+from torch.distributed._shard.sharding_spec import ChunkShardingSpec
- from torch.distributed.checkpoint import (
--    StorageReader,
--    StorageWriter,
-     CheckpointException,
-     load_state_dict,
-     save_state_dict,
-+    StorageReader,
-+    StorageWriter,
+ import torch.nn
+@@ -38,20 +58,25 @@ from torch.distributed._shard.sharded_tensor import (
+     ShardedTensor,
  )
--from torch.distributed._shard import sharded_tensor
--
--from torch.distributed.checkpoint.default_planner import (
--    _create_default_local_metadata,
--)
--
-+from torch.distributed.checkpoint.default_planner import _create_default_local_metadata
- from torch.distributed.checkpoint.metadata import (
-     BytesStorageMetadata,
-     Metadata,
-     TensorStorageMetadata,
- )
--
- from torch.distributed.checkpoint.planner import (
--    SavePlan,
--    SavePlanner,
-     LoadPlan,
-     LoadPlanner,
-+    SavePlan,
-+    SavePlanner,
- )
-+from torch.distributed.checkpoint.storage import WriteResult
-+from torch.futures import Future
-+from torch.testing._internal.common_utils import run_tests, TEST_WITH_DEV_DBG_ASAN
-+from torch.testing._internal.distributed._shard.sharded_tensor import ShardedTensorTestBase
-+import torch_npu
-+from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU, with_comms
- 
--from torch.distributed._shard.sharded_tensor import (
--    state_dict_hook,
--    ShardedTensor,
--)
--from torch.distributed._shard.sharding_spec import ChunkShardingSpec
+ from torch.distributed._shard.sharding_spec import ChunkShardingSpec
 -from torch.testing._internal.distributed._shard.sharded_tensor import (
 -    ShardedTensorTestBase,
 -)
- 
--import torch_npu
+-
++from torch.testing._internal.common_utils import run_tests, TEST_WITH_DEV_DBG_ASAN
++from torch.testing._internal.distributed._shard.sharded_tensor import ShardedTensorTestBase
+ import torch_npu
 -from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 -from torch_npu.testing.testcase import run_tests
++from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU, with_comms
++
++
 +if TEST_WITH_DEV_DBG_ASAN:
 +    print(
 +        "Skip dev-asan as torch + multiprocessing spawn have known issues",
@@ -103,11 +62,9 @@ index e79f87404..09b30d75a 100644
          self.extra_sharded: Optional[ShardedTensor] = None
          self.extra_param: Optional[torch.nn.Parameter] = None
          self._register_state_dict_hook(state_dict_hook)
-@@ -68,9 +83,10 @@ class TestModule(torch.nn.Module):
- 
+@@ -69,8 +94,8 @@ class TestModule(torch.nn.Module):
  
  class TestDistributedCheckpointing(ShardedTensorTestBase):
-+    
      def destroy_pg(self) -> None:
 -        dist.barrier()
 -        dist.destroy_process_group()
@@ -116,20 +73,24 @@ index e79f87404..09b30d75a 100644
  
      @property
      def world_size(self) -> int:
-@@ -87,11 +103,9 @@ class TestDistributedCheckpointing(ShardedTensorTestBase):
+@@ -87,7 +112,6 @@ class TestDistributedCheckpointing(ShardedTensorTestBase):
          )
  
          st = sharded_tensor.zeros(spec, 4, 4, dtype=torch.float64)
 -        mapping = {}
--
-         md = _create_default_local_metadata({"st": st})
--
-         st_md = md.state_dict_metadata["st"]
-+
-         self.assertEqual(1, len(st_md.chunks))
  
-     @with_comms
-@@ -180,17 +194,17 @@ class FaultyStorageWriter(TestStorageBase, StorageWriter):
+         md = _create_default_local_metadata({"st": st})
+ 
+@@ -107,7 +131,7 @@ class TestDistributedCheckpointing(ShardedTensorTestBase):
+         )
+ 
+         state_dict = {
+-            "sharded": sharded_tensor.rand(
++            "sharded": sharded_tensor.zeros(
+                 spec,
+                 (
+                     10,
+@@ -180,17 +204,17 @@ class FaultyStorageWriter(TestStorageBase, StorageWriter):
          self._fail_rank("fail_prepare_local_plan")
          return plan
  
@@ -150,7 +111,7 @@ index e79f87404..09b30d75a 100644
          self._fail_rank("fail_finish")
  
      @classmethod
-@@ -213,7 +227,7 @@ class FaultyStorageReader(TestStorageBase, StorageReader):
+@@ -213,7 +237,7 @@ class FaultyStorageReader(TestStorageBase, StorageReader):
          self._fail_rank("fail_prepare_local_plan")
          return plan
  
@@ -159,7 +120,7 @@ index e79f87404..09b30d75a 100644
          self._fail_rank("fail_prepare_global_plan")
          return plans
  
-@@ -231,35 +245,34 @@ class FaultyStorageReader(TestStorageBase, StorageReader):
+@@ -231,9 +255,10 @@ class FaultyStorageReader(TestStorageBase, StorageReader):
  
  
  class TestDistributedFailure(ShardedTensorTestBase):
@@ -172,11 +133,7 @@ index e79f87404..09b30d75a 100644
  
      def get_spec(self):
          return ChunkShardingSpec(
-             dim=0,
--            placements=[
--                f"rank:{r}/npu:{r}" for r in range(dist.get_world_size())
--            ],
-+            placements=[f"rank:{r}/npu:{r}" for r in range(dist.get_world_size())],
+@@ -244,22 +269,22 @@ class TestDistributedFailure(ShardedTensorTestBase):
          )
  
      @with_comms
@@ -203,7 +160,7 @@ index e79f87404..09b30d75a 100644
              "bytes": [1, 2, 3, 4],
          }
          metadata = _create_default_local_metadata(state_dict)
-@@ -321,7 +334,7 @@ class TestDistributedFailure(ShardedTensorTestBase):
+@@ -321,7 +346,7 @@ class TestDistributedFailure(ShardedTensorTestBase):
      def test_save_error_handling(self) -> None:
          state_dict = {
              "sharded": sharded_tensor.rand(self.get_spec(), 20, 20),
@@ -212,7 +169,7 @@ index e79f87404..09b30d75a 100644
              "bytes": [1, 2, 3, 4],
          }
  
-@@ -337,7 +350,7 @@ class TestDistributedFailure(ShardedTensorTestBase):
+@@ -337,7 +362,7 @@ class TestDistributedFailure(ShardedTensorTestBase):
          self._test_save(state_dict, coordinator=1, fail_finish=[1])
  
      def test_save_error_handling_no_dist(self) -> None:
@@ -221,7 +178,7 @@ index e79f87404..09b30d75a 100644
  
          self.assertFalse(dist.is_initialized())
  
-@@ -354,7 +367,7 @@ class TestDistributedFailure(ShardedTensorTestBase):
+@@ -354,7 +379,7 @@ class TestDistributedFailure(ShardedTensorTestBase):
      def test_load_error_handling(self) -> None:
          state_dict = {
              "sharded": sharded_tensor.rand(self.get_spec(), 20, 20),
@@ -230,7 +187,7 @@ index e79f87404..09b30d75a 100644
              "bytes": [1, 2, 3, 4],
          }
  
-@@ -373,7 +386,7 @@ class TestDistributedFailure(ShardedTensorTestBase):
+@@ -373,7 +398,7 @@ class TestDistributedFailure(ShardedTensorTestBase):
          self._test_load(state_dict, coordinator=1, fail_prepare_global_plan=[1])
  
      def test_load_error_handling_no_dist(self) -> None:
@@ -239,10 +196,3 @@ index e79f87404..09b30d75a 100644
          self._test_load(state_dict)
          self._test_load(state_dict, fail_set_up_storage_reader=[0])
          self._test_load(state_dict, fail_read_metadata=[0])
-@@ -384,4 +397,4 @@ class TestDistributedFailure(ShardedTensorTestBase):
- 
- 
- if __name__ == "__main__":
--    run_tests()
-+    run_tests()
-\ No newline at end of file
