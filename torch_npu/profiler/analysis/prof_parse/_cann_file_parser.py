@@ -37,6 +37,8 @@ class CANNDataEnum(Enum):
     ROCE = 16
     PCIE = 17
     HCCS = 18
+    TASK_TIME = 19
+    SOC_PMU = 20
 
 
 class CANNFileParser:
@@ -68,10 +70,12 @@ class CANNFileParser:
         CANNDataEnum.NPU_MODULE_MEM: [r"^npu_module_mem_\d{1,20}.*\.csv", r"^npu_module_mem_slice_\d{1,20}.*\.csv"],
         CANNDataEnum.REPORT_DB: [r"^msprof_\d{1,20}\.db"],
         CANNDataEnum.ANALYSIS_DB: [r"communication_analyzer\.db"],
-        CANNDataEnum.NIC: [r"^nic_\d{1,20}.*\.csv"],
-        CANNDataEnum.ROCE: [r"^roce_\d{1,20}.*\.csv"],
-        CANNDataEnum.PCIE: [r"^pcie_\d{1,20}.*\.csv"],
-        CANNDataEnum.HCCS: [r"^hccs_\d{1,20}.*\.csv"]
+        CANNDataEnum.NIC: [r"^nic_\d{1,20}.*\.csv", r"^nic_slice_\d{1,20}.*\.csv"],
+        CANNDataEnum.ROCE: [r"^roce_\d{1,20}.*\.csv", r"^roce_slice_\d{1,20}.*\.csv"],
+        CANNDataEnum.PCIE: [r"^pcie_\d{1,20}.*\.csv", r"^pcie_slice_\d{1,20}.*\.csv"],
+        CANNDataEnum.HCCS: [r"^hccs_\d{1,20}.*\.csv", r"^hccs_slice_\d{1,20}.*\.csv"],
+        CANNDataEnum.TASK_TIME: [r"^task_time_\d{1,20}.*\.csv", r"^task_time_slice.*\.csv"],
+        CANNDataEnum.SOC_PMU: [r"^soc_pmu_\d{1,20}.*\.csv", r"^soc_pmu_slice_\d{1,20}.*\.csv"]
     }
 
     def __init__(self, profiler_path: str):
@@ -85,11 +89,11 @@ class CANNFileParser:
             self._check_cann_path_valid()
         except Exception as err:
             print_error_msg(f"Failed to parse CANN Profiling data. Error msg: {err}")
-            self.logger.error("Failed to parse CANN Profiling data, error: %s", str(err), exc_info=True)
+            self.logger.error("Failed to parse CANN Profiling data, error: %s", str(err), exc_info=True)  # noqa: G200 G201
 
     def _check_cann_path_valid(self):
         if not self._cann_path:
-            raise RuntimeError(f"CANN Profiling data does not exist.")
+            raise RuntimeError("CANN Profiling data does not exist.")
         if not FileManager.check_file_readable(self._cann_path):
             raise PermissionError(f"Path '{self._cann_path}' owner is not readable. "
                                   f"Please execute 'chmod -R 755 '{self._cann_path}' '.")
@@ -163,7 +167,7 @@ class CANNFileParser:
                     continue
                 acl_to_npu_dict.setdefault(convert_us2ns(start_event.get("ts", 0)), []).append(EventBean(kernel_event))
         if warning_kernel_num:
-            logger.warning(f"{warning_kernel_num} kernels do not exist in the msprof timeline.")
+            logger.warning("%d kernels do not exist in the msprof timeline.", warning_kernel_num)
         return acl_to_npu_dict
 
     def get_timeline_all_data(self) -> list:
@@ -174,7 +178,7 @@ class CANNFileParser:
             timeline_data.extend(data)
 
         if not timeline_data:
-            self.logger.error("Get timeline all data failed, the timeline data is empty.")
+            self.logger.error("Get timeline all data failed, the timeline data is empty.")  # noqa: G200 G201
         return timeline_data
 
     def get_analyze_communication_data(self, file_type: Enum) -> dict:
@@ -206,7 +210,7 @@ class CANNFileParser:
             localtime_diff = convert_us2ns(info_json.get(Constant.CANN_BEGIN_TIME, 0)) - int(
                 info_json.get(Constant.CANN_BEGIN_MONOTONIC, 0))
         except Exception as e:
-            self.logger.error("Failed to get CANN localtime diff, error: %s", str(e), exc_info=True)
+            self.logger.error("Failed to get CANN localtime diff, error: %s", str(e), exc_info=True)  # noqa: G200 G201
         return localtime_diff
 
     def del_summary_and_timeline_data(self):
