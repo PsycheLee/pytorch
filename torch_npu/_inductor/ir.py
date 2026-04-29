@@ -7,17 +7,11 @@ from collections.abc import Sequence
 
 from sympy import Expr, Integer
 import torch
-from torch._inductor.ir import (NopKernel, SliceView, IRNode, StorageBox,
-                                FlexibleLayout, FixedLayout, NonOwningLayout,
-                                Pointwise, Reduction, log, Scatter,
-                                ReductionHint, IRNode, sympy_product)
+from torch._inductor.ir import Reduction, log, Scatter, ReductionHint, sympy_product
 from torch._inductor.codegen.common import BackendFeature
 from torch._inductor.virtualized import ops, V
 from torch._inductor.utils import ir_dataclass
 from torch._inductor import config
-from torch.utils._sympy.functions import Identity
-
-from . import config as npu_config
 
 
 def patch_fallback_kernel_codegen():
