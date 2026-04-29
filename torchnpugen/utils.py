@@ -44,11 +44,11 @@ from torchgen.model import (
     Argument,
 )
 from torchgen.native_function_generation import pre_group_native_functions
-from torchgen.utils import concatMap
+from torchgen.utils import assert_never, concatMap, Target
 from torchgen.api import cpp
 from torchgen.api.translate import translate
-from torchgen.api.types import Binding, CppSignatureGroup, kernel_signature
-from torchgen.utils import Target
+from torchgen.api.types import Binding, CppSignature, CppSignatureGroup, kernel_signature
+from torchgen.api.types.types import SelfArgument
 from torchgen.dest.register_dispatch_key import RegisterDispatchKey
 
 GLOBAL_STRUCTURED_OP_INFO_CACHE = defaultdict(str)
@@ -210,7 +210,6 @@ def filt_compositeimplicitautograd_api(native_yaml_path, npu_supported):
         if is_npu_api and is_compositekey:
             supported_autograd.append(api_name)
     return supported_autograd
-
 
 def rename_privateuse1_dispatch_key():
     # rename DispatcherKey about PrivateUse1
@@ -406,7 +405,7 @@ if (c10_npu::get_npu_data_unsafe_flag()) {"""
                     for tensor_arg in candidate_tensor_args:
                         unsafe_tensor_check = unsafe_tensor_check + f"""
     c10_npu::check_npu_tensor_is_safe({tensor_arg});"""
-                
+
                 if len(candidate_tensor_args) > 0:
                     unsafe_tensor_check = unsafe_tensor_check + """
 }
@@ -446,6 +445,14 @@ const DeviceGuard device_guard(device_or_default(device));"""
             if enable_opplugin():
                 if op_key in GLOBAL_STRUCTURED_OP_INFO_CACHE:
                     impl_name = f"op_plugin::{GLOBAL_STRUCTURED_OP_INFO_CACHE[op_key]}"
+
+            memory_overlap_check = ""
+            if op_key == "index_copy_":
+                memory_overlap_check = """
+at_npu::native::assert_no_internal_overlap(self);
+at_npu::native::assert_no_overlap(self, index);
+at_npu::native::assert_no_overlap(self, source);
+"""
 
             # for op_hook_check
             res_of_op_hook_post_code, return_of_op_hook_post_code = gen_op_hook_post_code(sig)
@@ -553,6 +560,7 @@ namespace {{
 {device_check}
 {unsafe_tensor_check}
 {device_guard}
+{memory_overlap_check}
 {record_func_def}
 {op_hook_check}
 {return_code}
