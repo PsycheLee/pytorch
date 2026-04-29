@@ -1736,24 +1736,24 @@ torch.save(result, "{save_path}")
             return torch.load(save_path, weights_only=False)
 
     def test_disable_specific_op(self):
-        """--disable_ops=add should still produce correct results."""
+        """disable_ops=add should still produce correct results."""
         code = """
 x = torch.randn(4, 4).npu()
 y = torch.randn(4, 4).npu()
 result = (x + y).cpu()
 """
         r_off, _ = compare_dvm_on_off(code)
-        r_flag = self._run_with_flags("True --disable_ops=add", code)
+        r_flag = self._run_with_flags("True disable_ops=add", code)
         self._assert_match(r_off, r_flag)
 
     def test_enable_ops_only(self):
-        """--enable_ops_only=mul should still produce correct results."""
+        """enable_ops_only=mul should still produce correct results."""
         code = """
 x = torch.randn(4, 4).npu()
 result = (x * 2.0).cpu()
 """
         r_off, _ = compare_dvm_on_off(code)
-        r_flag = self._run_with_flags("True --enable_ops_only=mul", code)
+        r_flag = self._run_with_flags("True enable_ops_only=mul", code)
         self._assert_match(r_off, r_flag)
 
 
