@@ -58,7 +58,6 @@ anir_config.GENERATE_LIST = [
     aten.ge,
     aten.eq,
     aten.ne,
-    aten.where,
     prims.convert_element_type,
     torch.ops.npu.npu_dtype_cast,
     torch.ops.npu.npu_dtype_cast_backward,
@@ -67,6 +66,8 @@ anir_config.GENERATE_LIST = [
     aten.expand,
     aten.var_mean,
     aten.sum,
+    aten.amax,
+    aten.amin,
     aten.mean,
     aten.full,
     aten.relu,
@@ -214,7 +215,7 @@ def _define_dvm_kernel(self, src_code, mlir_kernel, traced_graph, mode=None):
                     f"'device_index': {current_device.index}, "
                     f"'num_outputs': {mlir_kernel.num_outputs}}}"
                 )
-            
+
             wrapper.define_kernel(kernel_name, compile_wrapper.getvalue(), func_code)
 
     return kernel_name
@@ -293,7 +294,6 @@ def _patch_lowering_type_checks():
 
 
 def _patch_sum_lowering():
-    from torch._inductor import lowering as inductor_lowering_local
     from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.inductor_patch.lowering import (
         is_integer_dtype,
         is_boolean_dtype,
