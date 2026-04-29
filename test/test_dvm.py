@@ -1,6 +1,6 @@
 """DVM (Device Virtual Machine) eager fusion tests.
 
-All tests compare DVM enabled (set env ASCEND_LAZY_FUSION_FLAGS)
+All tests compare DVM enabled (set env TORCH_NPU_LAZY_FUSION)
 vs DVM disabled (no env var set at all) by running the same computation
 in two separate subprocesses.
 
@@ -29,9 +29,9 @@ def _run_in_subprocess_raw(code, dvm_enabled, save_path=None):
     """Run code in a subprocess, optionally with DVM enabled."""
     env = os.environ.copy()
     # Remove any existing DVM flags to ensure clean state
-    env.pop("ASCEND_LAZY_FUSION_FLAGS", None)
+    env.pop("TORCH_NPU_LAZY_FUSION", None)
     if dvm_enabled:
-        env["ASCEND_LAZY_FUSION_FLAGS"] = "--opt_level=2"
+        env["TORCH_NPU_LAZY_FUSION"] = "True"
     full_code = f"""
 import numpy as np
 import torch, torch_npu
@@ -1717,8 +1717,8 @@ class TestDvmFlags(_DvmTestBase):
         with tempfile.TemporaryDirectory() as tmpdir:
             save_path = os.path.join(tmpdir, "result.pt")
             env = os.environ.copy()
-            env.pop("ASCEND_LAZY_FUSION_FLAGS", None)
-            env["ASCEND_LAZY_FUSION_FLAGS"] = flags
+            env.pop("TORCH_NPU_LAZY_FUSION", None)
+            env["TORCH_NPU_LAZY_FUSION"] = flags
             full_code = f"""
 import torch, torch_npu
 import numpy as np
@@ -1743,7 +1743,7 @@ y = torch.randn(4, 4).npu()
 result = (x + y).cpu()
 """
         r_off, _ = compare_dvm_on_off(code)
-        r_flag = self._run_with_flags("--opt_level=2 --disable_ops=add", code)
+        r_flag = self._run_with_flags("True --disable_ops=add", code)
         self._assert_match(r_off, r_flag)
 
     def test_enable_ops_only(self):
@@ -1753,7 +1753,7 @@ x = torch.randn(4, 4).npu()
 result = (x * 2.0).cpu()
 """
         r_off, _ = compare_dvm_on_off(code)
-        r_flag = self._run_with_flags("--opt_level=2 --enable_ops_only=mul", code)
+        r_flag = self._run_with_flags("True --enable_ops_only=mul", code)
         self._assert_match(r_off, r_flag)
 
 
