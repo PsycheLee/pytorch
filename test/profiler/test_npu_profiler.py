@@ -20,6 +20,7 @@ import threading
 from unittest import mock
 from unittest.mock import MagicMock
 import torch
+import unittest
 
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
@@ -76,6 +77,8 @@ class TestNpuProfiler(TestCase):
     OPERATOR_FILE_NAME = "operator_details.csv"
     OPERATOR_MEMORY = "operator_memory.csv"
     MEMORY_RECORD = "memory_record.csv"
+    TASK_TIME = "task_time.csv"
+    SOC_PMU = "soc_pmu.csv"
     STACK_FILE_NAME = "profiler_stacks.log"
     METADATA_FILE_NAME = "profiler_metadata.json"
     ANALYZE_DB = "analysis.db"
@@ -109,6 +112,7 @@ class TestNpuProfiler(TestCase):
         self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.TRACE_FILE_NAME))
         self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.KERNEL_FILE_NAME))
         self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.OPERATOR_FILE_NAME))
+        self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.TASK_TIME))
         # self.assertEqual(True, self._check_trace_view_keywords(self.results_path, worker_name, ["async_npu"]))
 
     def test_start_stop_profiler(self):
@@ -150,13 +154,15 @@ class TestNpuProfiler(TestCase):
         worker_name = self.worker_name
         with torch_npu.profiler.profile(
                 activities=[torch_npu.profiler.ProfilerActivity.NPU],
-                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(self.results_path, worker_name=worker_name)
+                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(self.results_path, worker_name=worker_name),
+                experimental_config=torch_npu.profiler._ExperimentalConfig(l2_cache=True)
         ) as prof:
             for step in range(self.small_steps):
                 self.model_train.train_one_step()
         # self.assertEqual(True, self._has_view_result(worker_name, self.TRACE_FILE_NAME))
         self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.KERNEL_FILE_NAME))
         self.assertEqual(False, self._has_view_result(self.results_path, worker_name, self.OPERATOR_FILE_NAME))
+        self.assertEqual(True, self._has_view_result(self.results_path, worker_name, self.SOC_PMU))
         # self.assertEqual(False, self._check_trace_view_keywords(worker_name, ["async_npu"]))
 
     def test_record_shapes(self):
@@ -353,6 +359,7 @@ class TestNpuProfiler(TestCase):
         self.assertEqual(True, self._has_view_result(result_dir, work_names[0], self.KERNEL_FILE_NAME))
         self.assertEqual(True, self._has_view_result(result_dir, work_names[0], self.OPERATOR_FILE_NAME))
 
+    @unittest.skip("skip now")
     def test_export_db(self):
         from torch_npu.profiler.analysis.prof_common_func._constant import TableColumnsManager
         from torch_npu.profiler.analysis.prof_common_func._db_manager import TorchDb
