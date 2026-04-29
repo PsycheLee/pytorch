@@ -68,7 +68,7 @@ class TestCANNversion(TestCase):
                 result2 = _is_gte_cann_version(f"{major}.0.T10", module="CANN")
                 result3 = _is_gte_cann_version(f"{major}.0.RC1.alpha001", module="CANN")
             else:
-                result2 = _is_gte_cann_version(f"{major}.0.0.beat1", module="CANN")
+                result2 = _is_gte_cann_version(f"{major}.0.0.beta1", module="CANN")
                 result3 = _is_gte_cann_version(f"{major}.0.0.rc1", module="CANN")
             self.assertTrue(not result1 and not result2 and not result3, "the result from _is_gte_cann_version is not right.")
 
