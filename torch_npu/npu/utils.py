@@ -9,6 +9,7 @@ from torch._utils import _get_device_index as _torch_get_device_index
 
 import torch_npu
 import torch_npu._C
+from torch_npu._internal.core.version import get_cann_version
 from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.npu._backends import get_soc_version
 
@@ -32,17 +33,6 @@ def obfuscation_finalize(fd_to_close):
 
 def obfuscation_calculate(fd, x, param, *, obf_coefficient=1.0):
     return torch_npu.obfuscation_calculate(fd, x, param, obf_coefficient=obf_coefficient)
-
-
-def get_cann_version(module="CANN"):
-    r"""
-    Args:
-        module: can be selected from [\"CANN\", \"RUNTIME\", \"COMPILER\", \"HCCL\", \"TOOLKIT\", \"OPP\", \"OPP_KERNEL\", \"DRIVER\"]
-
-    Returns: current version.
-
-    """
-    return torch_npu._C._get_cann_version(module)
 
 
 def _is_gte_cann_version(version, module="CANN"):
