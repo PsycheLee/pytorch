@@ -232,6 +232,8 @@ exclude_patterns = [
     'torch_npu/csrc/utils/generated_serialization_types.h',
     'torch_npu/csrc/utils/pythoncapi_compat.h',
     'torch_npu/csrc/inductor/aoti_runtime/sycl_runtime_wrappers.h',
+    'torch_npu/csrc/aten/mirror/NPUMemoryOverlap.cpp',
+    'torch_npu/csrc/aten/mirror/NPUMemoryOverlap.h',
 ]
 init_command = [
     'python3',
