@@ -1991,7 +1991,7 @@ PyObject* THNPModule_npu_set_thread_affinity(PyObject* self, PyObject* args)
                     throw std::invalid_argument("List elements must be integers");
                 }
                 c10_npu::CoreId core_id = PyLong_AsUnsignedLong(item);
-                coreList.push_back(core_id);
+                coreList.insert(core_id);
             }
             c10_npu::SetThreadAffinity(coreList);
             Py_RETURN_NONE;

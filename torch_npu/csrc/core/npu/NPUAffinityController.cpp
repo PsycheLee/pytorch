@@ -6,7 +6,6 @@
 #include <set>
 #include <unordered_map>
 #include <mutex>
-#include <numeric>
 #include <regex>
 
 #include "torch_npu/csrc/core/npu/NPUAffinityController.h"
@@ -48,22 +47,24 @@ static std::string formatCoreRange(const CoreIdList &cores)
     }
 
     std::ostringstream oss;
-    size_t i = 0;
-    while (i < cores.size()) {
-        size_t start = i;
-        while (i + 1 < cores.size() && cores[i + 1] == cores[i] + 1) {
-            ++i;
+    auto it = cores.begin();
+    while (it != cores.end()) {
+        CoreId start = *it;
+        CoreId end = start;
+        auto next_it = std::next(it);
+        while (next_it != cores.end() && *next_it == end + 1) {
+            ++end;
+            ++next_it;
         }
-        size_t end = i;
 
         if (start == end) {
-            oss << cores[start];
+            oss << start;
         } else {
-            oss << cores[start] << "-" << cores[end];
+            oss << start << "-" << end;
         }
 
-        ++i;
-        if (i < cores.size()) {
+        it = next_it;
+        if (it != cores.end()) {
             oss << ",";
         }
     }
@@ -75,8 +76,10 @@ CoreIdList getNPUDefaultCores(c10::DeviceIndex device_id)
     static int core_nums = sysconf(_SC_NPROCESSORS_ONLN);
     int device_nums = device_count_ensure_non_zero();
     int block_size = (core_nums > 0 && device_nums > 0) ? core_nums / device_nums : 0;
-    CoreIdList cores(block_size);
-    std::iota(cores.begin(), cores.end(), device_id * block_size);
+    CoreIdList cores;
+    for (int i = 0; i < block_size; ++i) {
+        cores.insert(static_cast<CoreId>(device_id * block_size + i));
+    }
     return cores;
 }
 
@@ -182,7 +185,7 @@ static void parseDeviceCoreRange(const std::string &inputStr, int device_nums, s
         }
         if (isAllDigits(value)) {
             CoreId singleCore = static_cast<CoreId>(std::stoi(value));
-            devices_aff_cores[device_id].push_back(singleCore);
+            devices_aff_cores[device_id].insert(singleCore);
             continue;
         }
         size_t dashPos = value.find('-');
@@ -193,7 +196,7 @@ static void parseDeviceCoreRange(const std::string &inputStr, int device_nums, s
                 CoreId start = static_cast<CoreId>(std::stoi(startStr));
                 CoreId end = static_cast<CoreId>(std::stoi(endStr));
                 for (CoreId core = start; core <= end; ++core) {
-                    devices_aff_cores[device_id].push_back(core);
+                    devices_aff_cores[device_id].insert(core);
                 }
             } else {
                 ASCEND_LOGW("core range is %s-%s, should be all digits", startStr.c_str(), endStr.c_str());
@@ -253,7 +256,7 @@ static std::string formatCPUSetMask(const cpu_set_t &mask)
     int cpu_count = sysconf(_SC_NPROCESSORS_ONLN);
     for (int i = 0; i < cpu_count; ++i) {
         if (CPU_ISSET(i, &mask)) {
-            cores.push_back(i);
+            cores.insert(i);
         }
     }
     return formatCoreRange(cores);
@@ -347,7 +350,7 @@ ThreadCoreMap getCpuAffinityMap(c10::DeviceIndex device_id, const std::vector<Co
     ThreadCoreMap threadCoreMap;
     CoreIdList cores = devices_aff_cores[device_id];
     if (cores.size() < threadTypeList.size()) {
-        ASCEND_LOGW("Device %d available core numbers (%d) are insufficient for all %zu thread types and will bind available cores to all threads.",
+        ASCEND_LOGW("Device %d available core numbers (%zu) are insufficient for all %zu thread types and will bind available cores to all threads.",
                     device_id, cores.size(), threadTypeList.size());
         for (auto thread_type : threadTypeList) {
             threadCoreMap[thread_type] = cores;
@@ -356,8 +359,9 @@ ThreadCoreMap getCpuAffinityMap(c10::DeviceIndex device_id, const std::vector<Co
     }
     for (auto thread_type : threadTypeList) {
         if (thread_type != ThreadType::OTHER_THREAD) {
-            threadCoreMap[thread_type] = CoreIdList{cores.back()};
-            cores.pop_back();
+            auto it_core = cores.start();
+            threadCoreMap[thread_type] = CoreIdList{*it_core};
+            cores.erase(it_core);
         } else {
             threadCoreMap[ThreadType::OTHER_THREAD] = cores;
         }
@@ -433,10 +437,13 @@ void SetThreadAffinity(const CoreIdList core_ids)
     }
     CoreIdList processed_core_ids = core_ids;
     static int core_nums = sysconf(_SC_NPROCESSORS_ONLN);
-    processed_core_ids.erase(
-        std::remove_if(processed_core_ids.begin(), processed_core_ids.end(),
-            [](int x) { return x >= core_nums; }),
-        processed_core_ids.end());
+    for (auto it = processed_core_ids.begin(); it != processed_core_ids.end(); ) {
+        if (static_cast<int>(*it) >= core_nums) {
+            it = processed_core_ids.erase(it);
+        } else {
+            ++it;
+        }
+    }
     local_thread = ThreadType::USER_THREAD;
     if (setThreadAffinityImpl(pthread_self(), processed_core_ids)) {
         ASCEND_LOGD("Set thread affinity to user-defined range success.");
@@ -447,8 +454,10 @@ void SetThreadAffinity(const CoreIdList core_ids)
 
 void SetThreadAffinity(int core_start, int core_end)
 {
-    CoreIdList core_list(core_end - core_start + 1);
-    std::iota(core_list.begin(), core_list.end(), core_start);
+    CoreIdList core_list;
+    for (int i = core_start; i <= core_end; ++i) {
+        core_list.insert(static_cast<CoreId>(i));
+    }
     SetThreadAffinity(core_list);
 }
 

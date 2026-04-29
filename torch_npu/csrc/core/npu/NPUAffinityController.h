@@ -1,10 +1,10 @@
 #pragma once
 #include <c10/core/Device.h>
-#include <vector>
+#include <set>
 
 namespace c10_npu {
 using CoreId = unsigned int;
-using CoreIdList = std::vector<CoreId>;
+using CoreIdList = std::set<CoreId>;
 
 enum ThreadType {
     MAIN_THREAD = 0,        // 1st performance hotspot, responsible for operator dispatching.

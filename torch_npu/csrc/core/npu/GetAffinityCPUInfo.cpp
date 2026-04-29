@@ -1,4 +1,5 @@
 #include <climits>
+#include <iterator>
 #include <unordered_map>
 #include <c10/core/Device.h>
 
@@ -63,7 +64,7 @@ CoreIdList parseAffinityCores(const std::string cpuString)
                 CoreId start = static_cast<CoreId>(std::stoi(startStr));
                 CoreId end = static_cast<CoreId>(std::stoi(endStr));
                 for (CoreId id = start; id <= end; ++id) {
-                    cores.push_back(id);
+                    cores.insert(id);
                 }
             }
         }
@@ -100,7 +101,11 @@ void GetExclusiveAffinityCPU()
         int per_dev_cores = cores.size() / dev_list.size();
         for (int i = 0; i < dev_list.size(); ++i) {
             auto &dev_i = CardIdAffinityCPU[dev_list[i]];
-            dev_i.insert(dev_i.end(), cores.begin() + i * per_dev_cores, cores.begin() + (i + 1) * per_dev_cores);
+            auto it = cores.begin();
+            std::advance(it, i * per_dev_cores);
+            auto end_it = cores.begin();
+            std::advance(end_it, (i + 1) * per_dev_cores);
+            dev_i.insert(it, end_it);
         }
     }
 }
