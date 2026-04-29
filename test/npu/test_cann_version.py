@@ -61,6 +61,13 @@ class TestCANNversion(TestCase):
             result3 = _is_gte_cann_version(f"{major}.0.RC1.alpha001", module="CANN")
             self.assertTrue(not result1 and not result2 and not result3, "the result from _is_gte_cann_version is not right.")
 
+
+
+
+
+
+            
+
         else:
             with self.assertRaisesRegex(RuntimeError,
                     "When the version 7.0.0 is less than \"8.1.RC1\", this function is not supported"):
