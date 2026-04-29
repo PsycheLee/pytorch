@@ -89,17 +89,18 @@ set(TORCH_NPU_CODEGEN_INPUTS
   "${PROJECT_SOURCE_DIR}/third_party/op-plugin/op_plugin/config/op_plugin_functions.yaml"
   "${PROJECT_SOURCE_DIR}/third_party/op-plugin/op_plugin/config/derivatives.yaml"
   "${PROJECT_SOURCE_DIR}/third_party/op-plugin/op_plugin/config/deprecated.yaml"
+  "${PROJECT_SOURCE_DIR}/third_party/op-plugin/test/unsupported_ops_info_base.yaml"
   ${TORCH_NPU_CODEGEN_PY}
   ${TORCH_NPU_CODEGEN_TEMPLATES}
 )
-if(EXISTS "${PROJECT_SOURCE_DIR}/test/unsupported_ops_info.yaml")
-  list(APPEND TORCH_NPU_CODEGEN_INPUTS
-    "${PROJECT_SOURCE_DIR}/test/unsupported_ops_info.yaml")
-endif()
-if(EXISTS "${PROJECT_SOURCE_DIR}/third_party/op-plugin/test/test_${TORCH_NPU_VERSION_DIR}_ops/unsupported_ops_info.yaml")
-  list(APPEND TORCH_NPU_CODEGEN_INPUTS
-    "${PROJECT_SOURCE_DIR}/third_party/op-plugin/test/test_${TORCH_NPU_VERSION_DIR}_ops/unsupported_ops_info.yaml")
-endif()
+# if(EXISTS "${PROJECT_SOURCE_DIR}/test/unsupported_ops_info.yaml")
+#   list(APPEND TORCH_NPU_CODEGEN_INPUTS
+#     "${PROJECT_SOURCE_DIR}/test/unsupported_ops_info.yaml")
+# endif()
+# if(EXISTS "${PROJECT_SOURCE_DIR}/third_party/op-plugin/test/test_${TORCH_NPU_VERSION_DIR}_ops/unsupported_ops_info.yaml")
+#   list(APPEND TORCH_NPU_CODEGEN_INPUTS
+#     "${PROJECT_SOURCE_DIR}/third_party/op-plugin/test/test_${TORCH_NPU_VERSION_DIR}_ops/unsupported_ops_info.yaml")
+# endif()
 
 add_custom_command(
   OUTPUT

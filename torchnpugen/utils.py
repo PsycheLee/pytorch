@@ -54,11 +54,120 @@ from torchgen.dest.register_dispatch_key import RegisterDispatchKey
 GLOBAL_STRUCTURED_OP_INFO_CACHE = defaultdict(str)
 GLOBAL_OPAPI_INFO_CACHE = set()
 GLOBAL_INTERNAL_FORMAT_OPAPI_INFO_CACHE = set()
+GLOBAL_OP_PLUGIN_STRUCTURED_INFO_CACHE = {}
 
 CUSTOM_YAML_NAME = "npu_native_functions_by_codegen.yaml"
 FIELDS_TO_USE = ["func", "tags", "dispatch", "device_check"]
 DEVICE_NOCHECK_SET = set()
 DEVICE_CHECK_NOTSUPPORT_TYPE = {"Tensor[]?"}
+
+
+@dataclass(frozen=True)
+class OpPluginStructuredInfo:
+    out_name: OperatorName
+    structured_impl: str
+    structured_inherits: Optional[str] = None
+
+
+def _iter_op_plugin_function_items(source_es: Dict) -> Iterator[Dict]:
+    for key in ["supported", "official", "custom", "symint", "quant", "autograd", "custom_autograd"]:
+        items = source_es.get(key, [])
+        if items is None:
+            continue
+        for item in items:
+            if isinstance(item, dict):
+                yield item
+
+
+def parse_op_plugin_structured_info(yaml_path: str) -> Dict[OperatorName, OpPluginStructuredInfo]:
+    source_es = parse_npu_yaml(yaml_path)
+    structured_infos: Dict[OperatorName, OpPluginStructuredInfo] = {}
+    if not source_es:
+        return structured_infos
+
+    for item in _iter_op_plugin_function_items(source_es):
+        func_s = item.get("func", None)
+        if not isinstance(func_s, str):
+            continue
+
+        has_structured_fields = (
+            item.get("structured", False)
+            or "structured_impl" in item
+            or "structured_inherits" in item
+            or "precomputed" in item
+        )
+        if not has_structured_fields:
+            continue
+        if "(" not in func_s:
+            raise RuntimeError(f"{func_s}: structured op-plugin metadata requires a full function schema")
+
+        schema = FunctionSchema.parse(func_s)
+        op_name = schema.name
+
+        has_structured_impl = "structured_impl" in item
+        if item.get("structured_inherits", None) is not None and not item.get("structured", False):
+            raise RuntimeError(f"{op_name}: structured_inherits requires structured: True")
+        if item.get("precomputed", None) is not None and not item.get("structured", False):
+            raise RuntimeError(f"{op_name}: precomputed requires structured: True")
+        if has_structured_impl and not item.get("structured", False):
+            raise RuntimeError(f"{op_name}: structured_impl requires structured: True")
+        if not item.get("structured", False):
+            continue
+
+        if schema.kind() != SchemaKind.out:
+            raise RuntimeError(f"{op_name}: structured: True is only valid on out variants")
+        structured_impl = item.get("structured_impl", None)
+        if not isinstance(structured_impl, str) or not structured_impl:
+            raise RuntimeError(f"{op_name}: structured_impl is required for structured op-plugin operators")
+        if op_name in structured_infos:
+            raise RuntimeError(f"{op_name}: duplicate structured op-plugin definition")
+
+        structured_infos[op_name] = OpPluginStructuredInfo(
+            out_name=op_name,
+            structured_impl=structured_impl,
+            structured_inherits=item.get("structured_inherits", None),
+        )
+
+    return structured_infos
+
+
+def get_op_plugin_structured_info_by_variant(
+    yaml_path: str,
+    grouped_native_functions: Sequence[Union[NativeFunction, NativeFunctionsGroup]],
+) -> Dict[OperatorName, OpPluginStructuredInfo]:
+    structured_infos = parse_op_plugin_structured_info(yaml_path)
+    if not structured_infos:
+        return {}
+
+    group_by_name: Dict[OperatorName, NativeFunctionsGroup] = {}
+    for funcs in grouped_native_functions:
+        if not isinstance(funcs, NativeFunctionsGroup):
+            continue
+        for func in funcs.functions():
+            group_by_name[func.func.name] = funcs
+
+    variant_infos: Dict[OperatorName, OpPluginStructuredInfo] = {}
+    for out_name, info in structured_infos.items():
+        group = group_by_name.get(out_name, None)
+        if group is None:
+            raise RuntimeError(f"{out_name}: structured op-plugin operator must have a native functional/out group")
+        if group.out.func.name != out_name:
+            raise RuntimeError(f"{out_name}: structured: True must be configured on the native out variant")
+        if not group.structured:
+            raise RuntimeError(
+                f"{out_name}: op-plugin structured support can only reuse an existing PyTorch structured meta op"
+            )
+        if info.structured_inherits is not None and group.out.structured_inherits != info.structured_inherits:
+            raise RuntimeError(
+                f"{out_name}: structured_inherits={info.structured_inherits} does not match "
+                f"PyTorch native structured_inherits={group.out.structured_inherits}"
+            )
+        for func in group.functions():
+            variant_infos[func.func.name] = info
+
+    global GLOBAL_OP_PLUGIN_STRUCTURED_INFO_CACHE
+    GLOBAL_OP_PLUGIN_STRUCTURED_INFO_CACHE = variant_infos
+    return variant_infos
 
 
 class PathManager:

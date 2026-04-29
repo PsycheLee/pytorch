@@ -30,14 +30,18 @@ from torchgen.gen import (parse_tags_yaml, FileManager, parse_native_yaml,
                           get_grouped_native_functions, error_check_native_functions)
 from torchgen.model import (BackendIndex, DispatchKey,
                             NativeFunction, NativeFunctionsGroup, OperatorName,
-                            BackendMetadata, is_cuda_dispatch_key)
+                            BackendMetadata, is_cuda_dispatch_key, SchemaKind)
 from torchgen.native_function_generation import add_generated_native_functions
 from torchgen.selective_build.selector import SelectiveBuilder
 from torchgen.utils import Target, concatMap, context, NamespaceHelper
 import torchgen.dest as dest
 import torchgen.api.dispatcher as dispatcher
 import torchgen.api.native as native
+import torchgen.api.meta as meta
+import torchgen.api.structured as structured
+import torchgen.dest.register_dispatch_key as register_dispatch_key
 from torchgen.api.cpp import JIT_TO_CPP_DEFAULT
+from torchgen.context import native_function_manager
 from torchgen.gen_backend_stubs import gen_dispatchkey_nativefunc_headers
 from torchnpugen.gen_functionalization_type import gen_functionalization_definition, gen_functionalization_registration
 
@@ -46,11 +50,16 @@ from torchnpugen.utils import (get_torchgen_dir, rename_privateuse1_dispatch_key
                            get_target_functions, merge_custom_yaml, field_tag, gen_custom_yaml_path,
                            update_opapi_info, is_opapi, update_internal_format_opapi_info, PathManager, filt_exposed_api, get_target_native_registration,
                            NativeFunctionsGroupOptionalOut, gen_device_check, filt_compositeimplicitautograd_api,
-                           DEVICE_NOCHECK_SET)
+                           DEVICE_NOCHECK_SET, get_op_plugin_structured_info_by_variant)
 from torchnpugen.custom_functions import (parse_custom_yaml, gen_custom_trace, gen_custom_ops_patch,
                                       gen_custom_functions_dispatch)
 
 torchgen.model.dispatch_keys.append(torchgen.model.DispatchKey.AutogradPrivateUse1)
+
+_ORIGINAL_COMPUTE_NATIVE_FUNCTION_DECLARATION = dest.compute_native_function_declaration
+_ORIGINAL_GEN_EMPTY_IMPL_NAMES = register_dispatch_key.gen_empty_impl_names
+_ORIGINAL_GEN_CLASS_SET_OUTPUT_BODY = register_dispatch_key.StructuredRegisterDispatchKey.gen_class_set_output_body
+_ORIGINAL_GEN_CLASS = register_dispatch_key.StructuredRegisterDispatchKey.gen_class
 
 
 # Create backend_indices map for func retrieval with the key of each func we supported.
@@ -59,17 +68,22 @@ def create_backend_index(backend_ops: List[str],
                          dispatch_key: DispatchKey,
                          native_funcs_map: Dict[OperatorName, NativeFunction],
                          cpp_namespace: str,
+                         structured_info_by_variant: Dict[OperatorName, object] = None,
                          ) -> BackendIndex:
+    if structured_info_by_variant is None:
+        structured_info_by_variant = {}
     metadata: Dict[OperatorName, BackendMetadata] = {}
     for op in backend_ops:
         op_name = OperatorName.parse(op)
         if op_name not in native_funcs_map:
             raise KeyError(f"Found an invalid operator name: {op_name}")
         # See Note [External Backends Follow Dispatcher API]
-        kernel_name = dispatcher.name(native_funcs_map[op_name].func)
-        if op in symint_ops:
+        structured_info = structured_info_by_variant.get(op_name, None)
+        is_structured = structured_info is not None
+        kernel_name = structured_info.structured_impl if is_structured else dispatcher.name(native_funcs_map[op_name].func)
+        if not is_structured and op in symint_ops:
             kernel_name += "_symint"
-        m = BackendMetadata(kernel=kernel_name, structured=False, cpp_namespace=cpp_namespace)
+        m = BackendMetadata(kernel=kernel_name, structured=is_structured, cpp_namespace=cpp_namespace)
         metadata[op_name] = m
     return BackendIndex(
         dispatch_key=dispatch_key,
@@ -209,6 +223,9 @@ def parse_backend_yaml(
         yaml_values = yaml.safe_load(f)
     if not isinstance(yaml_values, dict):
         raise TypeError("yaml_values is not dict")
+    structured_info_by_variant = get_op_plugin_structured_info_by_variant(
+        backend_yaml_path, grouped_native_functions
+    )
 
     # NestedTensor is a stub for now. (Not yet implemented.)
     valid_keys = ['backend', 'cpp_namespace', 'supported', 'autograd', 'custom', 'custom_autograd', 'symint', 'quant', 'nestedtensor']
@@ -250,6 +267,15 @@ def parse_backend_yaml(
         elif not isinstance(op, Dict):
             supported_list.append(op)
     supported = supported_list
+    supported_set = set(supported)
+    for op in list(supported):
+        op_name = OperatorName.parse(op)
+        if op_name not in structured_info_by_variant:
+            continue
+        for variant_name, info in structured_info_by_variant.items():
+            if info.out_name == structured_info_by_variant[op_name].out_name:
+                supported_set.add(str(variant_name))
+    supported = sorted(supported_set)
 
     supported_autograd = [op['func'].split("(")[0] if isinstance(op, Dict) else op for op in supported_autograd]
     supported_autograd += filt_compositeimplicitautograd_api(native_yaml_path, supported)
@@ -292,9 +318,12 @@ def parse_backend_yaml(
         with context(lambda: f'The provided value for "backend" must be a valid DispatchKey, but got {backend}.'):
             backend_key = DispatchKey.parse(backend)
 
-        backend_idx = create_backend_index(supported, symint_set, backend_key, native_functions_map, cpp_namespace)
+        backend_idx = create_backend_index(
+            supported, symint_set, backend_key, native_functions_map, cpp_namespace, structured_info_by_variant
+        )
         opapi_backend_idx = create_backend_index([op for op in supported if is_opapi(op)],
-                                                 symint_set, backend_key, native_functions_map, cpp_namespace)
+                                                 symint_set, backend_key, native_functions_map, cpp_namespace,
+                                                 structured_info_by_variant)
         if backend_key in backend_indices:
             raise KeyError("backend_key should not be in backend_indices.")
         backend_indices[backend_key] = backend_idx
@@ -307,23 +336,27 @@ the behavior of autograd for some operators on your backend. However "Autograd{b
             autograd_key = DispatchKey.parse(f'Autograd{backend}')
 
         autograd_idx = create_backend_index(supported_autograd, symint_set,
-                                            autograd_key, native_functions_map, cpp_namespace)
+                                            autograd_key, native_functions_map, cpp_namespace,
+                                            structured_info_by_variant)
         opapi_autograd_idx = create_backend_index([op for op in supported_autograd if is_opapi(op)],
-                                                  symint_set, autograd_key, native_functions_map, cpp_namespace)
+                                                  symint_set, autograd_key, native_functions_map, cpp_namespace,
+                                                  structured_info_by_variant)
 
         backend_indices[autograd_key] = autograd_idx
         backend_indices[str(autograd_key) + opapi_key] = opapi_autograd_idx
 
     quant_key = "Quantize"
     if len(quant) > 0:
-        quant_idx = create_backend_index(quant, symint_set, backend_key, native_functions_map, cpp_namespace)
+        quant_idx = create_backend_index(quant, symint_set, backend_key, native_functions_map, cpp_namespace,
+                                         structured_info_by_variant)
         if quant_key in backend_indices:
             raise KeyError("quant_key should not be in backend_indices.")
         backend_indices[str(backend_key) + quant_key] = quant_idx
 
     nestedtensor_key = "Nestedtensor"
     if len(nestedtensor) > 0:
-        nestedtensor_idx = create_backend_index(nestedtensor, symint_set, backend_key, native_functions_map, cpp_namespace)
+        nestedtensor_idx = create_backend_index(nestedtensor, symint_set, backend_key, native_functions_map, cpp_namespace,
+                                                structured_info_by_variant)
         if nestedtensor_key in backend_indices:
             raise KeyError("nestedtensor_key should not be in backend_indices.")
         backend_indices[str(backend_key) + nestedtensor_key] = nestedtensor_idx
@@ -444,6 +477,10 @@ def gen_dispatcher_registrations(
 #include "torch_npu/csrc/framework/OpHook.h"
 #include "op_plugin/OpInterface.h"
 """
+    native_func_header += gen_external_structured_kernel_definitions(
+        backend_index,
+        grouped_native_functions,
+    )
     static_template = CodeTemplate(
         """\
 TORCH_LIBRARY_IMPL(aten, $dispatch_key, m) {
@@ -518,6 +555,91 @@ def get_supported_grouped_native_functions(
             continue
         supported_grouped_native_functions.append(funcs)
     return supported_grouped_native_functions
+
+
+def compute_native_function_declaration_with_external_structured(
+        g: Union[NativeFunction, NativeFunctionsGroup],
+        backend_index: BackendIndex,
+) -> List[str]:
+    metadata = backend_index.get_kernel(g)
+    if (
+        isinstance(g, NativeFunctionsGroup)
+        and metadata is not None
+        and metadata.structured
+        and backend_index.external
+    ):
+        return []
+    return _ORIGINAL_COMPUTE_NATIVE_FUNCTION_DECLARATION(g, backend_index)
+
+
+def gen_external_structured_class_declaration(
+        g: NativeFunctionsGroup,
+        backend_index: BackendIndex,
+) -> str:
+    metadata = backend_index.get_kernel(g)
+    if metadata is None or not metadata.structured:
+        return ""
+    with native_function_manager(g.out):
+        meta_name = meta.name(g)
+        out_args = structured.impl_arguments(g)
+        return f"""\
+struct structured_{metadata.kernel} : public at::meta::structured_{meta_name} {{
+void impl({", ".join(a.decl() for a in out_args)});
+}};
+"""
+
+
+def gen_external_structured_impl_definition(
+        g: NativeFunctionsGroup,
+        backend_index: BackendIndex,
+) -> str:
+    metadata = backend_index.get_kernel(g)
+    if metadata is None or not metadata.structured:
+        return ""
+    with native_function_manager(g.out):
+        out_args = structured.impl_arguments(g)
+        args_decl = ", ".join(a.decl() for a in out_args)
+        args_expr = ", ".join(a.name for a in out_args)
+        return f"""\
+void structured_{metadata.kernel}::impl({args_decl}) {{
+  op_plugin::{metadata.kernel}({args_expr});
+}}
+"""
+
+
+def gen_external_structured_kernel_definitions(
+        backend_index: BackendIndex,
+        grouped_native_functions: Sequence[Union[NativeFunction, NativeFunctionsGroup]],
+) -> str:
+    declarations = []
+    definitions = []
+    generated = set()
+    for funcs in grouped_native_functions:
+        if not isinstance(funcs, NativeFunctionsGroup):
+            continue
+        metadata = backend_index.get_kernel(funcs)
+        if metadata is None or not metadata.structured or metadata.kernel in generated:
+            continue
+        generated.add(metadata.kernel)
+        declarations.append(gen_external_structured_class_declaration(funcs, backend_index))
+        definitions.append(gen_external_structured_impl_definition(funcs, backend_index))
+    if not declarations:
+        return ""
+
+    cpp_namespace = next(
+        metadata.cpp_namespace
+        for metadata in backend_index.index.values()
+        if metadata.structured
+    )
+    ns_helper = NamespaceHelper(cpp_namespace)
+    return f"""\
+#include <ATen/MetaFunctions.h>
+
+{ns_helper.prologue}
+{"".join(declarations)}
+{"".join(definitions)}
+{ns_helper.epilogue}
+"""
 
 
 def gen_foreach_register(
@@ -894,6 +1016,65 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
 def apply_torchgen_patch():
     dest.RegisterDispatchKey.gen_unstructured = gen_unstructured
     dest.RegisterDispatchKey.gen_device_check = gen_device_check
+    dest.compute_native_function_declaration = compute_native_function_declaration_with_external_structured
+
+    def gen_empty_impl_names_with_privateuse1(backend_index: BackendIndex):
+        if backend_index.dispatch_key is DispatchKey.PrivateUse1:
+            return "at::empty", "at::empty_strided"
+        return _ORIGINAL_GEN_EMPTY_IMPL_NAMES(backend_index)
+
+    def gen_class_set_output_body_with_privateuse1(self, k, maybe_create_proxy):
+        if self.backend_index.dispatch_key is not DispatchKey.PrivateUse1:
+            return _ORIGINAL_GEN_CLASS_SET_OUTPUT_BODY(self, k, maybe_create_proxy)
+
+        maybe_set_guard_line = """
+auto current_device = guard_.current_device();
+if (C10_UNLIKELY(current_device.has_value())) {
+  TORCH_INTERNAL_ASSERT(*current_device == options.device(),
+    "structured kernels don't support multi-device outputs");
+} else {
+  guard_.reset_device(options.device());
+}
+"""
+        create_proxy = ""
+        if maybe_create_proxy:
+            create_proxy = """
+auto maybe_proxy = maybe_create_proxy(out, sizes, strides, options);
+if (C10_UNLIKELY(maybe_proxy.has_value())) {
+    proxy_outputs_[output_idx] = std::move(maybe_proxy).value();
+}
+"""
+        if k is SchemaKind.functional:
+            return f"""{maybe_set_guard_line}
+outputs_[output_idx] = create_out(sizes, strides, options);"""
+        if k is SchemaKind.inplace:
+            return f"""{maybe_set_guard_line}
+const auto& out = outputs_[output_idx].get();
+check_inplace(out, sizes, options);
+{create_proxy}"""
+        if k is SchemaKind.out:
+            return f"""{maybe_set_guard_line}
+const auto& out = outputs_[output_idx].get();
+resize_out(out, sizes, strides, options);
+{create_proxy}"""
+        raise AssertionError(f"{k} structured operators are currently not supported")
+
+    def gen_class_with_privateuse1_guard(self, f, k, *, class_name, parent_class, generate_super):
+        result = _ORIGINAL_GEN_CLASS(
+            self,
+            f,
+            k,
+            class_name=class_name,
+            parent_class=parent_class,
+            generate_super=generate_super,
+        )
+        if self.backend_index.dispatch_key is DispatchKey.PrivateUse1 and "OptionalDeviceGuard guard_" not in result:
+            result = result.replace("\n};", "\n    c10::OptionalDeviceGuard guard_;\n};")
+        return result
+
+    register_dispatch_key.gen_empty_impl_names = gen_empty_impl_names_with_privateuse1
+    register_dispatch_key.StructuredRegisterDispatchKey.gen_class_set_output_body = gen_class_set_output_body_with_privateuse1
+    register_dispatch_key.StructuredRegisterDispatchKey.gen_class = gen_class_with_privateuse1_guard
     # generate default arguments
     JIT_TO_CPP_DEFAULT["contiguous_format"] = "c10::MemoryFormat::Contiguous"
     add_header_to_template_file()
