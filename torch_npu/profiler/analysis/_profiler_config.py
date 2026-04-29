@@ -18,6 +18,8 @@ from .prof_bean._nic_bean import NicBean
 from .prof_bean._roce_bean import RoCEBean
 from .prof_bean._pcie_bean import PcieBean
 from .prof_bean._hccs_bean import HccsBean
+from .prof_bean._task_time_bean import TaskTimeBean
+from .prof_bean._soc_pmu_bean import SocPmuBean
 
 __all__ = []
 
@@ -26,14 +28,17 @@ __all__ = []
 class ProfilerConfig:
     LEVEL_PARSER_CONFIG = {
         Constant.LEVEL_NONE: [],
-        Constant.LEVEL0: [(CANNDataEnum.NPU_MODULE_MEM, NpuModuleMemoryBean)],
+        Constant.LEVEL0: [(CANNDataEnum.NPU_MODULE_MEM, NpuModuleMemoryBean),
+                          (CANNDataEnum.TASK_TIME, TaskTimeBean)],
         Constant.LEVEL1: [(CANNDataEnum.OP_STATISTIC, OpStatisticBean),
                           (CANNDataEnum.API_STATISTIC, ApiStatisticBean),
-                          (CANNDataEnum.NPU_MODULE_MEM, NpuModuleMemoryBean)],
+                          (CANNDataEnum.NPU_MODULE_MEM, NpuModuleMemoryBean),
+                          (CANNDataEnum.TASK_TIME, TaskTimeBean)],
         Constant.LEVEL2: [(CANNDataEnum.AI_CPU, AiCpuBean), 
                           (CANNDataEnum.OP_STATISTIC, OpStatisticBean),
                           (CANNDataEnum.API_STATISTIC, ApiStatisticBean),
-                          (CANNDataEnum.NPU_MODULE_MEM, NpuModuleMemoryBean)]
+                          (CANNDataEnum.NPU_MODULE_MEM, NpuModuleMemoryBean),
+                          (CANNDataEnum.TASK_TIME, TaskTimeBean)]
     }
     LEVEL_TRACE_PRUNE_CONFIG = {
         Constant.LEVEL_NONE: [],
@@ -216,8 +221,8 @@ class ProfilerConfig:
         return self._profiler_level
 
     def _get_l2_cache_bean(self):
-        return [(CANNDataEnum.L2_CACHE, L2CacheBean)] if self._l2_cache else []
-    
+        return [(CANNDataEnum.L2_CACHE, L2CacheBean), (CANNDataEnum.SOC_PMU, SocPmuBean)] if self._l2_cache else []
+
     def _get_sys_io_bean(self):
         return [(CANNDataEnum.NIC, NicBean), (CANNDataEnum.ROCE, RoCEBean)] if self._sys_io else []
 
