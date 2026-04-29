@@ -37,6 +37,8 @@ class CANNDataEnum(Enum):
     ROCE = 16
     PCIE = 17
     HCCS = 18
+    TASK_TIME = 19
+    SOC_PMU = 20
 
 
 class CANNFileParser:
@@ -68,10 +70,12 @@ class CANNFileParser:
         CANNDataEnum.NPU_MODULE_MEM: [r"^npu_module_mem_\d{1,20}.*\.csv", r"^npu_module_mem_slice_\d{1,20}.*\.csv"],
         CANNDataEnum.REPORT_DB: [r"^msprof_\d{1,20}\.db"],
         CANNDataEnum.ANALYSIS_DB: [r"communication_analyzer\.db"],
-        CANNDataEnum.NIC: [r"^nic_\d{1,20}.*\.csv"],
-        CANNDataEnum.ROCE: [r"^roce_\d{1,20}.*\.csv"],
-        CANNDataEnum.PCIE: [r"^pcie_\d{1,20}.*\.csv"],
-        CANNDataEnum.HCCS: [r"^hccs_\d{1,20}.*\.csv"]
+        CANNDataEnum.NIC: [r"^nic_\d{1,20}.*\.csv", r"^nic_slice_\d{1,20}.*\.csv"],
+        CANNDataEnum.ROCE: [r"^roce_\d{1,20}.*\.csv", r"^roce_slice_\d{1,20}.*\.csv"],
+        CANNDataEnum.PCIE: [r"^pcie_\d{1,20}.*\.csv", r"^pcie_slice_\d{1,20}.*\.csv"],
+        CANNDataEnum.HCCS: [r"^hccs_\d{1,20}.*\.csv", r"^hccs_slice_\d{1,20}.*\.csv"],
+        CANNDataEnum.TASK_TIME: [r"^task_time_\d{1,20}.*\.csv", r"^task_time_slice.*\.csv"],
+        CANNDataEnum.SOC_PMU: [r"^soc_pmu_\d{1,20}.*\.csv", r"^soc_pmu_slice_\d{1,20}.*\.csv"]
     }
 
     def __init__(self, profiler_path: str):
