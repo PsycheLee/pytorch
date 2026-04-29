@@ -23,7 +23,7 @@ import torch_npu.testing
 from torch.testing._internal.common_device_type import (
     dtypes,
     instantiate_device_type_tests,
-    onlyCUDA,
+    onlyPRIVATEUSE1,
     tol as xtol,
     toleranceOverride,
 )
@@ -36,7 +36,6 @@ from torch.testing._internal.common_utils import (
     run_tests,
     skipIfRocm,
     skipIfRocmVersionLessThan,
-    TEST_CUDA,
     TEST_WITH_ROCM,
     TestCase,
 )
@@ -47,8 +46,6 @@ SM90OrLater = True
 PLATFORM_SUPPORTS_FP8 =True
 PLATFORM_SUPPORTS_MX_GEMM = True
 _IS_SM8X = False
-# if TEST_CUDA:
-#     _IS_SM8X = torch.cuda.get_device_capability(0)[0] == 8
 
 # Protects against includes accidentally setting the default dtype
 assert torch.get_default_dtype() is torch.float32
@@ -112,10 +109,10 @@ class TestMatmulCuda(TestCase):
             m_2 = m_2.to(dtype=dtype)
             res_cpu = res_cpu.to(dtype=dtype)
         # Move arg tensors to CUDA
-        m_beta = m_beta.to("cuda")
-        m_input = m_input.to("cuda")
-        m_1 = m_1.to("cuda")
-        m_2 = m_2.to("cuda")
+        m_beta = m_beta.to("npu")
+        m_input = m_input.to("npu")
+        m_1 = m_1.to("npu")
+        m_2 = m_2.to("npu")
         # Get CUDA result
         res_cuda = torch.addmm(m_input, m_1, m_2, beta=m_beta.item())
         # Move to CPU for comparison
@@ -126,7 +123,7 @@ class TestMatmulCuda(TestCase):
         torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = orig_fp16
         torch.backends.cuda.matmul.allow_fp16_accumulation = orig_fp16_accumulate
 
-    @onlyCUDA
+    @onlyPRIVATEUSE1
     @skipIfRocmVersionLessThan((5, 2))
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=1e-1, rtol=1e-1),
@@ -137,7 +134,7 @@ class TestMatmulCuda(TestCase):
     def test_cublas_addmm(self, size: int, dtype: torch.dtype):
         self.cublas_addmm(size, dtype, False)
 
-    @onlyCUDA
+    @onlyPRIVATEUSE1
     @skipIfRocmVersionLessThan((5, 2))
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=7e-1, rtol=2e-1),
@@ -147,7 +144,7 @@ class TestMatmulCuda(TestCase):
     def test_cublas_addmm_reduced_precision(self, size: int, dtype: torch.dtype):
         self.cublas_addmm(size, dtype, True)
 
-    @onlyCUDA
+    @onlyPRIVATEUSE1
     @skipIfRocmVersionLessThan((5, 2))
     # imported 'tol' as 'xtol' to avoid aliasing in code above
     @toleranceOverride({torch.float16: xtol(atol=7e-1, rtol=2e-1),
@@ -157,31 +154,31 @@ class TestMatmulCuda(TestCase):
     def test_cublas_addmm_reduced_precision_fp16_accumulate(self, size: int, dtype: torch.dtype):
         self.cublas_addmm(size, dtype, False, True)
 
-    @onlyCUDA
+    @onlyPRIVATEUSE1
     @skipIfRocm
     def test_cublas_and_lt_reduced_precision_fp16_accumulate(self):
         orig_fp16_accumulate = torch.backends.cuda.matmul.allow_fp16_accumulation
         torch.backends.cuda.matmul.allow_fp16_accumulation = True
-        x = torch.rand(32, 512, 512, device='cuda', dtype=torch.half)
-        w = torch.rand(512, 512, device='cuda', dtype=torch.half)
-        b = torch.rand(512, device='cuda', dtype=torch.half)
+        x = torch.rand(32, 512, 512, device='npu', dtype=torch.half)
+        w = torch.rand(512, 512, device='npu', dtype=torch.half)
+        b = torch.rand(512, device='npu', dtype=torch.half)
         out = torch.nn.functional.linear(x, w, b)
         out_cpu = torch.nn.functional.linear(x.cpu(), w.cpu(), b.cpu())
         self.assertEqual(out, out_cpu, atol=5e-3, rtol=8e-3)
 
-        a = torch.rand(16, 128, 128, device='cuda', dtype=torch.half)
-        b = torch.rand(16, 128, 128, device='cuda', dtype=torch.half)
-        c = torch.rand(16, 128, 128, device='cuda', dtype=torch.half)
+        a = torch.rand(16, 128, 128, device='npu', dtype=torch.half)
+        b = torch.rand(16, 128, 128, device='npu', dtype=torch.half)
+        c = torch.rand(16, 128, 128, device='npu', dtype=torch.half)
         out = torch.baddbmm(a, b, c)
         out_cpu = torch.baddbmm(a.cpu(), b.cpu(), c.cpu())
         self.assertEqual(out, out_cpu, atol=1e-3, rtol=5e-3)
         torch.backends.cuda.matmul.allow_fp16_accumulation = orig_fp16_accumulate
 
-    @onlyCUDA
+    @onlyPRIVATEUSE1
     @toleranceOverride({torch.float16: xtol(atol=1e-3, rtol=2e-3)})
     @dtypes(torch.float16)
     def test_cublas_addmm_alignment(self, dtype):
-        device = 'cuda'
+        device = 'npu'
         # perturb X, A, or B alignment
         for idx in range(0, 3):
             for offset in range(1, 3):
@@ -197,7 +194,7 @@ class TestMatmulCuda(TestCase):
                 out = torch.nn.functional.linear(X, A, B)
                 self.assertEqual(out, torch.matmul(X, A.transpose(1, 0)) + B)
 
-    @onlyCUDA
+    @onlyPRIVATEUSE1
     @unittest.skipIf(IS_JETSON, "Too large for Jetson")
     @toleranceOverride({torch.float32: xtol(atol=1e-5, rtol=1.1e-5)})
     @dtypes(*([torch.float32, torch.float16] +
@@ -448,7 +445,7 @@ def data_to_mx_scale(x, block_size):
 class TestFP8MatmulCuda(TestCase):
 
     @unittest.skipIf(not PLATFORM_SUPPORTS_FP8, f8_msg)
-    def _test_tautological_mm(self, device: str = "cuda",
+    def _test_tautological_mm(self, device: str = "npu",
                               x_dtype: torch.dtype = e4m3_type,
                               y_dtype: torch.dtype = e4m3_type,
                               out_dtype: Optional[torch.dtype] = None,
@@ -505,8 +502,8 @@ class TestFP8MatmulCuda(TestCase):
         output_dtype = base_dtype
         compare_type = torch.float32
 
-        x = torch.randn(16, 16, device="cuda", dtype=base_dtype)
-        y = torch.randn(32, 16, device="cuda", dtype=base_dtype).t()
+        x = torch.randn(16, 16, device="npu", dtype=base_dtype)
+        y = torch.randn(32, 16, device="npu", dtype=base_dtype).t()
 
         x_scale = tensor_to_scale(x, input_dtype).float()
         y_scale = tensor_to_scale(y, input_dtype).float()
@@ -554,8 +551,8 @@ class TestFP8MatmulCuda(TestCase):
         output_dtype = base_dtype
         compare_type = torch.float32
 
-        x = torch.empty_strided((16, 16), (16, 1), device="cuda", dtype=base_dtype)
-        y = torch.empty_strided((16, 32), (1, 64), device="cuda", dtype=base_dtype)
+        x = torch.empty_strided((16, 16), (16, 1), device="npu", dtype=base_dtype)
+        y = torch.empty_strided((16, 32), (1, 64), device="npu", dtype=base_dtype)
 
         x.normal_()
         y.normal_()
@@ -726,8 +723,8 @@ class TestFP8MatmulCuda(TestCase):
             torch._scaled_mm(
                 x_fp8,
                 y_fp8,
-                scale_a=torch.ones((1, 1), device="cuda"),
-                scale_b=torch.ones((1, 2), device="cuda"),
+                scale_a=torch.ones((1, 1), device="npu"),
+                scale_b=torch.ones((1, 2), device="npu"),
                 out_dtype=torch.bfloat16,
             )
 
@@ -741,8 +738,8 @@ class TestFP8MatmulCuda(TestCase):
             torch._scaled_mm(
                 x_fp8,
                 y_fp8,
-                scale_a=torch.ones((M, 1), device="cuda"),
-                scale_b=torch.ones((1, N + 1), device="cuda"),
+                scale_a=torch.ones((M, 1), device="npu"),
+                scale_b=torch.ones((1, N + 1), device="npu"),
                 out_dtype=torch.bfloat16,
             )
         with self.assertRaisesRegex(
@@ -752,8 +749,8 @@ class TestFP8MatmulCuda(TestCase):
             torch._scaled_mm(
                 x_fp8,
                 y_fp8,
-                scale_a=torch.ones((M), device="cuda"),
-                scale_b=torch.ones((N, N), device="cuda"),
+                scale_a=torch.ones((M), device="npu"),
+                scale_b=torch.ones((N, N), device="npu"),
                 out_dtype=torch.bfloat16,
             )
 
@@ -766,8 +763,8 @@ class TestFP8MatmulCuda(TestCase):
             torch._scaled_mm(
                 x_fp8,
                 y_fp8,
-                scale_a=torch.ones((M, 1), device="cuda"),
-                scale_b=torch.ones((1, N * 2), device="cuda")[:, ::2],
+                scale_a=torch.ones((M, 1), device="npu"),
+                scale_b=torch.ones((1, N * 2), device="npu")[:, ::2],
                 out_dtype=torch.bfloat16,
             )
 
@@ -779,8 +776,8 @@ class TestFP8MatmulCuda(TestCase):
             torch._scaled_mm(
                 x_fp8,
                 y_fp8.to(e5m2_type),
-                scale_a=torch.ones((M, 1), device="cuda"),
-                scale_b=torch.ones((1, N), device="cuda"),
+                scale_a=torch.ones((M, 1), device="npu"),
+                scale_b=torch.ones((1, N), device="npu"),
                 out_dtype=torch.bfloat16,
             )
 
@@ -792,8 +789,8 @@ class TestFP8MatmulCuda(TestCase):
         input_dtype = e4m3_type
         output_dtype = base_dtype
 
-        x = torch.randn(16, 16, device="cuda", dtype=base_dtype)
-        y = torch.randn(32, 16, device="cuda", dtype=base_dtype).t()
+        x = torch.randn(16, 16, device="npu", dtype=base_dtype)
+        y = torch.randn(32, 16, device="npu", dtype=base_dtype).t()
 
         x_scales = tensor_to_scale(x, input_dtype, dim=1).float()
         y_scales = tensor_to_scale(y, input_dtype, dim=0).float()
@@ -822,7 +819,7 @@ class TestFP8MatmulCuda(TestCase):
     @parametrize("which_dim_zero", [0, 1, 2])
     @parametrize("use_torch_compile", [False, True])
     def test_zero_dim_tensorwise(self, which_dim_zero, use_torch_compile) -> None:
-        device = "cuda"
+        device = "npu"
         x_dtype, y_dtype = torch.float8_e4m3fn, torch.float8_e4m3fn
         out_dtype = torch.bfloat16
         M, K, N = 32, 32, 32
@@ -852,8 +849,8 @@ class TestFP8MatmulCuda(TestCase):
     def test_honor_sm_carveout(self) -> None:
         torch.manual_seed(42)
 
-        x = torch.randn(8192, 2048, device="cuda", dtype=torch.float32)
-        y = torch.randn(8192, 2048, device="cuda", dtype=torch.float32).t()
+        x = torch.randn(8192, 2048, device="npu", dtype=torch.float32)
+        y = torch.randn(8192, 2048, device="npu", dtype=torch.float32).t()
         x_scales = tensor_to_scale(x, e4m3_type, dim=1).reciprocal()
         y_scales = tensor_to_scale(y, e4m3_type, dim=0).reciprocal()
         x_fp8 = to_fp8_saturated(x / x_scales, e4m3_type)
@@ -923,7 +920,7 @@ class TestFP8MatmulCuda(TestCase):
     def test_blockwise_mxfp8_numerics(self, test_case_name, fast_accum, mkn) -> None:
         # inspiration: https://github.com/pytorch/ao/pull/1625
 
-        device = "cuda"
+        device = "npu"
         M, K, N = mkn
         BLOCK_SIZE = 32
         require_exact_match = True
@@ -1175,7 +1172,7 @@ class TestFP8MatmulCuda(TestCase):
     @parametrize("fast_accum", [False, True])
     @parametrize("strided", [False, True])
     def test_grouped_gemm_2d_2d(self, fast_accum, strided):
-        device = "cuda"
+        device = "npu"
         m, n, k, n_groups = 16, 16, 16, 4  # all sizes have to be divisible by 16
         a = torch.randn(m, k * n_groups + k * int(strided), device=device).to(torch.float8_e4m3fn)[:, :k * n_groups]
         b = torch.randn(n, k * n_groups + k * int(strided), device=device).to(torch.float8_e4m3fn)[:, :k * n_groups]
@@ -1201,16 +1198,16 @@ class TestFP8MatmulCuda(TestCase):
     @parametrize("fast_accum", [False, True])
     @parametrize("strided", [False, True])
     def test_grouped_gemm_2d_3d(self, fast_accum, strided):
-        device = "cuda"
+        device = "npu"
         s_int = int(strided)
         m, n, k, n_groups = 16, 32, 16, 4
         a = torch.randn(m * n_groups, k * (1 + s_int), device=device).to(torch.float8_e4m3fn)[:, :k]
         b = torch.randn(n_groups * (1 + s_int), n, k * (1 + s_int), device=device).to(torch.float8_e4m3fn)[::(1 + s_int), :, :k]
         self.assertTrue(a.is_contiguous() is not strided)
         self.assertTrue(b.is_contiguous() is not strided)
-        offs = torch.arange(m, n_groups * m + 1, m, device="cuda", dtype=torch.int32)
-        scale_a = torch.arange(n_groups * m, device="cuda", dtype=torch.float32)
-        scale_b = torch.ones(n_groups * n, device="cuda", dtype=torch.float32).view(n_groups, n)
+        offs = torch.arange(m, n_groups * m + 1, m, device="npu", dtype=torch.int32)
+        scale_a = torch.arange(n_groups * m, device="npu", dtype=torch.float32)
+        scale_b = torch.ones(n_groups * n, device="npu", dtype=torch.float32).view(n_groups, n)
 
         out = torch._scaled_grouped_mm(a, b.transpose(-2, -1), scale_a, scale_b, offs=offs,
                                        out_dtype=torch.bfloat16, use_fast_accum=fast_accum)
@@ -1231,15 +1228,15 @@ class TestFP8MatmulCuda(TestCase):
     @parametrize("fast_accum", [False, True])
     @parametrize("strided", [False, True])
     def test_grouped_gemm_3d_3d(self, fast_accum, strided):
-        device = "cuda"
+        device = "npu"
         s_int = int(strided)
         m, n, k, n_groups = 16, 32, 16, 4
         a = torch.randn(n_groups * (1 + s_int), m, k * (1 + s_int), device=device).to(torch.float8_e4m3fn)[::(1 + s_int), :, :k]
         b = torch.randn(n_groups * (1 + s_int), n, k * (1 + s_int), device=device).to(torch.float8_e4m3fn)[::(1 + s_int), :, :k]
         self.assertTrue(a.is_contiguous() is not strided)
         self.assertTrue(b.is_contiguous() is not strided)
-        scale_a = torch.ones(n_groups * m, device="cuda", dtype=torch.float32).view(n_groups, m)
-        scale_b = torch.ones(n_groups * n, device="cuda", dtype=torch.float32).view(n_groups, n)
+        scale_a = torch.ones(n_groups * m, device="npu", dtype=torch.float32).view(n_groups, m)
+        scale_b = torch.ones(n_groups * n, device="npu", dtype=torch.float32).view(n_groups, n)
 
         out = torch._scaled_grouped_mm(a, b.transpose(-2, -1), scale_a, scale_b,
                                        out_dtype=torch.bfloat16, use_fast_accum=fast_accum)
@@ -1252,16 +1249,16 @@ class TestFP8MatmulCuda(TestCase):
     @parametrize("fast_accum", [False, True])
     @parametrize("strided", [False, True])
     def test_grouped_gemm_3d_2d(self, fast_accum, strided):
-        device = "cuda"
+        device = "npu"
         s_int = int(strided)
         m, n, k, n_groups = 16, 32, 16, 4
         a = torch.randn(n_groups * (1 + s_int), m, k * (1 + s_int), device=device).to(torch.float8_e4m3fn)[::(1 + s_int), :, :k]
         b = torch.randn(n * n_groups, k * (1 + s_int), device=device).to(torch.float8_e4m3fn)[:, :k]
         self.assertTrue(a.is_contiguous() is not strided)
         self.assertTrue(b.is_contiguous() is not strided)
-        scale_a = torch.arange(n_groups * m, device="cuda", dtype=torch.float32).view(n_groups, m)
-        scale_b = torch.arange(n_groups * n, device="cuda", dtype=torch.float32)
-        offs = torch.arange(n, n_groups * n + 1, n, device="cuda", dtype=torch.int32)
+        scale_a = torch.arange(n_groups * m, device="npu", dtype=torch.float32).view(n_groups, m)
+        scale_b = torch.arange(n_groups * n, device="npu", dtype=torch.float32)
+        offs = torch.arange(n, n_groups * n + 1, n, device="npu", dtype=torch.int32)
 
         out = torch._scaled_grouped_mm(a, b.transpose(-2, -1), scale_a, scale_b, offs=offs,
                                        out_dtype=torch.bfloat16, use_fast_accum=fast_accum)
@@ -1281,7 +1278,7 @@ class TestFP8MatmulCuda(TestCase):
 @unittest.skipIf(not _IS_SM8X, "mixed dtypes linear only supported on SM 8.x")
 class TestMixedDtypesLinearCuda(TestCase):
     @dtypes(torch.float16, torch.bfloat16)
-    def test_mixed_dtypes_linear(self, dtype: torch.dtype, device: str = "cuda"):
+    def test_mixed_dtypes_linear(self, dtype: torch.dtype, device: str = "npu"):
 
         def run_test(
             batch_shape,
