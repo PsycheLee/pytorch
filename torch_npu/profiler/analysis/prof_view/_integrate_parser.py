@@ -21,7 +21,9 @@ class IntegrateParser(BaseParser):
         CANNDataEnum.L2_CACHE: "l2_cache.csv",
         CANNDataEnum.API_STATISTIC: "api_statistic.csv",
         CANNDataEnum.OP_STATISTIC: "op_statistic.csv",
-        CANNDataEnum.NPU_MODULE_MEM: "npu_module_mem.csv"
+        CANNDataEnum.NPU_MODULE_MEM: "npu_module_mem.csv",
+        CANNDataEnum.TASK_TIME: "task_time.csv",
+        CANNDataEnum.SOC_PMU: "soc_pmu.csv"
     }
 
     def __init__(self, name: str, param_dict: dict):
