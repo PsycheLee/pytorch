@@ -359,9 +359,9 @@ ThreadCoreMap getCpuAffinityMap(c10::DeviceIndex device_id, const std::vector<Co
     }
     for (auto thread_type : threadTypeList) {
         if (thread_type != ThreadType::OTHER_THREAD) {
-            auto it_core = cores.start();
-            threadCoreMap[thread_type] = CoreIdList{*it_core};
-            cores.erase(it_core);
+            CoreId first_core = *cores.begin();
+            threadCoreMap[thread_type].insert(first_core);
+            cores.erase(first_core);
         } else {
             threadCoreMap[ThreadType::OTHER_THREAD] = cores;
         }
