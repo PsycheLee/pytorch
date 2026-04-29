@@ -144,6 +144,7 @@ __all__ = [
 
 from typing import Tuple, Union, List, cast, Optional
 from multiprocessing.util import register_after_fork as _register_after_fork
+import collections
 import traceback
 import threading
 import os
@@ -155,7 +156,7 @@ from torch_npu.utils import _should_print_warning
 
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error, prof_error
-from .utils import (obfuscation_initialize, obfuscation_calculate, obfuscation_finalize, 
+from .utils import (obfuscation_initialize, obfuscation_calculate, obfuscation_finalize,
                     synchronize, set_device, current_device, _get_device_index,
                     device, device_of, StreamContext, stream, set_stream, current_stream, default_stream, set_sync_debug_mode,
                     get_sync_debug_mode, init_dump, current_blas_handle, is_bf16_supported,
@@ -192,7 +193,7 @@ from ._npugraph_handlers import (
 
 # init profiler
 if not torch_npu._C._profiler_init():
-    raise RuntimeError("proflier initialization failed" + prof_error(ErrCode.UNAVAIL))
+    raise RuntimeError("profiler initialization failed" + prof_error(ErrCode.UNAVAIL))
 
 config = npu_config._npuConfig()
 
@@ -474,9 +475,9 @@ def can_device_access_peer(device_id, peer_device_id):
     device_id = _get_device_index(device_id, optional=True)
     peer_device_id = _get_device_index(peer_device_id, optional=True)
     if device_id < 0 or device_id >= device_count():
-        raise AssertionError("Invalid devide id" + pta_error(ErrCode.VALUE))
+        raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
     if peer_device_id < 0 or peer_device_id >= device_count():
-        raise AssertionError("Invalid peer devide id" + pta_error(ErrCode.VALUE))
+        raise AssertionError("Invalid peer device id" + pta_error(ErrCode.VALUE))
     return torch_npu._C._npu_canDeviceAccessPeer(device_id, peer_device_id)
 
 
@@ -513,7 +514,7 @@ _cached_device_capability_env = None
 def get_device_capability(device=None):
     r"""Query the minor and major data of device.
 
-    This function can be configured via the TORCH_NPU_DEVICE_CAPABILITY environment variable. 
+    This function can be configured via the TORCH_NPU_DEVICE_CAPABILITY environment variable.
     The format should be "major.minor", e.g., "9.0" or "8.0".
 
     .. note::
@@ -523,7 +524,7 @@ def get_device_capability(device=None):
         device (torch.device or int, optional): The device parameter has no practical meaning.
 
     Returns:
-        tuple(int, int): the device capability of the device. Returns the tuple(major, minor) configured via 
+        tuple(int, int): the device capability of the device. Returns the tuple(major, minor) configured via
         TORCH_NPU_DEVICE_CAPABILITY, or None if TORCH_NPU_DEVICE_CAPABILITY not configured.
 
     Example:
@@ -622,7 +623,7 @@ def _get_deterministic_level():
         torch_npu.npu.set_deterministic_level(level)
         return level
     if level >= 1 and not torch.are_deterministic_algorithms_enabled():
-        level = 0     
+        level = 0
         torch_npu.npu.set_deterministic_level(level)
         return level
     return level
@@ -647,6 +648,48 @@ class _NPUBase:
             return super().type(*args, **kwargs)
 
     __new__ = _lazy_new
+
+
+def _npu_legacy_storage_new(cls, *args, wrap_storage=None, dtype=None, device=None, _internal=False):
+    if not _internal:
+        _warn_typed_storage_removal()
+
+    arg_error_msg = (
+        f"{cls}.__new__ received an invalid combination "
+        f"of arguments. Expected one of:\n"
+        " * no arguments\n"
+        " * (int size)\n"
+        " * (Sequence data)\n"
+        " * (*, UntypedStorage wrap_storage)"
+    )
+
+    if device is not None:
+        raise RuntimeError(arg_error_msg + "\nKeyword argument 'device' cannot be specified")
+    if dtype is not None:
+        raise RuntimeError(arg_error_msg + "\nKeyword argument 'dtype' cannot be specified")
+
+    if wrap_storage is None:
+        if len(args) > 1:
+            raise RuntimeError(arg_error_msg + "\nToo many positional arguments")
+        if len(args) == 1 and not isinstance(args[0], int) and not isinstance(args[0], collections.abc.Sequence):
+            raise TypeError(arg_error_msg + f"\nArgument type not recognized: {type(args[0])}")
+        if len(args) == 0 or (len(args) == 1 and args[0] == 0):
+            return torch.empty(0, dtype=cls._dtype, device="npu")._typed_storage()
+        return torch.TypedStorage(*args, dtype=cls._dtype, device="npu", _internal=True)
+
+    if len(args) != 0:
+        raise RuntimeError(
+            arg_error_msg + "\nNo positional arguments should be given when using 'wrap_storage'"
+        )
+    if not isinstance(wrap_storage, torch.UntypedStorage):
+        raise TypeError(
+            arg_error_msg + f"\nArgument 'wrap_storage' must be UntypedStorage, but got {type(wrap_storage)}"
+        )
+    if wrap_storage.device.type != "npu":
+        raise RuntimeError(
+            arg_error_msg + f"\nDevice of 'wrap_storage' must be npu, but got {wrap_storage.device.type}"
+        )
+    return torch.TypedStorage(wrap_storage=wrap_storage, dtype=cls._dtype, _internal=True)
 
 
 class _NPULegacyStorage(_LegacyStorage):
@@ -786,6 +829,10 @@ class BFloat16Storage(_NPULegacyStorage):
 
 del _LegacyStorage
 del _NPULegacyStorage
+
+for _npu_storage_class in [DoubleStorage, FloatStorage, LongStorage, IntStorage, ShortStorage,
+                           CharStorage, ByteStorage, HalfStorage, BoolStorage, BFloat16Storage]:
+    _npu_storage_class.__new__ = staticmethod(_npu_legacy_storage_new)
 
 torch._storage_classes.add(DoubleStorage)
 torch._storage_classes.add(FloatStorage)
