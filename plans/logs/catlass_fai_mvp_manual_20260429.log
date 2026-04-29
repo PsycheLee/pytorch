@@ -1,0 +1,28 @@
+/home/whzhang/pytorch-flexatten/build/packages/torch_npu/dynamo/__init__.py:141: UserWarning: Register eager implementation for the 'npu' backend of dynamo, as torch_npu was not compiled with torchair.
+  warnings.warn(
+[W429 15:59:30.305117570 ArgSortKernelNpuOpApi.cpp:41] Warning: Warning: kernel [ArgSort] can not support dtype int32 or int64 on AiCore, Now this kernel is running on AiCpu.If you are more concerned about high-performance execution,please cast dtype to float32. (function operator())
+2026-04-29 15:59:31,700 - WARNING - [0] low_dims is null, set(), set()
+2026-04-29 15:59:31,703 - WARNING - [0] low_dims is null, set(), set()
+2026-04-29 15:59:31,706 - WARNING - [0] low_dims is null, set(), set()
+2026-04-29 15:59:31,709 - WARNING - [0] low_dims is null, set(), set()
+2026-04-29 15:59:31,716 - WARNING - [0] low_dims is null, set(), set()
+/home/whzhang/pytorch-flexatten/build/packages/torch_npu/dynamo/__init__.py:141: UserWarning: Register eager implementation for the 'npu' backend of dynamo, as torch_npu was not compiled with torchair.
+  warnings.warn(
+/home/whzhang/pytorch-flexatten/build/packages/torch_npu/dynamo/__init__.py:141: UserWarning: Register eager implementation for the 'npu' backend of dynamo, as torch_npu was not compiled with torchair.
+  warnings.warn(
+/home/whzhang/pytorch-flexatten/build/packages/torch_npu/dynamo/__init__.py:141: UserWarning: Register eager implementation for the 'npu' backend of dynamo, as torch_npu was not compiled with torchair.
+  warnings.warn(
+/home/whzhang/pytorch-flexatten/build/packages/torch_npu/dynamo/__init__.py:141: UserWarning: Register eager implementation for the 'npu' backend of dynamo, as torch_npu was not compiled with torchair.
+  warnings.warn(
+/home/whzhang/pytorch-flexatten/build/packages/torch_npu/dynamo/__init__.py:141: UserWarning: Register eager implementation for the 'npu' backend of dynamo, as torch_npu was not compiled with torchair.
+  warnings.warn(
+W0429 16:00:10.000000 67478 torch/_inductor/debug.py:454] [0/0] model__1_inference_3 debug trace: /tmp/torch_compile_debug/run_2026_04_29_15_59_31_359378-pid_67478/torchinductor/model__1_inference_3.0
+out shape: (1, 8, 128, 128) stride: (131072, 16384, 128, 1)
+max_abs_diff: 0.000244140625
+CATLASS FAI MVP smoke test passed
+Exception ignored in: <function DLLWrapper.__del__ at 0xfffdf4acafc0>
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.11/dist-packages/torch/_inductor/codecache.py", line 3025, in __del__
+  File "/usr/local/lib/python3.11/dist-packages/torch/_inductor/codecache.py", line 2967, in close
+  File "/usr/local/lib/python3.11/dist-packages/torch/_inductor/codecache.py", line 2973, in _dlclose
+TypeError: 'NoneType' object is not callable

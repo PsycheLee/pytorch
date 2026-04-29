@@ -96,3 +96,34 @@ max_abs_diff: 0.000244140625
 CATLASS FAI MVP smoke test passed
 [INFO] CATLASS FAI MVP smoke test finished. Log saved to /tmp/flexatten_catlass_results/catlass_fai_mvp_oneclick_verify_20260429.log
 ```
+
+## 7. catlass-flexatten 修改确认
+
+本次 FlexAttention 接入 CATLASS FAI MVP 的代码修改只发生在 `pytorch-flexatten` 仓库。`catlass-flexatten` 仓库没有源码修改，实测时只作为外部 CATLASS 源码目录被 `TORCHINDUCTOR_NPU_CATLASS_DIR=/home/whzhang/catlass-flexatten` 引用。
+
+确认命令：
+
+```bash
+git -c safe.directory=/home/whzhang/catlass-flexatten \
+  -C /home/whzhang/catlass-flexatten status --short
+```
+
+确认结果：输出为空，表示工作区干净。
+
+当前 `catlass-flexatten` 状态：
+
+```text
+branch: feat/flexatten-mvp
+HEAD: 1c8e0b6 Document FlexAttention FAI MVP integration
+```
+
+因此本次方案不需要改 CATLASS kernel 本体：MVP 通过 `pytorch-flexatten` 的 Inductor/CATLASS template 生成 wrapper，直接 include 并调用 `catlass-flexatten/examples/23_flash_attention_infer/fai_kernel.cpp` 和 `fai_tiling.cpp`。后续如果要支持 causal mask、GQA/MQA、多 batch、paged KV 或减少 layout pack 开销，优先仍建议在 `pytorch-flexatten` 的 lowering/template 层扩展；只有当 FAI kernel 本身缺少必要 ABI 或 stride/layout 能力时，再修改 `catlass-flexatten`。
+
+## 8. 已提交完整日志文件
+
+本次把完整运行日志作为文件提交到 `pytorch-flexatten/plans/logs/`：
+
+| 日志 | 说明 |
+| --- | --- |
+| `plans/logs/catlass_fai_mvp_manual_20260429.log` | 手动运行 `run_catlass_fai_mvp.py` 的完整 stdout/stderr |
+| `plans/logs/catlass_fai_mvp_oneclick_verify_20260429.log` | 一键脚本验证运行的完整 stdout/stderr |
