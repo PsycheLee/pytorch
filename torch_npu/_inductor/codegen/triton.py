@@ -2138,7 +2138,9 @@ class NPUIndexTritonKernel(TritonKernel):
                     self.body.writeline(f"for loop_{range_val.name} in range(loops_{range_val.name}):")
                     do_indent = True
                 loop_body(index, indexing_code, is_last_axis, do_indent)
+                self.body.splice(self.post_loop_combine)
                 self.body.splice(self.post_loop_store)
+                self.post_loop_combine.clear()
                 self.post_loop_store.clear()
 
             # tiling axis and but not last tiling
@@ -3232,7 +3234,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 {accumulator_index} = {where_cond(f'{accumulator_index}_next', accumulator_index)}
                 """
                 )
-                final_argreduce(self.post_loop_store, result_var, accumulator, accumulator_index)
+                final_argreduce(self.post_loop_combine, result_var, accumulator, accumulator_index)
             elif is_welford_reduction(reduction_type):
                 raise RuntimeError("assert False, welford_reduction and is not supported now..")
             else:
@@ -3245,11 +3247,11 @@ class NPUIndexTritonKernel(TritonKernel):
                 if src_dtype == torch.bool:
                     accumulator = f"{accumulator}.to(tl.int8)"
                     result_type = triton_compute_type(dtype)
-                    self.post_loop_store.writeline(
+                    self.post_loop_combine.writeline(
                         f"{result_var} = {final_reduction(accumulator)}.to({result_type})"
                     )
                 else:
-                    self.post_loop_store.writeline(
+                    self.post_loop_combine.writeline(
                         f"{result_var} = {final_reduction(accumulator)}"
                     )
 

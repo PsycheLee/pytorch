@@ -10,6 +10,7 @@ from torch._inductor.codegen.triton import TritonKernel
 from torch._inductor.codegen.triton_combo_kernel import ComboKernel
 from torch._inductor.codegen.triton_utils import signature_to_meta, config_of
 from torch._inductor.runtime.hints import DeviceProperties
+from torch._inductor.runtime.runtime_utils import next_power_of_2
 from torch._inductor.runtime.triton_heuristics import SequentialComboKernelGrid
 from torch._inductor.utils import IndentedBuffer, Placeholder
 from torch._inductor.virtualized import V
@@ -51,41 +52,11 @@ class NPUComboKernel(ComboKernel):
             self.dispatch_class = NPUComboKernel.SIMDDispatch
 
     def select_combo_heuristics(
-        self, heuristics_list: list[str], size_hints_list: list[list[int]]
-    ) -> tuple[str, list[int], TritonKernel]:
+        self, heuristics_list: list[str], size_hints_list: list[dict[str, int]]
+    ) -> tuple[str, dict[str, int], TritonKernel]:
         if not self.enable_autotune:
             return "foreach", size_hints_list[0], self.sub_kernels[0]
-        if "reduction" in heuristics_list:
-            i, _ = max(
-                enumerate(size_hints_list),
-                key=lambda x: x[1][0] if heuristics_list[x[0]] == "reduction" else 0,
-            )
-            return heuristics_list[i], size_hints_list[i], self.sub_kernels[i]
-        elif "pointwise" in heuristics_list:
-            i, _ = max(
-                enumerate(size_hints_list),
-                key=lambda x: x[1][0] if heuristics_list[x[0]] == "pointwise" else 0,
-            )
-            # modify size_hint to avoid oom check fail (may be a false alarm)
-            num_pointwise = len([e for e in heuristics_list if e == "pointwise"])
-            num_reduction = len([e for e in heuristics_list if e == "reduction"])
-            num_persistent_reduction = len(
-                [e for e in heuristics_list if e == "persistent_reduction"]
-            )
-            assert num_reduction == 0, (
-                "combining pointwise and reduction are not supported yet."
-            )
-            heuristics = (
-                "pointwise_with_reduction"
-                if num_persistent_reduction > 0
-                else "pointwise"
-            )
-            if len(heuristics_list) - num_pointwise >= 4:
-                size_hints = size_hints_list[i]
-                size_hints[0] = min(128, size_hints[0])
-            return heuristics, size_hints_list[i], self.sub_kernels[i]
-        else:
-            return heuristics_list[0], size_hints_list[0], self.sub_kernels[0]
+        return heuristics_list[0], size_hints_list[0], self.sub_kernels[0]
 
     def codegen_static_numels_sub_kernel(
         self, code: IndentedBuffer, sub_kernel: TritonKernel, num: int
@@ -98,6 +69,17 @@ class NPUComboKernel(ComboKernel):
             else:
                 assert f"{tree.name}_numel_{num}" in self.dynamic_shape_args
                 uniquify_block_sizes.append(f"{tree.prefix}numel")
+
+            if tree.is_no_loop_axis:
+                if isinstance(simplified_tree_numel, (sympy.Integer, int)):
+                    val = int(simplified_tree_numel)
+                else:
+                    continue
+                if sub_kernel.is_unified_simt_kernel():
+                    code.writeline(f"{tree.name.upper()}BLOCK_SUB: tl.constexpr = {next_power_of_2(val)}")
+                else:
+                    code.writeline(f"{tree.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
+
 
     def jit_line(
         self,

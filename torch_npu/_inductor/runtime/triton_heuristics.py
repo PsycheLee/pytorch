@@ -1583,7 +1583,7 @@ def foreach(size_hints, triton_meta, num_warps, filename=None, inductor_meta=Non
 
     return cached_autotune(
         size_hints,
-        config,
+        configs,
         triton_meta=triton_meta,
         inductor_meta=inductor_meta,
         heuristic_type=HeuristicType.TEMPLATE,
