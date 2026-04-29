@@ -1,20 +1,50 @@
 # FlexAttention CATLASS FAI MVP Tests
 
-`run_catlass_fai_mvp.py` is a smoke test for the source-level Inductor integration.
-It requires a built `torch_npu` package and a Python runtime that can import
-`torch`, `torch_npu`, and their normal dependencies.
+These scripts validate the source-level Inductor -> CATLASS FAI MVP.
 
-Example command inside the Docker container:
+## NPU Environment
+
+The expected container is `flexatten-910b:v1`. In the current shared server we
+use the running container `peaceful_lumiere` from that image.
+
+The test dependency `numpy` can be installed into a throwaway target directory:
+
+```bash
+python3.11 -m pip install --target /tmp/flexatten_pydeps numpy
+```
+
+This does not modify the host or the repository.
+
+## NPU Correctness + Performance
 
 ```bash
 source /home/miniconda3/Ascend/cann-8.5.0/set_env.sh
 cd /tmp
-PYTHONPATH=/home/whzhang/pytorch-flexatten/build/packages \
+PYTHONPATH=/tmp/flexatten_pydeps:/home/whzhang/pytorch-flexatten/build/packages \
 TORCHINDUCTOR_NPU_CATLASS_DIR=/home/whzhang/catlass-flexatten \
-python3.11 /home/whzhang/pytorch-flexatten/test_flex_atten_catlass/run_catlass_fai_mvp.py
+TORCHINDUCTOR_CACHE_DIR=/tmp/flexatten_inductor_cache \
+python3.11 /home/whzhang/pytorch-flexatten/test_flex_atten_catlass/run_npu_flexattention_catlass_suite.py --all
 ```
 
-The MVP only covers no-mask fp16 forward with logical shape `[1, H, 128, 128]`
-and token-major physical layout. Standard contiguous `[B, H, S, D]`, causal
-`BlockMask`, and non-identity `score_mod` should not be expected to take this
-path yet.
+Coverage:
+
+- CATLASS_FAI vs PyTorch SDPA, standard contiguous `[1, 8, 128, 128]`
+- CATLASS_FAI vs PyTorch SDPA, token-major physical layout
+- Triton FlexAttention vs PyTorch SDPA for the same shapes
+- guard test for unsupported `head_dim=64`
+- median/mean/min latency for eager SDPA, compiled Triton FlexAttention, and compiled CATLASS_FAI
+
+## Single Smoke Test
+
+`run_catlass_fai_mvp.py` is a shorter smoke test for the phase-0 acceptance shape.
+
+## GPU Reference
+
+On a CUDA machine:
+
+```bash
+python test_flex_atten_catlass/run_gpu_reference_suite.py --output gpu_reference_results.json
+```
+
+The GPU script compares SDPA and compiled FlexAttention for no-mask and causal
+cases, and includes a smoke test for `score_mod`.

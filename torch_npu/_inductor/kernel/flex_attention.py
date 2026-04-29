@@ -82,7 +82,12 @@ def _use_flex_decoding(query, kernel_options):
 
 
 def _validate_device(query, key, value):
-    return
+    if query.device.type not in ("cuda", "cpu", "npu"):
+        raise ValueError(
+            "FlexAttention is only supported on CUDA, CPU, or NPU devices. "
+            f"Found input tensors on {query.device.type} device."
+        )
+
 
 
 # Inner Triton functions shared by flex_attention & split-k decoding kernels.

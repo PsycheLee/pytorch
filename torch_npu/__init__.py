@@ -354,6 +354,24 @@ _inductor_register_device_op_overrides()
 # Support stream into Dynamo charts
 _patch_npu_trace_rules()
 
+
+def _apply_flex_attention_device_patch():
+    # PyTorch validates FlexAttention devices before Dynamo reaches NPU lowerings.
+    # Keep the upstream CUDA/CPU behavior and additionally allow NPU tensors.
+    from torch.nn.attention import flex_attention as torch_flex_attention
+
+    def _validate_flex_attention_device(query, key, value):
+        if query.device.type not in ("cuda", "cpu", "npu"):
+            raise ValueError(
+                "FlexAttention is only supported on CUDA, CPU, or NPU devices. "
+                f"Found input tensors on {query.device.type} device."
+            )
+
+    torch_flex_attention._validate_device = _validate_flex_attention_device
+
+
+_apply_flex_attention_device_patch()
+
 if _is_interactive_command_line():
     os.environ["TASK_QUEUE_ENABLE"] = '0'
     warnings.warn("On the interactive interface, the value of TASK_QUEUE_ENABLE is set to 0 by default. \

@@ -10,6 +10,9 @@ try:
     libdevice = tl.extra.cann.libdevice
 except Exception as e:
     logging.debug(f"import tl.extra.cann.extension or tl.extra.cann.libdevice error: {e}")
+    # Older Ascend Triton exposes libdevice under tl.extra.ascend and has no
+    # extension module. Generated kernels still import extension unconditionally.
+    extension = getattr(tl.extra.ascend, "extension", None)
     libdevice = tl.extra.ascend.libdevice
 
 math = tl.math

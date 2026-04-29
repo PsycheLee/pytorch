@@ -23,25 +23,16 @@ except Exception as exc:  # pragma: no cover - diagnostic script
     ) from exc
 
 
-B, H, S, D = 1, 2, 128, 128
+B, H, S, D = 1, 8, 128, 128
 DEVICE = "npu"
 DTYPE = torch.float16
 
 
-def make_token_major() -> torch.Tensor:
-    base = torch.randn(S, H, D, device=DEVICE, dtype=DTYPE)
-    view = base.permute(1, 0, 2).unsqueeze(0)
-    expected_stride = (H * S * D, D, H * D, 1)
-    assert view.shape == (B, H, S, D)
-    assert view.stride() == expected_stride, (view.stride(), expected_stride)
-    return view
-
-
 def main() -> None:
     torch.manual_seed(0)
-    q = make_token_major()
-    k = make_token_major()
-    v = make_token_major()
+    q = torch.randn(B, H, S, D, device=DEVICE, dtype=DTYPE)
+    k = torch.randn(B, H, S, D, device=DEVICE, dtype=DTYPE)
+    v = torch.randn(B, H, S, D, device=DEVICE, dtype=DTYPE)
 
     compiled = torch.compile(flex_attention, fullgraph=True, dynamic=False)
     out = compiled(q, k, v, kernel_options={"BACKEND": "CATLASS_FAI"})

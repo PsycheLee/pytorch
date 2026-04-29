@@ -239,7 +239,7 @@ def _bisheng_compiler_options(is_mix: bool = False) -> List[str]:
     if npu_arch == "910D":
         options.append("-DCATLASS_ARCH_A5_ENABLED")
     elif npu_arch == "910B":
-        options.append("-DCATLASS_ARCH_A2_ENABLED")
+        options.extend(["-DCATLASS_ARCH_A2_ENABLED", "-DCATLASS_ARCH=2201"])
 
     if npu_config.catlass.enable_debug_info:
         options.extend(["--lineinfo", "-g"])

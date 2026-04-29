@@ -145,12 +145,18 @@ def can_use_catlass_fai(
     if not _is_default_scale(scale, dq):
         return False, "only the default 1/sqrt(head_dim) scale is supported"
 
-    expected_stride = [hq * sq * dq, dq, hq * dq, 1]
-    if q_stride != expected_stride or k_stride != expected_stride or v_stride != expected_stride:
+    token_major_inner_stride = [dq, hq * dq, 1]
+    contiguous_inner_stride = [sq * dq, dq, 1]
+    supported_inner_strides = (token_major_inner_stride, contiguous_inner_stride)
+    if (
+        q_stride[1:] not in supported_inner_strides
+        or k_stride[1:] not in supported_inner_strides
+        or v_stride[1:] not in supported_inner_strides
+    ):
         return (
             False,
-            "q/k/v must use [S, H, D] physical layout, i.e. stride "
-            f"{expected_stride} for logical [1, H, 128, 128]",
+            "q/k/v must be dense fp16 tensors with either standard contiguous "
+            f"inner stride {contiguous_inner_stride} or token-major inner stride {token_major_inner_stride}",
         )
     return True, ""
 

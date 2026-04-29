@@ -34,15 +34,46 @@ size_t ReserveWorkspace(size_t &offset, size_t bytes) {
     return current;
 }
 
-size_t GetFaiMvpWorkspaceSize(uint32_t block_dim) {
+uint8_t* MaybePackBhsdToShd(
+    uint8_t* packed,
+    uint8_t* src,
+    int32_t numHeads,
+    int32_t seqLen,
+    int32_t headDim,
+    int64_t strideH,
+    int64_t strideS) {
+    if (strideH == headDim && strideS == numHeads * headDim) {
+        return src;
+    }
+    size_t rowBytes = static_cast<size_t>(headDim) * sizeof(half);
+    for (int32_t s = 0; s < seqLen; ++s) {
+        for (int32_t h = 0; h < numHeads; ++h) {
+            size_t srcOffset = static_cast<size_t>(h * strideH + s * strideS) * sizeof(half);
+            size_t dstOffset = static_cast<size_t>(s * numHeads * headDim + h * headDim) * sizeof(half);
+            ACL_CHECK(aclrtMemcpy(
+                packed + dstOffset,
+                rowBytes,
+                src + srcOffset,
+                rowBytes,
+                ACL_MEMCPY_DEVICE_TO_DEVICE));
+        }
+    }
+    return packed;
+}
+
+size_t GetFaiMvpWorkspaceSize(uint32_t block_dim, int32_t numHeads, int32_t kvHeads) {
     size_t offset = 0;
     ReserveWorkspace(offset, sizeof(int64_t));   // q seq len
     ReserveWorkspace(offset, sizeof(int64_t));   // kv seq len
     ReserveWorkspace(offset, sizeof(int32_t));   // block table
     ReserveWorkspace(offset, sizeof(FATilingData));
 
+    ReserveWorkspace(offset, static_cast<size_t>(numHeads) * 128 * 128 * sizeof(half));
+    ReserveWorkspace(offset, static_cast<size_t>(kvHeads) * 128 * 128 * sizeof(half));
+    ReserveWorkspace(offset, static_cast<size_t>(kvHeads) * 128 * 128 * sizeof(half));
+
     ReserveWorkspace(offset, block_dim * FAInferTiling::WORKSPACE_BLOCK_SIZE_DB * sizeof(float) * FAInferTiling::NUM3);
-    ReserveWorkspace(offset, block_dim * FAInferTiling::WORKSPACE_BLOCK_SIZE_DB * sizeof(fp16_t) * FAInferTiling::NUM3);
+    ReserveWorkspace(offset, block_dim * FAInferTiling::WORKSPACE_BLOCK_SIZE_DB * sizeof(half) * FAInferTiling::NUM3);
     ReserveWorkspace(offset, block_dim * FAInferTiling::WORKSPACE_BLOCK_SIZE_DB * sizeof(float) * FAInferTiling::NUM3);
     ReserveWorkspace(offset, block_dim * FAInferTiling::WORKSPACE_BLOCK_SIZE_DB * sizeof(float) * FAInferTiling::NUM3);
     return AlignUpHost(offset, kFaiAlignBytes);
@@ -54,8 +85,19 @@ PT_EXPORT {{kernel_call_signature}} {
     try {
         auto aicCoreNum = platform_ascendc::PlatformAscendCManager::GetInstance()->GetCoreNumAic();
         uint32_t blockDim = static_cast<uint32_t>(aicCoreNum);
+
+        constexpr int32_t batch = 1;
+        constexpr int32_t qSeqlen = 128;
+        constexpr int32_t kvSeqlen = 128;
+        constexpr int32_t embeddingSize = 128;
+        constexpr int32_t blockSize = 128;
+        constexpr int32_t maskType = 0;
+        int32_t numHeads = {{kernel.size(Q, 1)}};
+        int32_t kvHeads = {{kernel.size(K, 1)}};
+        int32_t numBlocks = 1;
+
         if (workspace_size) {
-            *workspace_size = GetFaiMvpWorkspaceSize(blockDim);
+            *workspace_size = GetFaiMvpWorkspaceSize(blockDim, numHeads, kvHeads);
             return 0;
         }
         if (workspace == nullptr) {
@@ -68,24 +110,21 @@ PT_EXPORT {{kernel_call_signature}} {
         uint8_t* deviceV = {{template.catlass_type_cast(V, kernel.ptr(V))}};
         uint8_t* deviceO = {{template.catlass_type_cast(Y, kernel.ptr(Y))}};
 
-        constexpr int32_t batch = 1;
-        constexpr int32_t qSeqlen = 128;
-        constexpr int32_t kvSeqlen = 128;
-        constexpr int32_t embeddingSize = 128;
-        constexpr int32_t blockSize = 128;
-        constexpr int32_t maskType = 0;
-        int32_t numHeads = {{kernel.size(Q, 1)}};
-        int32_t kvHeads = {{kernel.size(K, 1)}};
-        int32_t numBlocks = 1;
-
         size_t offset = 0;
         uint8_t* qSeqDevice = workspace + ReserveWorkspace(offset, sizeof(int64_t));
         uint8_t* kvSeqDevice = workspace + ReserveWorkspace(offset, sizeof(int64_t));
         uint8_t* blockTableDevice = workspace + ReserveWorkspace(offset, sizeof(int32_t));
         uint8_t* tilingDevice = workspace + ReserveWorkspace(offset, sizeof(FATilingData));
 
+        uint64_t qPackedSize = static_cast<uint64_t>(numHeads) * qSeqlen * embeddingSize * sizeof(half);
+        uint64_t kPackedSize = static_cast<uint64_t>(kvHeads) * kvSeqlen * embeddingSize * sizeof(half);
+        uint64_t vPackedSize = static_cast<uint64_t>(kvHeads) * kvSeqlen * embeddingSize * sizeof(half);
+        uint8_t* qPackedDevice = workspace + ReserveWorkspace(offset, qPackedSize);
+        uint8_t* kPackedDevice = workspace + ReserveWorkspace(offset, kPackedSize);
+        uint8_t* vPackedDevice = workspace + ReserveWorkspace(offset, vPackedSize);
+
         uint64_t mm1OutSize = blockDim * FAInferTiling::WORKSPACE_BLOCK_SIZE_DB * sizeof(float) * FAInferTiling::NUM3;
-        uint64_t smOnlineOutSize = blockDim * FAInferTiling::WORKSPACE_BLOCK_SIZE_DB * sizeof(fp16_t) * FAInferTiling::NUM3;
+        uint64_t smOnlineOutSize = blockDim * FAInferTiling::WORKSPACE_BLOCK_SIZE_DB * sizeof(half) * FAInferTiling::NUM3;
         uint64_t mm2OutSize = blockDim * FAInferTiling::WORKSPACE_BLOCK_SIZE_DB * sizeof(float) * FAInferTiling::NUM3;
         uint64_t updateSize = blockDim * FAInferTiling::WORKSPACE_BLOCK_SIZE_DB * sizeof(float) * FAInferTiling::NUM3;
 
@@ -121,15 +160,22 @@ PT_EXPORT {{kernel_call_signature}} {
         ACL_CHECK(aclrtMemcpy(blockTableDevice, sizeof(blockTableHost), blockTableHost, sizeof(blockTableHost), ACL_MEMCPY_HOST_TO_DEVICE));
         ACL_CHECK(aclrtMemcpy(tilingDevice, sizeof(FATilingData), &faTilingData, sizeof(FATilingData), ACL_MEMCPY_HOST_TO_DEVICE));
 
+        uint8_t* faiQ = MaybePackBhsdToShd(
+            qPackedDevice, deviceQ, numHeads, qSeqlen, embeddingSize, {{kernel.stride(Q, 1)}}, {{kernel.stride(Q, 2)}});
+        uint8_t* faiK = MaybePackBhsdToShd(
+            kPackedDevice, deviceK, kvHeads, kvSeqlen, embeddingSize, {{kernel.stride(K, 1)}}, {{kernel.stride(K, 2)}});
+        uint8_t* faiV = MaybePackBhsdToShd(
+            vPackedDevice, deviceV, kvHeads, kvSeqlen, embeddingSize, {{kernel.stride(V, 1)}}, {{kernel.stride(V, 2)}});
+
         uint64_t fftsAddr{0};
         uint32_t fftsLen{0};
         RT_CHECK(rtGetC2cCtrlAddr(&fftsAddr, &fftsLen));
 
         FAInferFp16<<<blockDim, nullptr, stream>>>(
             fftsAddr,
-            deviceQ,
-            deviceK,
-            deviceV,
+            faiQ,
+            faiK,
+            faiV,
             nullptr,
             blockTableDevice,
             deviceO,
@@ -184,6 +230,9 @@ class CATLASSFAITemplate(CATLASSTemplate):
             """
                 #include <cstddef>
                 #include <cstdint>
+
+                #include "catlass/catlass.hpp"
+                #include "tla/tensor.hpp"
             """
         )
         return res
