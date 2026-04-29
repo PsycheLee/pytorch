@@ -1,21 +1,23 @@
+import collections
+import functools
+import importlib.metadata
+import json
+import logging as logger
 import os
 import warnings
-import json
-import collections
-import importlib.metadata
-import logging as logger
-import functools
 from functools import wraps
 from typing import Callable, cast, Optional
+
 import torch
+import torch_npu
+from torch._utils import _get_device_module
+from torch.autograd.profiler_util import Kernel
+from torch.nn.parameter import UninitializedTensorMixin
+from torch.utils import cpp_extension
 from torch.utils._device import _device_constructors
 from torch.utils._triton import has_triton
-from torch.nn.parameter import UninitializedTensorMixin
-from torch._utils import _get_device_module
-from torch.utils import cpp_extension
-from torch.autograd.profiler_util import Kernel
 from torch_npu.utils import _dynamo
-import torch_npu
+
 
 try:
     from packaging.version import Version as Version
@@ -24,68 +26,132 @@ except ImportError:
 
 _device_constructors()
 
-warnings.filterwarnings(action='once')
+warnings.filterwarnings(action="once")
 
 __all__ = []
-torch_fn_white_list = ['logspace', 'randint', 'hann_window', 'rand', 'full_like', 'ones_like', 'rand_like', 'randperm',
-                       'arange', 'frombuffer', 'normal', '_empty_per_channel_affine_quantized', 'empty_strided',
-                       'empty_like', 'scalar_tensor', 'tril_indices', 'bartlett_window', 'ones', 'sparse_coo_tensor',
-                       'randn', 'kaiser_window', 'tensor', 'triu_indices', 'as_tensor', 'zeros', 'randint_like', 'full',
-                       'eye', '_sparse_csr_tensor_unsafe', 'empty', '_sparse_coo_tensor_unsafe', 'blackman_window',
-                       'zeros_like', 'range', 'sparse_csr_tensor', 'randn_like', 'from_file',
-                       '_cudnn_init_dropout_state', '_empty_affine_quantized', 'linspace', 'hamming_window',
-                       'empty_quantized', '_pin_memory', 'load', 'set_default_device',
-                       'get_device_module', 'sparse_compressed_tensor']
-torch_tensor_fn_white_list = ['new_empty', 'new_empty_strided', 'new_full', 'new_ones', 'new_tensor', 'new_zeros', 'to',
-                              'pin_memory']
-torch_module_fn_white_list = ['to', 'to_empty']
-torch_cuda_fn_white_list = [
-    'get_device_properties', 'get_device_name', 'get_device_capability', 'list_gpu_processes', 'set_device',
-    'synchronize', 'mem_get_info', 'memory_stats', 'memory_summary', 'memory_allocated', 'max_memory_allocated',
-    'reset_max_memory_allocated', 'memory_reserved', 'max_memory_reserved', 'reset_max_memory_cached',
-    'reset_peak_memory_stats', 'default_stream', 'can_device_access_peer', 'current_stream', 'utilization',
-    'set_per_process_memory_fraction', 'caching_allocator_alloc'
+torch_fn_white_list = [
+    "logspace",
+    "randint",
+    "hann_window",
+    "rand",
+    "full_like",
+    "ones_like",
+    "rand_like",
+    "randperm",
+    "arange",
+    "frombuffer",
+    "normal",
+    "_empty_per_channel_affine_quantized",
+    "empty_strided",
+    "empty_like",
+    "scalar_tensor",
+    "tril_indices",
+    "bartlett_window",
+    "ones",
+    "sparse_coo_tensor",
+    "randn",
+    "kaiser_window",
+    "tensor",
+    "triu_indices",
+    "as_tensor",
+    "zeros",
+    "randint_like",
+    "full",
+    "eye",
+    "_sparse_csr_tensor_unsafe",
+    "empty",
+    "_sparse_coo_tensor_unsafe",
+    "blackman_window",
+    "zeros_like",
+    "range",
+    "sparse_csr_tensor",
+    "randn_like",
+    "from_file",
+    "_cudnn_init_dropout_state",
+    "_empty_affine_quantized",
+    "linspace",
+    "hamming_window",
+    "empty_quantized",
+    "_pin_memory",
+    "load",
+    "set_default_device",
+    "get_device_module",
+    "sparse_compressed_tensor",
 ]
-torch_distributed_fn_white_list = ['__init__']
-device_kwargs_list = ['device', 'device_type', 'map_location', 'device_id']
+torch_tensor_fn_white_list = [
+    "new_empty",
+    "new_empty_strided",
+    "new_full",
+    "new_ones",
+    "new_tensor",
+    "new_zeros",
+    "to",
+    "pin_memory",
+]
+torch_module_fn_white_list = ["to", "to_empty"]
+torch_cuda_fn_white_list = [
+    "get_device_properties",
+    "get_device_name",
+    "get_device_capability",
+    "list_gpu_processes",
+    "set_device",
+    "synchronize",
+    "mem_get_info",
+    "memory_stats",
+    "memory_summary",
+    "memory_allocated",
+    "max_memory_allocated",
+    "reset_max_memory_allocated",
+    "memory_reserved",
+    "max_memory_reserved",
+    "reset_max_memory_cached",
+    "reset_peak_memory_stats",
+    "default_stream",
+    "can_device_access_peer",
+    "current_stream",
+    "utilization",
+    "set_per_process_memory_fraction",
+    "caching_allocator_alloc",
+]
+torch_distributed_fn_white_list = ["__init__"]
+device_kwargs_list = ["device", "device_type", "map_location", "device_id"]
 is_available = torch.cuda.is_available
 cur_path = os.path.dirname(os.path.realpath(__file__))
-config_path = os.path.join(cur_path, 'apis_config.json')
+config_path = os.path.join(cur_path, "apis_config.json")
 
 
 class _TorchTypeProxyMeta(type(torch.Generator)):
-
     # Keep isinstance(obj, torch.Generator/Event) working for base C++ objects
     # when torch.Generator/Event is rebound to a proxy type.
     def __instancecheck__(cls, instance):
-        return super().__instancecheck__(instance) or isinstance(instance, cls.__mro__[1])
+        return super().__instancecheck__(instance) or isinstance(
+            instance, cls.__mro__[1]
+        )
 
 
 class _GeneratorProxy(torch.Generator, metaclass=_TorchTypeProxyMeta):
-
-    def __new__(cls, device='cpu'):
+    def __new__(cls, device="cpu"):
         device = _replace_cuda_to_npu_in_list([device], None)[0]
         instance = super().__new__(cls, device)
         return instance
 
 
 class _EventProxy(torch.Event, metaclass=_TorchTypeProxyMeta):
-
     def __new__(cls, *args, **kwargs):
         if args:
             args_new = list(args)
             args = _replace_cuda_to_npu_in_list(args_new, None)
         if kwargs:
-            device = kwargs.get('device', None)
+            device = kwargs.get("device", None)
             if device is not None:
-                _replace_cuda_to_npu_in_kwargs(kwargs, 'device', device)
+                _replace_cuda_to_npu_in_kwargs(kwargs, "device", device)
         instance = super().__new__(cls, *args, **kwargs)
         return instance
 
 
 def _get_function_from_string(attribute_string):
     try:
-        module_path, _, attr_name = attribute_string.rpartition('.')
+        module_path, _, attr_name = attribute_string.rpartition(".")
         module = importlib.import_module(module_path)
         return [module, attr_name]
     except Exception:
@@ -94,8 +160,8 @@ def _get_function_from_string(attribute_string):
 
 def _get_method_from_string(attribute_string):
     try:
-        parts = attribute_string.split('.')
-        module_path = '.'.join(parts[:-2])
+        parts = attribute_string.split(".")
+        module_path = ".".join(parts[:-2])
         class_name = parts[-2]
         attr_name = parts[-1]
         module = getattr(importlib.import_module(module_path), class_name)
@@ -125,7 +191,7 @@ def _check_input_file_valid(file_path):
         return False
     if not len(os.path.basename(input_path)) <= 200:
         return False
-    if os.path.getsize(input_path) > 10 * 1024 ** 2:
+    if os.path.getsize(input_path) > 10 * 1024**2:
         return False
     return True
 
@@ -134,7 +200,7 @@ def _load_json_file(file_path):
     if not _check_input_file_valid(file_path):
         return {}
     try:
-        with open(file_path, 'r') as file:
+        with open(file_path, "r") as file:
             file_dict = json.load(file)
             if not isinstance(file_dict, dict):
                 return {}
@@ -160,23 +226,27 @@ def _do_wrapper_libraries_func(json_dict):
         current_version = _get_package_version(key)
         if not current_version:
             continue
-        version = value.get('version')
-        apis = value.get('apis')
+        version = value.get("version")
+        apis = value.get("apis")
         if version and apis and _compare_versions(current_version, version):
             for full_name, api_type in apis.items():
                 modules = None
-                if api_type == 'method':
+                if api_type == "method":
                     modules = _get_method_from_string(full_name)
-                elif api_type == 'function':
+                elif api_type == "function":
                     modules = _get_function_from_string(full_name)
                 if modules and getattr(modules[0], modules[1], None):
-                    setattr(modules[0], modules[1], _wrapper_libraries_func(getattr(modules[0], modules[1])))
+                    setattr(
+                        modules[0],
+                        modules[1],
+                        _wrapper_libraries_func(getattr(modules[0], modules[1])),
+                    )
 
 
 def _wrapper_cuda(fn):
     @wraps(fn)
     def decorated(*args, **kwargs):
-        replace_int = fn.__name__ in ['to', 'to_empty']
+        replace_int = fn.__name__ in ["to", "to_empty"]
         if args:
             args_new = list(args)
             args = _replace_cuda_to_npu_in_list(args_new, replace_int)
@@ -185,7 +255,7 @@ def _wrapper_cuda(fn):
                 device = kwargs.get(device_arg, None)
                 if device is not None:
                     _replace_cuda_to_npu_in_kwargs(kwargs, device_arg, device)
-            device_ids = kwargs.get('device_ids', None)
+            device_ids = kwargs.get("device_ids", None)
             if type(device_ids) == list:
                 device_ids = _replace_cuda_to_npu_in_list(device_ids, replace_int)
         return fn(*args, **kwargs)
@@ -194,26 +264,28 @@ def _wrapper_cuda(fn):
 
 
 def _replace_cuda_to_npu_in_kwargs(kwargs, device_arg, device):
-    if type(device) == str and 'cuda' in device:
-        kwargs[device_arg] = device.replace('cuda', 'npu')
-    elif type(device) == torch.device and 'cuda' in device.type:
-        device_info = 'npu:{}'.format(device.index) if device.index is not None else 'npu'
+    if type(device) == str and "cuda" in device:
+        kwargs[device_arg] = device.replace("cuda", "npu")
+    elif type(device) == torch.device and "cuda" in device.type:
+        device_info = (
+            "npu:{}".format(device.index) if device.index is not None else "npu"
+        )
         kwargs[device_arg] = torch.device(device_info)
     elif type(device) == int:
-        kwargs[device_arg] = f'npu:{device}'
+        kwargs[device_arg] = f"npu:{device}"
     elif type(device) == dict:
         kwargs[device_arg] = _replace_cuda_to_npu_in_dict(device)
 
 
 def _replace_cuda_to_npu_in_list(args_list, replace_int):
     for idx, arg in enumerate(args_list):
-        if isinstance(arg, str) and 'cuda' in arg:
-            args_list[idx] = arg.replace('cuda', 'npu')
-        elif isinstance(arg, torch.device) and 'cuda' in arg.type:
-            device_info = 'npu:{}'.format(arg.index) if arg.index is not None else 'npu'
+        if isinstance(arg, str) and "cuda" in arg:
+            args_list[idx] = arg.replace("cuda", "npu")
+        elif isinstance(arg, torch.device) and "cuda" in arg.type:
+            device_info = "npu:{}".format(arg.index) if arg.index is not None else "npu"
             args_list[idx] = torch.device(device_info)
         elif replace_int and not isinstance(arg, bool) and isinstance(arg, int):
-            args_list[idx] = f'npu:{arg}'
+            args_list[idx] = f"npu:{arg}"
         elif isinstance(arg, dict):
             args_list[idx] = _replace_cuda_to_npu_in_dict(arg)
     return args_list
@@ -223,9 +295,9 @@ def _replace_cuda_to_npu_in_dict(device_dict):
     new_dict = {}
     for key, value in device_dict.items():
         if isinstance(key, str):
-            key = key.replace('cuda', 'npu')
+            key = key.replace("cuda", "npu")
         if isinstance(value, str):
-            value = value.replace('cuda', 'npu')
+            value = value.replace("cuda", "npu")
         new_dict[key] = value
     return new_dict
 
@@ -243,13 +315,13 @@ def _wrapper_hccl(fn):
         if args:
             args_new = list(args)
             for idx, arg in enumerate(args_new):
-                if type(arg) == str and 'nccl' in arg:
-                    args_new[idx] = arg.replace('nccl', 'hccl')
+                if type(arg) == str and "nccl" in arg:
+                    args_new[idx] = arg.replace("nccl", "hccl")
             args = args_new
         if kwargs:
-            backend = kwargs.get('backend', None)
-            if type(backend) == str and 'nccl' in backend:
-                kwargs['backend'] = backend.replace('nccl', 'hccl')
+            backend = kwargs.get("backend", None)
+            if type(backend) == str and "nccl" in backend:
+                kwargs["backend"] = backend.replace("nccl", "hccl")
         return fn(*args, **kwargs)
 
     return decorated
@@ -259,13 +331,17 @@ def _wrapper_profiler(fn):
     @wraps(fn)
     def decorated(*args, **kwargs):
         if kwargs:
-            if 'experimental_config' in kwargs.keys() and \
-                    type(kwargs.get('experimental_config')) != torch_npu.profiler._ExperimentalConfig:
+            if (
+                "experimental_config" in kwargs.keys()
+                and type(kwargs.get("experimental_config"))
+                != torch_npu.profiler._ExperimentalConfig
+            ):
                 logger.warning(
-                    'The parameter experimental_config of torch.profiler.profile has been deleted by the tool '
-                    'because it can only be used in cuda, please manually modify the code '
-                    'and use the experimental_config parameter adapted to npu.')
-                del kwargs['experimental_config']
+                    "The parameter experimental_config of torch.profiler.profile has been deleted by the tool "
+                    "because it can only be used in cuda, please manually modify the code "
+                    "and use the experimental_config parameter adapted to npu."
+                )
+                del kwargs["experimental_config"]
         return fn(*args, **kwargs)
 
     return decorated
@@ -279,7 +355,7 @@ def _jit_script(obj, *args, **kwargs):
     global _warned_jit_fallback
     if _dynamo.use_jit_script:
         if not _warned_jit_fallback:
-            _warned_jit_fallback = True    
+            _warned_jit_fallback = True
             warnings.warn(
                 "using torch.jit.script successfully",
                 RuntimeWarning,
@@ -289,14 +365,15 @@ def _jit_script(obj, *args, **kwargs):
         return obj
 
 
-
 def _jit_script_method(fn):
     return fn
 
 
 def _patch_jit_script():
-    msg = ('torch.jit.script and torch.jit.script_method will be disabled by transfer_to_npu, '
-           'which currently does not support them, if you need to enable them, please do not use transfer_to_npu.')
+    msg = (
+        "torch.jit.script and torch.jit.script_method will be disabled by transfer_to_npu, "
+        "which currently does not support them, if you need to enable them, please do not use transfer_to_npu."
+    )
     warnings.warn(msg, RuntimeWarning)
     torch.jit.script = _jit_script
     torch.jit.script_method = _jit_script_method
@@ -308,12 +385,16 @@ def _patch_has_triton():
 
 def _patch_get_available_device_type():
     if torch.npu.is_available():
-        return 'npu'
+        return "npu"
     return None
 
 
-def _patch_OverlappingCpuLoader_init_(self, resolve_fun: Callable, stream: Optional[torch.Stream] = None,
-                                      inflight_threshhold: int = 1_000_000) -> None:
+def _patch_OverlappingCpuLoader_init_(
+    self,
+    resolve_fun: Callable,
+    stream: Optional[torch.Stream] = None,
+    inflight_threshhold: int = 1_000_000,
+) -> None:
     self.resolve_fun = resolve_fun
     self.items: list[tuple[int, object]] = []
     self.inflight_threshhold = inflight_threshhold
@@ -325,47 +406,71 @@ def _patch_OverlappingCpuLoader_init_(self, resolve_fun: Callable, stream: Optio
         stream.device_type if stream else _patch_get_available_device_type()
     )
     self.device_module = _get_device_module(self.device_type)
-    self.stream = cast(
-        torch.cuda.Stream, stream or self.device_module.current_stream()
-    )
+    self.stream = cast(torch.cuda.Stream, stream or self.device_module.current_stream())
     if self.stream != self.device_module.current_stream():
         self.stream.wait_stream(self.device_module.current_stream())
 
 
 def _patch_cuda():
     patchs = [
-        ['cuda', torch_npu.npu], ['cuda.amp', torch_npu.npu.amp],
-        ['cuda.random', torch_npu.npu.random],
-        ['cuda.amp.autocast_mode', torch_npu.npu.amp.autocast_mode],
-        ['cuda.amp.common', torch_npu.npu.amp.common],
-        ['cuda.amp.grad_scaler', torch_npu.npu.amp.grad_scaler]
+        ["cuda", torch_npu.npu],
+        ["cuda.amp", torch_npu.npu.amp],
+        ["cuda.random", torch_npu.npu.random],
+        ["cuda.amp.autocast_mode", torch_npu.npu.amp.autocast_mode],
+        ["cuda.amp.common", torch_npu.npu.amp.common],
+        ["cuda.amp.grad_scaler", torch_npu.npu.amp.grad_scaler],
     ]
     torch_npu._apply_patches(patchs)
 
 
+_QUANTIZED_STORAGE_DTYPES = {
+    torch.quint8,
+    torch.quint4x2,
+    torch.quint2x4,
+    torch.qint32,
+    torch.qint8,
+}
+
+
+def _storage_cuda(self, device=None, non_blocking=False, **kwargs):
+    if (
+        isinstance(self, torch.storage.TypedStorage)
+        and self.dtype in _QUANTIZED_STORAGE_DTYPES
+    ):
+        raise RuntimeError("Cannot create CUDA storage with quantized dtype")
+    if device is not None:
+        device = _replace_cuda_to_npu_in_list([device], None)[0]
+    return self.npu(device=device, non_blocking=non_blocking, **kwargs)
+
+
 def _patch_profiler():
     patchs = [
-        ['profiler.profile', torch_npu.profiler.profile],
-        ['profiler.schedule', torch_npu.profiler.schedule],
-        ['profiler.tensorboard_trace_handler', torch_npu.profiler.tensorboard_trace_handler],
-        ['profiler.ProfilerAction', torch_npu.profiler.ProfilerAction],
-        ['profiler.ProfilerActivity.CUDA', torch_npu.profiler.ProfilerActivity.NPU],
-        ['profiler.ProfilerActivity.CPU', torch_npu.profiler.ProfilerActivity.CPU]
+        ["profiler.profile", torch_npu.profiler.profile],
+        ["profiler.schedule", torch_npu.profiler.schedule],
+        [
+            "profiler.tensorboard_trace_handler",
+            torch_npu.profiler.tensorboard_trace_handler,
+        ],
+        ["profiler.ProfilerAction", torch_npu.profiler.ProfilerAction],
+        ["profiler.ProfilerActivity.CUDA", torch_npu.profiler.ProfilerActivity.NPU],
+        ["profiler.ProfilerActivity.CPU", torch_npu.profiler.ProfilerActivity.CPU],
     ]
     torch_npu._apply_patches(patchs)
 
 
 def _warning_fn(msg, rank0=True):
-    is_distributed = torch.distributed.is_available() and \
-                     torch.distributed.is_initialized() and \
-                     torch.distributed.get_world_size() > 1
-    env_rank = os.getenv('RANK', None)
+    is_distributed = (
+        torch.distributed.is_available()
+        and torch.distributed.is_initialized()
+        and torch.distributed.get_world_size() > 1
+    )
+    env_rank = os.getenv("RANK", None)
 
     if rank0 and is_distributed:
         if torch.distributed.get_rank() == 0:
             warnings.warn(msg, ImportWarning)
     elif rank0 and env_rank:
-        if env_rank == '0':
+        if env_rank == "0":
             warnings.warn(msg, ImportWarning)
     else:
         warnings.warn(msg, ImportWarning)
@@ -379,9 +484,9 @@ def _replace_to_method_in_allowed_methods():
 
 
 def _del_nccl_device_backend_map():
-    if hasattr(torch.distributed.Backend, 'default_device_backend_map'):
-        if 'cuda' in torch.distributed.Backend.default_device_backend_map:
-            del torch.distributed.Backend.default_device_backend_map['cuda']
+    if hasattr(torch.distributed.Backend, "default_device_backend_map"):
+        if "cuda" in torch.distributed.Backend.default_device_backend_map:
+            del torch.distributed.Backend.default_device_backend_map["cuda"]
 
 
 def _patch_nametuple(nametuple):
@@ -396,24 +501,26 @@ def _patch_nametuple(nametuple):
                 device = kwargs.get(device_arg, None)
                 if device is not None:
                     _replace_cuda_to_npu_in_kwargs(kwargs, device_arg, device)
-            device_ids = kwargs.get('device_ids', None)
+            device_ids = kwargs.get("device_ids", None)
             if isinstance(device_ids, list):
                 device_ids = _replace_cuda_to_npu_in_list(device_ids, False)
         return original__new__(cls, *args, **kwargs)
-    nametuple.__new__ = new_nametuple__new__
-    
-    
-def _compose_wrappers(*wrappers):
 
+    nametuple.__new__ = new_nametuple__new__
+
+
+def _compose_wrappers(*wrappers):
     def compose(f):
         for wrapper in wrappers:
             f = wrapper(f)
         return f
+
     return compose
 
 
 def _init():
-    _warning_fn('''
+    _warning_fn(
+        """
     *************************************************************************************************************
     The torch.Tensor.cuda and torch.nn.Module.cuda are replaced with torch.Tensor.npu and torch.nn.Module.npu now..
     The torch.cuda.DoubleTensor is replaced with torch.npu.FloatTensor cause the double type is not supported now..
@@ -422,9 +529,13 @@ def _init():
     The device parameters have been replaced with npu in the function below:
     {}
     *************************************************************************************************************
-    '''.format(', '.join(
-        ['torch.' + i for i in torch_fn_white_list] + ['torch.Tensor.' + i for i in torch_tensor_fn_white_list] +
-        ['torch.nn.Module.' + i for i in torch_module_fn_white_list]))
+    """.format(
+            ", ".join(
+                ["torch." + i for i in torch_fn_white_list]
+                + ["torch.Tensor." + i for i in torch_tensor_fn_white_list]
+                + ["torch.nn.Module." + i for i in torch_module_fn_white_list]
+            )
+        )
     )
 
     # torch.cuda.*
@@ -434,22 +545,31 @@ def _init():
     torch.cuda.amp.autocast_mode = torch_npu.npu.amp.autocast_mode
 
     # torch.cuda.memory.*
-    _device_wrapper(torch.npu.memory, ['_record_memory_history', '_snapshot'])
+    _device_wrapper(torch.npu.memory, ["_record_memory_history", "_snapshot"])
     torch.cuda.memory._record_memory_history = torch.npu.memory._record_memory_history
     torch.cuda.memory._snapshot = torch.npu.memory._snapshot
     torch._C._host_emptyCache = torch_npu._C._npu_hostEmptyCache
 
     # torch.profiler.*
-    _device_wrapper(torch_npu.profiler._KinetoProfile, ['export_memory_timeline'])
+    _device_wrapper(torch_npu.profiler._KinetoProfile, ["export_memory_timeline"])
     _patch_profiler()
     torch.profiler.profile = _wrapper_profiler(torch.profiler.profile)
 
     # torch.*
     _device_wrapper(torch, torch_fn_white_list)
     torch.UntypedStorage.__new__ = _wrapper_cuda(torch.UntypedStorage.__new__)
+    torch.storage._StorageBase.cuda = _storage_cuda
+    torch.storage.TypedStorage.cuda = _storage_cuda
+    torch.storage._StorageBase.is_cuda = torch.storage._StorageBase.is_npu
+    torch.storage.TypedStorage.is_cuda = torch.storage.TypedStorage.is_npu
+    for _storage_class in torch._storage_classes:
+        if hasattr(_storage_class, "npu"):
+            _storage_class.cuda = _storage_cuda
     torch.Generator = _GeneratorProxy
     torch.Event = _EventProxy
-    torch.amp.autocast_mode.autocast.__init__ = _wrapper_cuda(torch.amp.autocast_mode.autocast.__init__)
+    torch.amp.autocast_mode.autocast.__init__ = _wrapper_cuda(
+        torch.amp.autocast_mode.autocast.__init__
+    )
 
     # torch.Tensor.*
     _device_wrapper(torch.Tensor, torch_tensor_fn_white_list)
@@ -462,37 +582,53 @@ def _init():
     torch.nn.Module.cuda = torch.nn.Module.npu
 
     # torch.fft.*
-    _device_wrapper(torch.fft, ['fftfreq', 'rfftfreq'])
+    _device_wrapper(torch.fft, ["fftfreq", "rfftfreq"])
 
     # torch.distributed
-    torch.distributed.init_process_group = _compose_wrappers(_wrapper_cuda, _wrapper_hccl)(
-        torch.distributed.init_process_group)
+    torch.distributed.init_process_group = _compose_wrappers(
+        _wrapper_cuda, _wrapper_hccl
+    )(torch.distributed.init_process_group)
     torch.distributed.is_nccl_available = torch.distributed.is_hccl_available
-    torch.distributed.ProcessGroup._get_backend = _wrapper_cuda(torch.distributed.ProcessGroup._get_backend)
-    torch.distributed.fsdp.fully_sharded_data_parallel.FullyShardedDataParallel.__init__ = \
-        _wrapper_cuda(torch.distributed.fsdp.fully_sharded_data_parallel.FullyShardedDataParallel.__init__)
-    if hasattr(torch.distributed, 'init_device_mesh'):
+    torch.distributed.ProcessGroup._get_backend = _wrapper_cuda(
+        torch.distributed.ProcessGroup._get_backend
+    )
+    torch.distributed.fsdp.fully_sharded_data_parallel.FullyShardedDataParallel.__init__ = _wrapper_cuda(
+        torch.distributed.fsdp.fully_sharded_data_parallel.FullyShardedDataParallel.__init__
+    )
+    if hasattr(torch.distributed, "init_device_mesh"):
         _del_nccl_device_backend_map()
-        torch.distributed.device_mesh.init_device_mesh = _wrapper_cuda(torch.distributed.device_mesh.init_device_mesh)
+        torch.distributed.device_mesh.init_device_mesh = _wrapper_cuda(
+            torch.distributed.device_mesh.init_device_mesh
+        )
     torch.distributed.distributed_c10d._new_group_with_tag = _wrapper_hccl(
-        torch.distributed.distributed_c10d._new_group_with_tag)
-    torch.distributed.device_mesh.DeviceMesh.__init__ = _wrapper_cuda(torch.distributed.device_mesh.DeviceMesh.__init__)
+        torch.distributed.distributed_c10d._new_group_with_tag
+    )
+    torch.distributed.device_mesh.DeviceMesh.__init__ = _wrapper_cuda(
+        torch.distributed.device_mesh.DeviceMesh.__init__
+    )
     torch.distributed.ProcessGroupNCCL = torch_npu._C._distributed_c10d.ProcessGroupHCCL
-    torch.distributed.distributed_c10d.ProcessGroupNCCL = torch_npu._C._distributed_c10d.ProcessGroupHCCL
+    torch.distributed.distributed_c10d.ProcessGroupNCCL = (
+        torch_npu._C._distributed_c10d.ProcessGroupHCCL
+    )
 
     # torch.distributed.pipelining.*
-    if hasattr(torch.distributed, 'pipelining'):
+    if hasattr(torch.distributed, "pipelining"):
         torch.distributed.pipelining.stage.PipelineStage.__init__ = _wrapper_cuda(
-            torch.distributed.pipelining.stage.PipelineStage.__init__)
-        _device_wrapper(torch.distributed.pipelining.stage, ['build_stage'])
+            torch.distributed.pipelining.stage.PipelineStage.__init__
+        )
+        _device_wrapper(torch.distributed.pipelining.stage, ["build_stage"])
 
     # CUDAGraph
     torch.cuda.CUDAGraph = torch.npu.NPUGraph
 
     # torch.nn.parallel.DistributedDataParallel
-    _device_wrapper(torch.nn.parallel.DistributedDataParallel, torch_distributed_fn_white_list)
+    _device_wrapper(
+        torch.nn.parallel.DistributedDataParallel, torch_distributed_fn_white_list
+    )
 
-    torch.utils._device.DeviceContext.__init__ = _wrapper_cuda(torch.utils._device.DeviceContext.__init__)
+    torch.utils._device.DeviceContext.__init__ = _wrapper_cuda(
+        torch.utils._device.DeviceContext.__init__
+    )
 
     _patch_jit_script()
 
@@ -500,18 +636,23 @@ def _init():
 
     _do_wrapper_libraries_func(_load_json_file(config_path))
 
-    setattr(torch.utils._triton, 'has_triton', _patch_has_triton)
-    setattr(torch._dynamo.utils, 'has_triton', _patch_has_triton)
-    setattr(torch._inductor.runtime.autotune_cache, 'has_triton', _patch_has_triton)
+    setattr(torch.utils._triton, "has_triton", _patch_has_triton)
+    setattr(torch._dynamo.utils, "has_triton", _patch_has_triton)
+    setattr(torch._inductor.runtime.autotune_cache, "has_triton", _patch_has_triton)
 
-    setattr(torch._utils, '_get_available_device_type', _patch_get_available_device_type)
-    setattr(torch.distributed.checkpoint.filesystem._OverlappingCpuLoader, '__init__',
-            _patch_OverlappingCpuLoader_init_)
+    setattr(
+        torch._utils, "_get_available_device_type", _patch_get_available_device_type
+    )
+    setattr(
+        torch.distributed.checkpoint.filesystem._OverlappingCpuLoader,
+        "__init__",
+        _patch_OverlappingCpuLoader_init_,
+    )
 
     _replace_to_method_in_allowed_methods()
 
-    setattr(torch.utils, 'cpp_extension', cpp_extension)
-    _device_wrapper(torch.utils.cpp_extension, ['include_paths'])
+    setattr(torch.utils, "cpp_extension", cpp_extension)
+    _device_wrapper(torch.utils.cpp_extension, ["include_paths"])
 
     _patch_nametuple(Kernel)
 
