@@ -1,3 +1,4 @@
+import logging
 from functools import wraps, partial
 import sys
 import torch
@@ -16,6 +17,8 @@ from .fx_test import _accuracy_check_run
 
 
 debug_mode = False
+logger = logging.getLogger(__name__)
+
 
 bool_ = DataType.bool
 float16 = DataType.float16
@@ -37,12 +40,12 @@ KERNEL_FACTORY = {
     ("vector", False): partial(Kernel, Kernel.K_VEC, 0),
 }
 
-
 def kernel(
     ktype: str = "split",
     dyn_shape: bool = False,
+    mfusion: bool = False,
 ):
-    r"""kernel(ktype="split", dyn_shape=False)
+    r"""kernel(ktype="split", dyn_shape=False, mfusion=False)
 
     Return a decorator that builds and executes a DVM kernel.
 
@@ -56,6 +59,8 @@ def kernel(
     Args:
         ktype (str, optional): kernel type. Default: ``"split"``.
         dyn_shape (bool, optional): enable dynamic shapes. Default: ``False``.
+        mfusion (bool, optional): mark this kernel as mfusion flow and pass the
+            flag into backend codegen/runtime. Default: ``False``.
 
     Returns:
         Callable: a callable kernel wrapper with a ``run`` method and ``kobj`` attribute.

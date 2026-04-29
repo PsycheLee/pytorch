@@ -1311,6 +1311,20 @@ class NPUIndexTritonKernel(TritonKernel):
         scan_axis = (
             self.range_tree_nodes.get(scan_axis_sym) if scan_axis_sym in self.range_tree_nodes else None
         )
+
+    def gen_triton_ext_imports(self):
+        imports = IndentedBuffer()
+        imports.splice(
+            """
+            from torch._inductor.runtime import triton_helpers
+            from torch_npu._inductor import npu_triton_heuristics
+            from torch_npu._inductor import npu_triton_helpers
+            from torch_npu._inductor.runtime import NPUDeviceProperties
+            from torch_npu._inductor.npu_triton_helpers import libdevice, math as tl_math
+            import torch
+            import torch_npu
+            """
+        )
         scan_axis_name = (
             getattr(scan_axis, "name", None) or (str(scan_axis_sym) if scan_axis_sym is not None else "r")
         )
