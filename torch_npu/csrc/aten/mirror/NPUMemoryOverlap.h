@@ -28,6 +28,9 @@ MemOverlapStatus get_overlap_status(const at::TensorImpl* a, const at::TensorImp
 void assert_no_partial_overlap(const at::Tensor& a, const at::Tensor& b);
 void assert_no_partial_overlap(at::TensorImpl* a, at::TensorImpl* b);
 
+void assert_no_overlap(const at::Tensor& a, const at::Tensor& b);
+void assert_no_overlap(at::TensorImpl* a, at::TensorImpl* b);
+
 } // namespace native
 } // namespace at_npu
 
