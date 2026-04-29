@@ -114,11 +114,11 @@ class TestMatmulCuda(TestCase):
         m_1 = m_1.to("npu")
         m_2 = m_2.to("npu")
         # Get CUDA result
-        res_cuda = torch.addmm(m_input, m_1, m_2, beta=m_beta.item())
+        res_npu = torch.addmm(m_input, m_1, m_2, beta=m_beta.item())
         # Move to CPU for comparison
-        res_cuda = res_cuda.to("cpu")
+        res_npu = res_npu.to("cpu")
         # Compare
-        self.assertEqual(res_cpu, res_cuda)
+        self.assertEqual(res_cpu, res_npu)
         torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = orig_bf16
         torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = orig_fp16
         torch.backends.cuda.matmul.allow_fp16_accumulation = orig_fp16_accumulate
