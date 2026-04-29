@@ -183,7 +183,7 @@ print(f"CPU_AFFINITY_CONF:{cpu_affinity}")
         self.assertEqual(len(result['actual_cores']), 6)
 
 
-class TestAffinity(TestCase):
+class TestAffinitySetThread(TestCase):
     def test_set_thread_affinity_invalid_length(self):
         with self.assertRaises(ValueError) as context:
             _set_thread_affinity([1, 2, 3])
