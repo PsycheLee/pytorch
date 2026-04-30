@@ -26,6 +26,22 @@ def _sync_npu() -> None:
         torch.npu.synchronize()
 
 
+def _query_default_rotating_buffer_size_bytes() -> int:
+    # Match TunableOp expectation: default rotating buffer size should be > 0,
+    # typically the device L2 cache size.
+    try:
+        if hasattr(torch, "npu") and hasattr(torch.npu, "get_device_properties"):
+            props = torch.npu.get_device_properties(torch.npu.current_device())
+            for name in ("l2_cache_size", "l2CacheSize", "L2CacheSize"):
+                v = getattr(props, name, None)
+                if isinstance(v, int) and v > 0:
+                    return v
+    except Exception:
+        pass
+    # Stable positive fallback when property is unavailable.
+    return 32 * 1024 * 1024
+
+
 def _get_mm_bmm_nd_flag() -> bool:
     if hasattr(torch, "npu") and hasattr(torch.npu, "get_mm_bmm_format_nd"):
         try:
@@ -96,6 +112,7 @@ class _TuningContext:
         self.max_tuning_duration_ms = 30
         self.max_tuning_iterations = 100
         self.rotating_buffer_size = -1
+        self.default_rotating_buffer_size_bytes = _query_default_rotating_buffer_size_bytes()
         self.filename = "npu_tunableop_results.csv"
         self.untuned_filename = _insert_ordinal(os.getenv("PYTORCH_TUNABLEOP_UNTUNED_FILENAME", "tunableop_untuned.csv"))
         self.write_file_on_exit_enabled = True
@@ -245,7 +262,7 @@ def set_rotating_buffer_size(size_mb: int) -> None:
 
 def get_rotating_buffer_size() -> int:
     if _CTX.rotating_buffer_size < 0:
-        return 0
+        return _CTX.default_rotating_buffer_size_bytes
     return _CTX.rotating_buffer_size * 1024 * 1024
 
 
