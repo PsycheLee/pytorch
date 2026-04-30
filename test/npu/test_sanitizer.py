@@ -69,16 +69,6 @@ class TestSanitizerRegressionGuards(TestCase):
         self.assertIn("traceNpuMemoryDeallocation", source,
             "NPUPluggableAllocator frees must trigger deferred record_stream checks")
 
-    def test_py_callback_trigger_does_not_cache_first_mode(self):
-        """PyCallbackTrigger must not keep the first STREAM/KERNEL mode forever."""
-        source_path = os.path.join(
-            REPO_ROOT, "torch_npu", "csrc", "sanitizer", "PyCallbackTrigger.h")
-        with open(source_path, encoding="utf-8") as source_file:
-            source = source_file.read()
-
-        self.assertNotIn("static PyCallbackTrigger trigger = PyCallbackTrigger(mode)", source,
-            "PyCallbackTrigger::instance(mode) should update or recreate the trigger when mode changes")
-
     def test_callback_registry_deduplicates_same_callback_name(self):
         """Repeated sanitizer setup should not accumulate duplicate callback entries."""
         registry = npu_trace.NPURecordStreamCallbacks

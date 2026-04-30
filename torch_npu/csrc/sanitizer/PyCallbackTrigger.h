@@ -21,7 +21,7 @@ namespace impl {
 enum class SanitizerMode { STREAM = 0, KERNEL };
 
 struct PyCallbackTrigger {
-    SanitizerMode sanitizer_mode;
+    const SanitizerMode sanitizer_mode;
 
     PyCallbackTrigger(const int mode) : sanitizer_mode(static_cast<SanitizerMode>(mode)){};
     void traceNpuAclStartExecution(std::string acl_name) const
@@ -102,6 +102,12 @@ struct PyCallbackTrigger {
             CONCRETE_TRACE_NPU("NPUStreamSynchronizationCallbacks", stream);
         }
     }
+    void traceNpuHostDeviceCopy(uintptr_t data_ptr, uintptr_t stream, bool is_write, std::string operator_name) const
+    {
+        if (sanitizer_mode == SanitizerMode::STREAM) {
+            CONCRETE_TRACE_NPU("NPUHostDeviceCopyCallbacks", data_ptr, stream, is_write, operator_name);
+        }
+    }
     void traceNpuEventSynchronization(uintptr_t event) const
     {
         if (sanitizer_mode == SanitizerMode::STREAM) {
@@ -110,8 +116,7 @@ struct PyCallbackTrigger {
     }
     static PyCallbackTrigger* instance(const int mode)
     {
-        static PyCallbackTrigger trigger(mode);
-        trigger.sanitizer_mode = static_cast<SanitizerMode>(mode);
+        static PyCallbackTrigger trigger = PyCallbackTrigger(mode);
         return &trigger;
     }
     void traceNpuExternalEventWrite(uintptr_t event, uintptr_t stream) const

@@ -17,6 +17,9 @@
 #include "torch_npu/csrc/core/npu/CachingHostAllocator.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/CustomFunctions.h"
+#ifndef BUILD_LIBTORCH
+#include "torch_npu/csrc/sanitizer/NPUTrace.h"
+#endif
 
 namespace at_npu {
 namespace native {
@@ -62,6 +65,35 @@ bool try_to_optimize_copy_with_any_format(at::Tensor& self, const at::Tensor& sr
     // Op:Reshape; SliceD || Supportformat: 5HD/NZ
     return TransContiguous::ContiguousOptimizeWithAnyFormat(self, src);
 }
+
+#ifndef BUILD_LIBTORCH
+void trace_npu_host_device_copy(
+    const at::Tensor& dst,
+    const at::Tensor& src,
+    aclrtMemcpyKind kind,
+    const c10_npu::NPUStream& stream)
+{
+    const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
+    if (C10_UNLIKELY(!trigger)) {
+        return;
+    }
+    if (kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
+        trigger->traceNpuHostDeviceCopy(
+            reinterpret_cast<uintptr_t>(src.storage().data_ptr().get()),
+            reinterpret_cast<uintptr_t>(stream.stream(false)),
+            false,
+            "npu::copy_d2h");
+    }
+}
+
+void trace_npu_stream_synchronization(const c10_npu::NPUStream& stream)
+{
+    const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
+    if (C10_UNLIKELY(trigger)) {
+        trigger->traceNpuStreamSynchronization(reinterpret_cast<uintptr_t>(stream.stream(false)));
+    }
+}
+#endif
 
 // the dst and src are same format now
 // the dst and src are base format now
@@ -118,12 +150,18 @@ void copy_between_host_and_device(
     if (non_blocking) {
         auto ret = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(dst, nbytes, src, nbytes, kind);
         NPU_CHECK_ERROR(ret);
+#ifndef BUILD_LIBTORCH
+        trace_npu_host_device_copy(dst, src, kind, stream);
+#endif
         ASCEND_LOGD("non_blocking copy without StreamSynchronize.");
         auto& storage = torch_npu::utils::is_npu(dst) ? src.storage() : dst.storage();
         void* currentPtr = torch_npu::utils::is_npu(dst) ? src.data_ptr() : dst.data_ptr();
         process_non_blocking_copy(storage, currentPtr, stream, kind);
     } else {
         aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
+#ifndef BUILD_LIBTORCH
+        trace_npu_host_device_copy(dst, src, kind, stream);
+#endif
         auto ret = CalcuOpUtil::AclrtMemcpyWithModeSwitch(
             std::make_pair(dst.storage().unsafeGetStorageImpl(), dst.storage_offset() * dst.itemsize()),
             nbytes,
@@ -140,6 +178,10 @@ void copy_between_host_and_device(
             } else {
                 AT_ERROR("ACL stream synchronize failed, error code:", error);
             }
+        } else {
+#ifndef BUILD_LIBTORCH
+            trace_npu_stream_synchronization(stream);
+#endif
         }
     }
 }
