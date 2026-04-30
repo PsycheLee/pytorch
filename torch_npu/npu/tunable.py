@@ -539,19 +539,28 @@ def patch_torch_ops() -> None:
     _CTX._orig_linear = F.linear
 
     @wraps(_CTX._orig_mm)
-    def _mm(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    def _mm(a: torch.Tensor, b: torch.Tensor, *args, **kwargs) -> torch.Tensor:
+        # Keep full API compatibility first; if optional args/kwargs are used,
+        # defer to original implementation.
+        if args or kwargs:
+            return _CTX._orig_mm(a, b, *args, **kwargs)
         if not is_enabled() or a.dim() != 2 or b.dim() != 2:
             return _CTX._orig_mm(a, b)
         return tuned_mm(a, b)
 
     @wraps(_CTX._orig_bmm)
-    def _bmm(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    def _bmm(a: torch.Tensor, b: torch.Tensor, *args, **kwargs) -> torch.Tensor:
+        if args or kwargs:
+            return _CTX._orig_bmm(a, b, *args, **kwargs)
         if not is_enabled() or a.dim() != 3 or b.dim() != 3:
             return _CTX._orig_bmm(a, b)
         return tuned_bmm(a, b)
 
     @wraps(_CTX._orig_matmul)
-    def _matmul(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    def _matmul(a: torch.Tensor, b: torch.Tensor, *args, **kwargs) -> torch.Tensor:
+        # test_linalg uses out=... for matmul, which should bypass tunable path.
+        if args or kwargs:
+            return _CTX._orig_matmul(a, b, *args, **kwargs)
         if not is_enabled():
             return _CTX._orig_matmul(a, b)
         if a.dim() == 2 and b.dim() == 2:
@@ -561,7 +570,9 @@ def patch_torch_ops() -> None:
         return _CTX._orig_matmul(a, b)
 
     @wraps(_CTX._orig_linear)
-    def _linear(x: torch.Tensor, w: torch.Tensor, bias: Optional[torch.Tensor] = None) -> torch.Tensor:
+    def _linear(x: torch.Tensor, w: torch.Tensor, bias: Optional[torch.Tensor] = None, *args, **kwargs) -> torch.Tensor:
+        if args or kwargs:
+            return _CTX._orig_linear(x, w, bias, *args, **kwargs)
         if not is_enabled():
             return _CTX._orig_linear(x, w, bias)
         return tuned_linear(x, w, bias)
