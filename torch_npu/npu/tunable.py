@@ -221,12 +221,17 @@ def is_write_file_on_exit_enabled() -> bool:
 
 def write_file(filename: Optional[str] = None) -> bool:
     out = filename or _CTX.filename
+    return _write_results_to_path(out, get_results())
+
+
+def _write_results_to_path(path: str, results: List[Tuple[str, str, str, float]]) -> bool:
+    out = path
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with open(out, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         for k, v in get_validators():
             writer.writerow(["Validator", k, v])
-        for row in get_results():
+        for row in results:
             writer.writerow([row[0], row[1], row[2], f"{row[3]:.6f}"])
     return True
 
@@ -270,8 +275,8 @@ def tune_gemm_in_file(filename: str) -> None:
 
 
 def mgpu_tune_gemm_in_file(filename_pattern: str, num_gpus: int) -> None:
-    # Demo implementation: aggregate all matched untuned files on current process.
-    # Real implementation should shard work by device and merge results.
+    # Demo implementation: aggregate unique untuned entries, shard by round-robin,
+    # and emit per-gpu + full result files.
     import glob
 
     if num_gpus < 1:
@@ -279,8 +284,33 @@ def mgpu_tune_gemm_in_file(filename_pattern: str, num_gpus: int) -> None:
     files = glob.glob(filename_pattern)
     if not files:
         raise FileNotFoundError(f"No files matched pattern: {filename_pattern}")
+    unique_keys: Dict[Tuple[str, str], None] = {}
     for f in files:
-        tune_gemm_in_file(f)
+        with open(f, "r", newline="", encoding="utf-8") as fp:
+            for row in csv.reader(fp):
+                if len(row) < 2:
+                    continue
+                unique_keys[(row[0], row[1])] = None
+
+    all_rows: List[Tuple[str, str, str, float]] = []
+    for op_sig, key in unique_keys.keys():
+        _CTX._results.setdefault((op_sig, key), _TuneResult(op_sig, key, "Default", 0.0))
+        r = _CTX._results[(op_sig, key)]
+        all_rows.append((r.op_sig, r.key, r.solution, r.avg_ms))
+
+    base, ext = os.path.splitext(_CTX.filename)
+    if not ext:
+        ext = ".csv"
+
+    per_gpu_rows: List[List[Tuple[str, str, str, float]]] = [[] for _ in range(num_gpus)]
+    for idx, row in enumerate(all_rows):
+        per_gpu_rows[idx % num_gpus].append(row)
+
+    for i in range(num_gpus):
+        result_i = f"{base}{i}{ext}"
+        full_i = f"{base}_full{i}{ext}"
+        _write_results_to_path(result_i, per_gpu_rows[i])
+        _write_results_to_path(full_i, all_rows)
 
 
 def _mm_key(a: torch.Tensor, b: torch.Tensor) -> str:

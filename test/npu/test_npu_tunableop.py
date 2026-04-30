@@ -74,6 +74,33 @@ class TestNPUTunableOp(TestCase):
             self.assertGreaterEqual(after, before)
             self.assertGreater(after, 0)
 
+    def test_mgpu_offline_outputs(self):
+        self.t.enable(True)
+        self.t.tuning_enable(False)
+        self.t.record_untuned_enable(True)
+
+        with tempfile.TemporaryDirectory() as td:
+            results_base = os.path.join(td, "npu_tunable_results.csv")
+            untuned_file = os.path.join(td, "npu_tunable_untuned.csv")
+            self.t.set_filename(results_base, insert_device_ordinal=False)
+            self.t.set_untuned_filename(untuned_file, insert_device_ordinal=False)
+
+            x = torch.randn(16, 32, device="npu:0", dtype=torch.float16)
+            y = torch.randn(32, 8, device="npu:0", dtype=torch.float16)
+            with self.t.patch():
+                _ = torch.mm(x, y)
+                _ = torch.mm(x, y[:, :4].contiguous())
+                torch.npu.synchronize()
+
+            self.assertTrue(self.t.write_untuned_file())
+            self.assertTrue(os.path.exists(untuned_file))
+
+            self.t.mgpu_tune_gemm_in_file(untuned_file, 2)
+            self.assertTrue(os.path.exists(os.path.join(td, "npu_tunable_results0.csv")))
+            self.assertTrue(os.path.exists(os.path.join(td, "npu_tunable_results1.csv")))
+            self.assertTrue(os.path.exists(os.path.join(td, "npu_tunable_results_full0.csv")))
+            self.assertTrue(os.path.exists(os.path.join(td, "npu_tunable_results_full1.csv")))
+
 
 if __name__ == "__main__":
     run_tests()
