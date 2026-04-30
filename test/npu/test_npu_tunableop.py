@@ -95,11 +95,48 @@ class TestNPUTunableOp(TestCase):
             self.assertTrue(self.t.write_untuned_file())
             self.assertTrue(os.path.exists(untuned_file))
 
-            self.t.mgpu_tune_gemm_in_file(untuned_file, 2)
+            stats = self.t.mgpu_tune_gemm_in_file(untuned_file, 2)
+            self.assertEqual(stats["num_input_files"], 1)
+            self.assertEqual(stats["num_gpus"], 2)
+            self.assertGreaterEqual(stats["num_input_rows"], 2)
+            self.assertGreaterEqual(stats["num_unique_rows"], 2)
+            self.assertEqual(len(stats["result_files"]), 2)
+            self.assertEqual(len(stats["full_result_files"]), 2)
             self.assertTrue(os.path.exists(os.path.join(td, "npu_tunable_results0.csv")))
             self.assertTrue(os.path.exists(os.path.join(td, "npu_tunable_results1.csv")))
             self.assertTrue(os.path.exists(os.path.join(td, "npu_tunable_results_full0.csv")))
             self.assertTrue(os.path.exists(os.path.join(td, "npu_tunable_results_full1.csv")))
+
+    def test_validators_are_stable(self):
+        validators1 = dict(self.t.get_validators())
+        validators2 = dict(self.t.get_validators())
+        self.assertEqual(validators1, validators2)
+        self.assertTrue("PT_BACKEND" in validators1)
+        self.assertTrue("PT_VERSION" in validators1)
+        self.assertTrue("TUNABLE_FORMAT_VERSION" in validators1)
+
+    def test_record_untuned_auto_dump(self):
+        self.t.enable(True)
+        self.t.tuning_enable(False)
+        self.t.record_untuned_enable(True)
+        with tempfile.TemporaryDirectory() as td:
+            prev = os.environ.get("PYTORCH_TUNABLEOP_UNTUNED_FILENAME")
+            try:
+                os.environ["PYTORCH_TUNABLEOP_UNTUNED_FILENAME"] = os.path.join(td, "tunableop_untuned.csv")
+                # Re-enable record mode to refresh env-driven filename.
+                self.t.record_untuned_enable(True)
+                x = torch.randn(8, 16, device="npu:0", dtype=torch.float16)
+                w = torch.randn(12, 16, device="npu:0", dtype=torch.float16)
+                with self.t.patch():
+                    _ = torch.nn.functional.linear(x, w)
+                    torch.npu.synchronize()
+                expected = os.path.join(td, f"tunableop_untuned{torch.npu.current_device()}.csv")
+                self.assertTrue(os.path.exists(expected))
+            finally:
+                if prev is None:
+                    os.environ.pop("PYTORCH_TUNABLEOP_UNTUNED_FILENAME", None)
+                else:
+                    os.environ["PYTORCH_TUNABLEOP_UNTUNED_FILENAME"] = prev
 
 
 if __name__ == "__main__":

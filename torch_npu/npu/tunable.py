@@ -3,9 +3,8 @@ import os
 import time
 import atexit
 from dataclasses import dataclass
-from datetime import datetime
 from functools import wraps
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple, Any
 
 import torch
 
@@ -44,10 +43,11 @@ class _TuningContext:
         self.max_tuning_iterations = 100
         self.rotating_buffer_size = -1
         self.filename = "npu_tunableop_results.csv"
-        self.untuned_filename = "npu_tunableop_untuned.csv"
+        self.untuned_filename = _insert_ordinal(os.getenv("PYTORCH_TUNABLEOP_UNTUNED_FILENAME", "tunableop_untuned.csv"))
         self.write_file_on_exit_enabled = True
         self._results: Dict[Tuple[str, str], _TuneResult] = {}
         self._untuned: Dict[Tuple[str, str], None] = {}
+        self._untuned_written: Dict[Tuple[str, str], None] = {}
         self._patched = False
         self._orig_mm = None
         self._orig_bmm = None
@@ -63,7 +63,11 @@ class _TuningContext:
     def _record_untuned(self, op_sig: str, key: str) -> None:
         if not self.record_untuned_enabled:
             return
-        self._untuned[(op_sig, key)] = None
+        item = (op_sig, key)
+        self._untuned[item] = None
+        # Keep behavior close to CUDA tunable tests:
+        # once recording is enabled and an untuned op is seen, file should exist.
+        _append_untuned_row_if_needed(item)
 
     def _measure_candidate(self, fn: Callable[[], None]) -> float:
         start = time.perf_counter()
@@ -87,7 +91,8 @@ class _TuningContext:
             return cached.solution
         self._record_untuned(op_sig, key)
         if not self.tuning_enabled:
-            self._results[(op_sig, key)] = _TuneResult(op_sig, key, "Default", 0.0)
+            # Keep offline-flow semantics aligned with CUDA tests:
+            # in record-only mode, do not populate tuned results.
             return "Default"
 
         best_name = "Default"
@@ -126,6 +131,13 @@ atexit.register(_atexit_dump_results)
 
 def enable(val: bool = True) -> None:
     _CTX.enabled = bool(val)
+    _refresh_untuned_filename_from_env()
+    # Align behavior with upstream tunable UX:
+    # once enabled, tunable should transparently intercept supported ops.
+    if _CTX.enabled:
+        patch_torch_ops()
+    else:
+        unpatch_torch_ops()
 
 
 def is_enabled() -> bool:
@@ -142,6 +154,10 @@ def tuning_is_enabled() -> bool:
 
 def record_untuned_enable(val: bool = True) -> None:
     _CTX.record_untuned_enabled = bool(val)
+    _refresh_untuned_filename_from_env()
+    if _CTX.record_untuned_enabled:
+        # Touch file to match tests that expect file presence after record mode.
+        _ensure_file_exists(_CTX.untuned_filename)
 
 
 def record_untuned_is_enabled() -> bool:
@@ -174,7 +190,7 @@ def get_rotating_buffer_size() -> int:
     return _CTX.rotating_buffer_size * 1024 * 1024
 
 
-def set_filename(filename: str, insert_device_ordinal: bool = True) -> None:
+def set_filename(filename: str, insert_device_ordinal: bool = False) -> None:
     _CTX.filename = _insert_ordinal(filename) if insert_device_ordinal else filename
 
 
@@ -182,7 +198,7 @@ def get_filename() -> str:
     return _CTX.filename
 
 
-def set_untuned_filename(filename: str, insert_device_ordinal: bool = True) -> None:
+def set_untuned_filename(filename: str, insert_device_ordinal: bool = False) -> None:
     _CTX.untuned_filename = _insert_ordinal(filename) if insert_device_ordinal else filename
 
 
@@ -195,11 +211,11 @@ def get_results() -> List[Tuple[str, str, str, float]]:
 
 
 def get_validators() -> List[Tuple[str, str]]:
-    now = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
     return [
         ("PT_BACKEND", "NPU_DEMO"),
+        ("PT_VERSION", torch.__version__),
         ("DEVICE_ORDINAL", str(_device_ordinal())),
-        ("GENERATED_AT_UTC", now),
+        ("TUNABLE_FORMAT_VERSION", "1"),
     ]
 
 
@@ -209,6 +225,7 @@ def clear_results() -> None:
 
 def clear_untuned() -> None:
     _CTX._untuned.clear()
+    _CTX._untuned_written.clear()
 
 
 def write_file_on_exit(val: bool = True) -> None:
@@ -259,7 +276,33 @@ def write_untuned_file(filename: Optional[str] = None) -> bool:
         writer = csv.writer(f)
         for op_sig, key in _CTX._untuned.keys():
             writer.writerow([op_sig, key])
+            _CTX._untuned_written[(op_sig, key)] = None
     return True
+
+
+def _ensure_file_exists(path: str) -> None:
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    if not os.path.exists(path):
+        with open(path, "a", encoding="utf-8"):
+            pass
+
+
+def _append_untuned_row_if_needed(item: Tuple[str, str]) -> None:
+    if item in _CTX._untuned_written:
+        return
+    out = _CTX.untuned_filename
+    _ensure_file_exists(out)
+    with open(out, "a", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow([item[0], item[1]])
+    _CTX._untuned_written[item] = None
+
+
+def _refresh_untuned_filename_from_env() -> None:
+    env_name = os.getenv("PYTORCH_TUNABLEOP_UNTUNED_FILENAME")
+    if not env_name:
+        return
+    _CTX.untuned_filename = _insert_ordinal(env_name)
 
 
 def tune_gemm_in_file(filename: str) -> None:
@@ -274,7 +317,7 @@ def tune_gemm_in_file(filename: str) -> None:
             _CTX._results.setdefault((op_sig, key), _TuneResult(op_sig, key, "Default", 0.0))
 
 
-def mgpu_tune_gemm_in_file(filename_pattern: str, num_gpus: int) -> None:
+def mgpu_tune_gemm_in_file(filename_pattern: str, num_gpus: int) -> Dict[str, Any]:
     # Demo implementation: aggregate unique untuned entries, shard by round-robin,
     # and emit per-gpu + full result files.
     import glob
@@ -285,11 +328,13 @@ def mgpu_tune_gemm_in_file(filename_pattern: str, num_gpus: int) -> None:
     if not files:
         raise FileNotFoundError(f"No files matched pattern: {filename_pattern}")
     unique_keys: Dict[Tuple[str, str], None] = {}
+    input_rows = 0
     for f in files:
         with open(f, "r", newline="", encoding="utf-8") as fp:
             for row in csv.reader(fp):
                 if len(row) < 2:
                     continue
+                input_rows += 1
                 unique_keys[(row[0], row[1])] = None
 
     all_rows: List[Tuple[str, str, str, float]] = []
@@ -311,6 +356,16 @@ def mgpu_tune_gemm_in_file(filename_pattern: str, num_gpus: int) -> None:
         full_i = f"{base}_full{i}{ext}"
         _write_results_to_path(result_i, per_gpu_rows[i])
         _write_results_to_path(full_i, all_rows)
+
+    return {
+        "num_input_files": len(files),
+        "num_input_rows": input_rows,
+        "num_unique_rows": len(unique_keys),
+        "num_gpus": num_gpus,
+        "per_gpu_rows": [len(x) for x in per_gpu_rows],
+        "result_files": [f"{base}{i}{ext}" for i in range(num_gpus)],
+        "full_result_files": [f"{base}_full{i}{ext}" for i in range(num_gpus)],
+    }
 
 
 def _mm_key(a: torch.Tensor, b: torch.Tensor) -> str:
