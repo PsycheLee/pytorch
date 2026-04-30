@@ -58,3 +58,8 @@ Inside the `flexatten-910b:v1` container, run:
 ```
 
 The detailed smoke-test manual is `test_flex_atten_catlass/CATLASS_FAI_MVP_TEST_MANUAL.md`. The 2026-04-29 smoke run record is `plans/flexattention-catlass-fai-mvp-smoke-record-20260429.md`.
+
+
+## Smoke Artifacts And Call Chain
+
+The curated generated files, logs, source snapshots, and stage-by-stage call-chain analysis are documented in test_flex_atten_catlass/CATLASS_FAI_MVP_CALL_CHAIN_AND_ARTIFACTS.md. The selected smoke artifacts are under test_flex_atten_catlass/smoke_artifacts_20260430/, with a full inventory in smoke_artifacts_20260430/MANIFEST.md.
