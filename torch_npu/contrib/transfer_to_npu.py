@@ -341,6 +341,8 @@ def _patch_cuda():
         ['cuda.amp.grad_scaler', torch_npu.npu.amp.grad_scaler]
     ]
     torch_npu._apply_patches(patchs)
+    if hasattr(torch_npu.npu, "tunable"):
+        torch.cuda.tunable = torch_npu.npu.tunable
 
 
 def _patch_profiler():

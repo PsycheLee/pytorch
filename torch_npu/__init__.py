@@ -216,6 +216,10 @@ torch._register_device_module('npu', torch_npu.npu)
 # This avoids missing attribute issues if import/export order changes.
 if hasattr(torch_npu.npu, "tunable"):
     torch.npu.tunable = torch_npu.npu.tunable
+    # Also bridge cuda namespace for compatibility tests that call torch.cuda.tunable
+    # under transfer_to_npu environments.
+    if hasattr(torch, "cuda"):
+        torch.cuda.tunable = torch_npu.npu.tunable
 unsupported_dtype = [torch.quint8, torch.quint4x2, torch.quint2x4, torch.qint32, torch.qint8]
 torch.utils.generate_methods_for_privateuse1_backend(for_tensor=True, for_module=True, for_storage=True,
                                                      unsupported_dtype=unsupported_dtype)
