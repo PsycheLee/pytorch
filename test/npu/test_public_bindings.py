@@ -561,6 +561,7 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.lowering",
             "torch_npu._inductor.lowering_fx",
             "torch_npu._inductor.choices",
+            "torch_npu._inductor.dependencies",
             "torch_npu._inductor.npu_device",
             "torch_npu._inductor.npu_static_kernel",
             "torch_npu._inductor.utils",
@@ -575,6 +576,7 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.codegen.split_tiling",
             "torch_npu._inductor.codegen.tile_generator",
             "torch_npu._inductor.codegen.triton",
+            "torch_npu._inductor.codegen.triton_combo_kernel",
             "torch_npu._inductor.codegen.triton_utils",
             "torch_npu._inductor.codegen.cpp_utils",
             "torch_npu._inductor.codegen.wrapper",
@@ -672,6 +674,12 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.fasta_autotune",
             "torch_npu._inductor.profiler",
             "torch_npu._inductor.kernel.flex_attention",
+            "torch_npu._inductor.fx_passes.parallel_scheduler_pass",
+            "torch_npu._inductor.fx_passes.parallelism_strategy_base",
+            "torch_npu._inductor.fx_passes.parallelism_strategy_cv",
+            "torch_npu._inductor.fx_passes.parallelism_strategy_default",
+            "torch_npu._inductor.fx_passes.parallelism_strategy_framework",
+            "torch_npu._inductor.fx_passes.utils.schedule_node_utils",
         }
 
         # No new entries should be added to this list.
