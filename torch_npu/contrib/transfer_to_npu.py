@@ -302,6 +302,14 @@ def _patch_jit_script():
     torch.jit.script_method = _jit_script_method
 
 
+def enable_jit_script():
+    _dynamo.use_jit_script = True
+
+
+def disable_jit_script():
+    _dynamo.use_jit_script = False
+
+
 def _patch_has_triton():
     return False
 
