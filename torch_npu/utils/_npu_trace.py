@@ -76,6 +76,9 @@ NPUEventSynchronizationCallbacks: "CallbackRegistry" = CallbackRegistry(
 NPURecordStreamCallbacks: "CallbackRegistry" = CallbackRegistry(
     "[stream check] NPU record_stream"
 )
+NPUHostDeviceCopyCallbacks: "CallbackRegistry" = CallbackRegistry(
+    "[stream check] NPU host-device copy"
+)
 
 
 def register_callback_for_acl_start_execution(cb: Callable[[str], None], cb_name: str) -> None:
@@ -134,3 +137,15 @@ def register_callback_for_npu_record_stream(cb: Callable[[int, int], None], cb_n
         cb_name: Name of the callback for debugging
     """
     NPURecordStreamCallbacks.add_callback(cb, cb_name)
+
+
+def register_callback_for_npu_host_device_copy(
+    cb: Callable[[int, int, bool, str], None], cb_name: str
+) -> None:
+    """Register callback for NPU-side storage access during D2H/H2D copies.
+
+    Args:
+        cb: Callback function taking (data_ptr, stream_id, is_write, operator_name).
+        cb_name: Name of the callback for debugging.
+    """
+    NPUHostDeviceCopyCallbacks.add_callback(cb, cb_name)

@@ -1067,6 +1067,91 @@ class TestHeterogeneousPipelineEdgeCases(TestCase):
     def tearDown(self):
         reset_sanitizer()
 
+    def test_tensor_to_cpu_cross_stream_warns_for_npu_source(self):
+        """Tensor.to('cpu') should be modeled as a D2H read of the NPU storage."""
+        model_input = torch.randn(32, 32, device='npu')
+        model_weight = torch.randn(32, 32, device='npu')
+        data_stream = torch_npu.npu.Stream()
+        model_stream = torch_npu.npu.default_stream()
+
+        model_output = torch.matmul(model_input, model_weight).relu()
+        ready = torch_npu.npu.Event()
+        ready.record(model_stream)
+
+        with torch_npu.npu.stream(data_stream):
+            data_stream.wait_event(ready)
+            cpu_stage = model_output.to('cpu', non_blocking=True)
+            cpu_stage = cpu_stage + 1
+            _ = cpu_stage.to('npu', non_blocking=True)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        model_output_storage = model_output.untyped_storage().data_ptr()
+        d2h_warnings = [
+            w for w in warnings if w.data_ptr == model_output_storage
+        ]
+
+        self.assertGreater(
+            len(d2h_warnings), 0,
+            "Tensor.to('cpu') reads the NPU source storage on data_stream and should warn "
+            "without record_stream or model_stream.wait_stream(data_stream)"
+        )
+
+    def test_tensor_to_cpu_with_record_stream_no_warning(self):
+        """record_stream should cover Tensor.to('cpu') D2H reads."""
+        model_input = torch.randn(32, 32, device='npu')
+        model_weight = torch.randn(32, 32, device='npu')
+        data_stream = torch_npu.npu.Stream()
+        model_stream = torch_npu.npu.default_stream()
+
+        model_output = torch.matmul(model_input, model_weight).relu()
+        model_output.record_stream(data_stream)
+        ready = torch_npu.npu.Event()
+        ready.record(model_stream)
+
+        with torch_npu.npu.stream(data_stream):
+            data_stream.wait_event(ready)
+            cpu_stage = model_output.to('cpu', non_blocking=True)
+            cpu_stage = cpu_stage + 1
+            _ = cpu_stage.to('npu', non_blocking=True)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        model_output_storage = model_output.untyped_storage().data_ptr()
+        model_output_warnings = [
+            w for w in warnings if w.data_ptr == model_output_storage
+        ]
+
+        self.assertEqual(
+            len(model_output_warnings), 0,
+            "record_stream should cover Tensor.to('cpu') D2H reads of model_output"
+        )
+
+    def test_blocking_tensor_to_cpu_after_wait_event_no_warning(self):
+        """Blocking Tensor.to('cpu') completion should be modeled as a stream sync."""
+        model_input = torch.randn(32, 32, device='npu')
+        model_weight = torch.randn(32, 32, device='npu')
+        data_stream = torch_npu.npu.Stream()
+        model_stream = torch_npu.npu.default_stream()
+
+        model_output = torch.matmul(model_input, model_weight).relu()
+        ready = torch_npu.npu.Event()
+        ready.record(model_stream)
+
+        with torch_npu.npu.stream(data_stream):
+            data_stream.wait_event(ready)
+            _ = model_output.to('cpu', non_blocking=False)
+
+        warnings = get_event_handler().flush_record_stream_warnings()
+        model_output_storage = model_output.untyped_storage().data_ptr()
+        model_output_warnings = [
+            w for w in warnings if w.data_ptr == model_output_storage
+        ]
+
+        self.assertEqual(
+            len(model_output_warnings), 0,
+            "blocking Tensor.to('cpu') should complete the D2H usage before returning, "
+            "so it should not leave a deferred record_stream warning"
+        )
+
     def test_model_output_to_cpu_without_wait_event_raises_data_race(self):
         """Data stream must wait for model stream before reading model output."""
         model_input = torch.randn(32, 32, device='npu')

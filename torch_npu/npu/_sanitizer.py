@@ -106,6 +106,10 @@ class NPUSanitizer:
             self.event_handler._handle_event_synchronization,
             "handle_event_synchronization"
         )
+        npu_trace.register_callback_for_npu_host_device_copy(
+            self.event_handler._handle_host_device_copy,
+            "handle_host_device_copy"
+        )
         # Register callback for record_stream (from C++ layer)
         if self.check_record_stream:
             npu_trace.register_callback_for_npu_record_stream(

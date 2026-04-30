@@ -102,6 +102,12 @@ struct PyCallbackTrigger {
             CONCRETE_TRACE_NPU("NPUStreamSynchronizationCallbacks", stream);
         }
     }
+    void traceNpuHostDeviceCopy(uintptr_t data_ptr, uintptr_t stream, bool is_write, std::string operator_name) const
+    {
+        if (sanitizer_mode == SanitizerMode::STREAM) {
+            CONCRETE_TRACE_NPU("NPUHostDeviceCopyCallbacks", data_ptr, stream, is_write, operator_name);
+        }
+    }
     void traceNpuEventSynchronization(uintptr_t event) const
     {
         if (sanitizer_mode == SanitizerMode::STREAM) {

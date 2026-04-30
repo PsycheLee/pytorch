@@ -31,6 +31,33 @@
 namespace at_npu {
 namespace native {
 
+#ifndef BUILD_LIBTORCH
+void trace_npu_host_device_copy_opapi(
+    const at::Tensor& dst,
+    const at::Tensor& src,
+    aclrtMemcpyKind kind,
+    const c10_npu::NPUStream& stream)
+{
+    const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
+    if (C10_UNLIKELY(!trigger)) {
+        return;
+    }
+    if (kind == aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST) {
+        trigger->traceNpuHostDeviceCopy(
+            reinterpret_cast<uintptr_t>(src.storage().data_ptr().get()),
+            reinterpret_cast<uintptr_t>(stream.stream(false)),
+            false,
+            "npu::copy_d2h");
+    } else if (kind == aclrtMemcpyKind::ACL_MEMCPY_HOST_TO_DEVICE) {
+        trigger->traceNpuHostDeviceCopy(
+            reinterpret_cast<uintptr_t>(dst.storage().data_ptr().get()),
+            reinterpret_cast<uintptr_t>(stream.stream(false)),
+            true,
+            "npu::copy_h2d");
+    }
+}
+#endif
+
 // the format of dst and src is base format now
 // the dtype of dst and src is same
 // and src and dst are contiguous
@@ -43,12 +70,18 @@ void copy_between_host_and_device_opapi(at::Tensor& dst, const at::Tensor& src, 
     if (non_blocking) {
         auto ret = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(dst, nbytes, src, nbytes, kind);
         NPU_CHECK_ERROR(ret);
+#ifndef BUILD_LIBTORCH
+        trace_npu_host_device_copy_opapi(dst, src, kind, stream);
+#endif
         ASCEND_LOGD("non_blocking copy without StreamSynchronize.");
         auto& storage = torch_npu::utils::is_npu(dst) ? src.storage() : dst.storage();
         void* currentPtr = torch_npu::utils::is_npu(dst) ? src.data_ptr() : dst.data_ptr();
         process_non_blocking_copy(storage, currentPtr, stream, kind);
     } else {
         aclError error = aclrtSynchronizeStream(stream);
+#ifndef BUILD_LIBTORCH
+        trace_npu_host_device_copy_opapi(dst, src, kind, stream);
+#endif
         auto ret = CalcuOpUtil::AclrtMemcpyWithModeSwitch(
             std::make_pair(dst.storage().unsafeGetStorageImpl(), dst.storage_offset() * dst.itemsize()), nbytes,
             std::make_pair(src.storage().unsafeGetStorageImpl(), src.storage_offset() * src.itemsize()), nbytes, kind);
