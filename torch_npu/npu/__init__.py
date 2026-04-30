@@ -140,6 +140,7 @@ __all__ = [
     "register_npu_graph_handler",
     "super_kernel_scope_begin",
     "super_kernel_scope_end",
+    "tunable",
 ]
 
 from typing import Tuple, Union, List, cast, Optional
@@ -189,6 +190,7 @@ from ._npugraph_handlers import (
     NpuGraphOpHandler,
     register_npu_graph_handler,
 )
+from . import tunable
 
 # init profiler
 if not torch_npu._C._profiler_init():

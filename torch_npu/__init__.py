@@ -212,6 +212,10 @@ torch.serialization.add_safe_globals([torch_npu.npu._format.Format])
 torch.utils.rename_privateuse1_backend("npu")
 # rename device name to 'npu' and register funcs
 torch._register_device_module('npu', torch_npu.npu)
+# Explicitly expose tunable API on torch.npu when available.
+# This avoids missing attribute issues if import/export order changes.
+if hasattr(torch_npu.npu, "tunable"):
+    torch.npu.tunable = torch_npu.npu.tunable
 unsupported_dtype = [torch.quint8, torch.quint4x2, torch.quint2x4, torch.qint32, torch.qint8]
 torch.utils.generate_methods_for_privateuse1_backend(for_tensor=True, for_module=True, for_storage=True,
                                                      unsupported_dtype=unsupported_dtype)

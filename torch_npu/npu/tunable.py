@@ -1,0 +1,406 @@
+import csv
+import os
+import time
+import atexit
+from dataclasses import dataclass
+from datetime import datetime
+from functools import wraps
+from typing import Callable, Dict, List, Optional, Tuple
+
+import torch
+
+
+def _device_ordinal() -> int:
+    try:
+        return torch.npu.current_device()
+    except Exception:
+        return 0
+
+
+def _insert_ordinal(filename: str) -> str:
+    base, ext = os.path.splitext(filename)
+    return f"{base}{_device_ordinal()}{ext or '.csv'}"
+
+
+def _sync_npu() -> None:
+    if hasattr(torch, "npu"):
+        torch.npu.synchronize()
+
+
+@dataclass
+class _TuneResult:
+    op_sig: str
+    key: str
+    solution: str
+    avg_ms: float
+
+
+class _TuningContext:
+    def __init__(self) -> None:
+        self.enabled = False
+        self.tuning_enabled = True
+        self.record_untuned_enabled = True
+        self.max_tuning_duration_ms = 30
+        self.max_tuning_iterations = 100
+        self.rotating_buffer_size = -1
+        self.filename = "npu_tunableop_results.csv"
+        self.untuned_filename = "npu_tunableop_untuned.csv"
+        self.write_file_on_exit_enabled = True
+        self._results: Dict[Tuple[str, str], _TuneResult] = {}
+        self._untuned: Dict[Tuple[str, str], None] = {}
+        self._patched = False
+        self._orig_mm = None
+        self._orig_bmm = None
+        self._orig_matmul = None
+        self._orig_linear = None
+
+    def _budget_iterations(self) -> int:
+        return max(1, self.max_tuning_iterations)
+
+    def _budget_duration_s(self) -> float:
+        return max(0.0, self.max_tuning_duration_ms / 1000.0)
+
+    def _record_untuned(self, op_sig: str, key: str) -> None:
+        if not self.record_untuned_enabled:
+            return
+        self._untuned[(op_sig, key)] = None
+
+    def _measure_candidate(self, fn: Callable[[], None]) -> float:
+        start = time.perf_counter()
+        iters = 0
+        max_iters = self._budget_iterations()
+        max_dur = self._budget_duration_s()
+        while iters < max_iters:
+            fn()
+            _sync_npu()
+            iters += 1
+            if max_dur > 0 and (time.perf_counter() - start) >= max_dur:
+                break
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        return elapsed_ms / max(1, iters)
+
+    def _pick_solution(self, op_sig: str, key: str, candidates: Dict[str, Callable[[], None]]) -> str:
+        if not self.enabled:
+            return "Default"
+        cached = self._results.get((op_sig, key))
+        if cached is not None:
+            return cached.solution
+        self._record_untuned(op_sig, key)
+        if not self.tuning_enabled:
+            self._results[(op_sig, key)] = _TuneResult(op_sig, key, "Default", 0.0)
+            return "Default"
+
+        best_name = "Default"
+        best_ms = float("inf")
+        for name, fn in candidates.items():
+            ms = self._measure_candidate(fn)
+            if ms < best_ms:
+                best_name = name
+                best_ms = ms
+        self._results[(op_sig, key)] = _TuneResult(op_sig, key, best_name, best_ms)
+        return best_name
+
+    def _run(self, op_sig: str, key: str, candidates: Dict[str, Callable[[], torch.Tensor]]) -> torch.Tensor:
+        solution = self._pick_solution(op_sig, key, {k: (lambda f=v: f()) for k, v in candidates.items()})
+        fn = candidates.get(solution, candidates["Default"])
+        return fn()
+
+
+_CTX = _TuningContext()
+
+
+def _atexit_dump_results() -> None:
+    if not _CTX.write_file_on_exit_enabled:
+        return
+    if not _CTX._results:
+        return
+    try:
+        write_file()
+    except Exception:
+        # Best-effort on process exit.
+        pass
+
+
+atexit.register(_atexit_dump_results)
+
+
+def enable(val: bool = True) -> None:
+    _CTX.enabled = bool(val)
+
+
+def is_enabled() -> bool:
+    return _CTX.enabled
+
+
+def tuning_enable(val: bool = True) -> None:
+    _CTX.tuning_enabled = bool(val)
+
+
+def tuning_is_enabled() -> bool:
+    return _CTX.tuning_enabled
+
+
+def record_untuned_enable(val: bool = True) -> None:
+    _CTX.record_untuned_enabled = bool(val)
+
+
+def record_untuned_is_enabled() -> bool:
+    return _CTX.record_untuned_enabled
+
+
+def set_max_tuning_duration(duration: int) -> None:
+    _CTX.max_tuning_duration_ms = int(duration)
+
+
+def get_max_tuning_duration() -> int:
+    return _CTX.max_tuning_duration_ms
+
+
+def set_max_tuning_iterations(iterations: int) -> None:
+    _CTX.max_tuning_iterations = int(iterations)
+
+
+def get_max_tuning_iterations() -> int:
+    return _CTX.max_tuning_iterations
+
+
+def set_rotating_buffer_size(size_mb: int) -> None:
+    _CTX.rotating_buffer_size = int(size_mb)
+
+
+def get_rotating_buffer_size() -> int:
+    if _CTX.rotating_buffer_size < 0:
+        return 0
+    return _CTX.rotating_buffer_size * 1024 * 1024
+
+
+def set_filename(filename: str, insert_device_ordinal: bool = True) -> None:
+    _CTX.filename = _insert_ordinal(filename) if insert_device_ordinal else filename
+
+
+def get_filename() -> str:
+    return _CTX.filename
+
+
+def set_untuned_filename(filename: str, insert_device_ordinal: bool = True) -> None:
+    _CTX.untuned_filename = _insert_ordinal(filename) if insert_device_ordinal else filename
+
+
+def get_untuned_filename() -> str:
+    return _CTX.untuned_filename
+
+
+def get_results() -> List[Tuple[str, str, str, float]]:
+    return [(v.op_sig, v.key, v.solution, v.avg_ms) for v in _CTX._results.values()]
+
+
+def get_validators() -> List[Tuple[str, str]]:
+    now = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+    return [
+        ("PT_BACKEND", "NPU_DEMO"),
+        ("DEVICE_ORDINAL", str(_device_ordinal())),
+        ("GENERATED_AT_UTC", now),
+    ]
+
+
+def clear_results() -> None:
+    _CTX._results.clear()
+
+
+def clear_untuned() -> None:
+    _CTX._untuned.clear()
+
+
+def write_file_on_exit(val: bool = True) -> None:
+    _CTX.write_file_on_exit_enabled = bool(val)
+
+
+def is_write_file_on_exit_enabled() -> bool:
+    return _CTX.write_file_on_exit_enabled
+
+
+def write_file(filename: Optional[str] = None) -> bool:
+    out = filename or _CTX.filename
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        for k, v in get_validators():
+            writer.writerow(["Validator", k, v])
+        for row in get_results():
+            writer.writerow([row[0], row[1], row[2], f"{row[3]:.6f}"])
+    return True
+
+
+def read_file(filename: Optional[str] = None) -> bool:
+    path = filename or _CTX.filename
+    if not os.path.exists(path):
+        return False
+    with open(path, "r", newline="", encoding="utf-8") as f:
+        for row in csv.reader(f):
+            if len(row) < 4:
+                continue
+            if row[0] == "Validator":
+                continue
+            op_sig, key, solution = row[0], row[1], row[2]
+            avg_ms = float(row[3]) if row[3] else 0.0
+            _CTX._results[(op_sig, key)] = _TuneResult(op_sig, key, solution, avg_ms)
+    return True
+
+
+def write_untuned_file(filename: Optional[str] = None) -> bool:
+    out = filename or _CTX.untuned_filename
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        for op_sig, key in _CTX._untuned.keys():
+            writer.writerow([op_sig, key])
+    return True
+
+
+def tune_gemm_in_file(filename: str) -> None:
+    # Demo behavior: mark untuned entries as "Default" tuned entries if missing.
+    if not os.path.exists(filename):
+        raise FileNotFoundError(filename)
+    with open(filename, "r", newline="", encoding="utf-8") as f:
+        for row in csv.reader(f):
+            if len(row) < 2:
+                continue
+            op_sig, key = row[0], row[1]
+            _CTX._results.setdefault((op_sig, key), _TuneResult(op_sig, key, "Default", 0.0))
+
+
+def mgpu_tune_gemm_in_file(filename_pattern: str, num_gpus: int) -> None:
+    # Demo implementation: aggregate all matched untuned files on current process.
+    # Real implementation should shard work by device and merge results.
+    import glob
+
+    if num_gpus < 1:
+        raise ValueError("num_gpus must be >= 1")
+    files = glob.glob(filename_pattern)
+    if not files:
+        raise FileNotFoundError(f"No files matched pattern: {filename_pattern}")
+    for f in files:
+        tune_gemm_in_file(f)
+
+
+def _mm_key(a: torch.Tensor, b: torch.Tensor) -> str:
+    return f"{tuple(a.shape)}x{tuple(b.shape)}_{str(a.dtype).replace('torch.', '')}"
+
+
+def _base_mm(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    fn = _CTX._orig_mm if _CTX._orig_mm is not None else torch.mm
+    return fn(a, b)
+
+
+def _base_bmm(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    fn = _CTX._orig_bmm if _CTX._orig_bmm is not None else torch.bmm
+    return fn(a, b)
+
+
+def _base_matmul(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    fn = _CTX._orig_matmul if _CTX._orig_matmul is not None else torch.matmul
+    return fn(a, b)
+
+
+def _base_linear(x: torch.Tensor, w: torch.Tensor, bias: Optional[torch.Tensor] = None) -> torch.Tensor:
+    if _CTX._orig_linear is not None:
+        return _CTX._orig_linear(x, w, bias)
+    return torch.nn.functional.linear(x, w, bias)
+
+
+def tuned_mm(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    key = _mm_key(a, b)
+    candidates = {
+        "Default": lambda: _base_mm(a, b),
+        "Matmul": lambda: _base_matmul(a, b),
+    }
+    return _CTX._run("GemmTunableOp", key, candidates)
+
+
+def tuned_bmm(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    key = _mm_key(a, b)
+    candidates = {
+        "Default": lambda: _base_bmm(a, b),
+        "Matmul": lambda: _base_matmul(a, b),
+    }
+    return _CTX._run("GemmStridedBatchedTunableOp", key, candidates)
+
+
+def tuned_linear(x: torch.Tensor, w: torch.Tensor, bias: Optional[torch.Tensor] = None) -> torch.Tensor:
+    key = f"{tuple(x.shape)}x{tuple(w.shape)}_{str(x.dtype).replace('torch.', '')}_bias={bias is not None}"
+    candidates = {
+        "Default": lambda: _base_linear(x, w, bias),
+        "MatmulAdd": lambda: _base_matmul(x, w.t()) if bias is None else _base_matmul(x, w.t()) + bias,
+    }
+    return _CTX._run("GemmAndBiasTunableOp", key, candidates)
+
+
+def patch_torch_ops() -> None:
+    if _CTX._patched:
+        return
+    import torch.nn.functional as F
+
+    _CTX._orig_mm = torch.mm
+    _CTX._orig_bmm = torch.bmm
+    _CTX._orig_matmul = torch.matmul
+    _CTX._orig_linear = F.linear
+
+    @wraps(_CTX._orig_mm)
+    def _mm(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        if not is_enabled() or a.dim() != 2 or b.dim() != 2:
+            return _CTX._orig_mm(a, b)
+        return tuned_mm(a, b)
+
+    @wraps(_CTX._orig_bmm)
+    def _bmm(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        if not is_enabled() or a.dim() != 3 or b.dim() != 3:
+            return _CTX._orig_bmm(a, b)
+        return tuned_bmm(a, b)
+
+    @wraps(_CTX._orig_matmul)
+    def _matmul(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        if not is_enabled():
+            return _CTX._orig_matmul(a, b)
+        if a.dim() == 2 and b.dim() == 2:
+            return tuned_mm(a, b)
+        if a.dim() == 3 and b.dim() == 3:
+            return tuned_bmm(a, b)
+        return _CTX._orig_matmul(a, b)
+
+    @wraps(_CTX._orig_linear)
+    def _linear(x: torch.Tensor, w: torch.Tensor, bias: Optional[torch.Tensor] = None) -> torch.Tensor:
+        if not is_enabled():
+            return _CTX._orig_linear(x, w, bias)
+        return tuned_linear(x, w, bias)
+
+    torch.mm = _mm
+    torch.bmm = _bmm
+    torch.matmul = _matmul
+    F.linear = _linear
+    _CTX._patched = True
+
+
+def unpatch_torch_ops() -> None:
+    if not _CTX._patched:
+        return
+    import torch.nn.functional as F
+
+    torch.mm = _CTX._orig_mm
+    torch.bmm = _CTX._orig_bmm
+    torch.matmul = _CTX._orig_matmul
+    F.linear = _CTX._orig_linear
+    _CTX._patched = False
+
+
+class _PatchContext:
+    def __enter__(self):
+        patch_torch_ops()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        unpatch_torch_ops()
+        return False
+
+
+def patch():
+    return _PatchContext()
