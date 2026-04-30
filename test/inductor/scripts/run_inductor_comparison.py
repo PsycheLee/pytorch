@@ -218,6 +218,48 @@ def _aggregate_junit_xml(test_results, output_path):
     tree.write(str(output_path), encoding="unicode", xml_declaration=True)
 
 
+def cross_reference_failures(old_results, new_results, output_dir):
+    """Build final failure artifacts for tests that failed on either backend."""
+    all_test_ids = set(old_results.keys()) | set(new_results.keys())
+    failed_tests = set()
+
+    for test_id in all_test_ids:
+        old_status = old_results.get(test_id, {}).get("status", "error")
+        new_status = new_results.get(test_id, {}).get("status", "error")
+        if old_status != "passed" or new_status != "passed":
+            failed_tests.add(test_id)
+
+    failures_dir = output_dir / "failures"
+    for test_id in failed_tests:
+        test_safe = _sanitize_test_name(test_id)
+        test_failure_dir = failures_dir / test_safe
+
+        for backend_key in ["old", "new"]:
+            backend_label = BACKENDS[backend_key]["label"]
+            staging_path = output_dir / backend_label / "debug_staging" / test_safe
+            dest_path = test_failure_dir / backend_label
+
+            if staging_path.exists():
+                shutil.copytree(str(staging_path), str(dest_path))
+            else:
+                dest_path.mkdir(parents=True, exist_ok=True)
+                Path(dest_path / "NO_ARTIFACTS.txt").write_text(
+                    f"No debug artifacts found for {backend_key} backend"
+                )
+
+    print(f"\nFailure artifacts saved to: {failures_dir}/")
+    print(f"Total failing tests: {len(failed_tests)}")
+
+
+def cleanup_staging(output_dir):
+    """Remove debug_staging directories to save disk space."""
+    for backend_key in ["old", "new"]:
+        staging = output_dir / BACKENDS[backend_key]["label"] / "debug_staging"
+        if staging.exists():
+            shutil.rmtree(staging)
+            print(f"Cleaned up staging for {backend_key}")
+
+
 def main():
     args = parse_args()
     output_dir = Path(args.output) if args.output else Path(
@@ -242,6 +284,9 @@ def main():
             f.write(tid + "\n")
 
     # Run tests for each backend
+    old_results = {}
+    new_results = {}
+
     for backend_key in ["old", "new"]:
         backend_label = BACKENDS[backend_key]["label"]
         print(f"\n{'='*60}")
@@ -280,6 +325,19 @@ def main():
         _aggregate_junit_xml(results, backend_dir / "results.xml")
 
         print(f"\n{backend_label} complete.")
+
+        if backend_key == "old":
+            old_results = results
+        else:
+            new_results = results
+
+    # Cross-reference failures and build final artifacts
+    print("\nCross-referencing failures...")
+    cross_reference_failures(old_results, new_results, output_dir)
+
+    # Clean up staging
+    print("\nCleaning up staging...")
+    cleanup_staging(output_dir)
 
 
 if __name__ == "__main__":
