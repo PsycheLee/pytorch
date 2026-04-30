@@ -33,7 +33,7 @@ TEST_FILE = REPO_ROOT / "test" / "inductor" / "test_torchinductor.py"
 # Fallback to original repo if worktree doesn't have the test file
 if not TEST_FILE.exists():
     TEST_FILE = Path("/root/torch-npu-internal/test/inductor/test_torchinductor.py")
-DEBUG_DIR = Path(os.getcwd()) / "torch_compile_debug"
+DEBUG_DIR = Path("/tmp") / "torch_compile_debug"
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -63,7 +63,8 @@ def parse_args():
 
 def collect_tests(test_file, pattern):
     """Collect test IDs using pytest --collect-only."""
-    cmd = [sys.executable, "-m", "pytest", "--collect-only", "-q", str(test_file)]
+    test_file_abs = str(test_file.resolve())
+    cmd = [sys.executable, "-m", "pytest", "--collect-only", "-q", test_file_abs]
     if pattern:
         cmd.extend(["-k", pattern])
     result = subprocess.run(
@@ -76,9 +77,16 @@ def collect_tests(test_file, pattern):
     test_ids = []
     for line in result.stdout.strip().split("\n"):
         # Format: test/inductor/test_torchinductor.py::TestCase::test_add
+        # Pytest may return relative paths; convert to absolute for subprocess cwd="/tmp"
         match = re.match(r"^(.+::.+)$", line.strip())
         if match:
-            test_ids.append(match.group(1))
+            test_id = match.group(1)
+            # Replace relative test file path with absolute path
+            parts = test_id.split("::")
+            if not Path(parts[0]).is_absolute():
+                parts[0] = test_file_abs
+                test_id = "::".join(parts)
+            test_ids.append(test_id)
     # Remove summary line like "123 tests collected"
     test_ids = [t for t in test_ids if "::" in t]
     return test_ids
@@ -153,6 +161,8 @@ def run_single_test(test_id, backend_key, timeout, junit_xml_path):
 def _parse_junit_status(xml_path):
     """Parse JUnit XML to determine test status."""
     try:
+        if not Path(xml_path).exists():
+            return "error"
         tree = ET.parse(xml_path)
         root = tree.getroot()
         testcase = root.find(".//testcase")
