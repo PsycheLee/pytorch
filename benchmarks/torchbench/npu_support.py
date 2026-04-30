@@ -476,10 +476,7 @@ def _patch_squeezenet1_1():
     """
     fallbackdiv
     """
-    import torch_npu._inductor
-    config = torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.config
-    config.POINTWISE_OPS = [op for op in config.POINTWISE_OPS if 'div' not in str(op)]
-    config.GENERATE_LIST = config.POINTWISE_OPS + config.NON_POINTWISE_OPS
+    patch_remove_ops_from_generate_list(["aten.div"])
 
 
 def patch_model(model_name):

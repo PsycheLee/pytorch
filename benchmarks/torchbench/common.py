@@ -582,9 +582,10 @@ class BenchmarkRunner:
         step_times = []
         prof_output_dir = os.path.join(self.args.prof_output_path, self.args.only, run_mode)
         if is_npu_available:
-            prof = NPUProfiler(enable=self.args.enable_profiler, warmup=10, active=n, save_path=prof_output_dir)
+            prof_level = f"level{self.args.enable_profiler}" if self.args.enable_profiler is not None else "level0"
+            prof = NPUProfiler(enable=self.args.enable_profiler is not None, level=prof_level, warmup=10, active=n, save_path=prof_output_dir)
         else:
-            prof = CUDAProfiler(enable=self.args.enable_profiler, warmup=10, active=n, save_path=prof_output_dir)
+            prof = CUDAProfiler(enable=self.args.enable_profiler is not None, warmup=10, active=n, save_path=prof_output_dir)
 
         prof.start()
         for i in range(n):
@@ -1191,6 +1192,12 @@ def parse_args(args=None):
         help="Disables aclgraph for NPU Inductor",
     )
     parser.add_argument(
+        "--aclgraph-mode",
+        choices=["max-autotune", "reduce-overhead"],
+        default="max-autotune",
+        help="Specifies aclgraph mode for NPU Inductor (only effective when --disable-aclgraph is not set)",
+    )
+    parser.add_argument(
         "--disable-split-reductions",
         action="store_true",
         help="Disables split reductions for Inductor",
@@ -1225,8 +1232,12 @@ def parse_args(args=None):
     )
     parser.add_argument(
         "--enable-profiler",
-        action="store_true",
-        help="Enable profile for NPU and GPU."
+        type=int,
+        nargs='?',
+        default=None,
+        const=0,
+        choices=[0, 1, 2],
+        help="Enable profile for NPU and GPU. Specify level 0, 1, or 2 (default: 0 if enabled without level) for NPU profiler."
     )
     parser.add_argument(
         "--prof-output-path",
@@ -1684,7 +1695,7 @@ def configure_compile_options(args):
     npu_backend = args.npu_backend
     # mode Config
     if not args.disable_aclgraph:
-        mode = "max-autotune"
+        mode = args.aclgraph_mode
     else:
         mode = None
     if args.only is not None:
