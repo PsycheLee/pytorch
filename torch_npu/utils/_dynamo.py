@@ -1,6 +1,7 @@
 import inspect
 import sys
-import os	 
+import os
+import logging
 from typing import Dict, List
 
 import torch
@@ -19,6 +20,7 @@ import torch_npu
 from torch_npu.dynamo import _get_global_npu_backend
 
 use_jit_script = False
+log = logging.getLogger(__name__)
 
 
 class NPUTorchCtxManagerClassVariable(TorchCtxManagerClassVariable):
@@ -164,10 +166,10 @@ def patch_inductor_wrapper():
     src_init = _TorchCompileInductorWrapper.__init__
     src_get_config_copy = ConfigModule.get_config_copy
 
-    def new_call(self, model_, inputs_):	 
-        register_inductor_npu() 
+    def new_call(self, model_, inputs_):
+        register_inductor_npu()
         return src_call(self, model_, inputs_)
-     
+
     def new_apply_options(self, options: Optional[Dict[str, Any]]):
         if options is not None and options.get("enable_shape_handling", False):
             if not is_inductor_npu_initialized():
@@ -183,14 +185,14 @@ def patch_inductor_wrapper():
             self._config["npu_backend"] = _ConfigEntry(
                     Config(default="default", value_type=NpuBackendType)
             )
-            
+
         if "enable_shape_handling" not in ori_dict:
             ori_dict["enable_shape_handling"] = False
             self._config["enable_shape_handling"] = _ConfigEntry(
                 Config(default=False, value_type=bool)
             )
 
-        if "shape_handling_configs" not in ori_dict:    
+        if "shape_handling_configs" not in ori_dict:
             ori_dict["shape_handling_configs"] = None
             self._config["shape_handling_configs"] = _ConfigEntry(
                 Config(default=None, value_type=list)
@@ -202,7 +204,7 @@ def patch_inductor_wrapper():
                 Config(default=None, value_type=dict)
             )
         return ori_dict
-    
+
     def new_init(self, mode, options, dynamic):
         src_init(self, mode, options, dynamic)
         if self.config.get("npu_backend") == "mlir" or torch._inductor.config.npu_backend == "mlir":
@@ -222,6 +224,32 @@ def patch_inductor_wrapper():
             os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'dvm'
             from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
             from torch_npu._inductor.dvm import mlir_fusion
+
+        elif self.config.get("npu_backend") == "default" or torch._inductor.config.npu_backend == "default":
+            os.environ["TORCHINDUCTOR_COMPREHENSIVE_PADDING"] = "0"
+            torch._inductor.config.comprehensive_padding = False
+
+            compile_threads = int(os.environ.get("TORCHINDUCTOR_COMPILE_THREADS") or "1")
+            os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = str(compile_threads)
+            torch._inductor.config.compile_threads = compile_threads
+
+            _fasta_autotune = os.environ.get("FASTAUTOTUNE", "0") == "1"
+            _fasta_autotune_method = os.getenv("AUTOTUNE_METHOD", "Expert")
+            if _fasta_autotune:
+                if os.environ.get("ENABLE_PRINT_UB_BITS", "0") == "0":
+                    log.warning(
+                        "Please set ENABLE_PRINT_UB_BITS to 1. Fasta autotune need to know real ub usage."
+                    )
+                    os.environ["ENABLE_PRINT_UB_BITS"] = "1"
+
+                if _fasta_autotune_method == "SampleStack" and torch._inductor.config.compile_threads != 1:
+                    log.warning(
+                        "fasta SampleStack method is not temporarily compatible with multi-process compile, "
+                        "fasta_autotune set TORCHINDUCTOR_COMPILE_THREADS "
+                        f"from {torch._inductor.config.compile_threads} to 1."
+                    )
+                    os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
+                    torch._inductor.config.compile_threads = 1
 
     _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.apply_options = new_apply_options
@@ -256,7 +284,7 @@ def patch_dynamo_optimize():
 
 def patch_base_schedulernode():
     from torch._inductor.scheduler import BaseSchedulerNode
-    from torch._inductor.scheduler import ExternKernelSchedulerNode 
+    from torch._inductor.scheduler import ExternKernelSchedulerNode
 
     original_get_read_write_buffer_accesses = BaseSchedulerNode.get_read_write_buffer_accesses
 
@@ -275,20 +303,20 @@ def patch_base_schedulernode():
 def patch_user_defined_class_variable():
     import functools
     original_method = UserDefinedClassVariable._in_graph_classes
-    
+
     @staticmethod
     @functools.lru_cache(None)
     def patched_in_graph_classes():
         result = original_method()
-        result.add(torch.npu.Event)  
-        result.add(torch.npu.Stream) 
+        result.add(torch.npu.Event)
+        result.add(torch.npu.Stream)
         return result
     UserDefinedClassVariable._in_graph_classes = patched_in_graph_classes
 
 
 def fake_record_stream(self, s):
     """
-    let dynamo trace Tensor.record_stream as this emtpy function,
+    let dynamo trace Tensor.record_stream as this empty function,
     and you can replace it later in your compile backend to an actual function
     """
     if isinstance(self, torch._subclasses.fake_tensor.FakeTensor):
@@ -306,7 +334,7 @@ def patch_record_stream():
         return torch._dynamo.variables.TorchInGraphFunctionVariable(
             torch.npu.fake_record_stream
         ).call_function(tx, [self, s], {})
-    
+
     torch._dynamo.variables.tensor.TensorVariable.method_record_stream = method_record_stream
 
 
@@ -352,7 +380,7 @@ def patch_event_variable_python_type():
     """
     def python_type(self):
         return type(self.value)
-    
+
     if "python_type" not in torch._dynamo.variables.ctx_manager.EventVariable.__dict__:
         torch._dynamo.variables.ctx_manager.EventVariable.python_type = (
             python_type

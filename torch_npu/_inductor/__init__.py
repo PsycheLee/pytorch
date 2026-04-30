@@ -18,7 +18,6 @@ if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
         raise ImportError("torch_mlir is not installed, install it first.")
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
     from .ascend_npu_ir.ascend_npu_ir.npu import torch_mlir_patch
-    
 elif os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'dvm':
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
     from .dvm import mlir_fusion
@@ -35,7 +34,7 @@ else:
     from .fx_passes.pattern_match.npu_fusion_attention_graph import register_fa_pass
     from .config import (
         aggresive_autotune, num_vector_core,
-        disable_comprehensive_padding, max_precompiled_thread_num
+        max_precompiled_thread_num
     )
     from .config import log as npulog
     from .codegen._sizevars import patch_simplify
@@ -78,8 +77,6 @@ else:
     from .cpp_builder import patch_get_optimization_cflags
     from torch.nn.attention import flex_attention
     flex_attention._validate_device = _validate_device
-
-    disable_comprehensive_padding()
 
 
     def _inductor_register_backend_for_device():
