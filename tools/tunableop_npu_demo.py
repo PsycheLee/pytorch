@@ -4,6 +4,20 @@ import os
 import torch
 import torch_npu
 
+"""
+torch_npu TunableOp demo notes:
+
+1) Auto patch mode (default):
+   - Controlled by env TORCH_NPU_TUNABLEOP_AUTO_PATCH (default=1).
+   - After tunable.enable(True), torch.mm/bmm/matmul/F.linear are intercepted.
+
+2) Scoped patch mode (recommended for safer integration):
+   - Set tunable.set_auto_patch_on_enable(False)
+   - Use: with tunable.patch(): ... to limit interception scope.
+
+This script uses explicit patch/unpatch to keep behavior deterministic.
+"""
+
 
 def _resolve_tunable_module():
     # Strict mode: only torch_npu exported path is accepted.

@@ -11,6 +11,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 class TestNPUTunableOp(TestCase):
     def setUp(self):
         self.t = torch.npu.tunable
+        self._prev_auto_patch = self.t.is_auto_patch_on_enable()
         self.t.enable(False)
         self.t.unpatch_torch_ops()
         self.t.clear_results()
@@ -19,10 +20,12 @@ class TestNPUTunableOp(TestCase):
     def tearDown(self):
         self.t.enable(False)
         self.t.unpatch_torch_ops()
+        self.t.set_auto_patch_on_enable(self._prev_auto_patch)
         self.t.clear_results()
         self.t.clear_untuned()
 
     def test_control_plane_and_patch_context(self):
+        self.t.set_auto_patch_on_enable(False)
         self.t.enable(True)
         self.t.tuning_enable(True)
         self.t.record_untuned_enable(True)
@@ -36,6 +39,26 @@ class TestNPUTunableOp(TestCase):
             _ = torch.mm(x, y)
             torch.npu.synchronize()
         self.assertGreaterEqual(len(self.t.get_results()), 1)
+
+    def test_auto_patch_on_enable_switch(self):
+        x = torch.randn(8, 16, device="npu:0", dtype=torch.float16)
+        y = torch.randn(16, 4, device="npu:0", dtype=torch.float16)
+
+        self.t.set_auto_patch_on_enable(False)
+        self.t.enable(True)
+        _ = torch.mm(x, y)
+        torch.npu.synchronize()
+        no_patch_results = len(self.t.get_results())
+
+        self.t.enable(False)
+        self.t.clear_results()
+        self.t.set_auto_patch_on_enable(True)
+        self.t.enable(True)
+        _ = torch.mm(x, y)
+        torch.npu.synchronize()
+        auto_patch_results = len(self.t.get_results())
+        self.assertEqual(no_patch_results, 0)
+        self.assertGreaterEqual(auto_patch_results, 1)
 
     def test_offline_roundtrip(self):
         self.t.enable(True)
@@ -113,6 +136,7 @@ class TestNPUTunableOp(TestCase):
         self.assertEqual(validators1, validators2)
         self.assertTrue("PT_BACKEND" in validators1)
         self.assertTrue("PT_VERSION" in validators1)
+        self.assertTrue("TORCH_NPU_VERSION" in validators1)
         self.assertTrue("TUNABLE_FORMAT_VERSION" in validators1)
 
     def test_record_untuned_auto_dump(self):
@@ -137,6 +161,25 @@ class TestNPUTunableOp(TestCase):
                     os.environ.pop("PYTORCH_TUNABLEOP_UNTUNED_FILENAME", None)
                 else:
                     os.environ["PYTORCH_TUNABLEOP_UNTUNED_FILENAME"] = prev
+
+    def test_mgpu_multi_file_aggregate_stats(self):
+        self.t.enable(True)
+        self.t.tuning_enable(False)
+        self.t.record_untuned_enable(True)
+        with tempfile.TemporaryDirectory() as td:
+            f1 = os.path.join(td, "untuned_a.csv")
+            f2 = os.path.join(td, "untuned_b.csv")
+            with open(f1, "w", encoding="utf-8") as fp:
+                fp.write("GemmTunableOp,k1\n")
+                fp.write("GemmTunableOp,k2\n")
+            with open(f2, "w", encoding="utf-8") as fp:
+                fp.write("GemmTunableOp,k2\n")
+                fp.write("GemmAndBiasTunableOp,k3\n")
+            self.t.set_filename(os.path.join(td, "npu_tunable_results.csv"), insert_device_ordinal=False)
+            stats = self.t.mgpu_tune_gemm_in_file(os.path.join(td, "untuned_*.csv"), 2)
+            self.assertEqual(stats["num_input_files"], 2)
+            self.assertEqual(stats["num_input_rows"], 4)
+            self.assertEqual(stats["num_unique_rows"], 3)
 
 
 if __name__ == "__main__":

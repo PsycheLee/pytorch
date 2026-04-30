@@ -49,6 +49,37 @@ def _run_with_mm_bmm_nd(flag: bool, fn: Callable[[], torch.Tensor]) -> torch.Ten
         _set_mm_bmm_nd_flag(prev)
 
 
+def _get_hf32_flag() -> bool:
+    try:
+        if hasattr(torch, "npu") and hasattr(torch.npu, "matmul"):
+            v = getattr(torch.npu.matmul, "allow_hf32")
+            return bool(v) if v is not None else False
+    except Exception:
+        pass
+    return False
+
+
+def _set_hf32_flag(flag: bool) -> None:
+    try:
+        if hasattr(torch, "npu") and hasattr(torch.npu, "matmul"):
+            setattr(torch.npu.matmul, "allow_hf32", bool(flag))
+    except Exception:
+        pass
+
+
+def _run_with_backend_flags(nd_flag: bool, hf32_flag: Optional[bool], fn: Callable[[], torch.Tensor]) -> torch.Tensor:
+    prev_nd = _get_mm_bmm_nd_flag()
+    prev_hf32 = _get_hf32_flag()
+    try:
+        _set_mm_bmm_nd_flag(nd_flag)
+        if hf32_flag is not None:
+            _set_hf32_flag(hf32_flag)
+        return fn()
+    finally:
+        _set_mm_bmm_nd_flag(prev_nd)
+        _set_hf32_flag(prev_hf32)
+
+
 @dataclass
 class _TuneResult:
     op_sig: str
@@ -68,6 +99,7 @@ class _TuningContext:
         self.filename = "npu_tunableop_results.csv"
         self.untuned_filename = _insert_ordinal(os.getenv("PYTORCH_TUNABLEOP_UNTUNED_FILENAME", "tunableop_untuned.csv"))
         self.write_file_on_exit_enabled = True
+        self.auto_patch_on_enable = os.getenv("TORCH_NPU_TUNABLEOP_AUTO_PATCH", "1") == "1"
         self._results: Dict[Tuple[str, str], _TuneResult] = {}
         self._untuned: Dict[Tuple[str, str], None] = {}
         self._untuned_written: Dict[Tuple[str, str], None] = {}
@@ -159,12 +191,12 @@ atexit.register(_atexit_dump_results)
 def enable(val: bool = True) -> None:
     _CTX.enabled = bool(val)
     _refresh_untuned_filename_from_env()
-    # Align behavior with upstream tunable UX:
-    # once enabled, tunable should transparently intercept supported ops.
-    if _CTX.enabled:
-        patch_torch_ops()
-    else:
-        unpatch_torch_ops()
+    # Controlled auto patch behavior. Keep compatibility by default (env default=1).
+    if _CTX.auto_patch_on_enable:
+        if _CTX.enabled:
+            patch_torch_ops()
+        else:
+            unpatch_torch_ops()
 
 
 def is_enabled() -> bool:
@@ -238,9 +270,16 @@ def get_results() -> List[Tuple[str, str, str, float]]:
 
 
 def get_validators() -> List[Tuple[str, str]]:
+    try:
+        import torch_npu
+
+        npu_ver = getattr(torch_npu, "__version__", "unknown")
+    except Exception:
+        npu_ver = "unknown"
     return [
         ("PT_BACKEND", "NPU_DEMO"),
         ("PT_VERSION", torch.__version__),
+        ("TORCH_NPU_VERSION", str(npu_ver)),
         ("DEVICE_ORDINAL", str(_device_ordinal())),
         ("TUNABLE_FORMAT_VERSION", "1"),
     ]
@@ -261,6 +300,14 @@ def write_file_on_exit(val: bool = True) -> None:
 
 def is_write_file_on_exit_enabled() -> bool:
     return _CTX.write_file_on_exit_enabled
+
+
+def set_auto_patch_on_enable(val: bool = True) -> None:
+    _CTX.auto_patch_on_enable = bool(val)
+
+
+def is_auto_patch_on_enable() -> bool:
+    return _CTX.auto_patch_on_enable
 
 
 def write_file(filename: Optional[str] = None) -> bool:
@@ -398,7 +445,7 @@ def mgpu_tune_gemm_in_file(filename_pattern: str, num_gpus: int) -> Dict[str, An
 def _mm_key(a: torch.Tensor, b: torch.Tensor) -> str:
     return (
         f"{tuple(a.shape)}x{tuple(b.shape)}_{str(a.dtype).replace('torch.', '')}"
-        f"_nd={int(_get_mm_bmm_nd_flag())}"
+        f"_nd={int(_get_mm_bmm_nd_flag())}_hf32={int(_get_hf32_flag())}"
     )
 
 
@@ -426,42 +473,58 @@ def _base_linear(x: torch.Tensor, w: torch.Tensor, bias: Optional[torch.Tensor] 
 def tuned_mm(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
     key = _mm_key(a, b)
     current_nd = _get_mm_bmm_nd_flag()
+    current_hf32 = _get_hf32_flag()
+    enable_hf32_candidate = a.dtype == torch.float32 and b.dtype == torch.float32
     candidates = {
-        "Default": lambda: _run_with_mm_bmm_nd(current_nd, lambda: _base_mm(a, b)),
-        "ND_OFF": lambda: _run_with_mm_bmm_nd(False, lambda: _base_mm(a, b)),
-        "ND_ON": lambda: _run_with_mm_bmm_nd(True, lambda: _base_mm(a, b)),
-        "MATMUL_ND_MATCH": lambda: _run_with_mm_bmm_nd(current_nd, lambda: _base_matmul(a, b)),
+        "Default": lambda: _run_with_backend_flags(current_nd, current_hf32, lambda: _base_mm(a, b)),
+        "ND_OFF": lambda: _run_with_backend_flags(False, current_hf32, lambda: _base_mm(a, b)),
+        "ND_ON": lambda: _run_with_backend_flags(True, current_hf32, lambda: _base_mm(a, b)),
+        "MATMUL_ND_MATCH": lambda: _run_with_backend_flags(current_nd, current_hf32, lambda: _base_matmul(a, b)),
     }
+    if enable_hf32_candidate:
+        candidates["HF32_OFF"] = lambda: _run_with_backend_flags(current_nd, False, lambda: _base_mm(a, b))
+        candidates["HF32_ON"] = lambda: _run_with_backend_flags(current_nd, True, lambda: _base_mm(a, b))
     return _CTX._run("GemmTunableOp", key, candidates)
 
 
 def tuned_bmm(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
     key = _mm_key(a, b)
     current_nd = _get_mm_bmm_nd_flag()
+    current_hf32 = _get_hf32_flag()
+    enable_hf32_candidate = a.dtype == torch.float32 and b.dtype == torch.float32
     candidates = {
-        "Default": lambda: _run_with_mm_bmm_nd(current_nd, lambda: _base_bmm(a, b)),
-        "ND_OFF": lambda: _run_with_mm_bmm_nd(False, lambda: _base_bmm(a, b)),
-        "ND_ON": lambda: _run_with_mm_bmm_nd(True, lambda: _base_bmm(a, b)),
-        "MATMUL_ND_MATCH": lambda: _run_with_mm_bmm_nd(current_nd, lambda: _base_matmul(a, b)),
+        "Default": lambda: _run_with_backend_flags(current_nd, current_hf32, lambda: _base_bmm(a, b)),
+        "ND_OFF": lambda: _run_with_backend_flags(False, current_hf32, lambda: _base_bmm(a, b)),
+        "ND_ON": lambda: _run_with_backend_flags(True, current_hf32, lambda: _base_bmm(a, b)),
+        "MATMUL_ND_MATCH": lambda: _run_with_backend_flags(current_nd, current_hf32, lambda: _base_matmul(a, b)),
     }
+    if enable_hf32_candidate:
+        candidates["HF32_OFF"] = lambda: _run_with_backend_flags(current_nd, False, lambda: _base_bmm(a, b))
+        candidates["HF32_ON"] = lambda: _run_with_backend_flags(current_nd, True, lambda: _base_bmm(a, b))
     return _CTX._run("GemmStridedBatchedTunableOp", key, candidates)
 
 
 def tuned_linear(x: torch.Tensor, w: torch.Tensor, bias: Optional[torch.Tensor] = None) -> torch.Tensor:
     key = (
         f"{tuple(x.shape)}x{tuple(w.shape)}_{str(x.dtype).replace('torch.', '')}"
-        f"_bias={bias is not None}_nd={int(_get_mm_bmm_nd_flag())}"
+        f"_bias={bias is not None}_nd={int(_get_mm_bmm_nd_flag())}_hf32={int(_get_hf32_flag())}"
     )
     current_nd = _get_mm_bmm_nd_flag()
+    current_hf32 = _get_hf32_flag()
+    enable_hf32_candidate = x.dtype == torch.float32 and w.dtype == torch.float32
     candidates = {
-        "Default": lambda: _run_with_mm_bmm_nd(current_nd, lambda: _base_linear(x, w, bias)),
-        "ND_OFF": lambda: _run_with_mm_bmm_nd(False, lambda: _base_linear(x, w, bias)),
-        "ND_ON": lambda: _run_with_mm_bmm_nd(True, lambda: _base_linear(x, w, bias)),
-        "MATMUL_ADD_ND_MATCH": lambda: _run_with_mm_bmm_nd(
+        "Default": lambda: _run_with_backend_flags(current_nd, current_hf32, lambda: _base_linear(x, w, bias)),
+        "ND_OFF": lambda: _run_with_backend_flags(False, current_hf32, lambda: _base_linear(x, w, bias)),
+        "ND_ON": lambda: _run_with_backend_flags(True, current_hf32, lambda: _base_linear(x, w, bias)),
+        "MATMUL_ADD_ND_MATCH": lambda: _run_with_backend_flags(
             current_nd,
+            current_hf32,
             lambda: _base_matmul(x, w.t()) if bias is None else _base_matmul(x, w.t()) + bias,
         ),
     }
+    if enable_hf32_candidate:
+        candidates["HF32_OFF"] = lambda: _run_with_backend_flags(current_nd, False, lambda: _base_linear(x, w, bias))
+        candidates["HF32_ON"] = lambda: _run_with_backend_flags(current_nd, True, lambda: _base_linear(x, w, bias))
     return _CTX._run("GemmAndBiasTunableOp", key, candidates)
 
 
