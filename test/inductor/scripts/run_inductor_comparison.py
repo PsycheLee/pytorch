@@ -167,6 +167,57 @@ def _parse_junit_status(xml_path):
         return "error"
 
 
+def copy_debug_artifacts(test_safe_name, backend_key, output_dir):
+    """Copy torch_compile_debug/run_*/torchinductor/ artifacts to staging area."""
+    staging_base = output_dir / BACKENDS[backend_key]["label"] / "debug_staging" / test_safe_name
+    if not DEBUG_DIR.exists():
+        staging_base.mkdir(parents=True, exist_ok=True)
+        return
+
+    # Find run_* directories
+    for run_dir in sorted(DEBUG_DIR.glob("run_*")):
+        torchinductor_dir = run_dir / "torchinductor"
+        if torchinductor_dir.is_dir():
+            dest = staging_base / "torchinductor"
+            if dest.exists():
+                shutil.rmtree(dest)
+            shutil.copytree(str(torchinductor_dir), str(dest))
+            # Also copy any sibling dirs/files in run_* that are relevant
+            for item in run_dir.iterdir():
+                if item.name != "torchinductor" and item.is_dir():
+                    sib_dest = staging_base / item.name
+                    if sib_dest.exists():
+                        shutil.rmtree(sib_dest)
+                    shutil.copytree(str(item), str(sib_dest))
+
+
+def _sanitize_test_name(test_id):
+    """Convert test ID to a safe directory name."""
+    # e.g. test/inductor/test_torchinductor.py::TestCase::test_add[foo-bar]
+    # -> test_add_foo_bar
+    name = test_id.split("::")[-1]
+    # Remove brackets and special chars
+    name = re.sub(r"[\[\]()<>]", "_", name)
+    name = re.sub(r"[_-]+", "_", name)
+    return name.strip("_")
+
+
+def _aggregate_junit_xml(test_results, output_path):
+    """Write a combined JUnit XML from test results dict."""
+    root = ET.Element("testsuite")
+    for test_id, result in test_results.items():
+        tc = ET.SubElement(root, "testcase", name=test_id, time=str(result["elapsed"]))
+        if result["status"] == "failed":
+            ET.SubElement(tc, "failure", message="Test failed")
+        elif result["status"] == "skipped":
+            ET.SubElement(tc, "skipped")
+        elif result["status"] == "timeout":
+            ET.SubElement(tc, "error", message="Test timed out")
+    tree = ET.ElementTree(root)
+    ET.indent(tree, space="  ")
+    tree.write(str(output_path), encoding="unicode", xml_declaration=True)
+
+
 def main():
     args = parse_args()
     output_dir = Path(args.output) if args.output else Path(
@@ -189,6 +240,46 @@ def main():
     with open(output_dir / "test_list.txt", "w") as f:
         for tid in test_ids:
             f.write(tid + "\n")
+
+    # Run tests for each backend
+    for backend_key in ["old", "new"]:
+        backend_label = BACKENDS[backend_key]["label"]
+        print(f"\n{'='*60}")
+        print(f"Running {backend_label} (TORCHINDUCTOR_NPU_BACKEND={BACKENDS[backend_key]['env']})")
+        print(f"{'='*60}")
+
+        backend_dir = output_dir / backend_label
+        backend_dir.mkdir(parents=True, exist_ok=True)
+        results = {}
+
+        for i, test_id in enumerate(test_ids, 1):
+            test_safe = _sanitize_test_name(test_id)
+            test_name_short = test_id.split("::")[-1]
+            junit_xml = backend_dir / f"_temp_junit.xml"
+
+            print(f"  [{i}/{len(test_ids)}] {test_name_short}...", end=" ", flush=True)
+            result = run_single_test(test_id, backend_key, args.timeout, junit_xml)
+            status = result["status"]
+            print(f"{status} ({result['elapsed']}s)")
+
+            results[test_id] = result
+
+            # Save log
+            log_dir = backend_dir / "debug_staging" / test_safe
+            log_dir.mkdir(parents=True, exist_ok=True)
+            with open(log_dir / "test.log", "w") as f:
+                f.write("=== STDOUT ===\n")
+                f.write(result["stdout"])
+                f.write("\n=== STDERR ===\n")
+                f.write(result["stderr"])
+
+            # Copy debug artifacts
+            copy_debug_artifacts(test_safe, backend_key, output_dir)
+
+        # Aggregate JUnit XML
+        _aggregate_junit_xml(results, backend_dir / "results.xml")
+
+        print(f"\n{backend_label} complete.")
 
 
 if __name__ == "__main__":
