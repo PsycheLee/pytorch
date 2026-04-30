@@ -91,3 +91,6 @@
 |torch.fx.Transformer.transform|是|-|
 |torch.fx.replace_pattern|是|-|
 |torch.fx.passes.regional_inductor.regional_inductor|是|-|
+|torch.fx._graph_pickler.GraphPickler.dumps|是|-|
+|torch.fx._graph_pickler.Options|是|-|
+|torch.fx._graph_pickler.GraphPickler.loads|是|-|
