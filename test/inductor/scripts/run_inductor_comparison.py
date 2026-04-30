@@ -28,8 +28,11 @@ BACKENDS = {
     "new": {"env": "new", "label": "new_backend"},
 }
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 TEST_FILE = REPO_ROOT / "test" / "inductor" / "test_torchinductor.py"
+# Fallback to original repo if worktree doesn't have the test file
+if not TEST_FILE.exists():
+    TEST_FILE = Path("/root/torch-npu-internal/test/inductor/test_torchinductor.py")
 DEBUG_DIR = Path(os.getcwd()) / "torch_compile_debug"
 
 
@@ -79,6 +82,89 @@ def collect_tests(test_file, pattern):
     # Remove summary line like "123 tests collected"
     test_ids = [t for t in test_ids if "::" in t]
     return test_ids
+
+
+def clear_debug_dir():
+    """Remove torch_compile_debug/ to ensure fresh artifacts."""
+    if DEBUG_DIR.exists():
+        shutil.rmtree(DEBUG_DIR, ignore_errors=True)
+
+
+def _has_pytest_timeout():
+    """Check if pytest-timeout plugin is available."""
+    try:
+        import pytest_timeout  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def run_single_test(test_id, backend_key, timeout, junit_xml_path):
+    """Run a single test via pytest subprocess.
+    Returns dict with: status, elapsed, stdout, stderr
+    """
+    backend_val = BACKENDS[backend_key]["env"]
+    clear_debug_dir()
+
+    env = os.environ.copy()
+    env["TORCHINDUCTOR_NPU_BACKEND"] = backend_val
+    env["TORCH_COMPILE_DEBUG"] = "1"
+
+    cmd = [
+        sys.executable, "-m", "pytest",
+        f"{test_id}",
+        "-v",
+        "--tb=long",
+    ]
+    if _has_pytest_timeout():
+        cmd.extend(["--timeout", str(timeout)])
+    cmd.extend([f"--junit-xml={junit_xml_path}"])
+
+    start = time.time()
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            cwd="/tmp",
+            timeout=timeout + 30,
+            env=env,
+            start_new_session=True,
+        )
+        elapsed = time.time() - start
+        status = _parse_junit_status(junit_xml_path)
+        return {
+            "status": status,
+            "elapsed": round(elapsed, 2),
+            "stdout": result.stdout,
+            "stderr": result.stderr,
+        }
+
+    except subprocess.TimeoutExpired as e:
+        elapsed = time.time() - start
+        return {
+            "status": "timeout",
+            "elapsed": round(elapsed, 2),
+            "stdout": e.stdout.decode() if e.stdout else "",
+            "stderr": e.stderr.decode() if e.stderr else "",
+        }
+
+
+def _parse_junit_status(xml_path):
+    """Parse JUnit XML to determine test status."""
+    try:
+        tree = ET.parse(xml_path)
+        root = tree.getroot()
+        testcase = root.find(".//testcase")
+        if testcase is None:
+            return "error"
+        if testcase.find("failure") is not None or testcase.find("error") is not None:
+            return "failed"
+        if testcase.find("skipped") is not None:
+            return "skipped"
+        return "passed"
+    except ET.ParseError:
+        return "error"
 
 
 def main():
