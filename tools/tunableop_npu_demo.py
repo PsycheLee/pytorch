@@ -85,9 +85,10 @@ def main() -> None:
     # Optional offline flow demonstration.
     t.enable(False)
     t.unpatch_torch_ops()
-    t.read_file(results_file)
+    load_stats = t.read_file(results_file)
     t.tune_gemm_in_file(untuned_file)
     print(f"[demo] reloaded_results_count: {len(t.get_results())}")
+    print(f"[demo] load_stats: {load_stats}")
 
 
 if __name__ == "__main__":

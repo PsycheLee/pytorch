@@ -335,39 +335,54 @@ def write_file(filename: Optional[str] = None) -> bool:
 def _write_results_to_path(path: str, results: List[Tuple[str, str, str, float]]) -> bool:
     out = path
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-    with open(out, "w", newline="", encoding="utf-8") as f:
+    tmp_out = out + ".tmp"
+    with open(tmp_out, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         for k, v in get_validators():
             writer.writerow(["Validator", k, v])
         for row in results:
             writer.writerow([row[0], row[1], row[2], f"{row[3]:.6f}"])
+    os.replace(tmp_out, out)
     return True
 
 
-def read_file(filename: Optional[str] = None) -> bool:
+def read_file(filename: Optional[str] = None) -> Dict[str, Any]:
     path = filename or _CTX.filename
     if not os.path.exists(path):
-        return False
+        return {"ok": False, "path": path, "rows_loaded": 0, "rows_skipped": 0}
+    loaded = 0
+    skipped = 0
     with open(path, "r", newline="", encoding="utf-8") as f:
         for row in csv.reader(f):
             if len(row) < 4:
+                skipped += 1
                 continue
             if row[0] == "Validator":
                 continue
             op_sig, key, solution = row[0], row[1], row[2]
-            avg_ms = float(row[3]) if row[3] else 0.0
+            try:
+                avg_ms = float(row[3]) if row[3] else 0.0
+            except ValueError:
+                skipped += 1
+                continue
+            if (op_sig, key) in _CTX._results:
+                skipped += 1
+                continue
             _CTX._results[(op_sig, key)] = _TuneResult(op_sig, key, solution, avg_ms)
-    return True
+            loaded += 1
+    return {"ok": True, "path": path, "rows_loaded": loaded, "rows_skipped": skipped}
 
 
 def write_untuned_file(filename: Optional[str] = None) -> bool:
     out = filename or _CTX.untuned_filename
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-    with open(out, "w", newline="", encoding="utf-8") as f:
+    tmp_out = out + ".tmp"
+    with open(tmp_out, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         for op_sig, key in _CTX._untuned.keys():
             writer.writerow([op_sig, key])
             _CTX._untuned_written[(op_sig, key)] = None
+    os.replace(tmp_out, out)
     return True
 
 

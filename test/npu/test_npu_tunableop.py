@@ -91,7 +91,9 @@ class TestNPUTunableOp(TestCase):
             before = len(self.t.get_results())
             self.t.clear_results()
             self.assertEqual(len(self.t.get_results()), 0)
-            self.assertTrue(self.t.read_file(results_file))
+            load = self.t.read_file(results_file)
+            self.assertTrue(load["ok"])
+            self.assertGreater(load["rows_loaded"], 0)
             self.t.tune_gemm_in_file(untuned_file)
             after = len(self.t.get_results())
             self.assertGreaterEqual(after, before)
@@ -180,6 +182,23 @@ class TestNPUTunableOp(TestCase):
             self.assertEqual(stats["num_input_files"], 2)
             self.assertEqual(stats["num_input_rows"], 4)
             self.assertEqual(stats["num_unique_rows"], 3)
+
+    def test_read_file_dedup_stats(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "npu_tunable_results.csv")
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write("Validator,PT_BACKEND,NPU_DEMO\n")
+                f.write("GemmTunableOp,key_a,ND_ON,0.123\n")
+                f.write("GemmTunableOp,key_a,ND_OFF,0.456\n")  # duplicate key
+                f.write("GemmAndBiasTunableOp,key_b,Default,0.789\n")
+                f.write("bad_row\n")  # malformed row
+
+            self.t.clear_results()
+            stats = self.t.read_file(path)
+            self.assertTrue(stats["ok"])
+            self.assertEqual(stats["rows_loaded"], 2)
+            self.assertGreaterEqual(stats["rows_skipped"], 2)
+            self.assertEqual(len(self.t.get_results()), 2)
 
 
 if __name__ == "__main__":
