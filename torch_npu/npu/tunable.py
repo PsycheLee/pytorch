@@ -26,6 +26,29 @@ def _sync_npu() -> None:
         torch.npu.synchronize()
 
 
+def _get_mm_bmm_nd_flag() -> bool:
+    if hasattr(torch, "npu") and hasattr(torch.npu, "get_mm_bmm_format_nd"):
+        try:
+            return bool(torch.npu.get_mm_bmm_format_nd())
+        except Exception:
+            return True
+    return True
+
+
+def _set_mm_bmm_nd_flag(flag: bool) -> None:
+    if hasattr(torch, "npu") and hasattr(torch.npu, "set_mm_bmm_format_nd"):
+        torch.npu.set_mm_bmm_format_nd(bool(flag))
+
+
+def _run_with_mm_bmm_nd(flag: bool, fn: Callable[[], torch.Tensor]) -> torch.Tensor:
+    prev = _get_mm_bmm_nd_flag()
+    try:
+        _set_mm_bmm_nd_flag(flag)
+        return fn()
+    finally:
+        _set_mm_bmm_nd_flag(prev)
+
+
 @dataclass
 class _TuneResult:
     op_sig: str
@@ -98,7 +121,11 @@ class _TuningContext:
         best_name = "Default"
         best_ms = float("inf")
         for name, fn in candidates.items():
-            ms = self._measure_candidate(fn)
+            try:
+                ms = self._measure_candidate(fn)
+            except Exception:
+                # Skip invalid candidate for this problem shape/dtype.
+                continue
             if ms < best_ms:
                 best_name = name
                 best_ms = ms
@@ -369,7 +396,10 @@ def mgpu_tune_gemm_in_file(filename_pattern: str, num_gpus: int) -> Dict[str, An
 
 
 def _mm_key(a: torch.Tensor, b: torch.Tensor) -> str:
-    return f"{tuple(a.shape)}x{tuple(b.shape)}_{str(a.dtype).replace('torch.', '')}"
+    return (
+        f"{tuple(a.shape)}x{tuple(b.shape)}_{str(a.dtype).replace('torch.', '')}"
+        f"_nd={int(_get_mm_bmm_nd_flag())}"
+    )
 
 
 def _base_mm(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
@@ -395,27 +425,42 @@ def _base_linear(x: torch.Tensor, w: torch.Tensor, bias: Optional[torch.Tensor] 
 
 def tuned_mm(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
     key = _mm_key(a, b)
+    current_nd = _get_mm_bmm_nd_flag()
     candidates = {
-        "Default": lambda: _base_mm(a, b),
-        "Matmul": lambda: _base_matmul(a, b),
+        "Default": lambda: _run_with_mm_bmm_nd(current_nd, lambda: _base_mm(a, b)),
+        "ND_OFF": lambda: _run_with_mm_bmm_nd(False, lambda: _base_mm(a, b)),
+        "ND_ON": lambda: _run_with_mm_bmm_nd(True, lambda: _base_mm(a, b)),
+        "MATMUL_ND_MATCH": lambda: _run_with_mm_bmm_nd(current_nd, lambda: _base_matmul(a, b)),
     }
     return _CTX._run("GemmTunableOp", key, candidates)
 
 
 def tuned_bmm(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
     key = _mm_key(a, b)
+    current_nd = _get_mm_bmm_nd_flag()
     candidates = {
-        "Default": lambda: _base_bmm(a, b),
-        "Matmul": lambda: _base_matmul(a, b),
+        "Default": lambda: _run_with_mm_bmm_nd(current_nd, lambda: _base_bmm(a, b)),
+        "ND_OFF": lambda: _run_with_mm_bmm_nd(False, lambda: _base_bmm(a, b)),
+        "ND_ON": lambda: _run_with_mm_bmm_nd(True, lambda: _base_bmm(a, b)),
+        "MATMUL_ND_MATCH": lambda: _run_with_mm_bmm_nd(current_nd, lambda: _base_matmul(a, b)),
     }
     return _CTX._run("GemmStridedBatchedTunableOp", key, candidates)
 
 
 def tuned_linear(x: torch.Tensor, w: torch.Tensor, bias: Optional[torch.Tensor] = None) -> torch.Tensor:
-    key = f"{tuple(x.shape)}x{tuple(w.shape)}_{str(x.dtype).replace('torch.', '')}_bias={bias is not None}"
+    key = (
+        f"{tuple(x.shape)}x{tuple(w.shape)}_{str(x.dtype).replace('torch.', '')}"
+        f"_bias={bias is not None}_nd={int(_get_mm_bmm_nd_flag())}"
+    )
+    current_nd = _get_mm_bmm_nd_flag()
     candidates = {
-        "Default": lambda: _base_linear(x, w, bias),
-        "MatmulAdd": lambda: _base_matmul(x, w.t()) if bias is None else _base_matmul(x, w.t()) + bias,
+        "Default": lambda: _run_with_mm_bmm_nd(current_nd, lambda: _base_linear(x, w, bias)),
+        "ND_OFF": lambda: _run_with_mm_bmm_nd(False, lambda: _base_linear(x, w, bias)),
+        "ND_ON": lambda: _run_with_mm_bmm_nd(True, lambda: _base_linear(x, w, bias)),
+        "MATMUL_ADD_ND_MATCH": lambda: _run_with_mm_bmm_nd(
+            current_nd,
+            lambda: _base_matmul(x, w.t()) if bias is None else _base_matmul(x, w.t()) + bias,
+        ),
     }
     return _CTX._run("GemmAndBiasTunableOp", key, candidates)
 
