@@ -260,6 +260,98 @@ def cleanup_staging(output_dir):
             print(f"Cleaned up staging for {backend_key}")
 
 
+def _classify_status(old_status, new_status):
+    """Classify combined status for a test."""
+    if old_status == "passed" and new_status == "passed":
+        return "OK"
+    if old_status == "passed" and new_status in ("failed", "error"):
+        return "REGRESSION"
+    if old_status == "passed" and new_status == "timeout":
+        return "TIMEOUT_NEW"
+    if old_status == "passed" and new_status == "skipped":
+        return "SKIPPED_NEW"
+    if old_status in ("failed", "error") and new_status == "passed":
+        return "IMPROVED"
+    if old_status == "timeout" and new_status == "passed":
+        return "TIMEOUT_OLD"
+    if old_status == "skipped" and new_status == "passed":
+        return "SKIPPED_OLD"
+    if old_status in ("failed", "error") and new_status in ("failed", "error"):
+        return "BOTH_FAILED"
+    if old_status == "timeout" and new_status == "timeout":
+        return "BOTH_TIMEOUT"
+    # Mixed cases
+    if old_status == "skipped":
+        return "SKIPPED_OLD"
+    if new_status == "skipped":
+        return "SKIPPED_NEW"
+    return "MISMATCH"
+
+
+def generate_report(old_results, new_results, output_dir):
+    """Generate ASCII comparison report."""
+    all_test_ids = sorted(set(old_results.keys()) | set(new_results.keys()))
+    rows = []
+    counts = {}
+
+    for test_id in all_test_ids:
+        old_status = old_results.get(test_id, {}).get("status", "error")
+        new_status = new_results.get(test_id, {}).get("status", "error")
+        combined = _classify_status(old_status, new_status)
+        test_name = test_id.split("::")[-1]
+        rows.append((test_name, old_status, new_status, combined))
+        counts[combined] = counts.get(combined, 0) + 1
+
+    # Build table
+    lines = []
+    sep = "=" * 80
+    lines.append(sep)
+    lines.append(" NPU Inductor Backend Comparison Report")
+    lines.append(f" Old: TORCHINDUCTOR_NPU_BACKEND=default")
+    lines.append(f" New: TORCHINDUCTOR_NPU_BACKEND=new")
+    lines.append(f" Date: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    lines.append(sep)
+    lines.append("")
+
+    # Header
+    header = f"{'Test':<40} {'Old':<12} {'New':<12} {'Status'}"
+    lines.append(header)
+    lines.append("-" * 80)
+
+    # Rows
+    for test_name, old_s, new_s, combined in rows:
+        short_name = test_name[:38] if len(test_name) > 38 else test_name
+        lines.append(f"{short_name:<40} {old_s:<12} {new_s:<12} {combined}")
+
+    # Summary
+    lines.append("")
+    lines.append(sep)
+    lines.append(" Summary:")
+    lines.append(f"  Total tests:      {len(all_test_ids)}")
+    lines.append(f"  OK:               {counts.get('OK', 0)}")
+    lines.append(f"  REGRESSION:       {counts.get('REGRESSION', 0)}")
+    lines.append(f"  IMPROVED:         {counts.get('IMPROVED', 0)}")
+    lines.append(f"  BOTH_FAILED:      {counts.get('BOTH_FAILED', 0)}")
+    lines.append(f"  BOTH_TIMEOUT:     {counts.get('BOTH_TIMEOUT', 0)}")
+    lines.append(f"  TIMEOUT_OLD:      {counts.get('TIMEOUT_OLD', 0)}")
+    lines.append(f"  TIMEOUT_NEW:      {counts.get('TIMEOUT_NEW', 0)}")
+    lines.append(f"  SKIPPED_OLD:      {counts.get('SKIPPED_OLD', 0)}")
+    lines.append(f"  SKIPPED_NEW:      {counts.get('SKIPPED_NEW', 0)}")
+    lines.append(f"  MISMATCH:         {counts.get('MISMATCH', 0)}")
+    lines.append(sep)
+
+    report = "\n".join(lines) + "\n"
+
+    # Save report
+    report_path = output_dir / "comparison_report.txt"
+    report_path.write_text(report)
+
+    # Print to stdout
+    print("\n" + report)
+
+    return report
+
+
 def main():
     args = parse_args()
     output_dir = Path(args.output) if args.output else Path(
@@ -338,6 +430,11 @@ def main():
     # Clean up staging
     print("\nCleaning up staging...")
     cleanup_staging(output_dir)
+
+    # Generate report
+    print("\nGenerating comparison report...")
+    generate_report(old_results, new_results, output_dir)
+    print(f"\nDone. All artifacts saved to: {output_dir}")
 
 
 if __name__ == "__main__":
