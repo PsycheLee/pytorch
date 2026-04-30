@@ -20,6 +20,15 @@ index 8b1a56e..1ed720d 100644
  from torch._dynamo.testing import rand_strided
  from torch._inductor.utils import clone_preserve_strides
  from torch.testing._internal.common_utils import IS_LINUX, skipIfXpu
+@@ -12,7 +19,7 @@ from torch.testing._internal.inductor_utils import (
+     HAS_GPU,
+     requires_cuda_with_enough_memory,
+ )
+-
++NPU_TYPE = "npu"
+ 
+ try:
+     import triton  # noqa: F401  # @manual
 @@ -37,10 +44,11 @@ from torch._inductor.runtime.triton_heuristics import (
      triton_config,
  )
@@ -29,7 +38,7 @@ index 8b1a56e..1ed720d 100644
  
  class TestTritonHeuristics(TestCase):
 -    device_type = GPU_TYPE
-+    device_type = 'npu'
++    device_type = NPU_TYPE
  
      def test_triton_config(self):
          """
@@ -40,9 +49,9 @@ index 8b1a56e..1ed720d 100644
 -            torch.rand([2, 4], device=GPU_TYPE),
 -            torch.rand([2], device=GPU_TYPE),
 -            torch.rand([s0, s1], device=GPU_TYPE),
-+            torch.rand([2, 4], device='npu'),
-+            torch.rand([2], device='npu'),
-+            torch.rand([s0, s1], device='npu'),
++            torch.rand([2, 4], device=NPU_TYPE),
++            torch.rand([2], device=NPU_TYPE),
++            torch.rand([s0, s1], device=NPU_TYPE),
          ]
          torch._dynamo.mark_dynamic(args[-1], 0)
          foo_c = torch.compile(forward)
@@ -53,9 +62,9 @@ index 8b1a56e..1ed720d 100644
 -            torch.rand([2, 4], device=GPU_TYPE),
 -            torch.rand([2], device=GPU_TYPE),
 -            torch.rand([s0, s1], device=GPU_TYPE),
-+            torch.rand([2, 4], device='npu'),
-+            torch.rand([2], device='npu'),
-+            torch.rand([s0, s1], device='npu'),
++            torch.rand([2, 4], device=NPU_TYPE),
++            torch.rand([2], device=NPU_TYPE),
++            torch.rand([s0, s1], device=NPU_TYPE),
          ]
          self.assertEqual(forward(*args), foo_c(*args))
  
@@ -64,7 +73,7 @@ index 8b1a56e..1ed720d 100644
          triton_meta = {
              "signature": {"in_ptr0": "*fp32", "out_ptr0": "*fp32", "xnumel": "i32"},
 -            "device": DeviceProperties.create(torch.device("cuda")),
-+            "device": DeviceProperties.create(torch.device("npu")),
++            "device": DeviceProperties.create(torch.device(NPU_TYPE)),
              "constants": {},
              "configs": [
                  AttrsDescriptorWrapper(divisible_by_16=(0, 1, 2), equal_to_1=())
@@ -73,7 +82,7 @@ index 8b1a56e..1ed720d 100644
  
      def test_autotune_hints_to_configs(self):
 -        device_props = DeviceProperties.create(torch.device(GPU_TYPE))
-+        device_props = DeviceProperties.create(torch.device('npu'))
++        device_props = DeviceProperties.create(torch.device(NPU_TYPE))
          device_props = device_props._replace(warp_size=8)
  
          hints = {AutotuneHint.ONE_ELEMENT_PER_THREAD}
@@ -82,7 +91,7 @@ index 8b1a56e..1ed720d 100644
          M = 2
          N = 2**29 // 4
 -        out = rand_strided((M, N), (N + pad, 1), device=GPU_TYPE)
-+        out = rand_strided((M, N), (N + pad, 1), device='npu')
++        out = rand_strided((M, N), (N + pad, 1), device=NPU_TYPE)
          if with_offset:
              out = out[:, 1:]
          return out
