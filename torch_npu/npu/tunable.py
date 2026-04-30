@@ -229,11 +229,21 @@ def tuning_is_enabled() -> bool:
 
 
 def record_untuned_enable(val: bool = True) -> None:
+    prev = _CTX.record_untuned_enabled
     _CTX.record_untuned_enabled = bool(val)
     _refresh_untuned_filename_from_env()
     if _CTX.record_untuned_enabled:
-        # Touch file to match tests that expect file presence after record mode.
-        _ensure_file_exists(_CTX.untuned_filename)
+        # Start a fresh recording session when toggling from disabled -> enabled.
+        # This aligns with offline tunable tests expecting per-test untuned scope.
+        if not prev:
+            _CTX._untuned.clear()
+            _CTX._untuned_written.clear()
+            os.makedirs(os.path.dirname(os.path.abspath(_CTX.untuned_filename)), exist_ok=True)
+            with open(_CTX.untuned_filename, "w", encoding="utf-8"):
+                pass
+        else:
+            # Touch file to match tests that expect file presence after record mode.
+            _ensure_file_exists(_CTX.untuned_filename)
 
 
 def record_untuned_is_enabled() -> bool:
