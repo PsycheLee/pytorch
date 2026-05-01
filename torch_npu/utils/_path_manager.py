@@ -162,13 +162,26 @@ class PathManager:
             msg = f"Invalid input path is a soft chain: {path}"
             raise RuntimeError(msg + pta_error(ErrCode.UNAVAIL))
 
-        pattern = r'(\.|/|_|-|\s|[~0-9a-zA-Z]|[\u4e00-\u9fa5])+'
+        # Reject control characters (\n, \r, \t, \0, etc.) that could enable
+        # log injection, CSV injection, or config corruption
+        if any(ord(c) < 32 for c in path):
+            msg = f"Invalid input path contains control characters: {path}"
+            raise RuntimeError(msg + pta_error(ErrCode.PARAM))
+
+        # Only allow printable characters plus space, dot, slash, underscore,
+        # hyphen, tilde, and Chinese characters. Literal space (not \s) prevents
+        # tab/newline injection while still allowing spaces in paths.
+        pattern = r'(\.|/|_|-| |~|[0-9a-zA-Z]|[\u4e00-\u9fa5])+'
         if not re.fullmatch(pattern, path):
             msg = f"Invalid input path: {path}"
             raise RuntimeError(msg + pta_error(ErrCode.PARAM))
 
+        # Check for path traversal (..) and filename length per component
         path_split_list = path.split("/")
         for name in path_split_list:
+            if name == "..":
+                msg = f"Invalid input path contains traversal (..): {path}"
+                raise RuntimeError(msg + pta_error(ErrCode.PARAM))
             if len(name) > cls.MAX_FILE_NAME_LENGTH:
                 raise RuntimeError("Length of input path exceeds the limit." + pta_error(ErrCode.PARAM))
 
