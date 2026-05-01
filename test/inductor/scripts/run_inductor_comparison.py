@@ -398,6 +398,7 @@ def main():
     output_dir = Path(args.output) if args.output else Path(
         f"comparison_results_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
     )
+    output_dir = output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"Repo root: {REPO_ROOT}")
