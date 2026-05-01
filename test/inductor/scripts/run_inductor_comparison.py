@@ -35,6 +35,16 @@ if not TEST_FILE.exists():
     TEST_FILE = Path("/root/torch-npu-internal/test/inductor/test_torchinductor.py")
 DEBUG_DIR = Path("/tmp") / "torch_compile_debug"
 
+# Locate the correct Python interpreter.
+# Must use the venv's Python that has torch_npu installed with _C.so,
+# NOT the system Python or the repo source tree.
+_DEFAULT_PYTHON = None
+_venv_python = Path("/root/inductor/torch-npu-test-venv/bin/python")
+if _venv_python.exists():
+    _DEFAULT_PYTHON = str(_venv_python)
+else:
+    _DEFAULT_PYTHON = sys.executable
+
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -64,15 +74,17 @@ def parse_args():
 def collect_tests(test_file, pattern):
     """Collect test IDs using pytest --collect-only."""
     test_file_abs = str(test_file.resolve())
-    cmd = [sys.executable, "-m", "pytest", "--collect-only", "-q", test_file_abs]
+    cmd = [_DEFAULT_PYTHON, "-m", "pytest", "--collect-only", "-q", test_file_abs]
     if pattern:
         cmd.extend(["-k", pattern])
+    env = _build_env()
     result = subprocess.run(
         cmd,
         capture_output=True,
         text=True,
         cwd="/tmp",
         check=True,
+        env=env,
     )
     test_ids = []
     for line in result.stdout.strip().split("\n"):
@@ -107,6 +119,24 @@ def _has_pytest_timeout():
         return False
 
 
+def _build_env(extra=None):
+    """Build a clean environment for subprocess calls.
+
+    Removes the repo root from sys.path so that the installed torch_npu
+    package (with _C.so) is used instead of the source directory.
+    """
+    env = os.environ.copy()
+    # Remove repo root from PYTHONPATH to avoid shadowing the installed torch_npu
+    pp = env.get("PYTHONPATH", "")
+    parts = [p for p in pp.split(os.pathsep) if p and Path(p).resolve() != REPO_ROOT.resolve()]
+    env["PYTHONPATH"] = os.pathsep.join(parts)
+    # Ensure cwd is not accidentally on sys.path by setting PYTHONDONTWRITEBYTECODE
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    if extra:
+        env.update(extra)
+    return env
+
+
 def run_single_test(test_id, backend_key, timeout, junit_xml_path):
     """Run a single test via pytest subprocess.
     Returns dict with: status, elapsed, stdout, stderr
@@ -114,12 +144,13 @@ def run_single_test(test_id, backend_key, timeout, junit_xml_path):
     backend_val = BACKENDS[backend_key]["env"]
     clear_debug_dir()
 
-    env = os.environ.copy()
-    env["TORCHINDUCTOR_NPU_BACKEND"] = backend_val
-    env["TORCH_COMPILE_DEBUG"] = "1"
+    env = _build_env({
+        "TORCHINDUCTOR_NPU_BACKEND": backend_val,
+        "TORCH_COMPILE_DEBUG": "1",
+    })
 
     cmd = [
-        sys.executable, "-m", "pytest",
+        _DEFAULT_PYTHON, "-m", "pytest",
         f"{test_id}",
         "-v",
         "--tb=long",
