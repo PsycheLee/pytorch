@@ -1,6 +1,6 @@
 # torch.fx
 
-> [!NOTE]  
+> [!NOTE]
 > 若API“是否支持”为“是”，“限制与说明”为“-”，说明此API和原生API支持度保持一致。
 
 |API名称|是否支持|限制与说明|
@@ -8,6 +8,11 @@
 |torch.fx.symbolic_trace|是|支持fp32|
 |torch.fx.wrap|是|支持fp32|
 |torch.fx.GraphModule|是|支持fp32|
+|torch.fx.experimental.proxy_tensor.get_proxy_mode|是|-|
+|torch.fx.experimental.proxy_tensor.handle_sym_dispatch|是|-|
+|torch.fx.experimental.proxy_tensor.make_fx|是|-|
+|torch.fx.experimental.proxy_tensor.maybe_disable_thunkify|是|-|
+|torch.fx.experimental.proxy_tensor.maybe_enable_thunkify|是|-|
 |torch.fx.GraphModule.__init__|是|支持fp32|
 |torch.fx.GraphModule.add_submodule|是|支持fp32|
 |torch.fx.GraphModule.code|否|-|
