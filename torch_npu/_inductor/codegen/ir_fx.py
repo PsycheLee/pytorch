@@ -25,6 +25,7 @@ import torch_npu
 from torch_npu._inductor import ir as npu_ir
 from torch_npu._inductor.codegen.triton_utils import get_byte_per_numel
 from torch_npu._inductor import config as npu_config
+from torch_npu._inductor.config import should_skip_old_backend
 from ..lowering import (
     fetch_graphs,
     merge_traced_graphs,
@@ -934,7 +935,8 @@ def _patch_multioutput_get_traced_graph(self):
     return None
 
 
-ir.MultiOutput.get_traced_graph = _patch_multioutput_get_traced_graph
+if not should_skip_old_backend():
+    ir.MultiOutput.get_traced_graph = _patch_multioutput_get_traced_graph
 
 
 def _patch_mutablebox_get_name(self):

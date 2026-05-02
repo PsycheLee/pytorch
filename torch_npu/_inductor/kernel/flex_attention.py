@@ -42,6 +42,7 @@ from torch._inductor.lowering import (
     to_dtype,
 )
 from torch._inductor.select_algorithm import autotune_select_algorithm, realize_inputs, TritonTemplate
+from ..config import should_skip_old_backend
 from torch._inductor.kernel.flex_decoding import create_flex_decoding_kernel
 from torch._inductor.kernel.flex_attention import (
     Mode,
@@ -599,8 +600,9 @@ def forward_block_mn(
 
 """
 
-del TritonTemplate.all_templates["flex_attention"]
-del TritonTemplate.all_templates["flex_attention_backward"]
+if not should_skip_old_backend():
+    del TritonTemplate.all_templates["flex_attention"]
+    del TritonTemplate.all_templates["flex_attention_backward"]
 
 flex_attention_template = NPUTritonTemplate(
     name="flex_attention",

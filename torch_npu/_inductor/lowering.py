@@ -71,7 +71,7 @@ from . import ir as npu_ir
 from .codegen.triton_utils import NPUKernelType
 from .ir import IndexputTemplate, ScatterTemplate
 from .lowering_override_list import LOWERING_OVERRIDE_OP
-from .config import inductor_indirect_memory_mode, lowering_cat_with_concat_kernel, log, is_ascend950
+from .config import inductor_indirect_memory_mode, lowering_cat_with_concat_kernel, log, is_ascend950, should_skip_old_backend
 
 from .lowering_fallback_list import FALLBACK_LIST, NPU_EXTRA_FALLBACK_LIST
 
@@ -113,7 +113,7 @@ def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=Fal
 
 make_fallback = npu_make_fallback
 
-if npu_config.dump_fx_graph:
+if not should_skip_old_backend() and npu_config.dump_fx_graph:
     from .lowering_fx import (
         _make_reduction_inner,
         reduction_type_to_aten_fn,
@@ -175,7 +175,8 @@ def make_reduction(reduction_type: str, override_return_dtype=None):
 
     return inner
 
-lowering.make_reduction = make_reduction
+if not should_skip_old_backend():
+    lowering.make_reduction = make_reduction
 
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
