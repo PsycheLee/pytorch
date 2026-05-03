@@ -114,8 +114,7 @@ class GraphPicklerBackend:
             try:
                 return self.OptionClass()
             except Exception:
-                print("  Warning:OptionClass() instantiation faiiled")
-                return None
+                return self.OptionClass
 
         if self.OptionsClass is not None:
             try:
