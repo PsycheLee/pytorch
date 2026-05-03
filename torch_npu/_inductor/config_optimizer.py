@@ -12,9 +12,10 @@ Stage 3: Diversity filter
   - Cap at MAX_CONFIGS via uniform sub_numel sampling
 """
 
-import os
-import math
 import logging
+import math
+import os
+
 
 log = logging.getLogger(__name__)
 
@@ -26,7 +27,7 @@ MAX_CONFIGS = int(os.environ.get("FASTA_MAX_CONFIGS", "50"))
 
 def _get_circle_num(cfg):
     """Get circle_num from a FastAConfig, computing it if needed."""
-    if hasattr(cfg, 'circle_num') and cfg.circle_num > 0:
+    if hasattr(cfg, "circle_num") and cfg.circle_num > 0:
         return cfg.circle_num
     # Fallback: compute from kwargs
     kwargs = cfg.kwargs
@@ -34,10 +35,10 @@ def _get_circle_num(cfg):
     subs = {}
     for k, v in kwargs.items():
         if isinstance(v, (int, float)):
-            if 'BLOCK' in k and 'SUB' not in k:
-                blocks[k.replace('BLOCK', '')] = v
-            elif 'BLOCK_SUB' in k:
-                subs[k.replace('BLOCK_SUB', '')] = v
+            if "BLOCK" in k and "SUB" not in k:
+                blocks[k.replace("BLOCK", "")] = v
+            elif "BLOCK_SUB" in k:
+                subs[k.replace("BLOCK_SUB", "")] = v
     circle = 1
     for axis in blocks:
         if axis in subs and subs[axis] > 0:
@@ -49,17 +50,20 @@ def _get_sub_numel(cfg):
     """Get product of all BLOCK_SUB values (tile footprint in elements)."""
     sub_numel = 1
     for k, v in cfg.kwargs.items():
-        if 'BLOCK_SUB' in k and isinstance(v, (int, float)) and v > 0:
+        if "BLOCK_SUB" in k and isinstance(v, (int, float)) and v > 0:
             sub_numel *= int(v)
     return sub_numel
 
 
 def _get_sub_pattern(cfg):
     """Get sorted tuple of (key, value) for all BLOCK_SUB params."""
-    return tuple(sorted(
-        (k, int(v)) for k, v in cfg.kwargs.items()
-        if 'BLOCK_SUB' in k and isinstance(v, (int, float))
-    ))
+    return tuple(
+        sorted(
+            (k, int(v))
+            for k, v in cfg.kwargs.items()
+            if "BLOCK_SUB" in k and isinstance(v, (int, float))
+        )
+    )
 
 
 def _dedup_configs(configs):
@@ -93,7 +97,7 @@ def _sample_diverse(configs, max_configs):
 
 def _is_expert(cfg):
     """Check if config originates from base TileGenerator (F0)."""
-    return getattr(cfg, 'from_expert', False) is True
+    return getattr(cfg, "from_expert", False) is True
 
 
 def optimize_configs(configs):
@@ -146,7 +150,9 @@ def optimize_configs(configs):
 
     # Safety: never return empty list
     if not result:
-        log.warning("config_optimizer: all configs filtered out, keeping original %d", before)
+        log.warning(
+            "config_optimizer: all configs filtered out, keeping original %d", before
+        )
         return configs
 
     after = len(result)
@@ -154,9 +160,13 @@ def optimize_configs(configs):
         "config_optimizer: %d -> %d configs "
         "(expert: %d preserved, fasta: %d -> %d -> %d -> %d, "
         "filter: -%d, dedup: -%d, sample: -%d)",
-        before, after,
+        before,
+        after,
         n_expert,
-        len(fasta_configs), after_filter, after_dedup, after - n_expert,
+        len(fasta_configs),
+        after_filter,
+        after_dedup,
+        after - n_expert,
         len(fasta_configs) - after_filter,
         after_filter - after_dedup,
         after_dedup - (after - n_expert),

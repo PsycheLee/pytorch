@@ -24,19 +24,19 @@ from torch._inductor import config
 import torch_npu
 from .codegen.tile_generator import TileGenerator
 from .config import log
-from .runtime.triton_heuristics import NPUCachingAutotuner, stats
 from . import config as npu_config
 from .codegen.triton_utils import get_byte_per_numel, NPUKernelType
 from .config_optimizer import optimize_configs
 from .profiler import simple_trace_handler
+from .runtime.triton_heuristics import NPUCachingAutotuner, stats
 
 KernelMonitor = None
 
-FASTA_MSPTI_EN = int(os.environ.get('FASTA_MSPTI_EN', '0'))
-FASTA_SHUFFLE_EN = int(os.environ.get('FASTA_SHUFFLE_EN', '0'))
+FASTA_MSPTI_EN = int(os.environ.get("FASTA_MSPTI_EN", "0"))
+FASTA_SHUFFLE_EN = int(os.environ.get("FASTA_SHUFFLE_EN", "0"))
 
 # benchmark accumulator — reset each process, survives across kernels within one run
-_BENCH_ACCUMULATOR = {'n_kernels': 0, 'total_wall_ns': 0, 'total_func_ns': 0}
+_BENCH_ACCUMULATOR = {"n_kernels": 0, "total_wall_ns": 0, "total_func_ns": 0}
 _BENCH_FAILURES = []  # list of (kernel_name, expected, got, backend) for timing/launcher mismatches
 
 def fast_a_log_message(content, tag='autotuner', level='debug'):
@@ -173,8 +173,8 @@ class FastAConfig(Config):
 
     def get_config_info(self):
         return "config: {}, core num {}, UB usage ratio {:.5f}, from expert {}".format(
-            self.kwargs, self.vector_core_num, self.ub_usage, self.from_expert)
-
+            self.kwargs, self.vector_core_num, self.ub_usage, self.from_expert
+        )
 
 class TileConfig:
     def __init__(self):
@@ -1326,9 +1326,9 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 get_circle_num=tiling_axis_num))
 
         self.configs = need_compile_configs
-        log.info(f"{self.get_fn_name()} - Configs len before optimization = {len(self.configs)}")
+        log.info(f"%s - Configs len before optimization = %s", self.get_fn_name(), len(self.configs))
         self.configs = optimize_configs(self.configs)
-        log.info(f"{self.get_fn_name()} - Configs len after optimization = {len(self.configs)}")
+        log.info(f"%s - Configs len after optimization = %s", self.get_fn_name(), len(self.configs))
         self.add_mutibuffer_config()
         self.profiling_config_num += len(self.configs)
         self.precompile()
@@ -1342,8 +1342,10 @@ class NPUFastAutotuner(NPUCachingAutotuner):
         self.get_result_config_num += len(profile_values)
         fast_a_log_message(content="now our best profile is", tag='expert')
         self.print_profile_value(best_profile)
-        log.info(f"{self.get_fn_name()} - config:{best_profile.config.kwargs}, cost time:{best_profile.profiler_time}, "
-        f"sem:{best_profile.profiler_time_sem}, expert: {best_profile.config.from_expert}")
+        log.info(
+            f"{self.get_fn_name()} - config:{best_profile.config.kwargs}, cost time:{best_profile.profiler_time}, "
+            f"sem:{best_profile.profiler_time_sem}, expert: {best_profile.config.from_expert}"
+        )
         return best_profile
 
     def auto_tune_by_fasta_parallel(self, *args, **kwargs):
@@ -1373,9 +1375,9 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 break
 
             self.configs = need_compile_configs
-            log.info(f"{self.get_fn_name()} - Configs len before optimization = {len(self.configs)}")
+            log.info(f"%s - Configs len before optimization = %s", self.get_fn_name(), len(self.configs))
             self.configs = optimize_configs(self.configs)
-            log.info(f"{self.get_fn_name()} - Configs len after optimization = {len(self.configs)}")
+            log.info(f"%s - Configs len after optimization = %s", self.get_fn_name(), len(self.configs))
             self.add_mutibuffer_config()
             self.profiling_config_num += len(self.configs)
             ans = self.precompile()
@@ -1570,12 +1572,12 @@ class NPUFastAutotuner(NPUCachingAutotuner):
 
             delete_file(torch_path)
             return [], [], [], {}
-        
+
         def do_batch_benchmark_mspti(this_tilling_kernel_list, this_active_num):
             """mspti-based benchmarking, same return type as do_batch_benchmark_kernel_isolate."""
             from collections import defaultdict
 
-            log.info(f"Running do_batch_benchmark_mspti")
+            log.info("Running do_batch_benchmark_mspti")
             fn_name = self.get_fn_name() if hasattr(self, 'get_fn_name') else 'unknown'
             tiling_length = len(this_tilling_kernel_list)
             WARMUP = 2
@@ -1673,15 +1675,24 @@ class NPUFastAutotuner(NPUCachingAutotuner):
             else:
                 this_benchmark_fun = do_batch_benchmark_kernel_isolate
 
-            if stats.enabled: 
+            if stats.enabled:
                 bench_start_time = time.perf_counter()
 
             result = this_benchmark_fun(tilling_kernel_list, this_active_num=profiler_active_num)
 
             if stats.enabled:
-                stats.write("duration-stats",
-                            [self.get_fn_name(), "Benchmark configs", (time.perf_counter() - bench_start_time) * 1000, len(self.launchers), None, None])
-            
+                stats.write(
+                    "duration-stats",
+                    [
+                        self.get_fn_name(),
+                        "Benchmark configs",
+                        (time.perf_counter() - bench_start_time) * 1000,
+                        len(self.launchers),
+                        None,
+                        None,
+                    ],
+                )
+
             timing_list = result[0] if isinstance(result, tuple) and len(result) >= 4 else result[0]
             timing_sem_list = result[1] if isinstance(result, tuple) and len(result) >= 4 else result[1]
             timing_std_list = result[2] if isinstance(result, tuple) and len(result) >= 4 else result[2]
@@ -1708,7 +1719,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                 timing_sem_list = timing_sem_list[:_min_len]
                 timing_std_list = timing_std_list[:_min_len]
                 self.launchers = self.launchers[:_min_len]
-            if stats.enabled: 
+            if stats.enabled:
                 # accumulate benchmark wall time
                 _bench_wall_ns = time.perf_counter_ns() - _bench_wall_start
                 _BENCH_ACCUMULATOR['n_kernels'] += 1
@@ -1722,7 +1733,7 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                     content=f"[STATS] benchmark kernel={self.get_fn_name()} backend={_backend} "
                             f"launchers={len(timing_list)} wall={_bench_wall_ns/1e6:.1f}ms",
                     tag='stats', level='info')
-            
+
 
             if not len(timing_list) == len(self.launchers):
                 raise RuntimeError(f"not {len(timing_list)} == {len(self.launchers)}")
@@ -1803,10 +1814,17 @@ class NPUFastAutotuner(NPUCachingAutotuner):
                     tag='benchmark event', level='warning')
 
         if stats.enabled:
-            stats.write("duration-stats",
-                        [self.get_fn_name(), "Benchmark configs",
-                         (time.perf_counter() - bench_start_time) * 1000,
-                         len(self.launchers), None, None])
+            stats.write(
+                "duration-stats",
+                [
+                    self.get_fn_name(),
+                    "Benchmark configs",
+                    (time.perf_counter() - bench_start_time) * 1000,
+                    len(self.launchers),
+                    None,
+                    None,
+                ],
+            )
 
         # Common post-processing: cache results for coordinate descent tuner
         for k, v in timing_infos.items():
