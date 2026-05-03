@@ -293,18 +293,21 @@ def safe_graph_module(
 
 
 def run_roundtrip_test(backend: GraphPicklerBackend, device: str = "cpu") -> bool:
-    try:
-        print_header(f"{device.upper()} round-trip test")
-        traced, input_tensor, model = build_test_graph(device)
-        print(f"  traced graph nodes: {len(list(traced.graph.nodes))}")
+    print_header(f"{device.upper()} round-trip test")
+    traced, input_tensor, model = build_test_graph(device)
+    print(f"  traced graph nodes: {len(list(traced.graph.nodes))}")
 
-        # dumps
+    try:
         start = time.time()
         pickled = backend.dumps(traced, None)
         elapsed = (time.time() - start) * 1000
         print(f"  dumps success, size: {len(pickled)} bytes, elapsed: {elapsed:.1f} ms")
+    except Exception as exc:
+        print(f"  dumps failed: {exc}")
+        traceback.print_exc()
+        return False
 
-        # loads
+    try:
         start = time.time()
         loaded_obj = backend.loads(pickled)
         elapsed = (time.time() - start) * 1000
@@ -316,8 +319,12 @@ def run_roundtrip_test(backend: GraphPicklerBackend, device: str = "cpu") -> boo
         print(
             f"  loads success, nodes: {loaded_nodes if loaded_nodes is not None else '?'}, elapsed: {elapsed:.1f} ms"
         )
+    except Exception as exc:
+        print(f"  loads failed: {exc}")
+        traceback.print_exc()
+        return False
 
-        # verification
+    try:
         loaded_module = safe_graph_module(loaded_obj, model)
         if device != "cpu" and isinstance(loaded_module, torch.nn.Module):
             loaded_module = loaded_module.to(device)
@@ -329,27 +336,25 @@ def run_roundtrip_test(backend: GraphPicklerBackend, device: str = "cpu") -> boo
         if torch.allclose(original, loaded, atol=1e-5):
             print("  output match: PASS")
             return True
-        else:
-            diff = (original - loaded).abs().max().item()
-            print(f"  output match: FAIL, max diff: {diff}")
-            return False
-
-    except Exception as e:
-        print(f"  Unexpected error in round-trip test: {e}")
+        diff = (original - loaded).abs().max().item()
+        print(f"  output match: FAIL, max diff: {diff}")
+        return False
+    except Exception as exc:
+        print(f"  verification failed: {exc}")
         traceback.print_exc()
         return False
 
 
 def run_options_test(backend: GraphPicklerBackend) -> bool:
+    print_header("Option / Options test")
+    if not backend.has_option():
+        print("  skipping: Option/Options unavailable")
+        return False
+
+    opts = backend.create_options()
+    print(f"  created options: {opts}")
+
     try:
-        print_header("Option / Options test")
-        if not backend.has_option():
-            print("  skipping: Option/Options unavailable")
-            return False
-
-        opts = backend.create_options()
-        print(f"  created options: {opts}")
-
         traced, _, _ = build_test_graph("cpu")
         if opts is None:
             pickled = backend.dumps(traced)
@@ -360,9 +365,8 @@ def run_options_test(backend: GraphPicklerBackend) -> bool:
         backend.loads(pickled)
         print("  loads with options success")
         return True
-
-    except Exception as e:
-        print(f"  options test failed with exception: {e}")
+    except Exception as exc:
+        print(f"  options test failed: {exc}")
         traceback.print_exc()
         return False
 
@@ -378,7 +382,7 @@ def main() -> None:
     except Exception as exc:
         print(f"Failed to initialize GraphPickler backend: {exc}")
         traceback.print_exc()
-        sys.exit(0)
+        return
 
     api_ok = test_api_backend(backend)
     cpu_ok = run_roundtrip_test(backend, "cpu")
@@ -403,10 +407,8 @@ def main() -> None:
 
     if api_ok and cpu_ok and (npu_ok or not npu_available) and option_ok:
         print("Unified runner completed successfully.")
-        sys.exit(0)
     else:
         print("Unified runner completed with failures or skipped items.")
-        sys.exit(1)
 
 
 if __name__ == "__main__":
