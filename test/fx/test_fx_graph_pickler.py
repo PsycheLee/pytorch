@@ -301,9 +301,7 @@ def run_roundtrip_test(backend: GraphPicklerBackend, device: str = "cpu") -> boo
         start = time.time()
         pickled = backend.dumps(traced, None)
         elapsed = (time.time() - start) * 1000
-        print(
-            f"  dumps success, size: {len(pickled)} bytes, elapsed: {elapsed:.1f} ms"
-        )
+        print(f"  dumps success, size: {len(pickled)} bytes, elapsed: {elapsed:.1f} ms")
     except Exception as exc:
         print(f"  dumps failed: {exc}")
         traceback.print_exc()
