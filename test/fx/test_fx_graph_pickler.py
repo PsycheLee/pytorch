@@ -317,7 +317,7 @@ def run_roundtrip_test(backend: GraphPicklerBackend, device: str = "cpu") -> boo
         elif isinstance(loaded_obj, fx.Graph):
             loaded_nodes = len(list(loaded_obj.nodes))
         print(
-                f"  loads success, nodes: {loaded_nodes if loaded_nodes is not None else '?'}, elapsed: {elapsed:.1f} ms"
+            f"  loads success, nodes: {loaded_nodes if loaded_nodes is not None else '?'}, elapsed: {elapsed:.1f} ms"
         )
     except Exception as exc:
         print(f"  loads failed: {exc}")
