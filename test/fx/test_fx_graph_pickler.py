@@ -349,7 +349,7 @@ def run_options_test(backend: GraphPicklerBackend) -> bool:
     print_header("Option / Options test")
     if not backend.has_option():
         print("  skipping: Option/Options unavailable")
-        return False
+        return True
 
     opts = backend.create_options()
     print(f"  created options: {opts}")
@@ -382,7 +382,7 @@ def main() -> None:
     except Exception as exc:
         print(f"Failed to initialize GraphPickler backend: {exc}")
         traceback.print_exc()
-        return
+        sys.exit(1)
 
     api_ok = test_api_backend(backend)
     cpu_ok = run_roundtrip_test(backend, "cpu")
@@ -401,14 +401,21 @@ def main() -> None:
     print(f"  API validation: {api_ok}")
     print(f"  CPU round-trip: {cpu_ok}")
     print(f"  NPU round-trip: {npu_ok if npu_available else 'skipped'}")
-    print(f"  Option/Options test: {option_ok}")
+    opt_label = (
+        "skipped"
+        if not backend.has_option()
+        else ("PASS" if option_ok else "FAIL")
+    )
+    print(f"  Option/Options test: {opt_label}")
     print(f"  PyTorch version: {torch.__version__}")
     print("=" * 80)
 
-    if api_ok and cpu_ok and (npu_ok or not npu_available) and option_ok:
+    success = api_ok and cpu_ok and (npu_ok or not npu_available) and option_ok
+    if success:
         print("Unified runner completed successfully.")
     else:
         print("Unified runner completed with failures or skipped items.")
+    sys.exit(0 if success else 1)
 
 
 if __name__ == "__main__":
