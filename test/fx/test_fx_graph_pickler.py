@@ -198,7 +198,7 @@ class GraphPicklerBackend:
 
 def print_header(title: str) -> None:
     print("\n" + "=" * 80)
-    print(f"🚀 {title}")
+    print(title)
     print("=" * 80)
 
 
@@ -264,6 +264,7 @@ def build_test_graph(device: str = "cpu") -> tuple[Any, torch.Tensor, Any]:
             return torch.relu(self.bn(self.conv(x)))
 
     model = SimpleModel()
+    model.eval()
     if device != "cpu":
         model = model.to(device)
 
@@ -288,6 +289,9 @@ def safe_graph_module(
             loaded_module.recompile()
         except Exception:
             pass
+
+    if isinstance(loaded_module, torch.nn.Module):
+        loaded_module.eval()
 
     return loaded_module
 
