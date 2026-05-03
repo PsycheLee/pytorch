@@ -229,7 +229,7 @@ def check_environment() -> tuple[bool, bool, int]:
     return True, npu_available, npu_count
 
 
-def test_api_backend(backend: GraphPicklerBackend) -> bool:
+def verify_api_backend(backend: GraphPicklerBackend) -> bool:
     print_header("GraphPickler API Validation")
     print(f"Using backend: {backend.describe()}")
 
@@ -388,7 +388,7 @@ def main() -> None:
         traceback.print_exc()
         sys.exit(1)
 
-    api_ok = test_api_backend(backend)
+    api_ok = verify_api_backend(backend)
     cpu_ok = run_roundtrip_test(backend, "cpu")
 
     npu_ok = False
