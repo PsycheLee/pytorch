@@ -402,9 +402,7 @@ def main() -> None:
     print(f"  CPU round-trip: {cpu_ok}")
     print(f"  NPU round-trip: {npu_ok if npu_available else 'skipped'}")
     opt_label = (
-        "skipped"
-        if not backend.has_option()
-        else ("PASS" if option_ok else "FAIL")
+        "skipped" if not backend.has_option() else ("PASS" if option_ok else "FAIL")
     )
     print(f"  Option/Options test: {opt_label}")
     print(f"  PyTorch version: {torch.__version__}")
