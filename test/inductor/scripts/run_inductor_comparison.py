@@ -248,6 +248,35 @@ def _parse_junit_status(xml_path):
         return "error"
 
 
+def load_previous_results(compare_dir, backend_key):
+    """Load results from a previous run's JUnit XML.
+
+    Returns a dict of test_id -> {"status": ..., "elapsed": ...}
+    """
+    backend_label = BACKENDS[backend_key]["label"]
+    xml_path = Path(compare_dir) / backend_label / "results.xml"
+    if not xml_path.exists():
+        print(f"Warning: Previous results not found at {xml_path}")
+        return {}
+
+    tree = ET.parse(str(xml_path))
+    root = tree.getroot()
+    results = {}
+    for testcase in root.findall(".//testcase"):
+        name = testcase.get("name", "")
+        elapsed = float(testcase.get("time", "0"))
+        if testcase.find("failure") is not None:
+            status = "failed"
+        elif testcase.find("error") is not None:
+            status = "timeout"
+        elif testcase.find("skipped") is not None:
+            status = "skipped"
+        else:
+            status = "passed"
+        results[name] = {"status": status, "elapsed": round(elapsed, 2)}
+    return results
+
+
 def copy_debug_artifacts(test_safe_name, backend_key, output_dir):
     """Copy torch_compile_debug/run_*/torchinductor/ artifacts to staging area."""
     staging_base = output_dir / BACKENDS[backend_key]["label"] / "debug_staging" / test_safe_name
@@ -369,6 +398,49 @@ def _classify_status(old_status, new_status):
     return "MISMATCH"
 
 
+def generate_standalone_report(current_results, output_dir):
+    """Generate a standalone report for a single-backend run."""
+    all_test_ids = sorted(current_results.keys())
+    lines = []
+    sep = "=" * 80
+    lines.append(sep)
+    lines.append(" NPU Inductor Backend - Standalone Report")
+    lines.append(f" Date: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    lines.append(sep)
+    lines.append("")
+
+    header = f"{'Test':<40} {'Status':<12} {'Elapsed (s)'}"
+    lines.append(header)
+    lines.append("-" * 80)
+
+    counts = {}
+    for test_id in all_test_ids:
+        result = current_results[test_id]
+        status = result["status"]
+        elapsed = result["elapsed"]
+        test_name = test_id.split("::")[-1]
+        short_name = test_name[:38] if len(test_name) > 38 else test_name
+        lines.append(f"{short_name:<40} {status:<12} {elapsed}")
+        counts[status] = counts.get(status, 0) + 1
+
+    lines.append("")
+    lines.append(sep)
+    lines.append(" Summary:")
+    lines.append(f"  Total tests:      {len(all_test_ids)}")
+    lines.append(f"  passed:           {counts.get('passed', 0)}")
+    lines.append(f"  failed:           {counts.get('failed', 0)}")
+    lines.append(f"  timeout:          {counts.get('timeout', 0)}")
+    lines.append(f"  skipped:          {counts.get('skipped', 0)}")
+    lines.append(f"  error:            {counts.get('error', 0)}")
+    lines.append(sep)
+
+    report = "\n".join(lines) + "\n"
+    report_path = output_dir / "standalone_report.txt"
+    report_path.write_text(report)
+    print("\n" + report)
+    return report
+
+
 def generate_report(old_results, new_results, output_dir):
     """Generate ASCII comparison report."""
     all_test_ids = sorted(set(old_results.keys()) | set(new_results.keys()))
@@ -441,15 +513,31 @@ def main():
     output_dir = output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"Repo root: {REPO_ROOT}")
-    print(f"Test file: {TEST_FILE}")
-    print(f"Pattern: {args.test or '(all)'}")
+    # Determine test patterns
+    patterns = args.test if args.test else []
+    test_paths = args.test_path if args.test_path else []
+
+    if patterns:
+        combined_pattern = " or ".join(f"({p})" for p in patterns)
+        print(f"Patterns: {combined_pattern}")
+    elif test_paths:
+        print(f"Test paths: {len(test_paths)} exact node IDs")
+    else:
+        print("Pattern: (all)")
+
     print(f"Timeout: {args.timeout}s")
     print(f"Output: {output_dir}")
 
+    # Determine backends to run
+    if args.backend:
+        backends_to_run = [args.backend]
+        print(f"Single-backend mode: {args.backend}")
+    else:
+        backends_to_run = ["old", "new"]
+
     # Collect tests
     print("\nCollecting tests...")
-    test_ids = collect_tests(TEST_FILE, patterns=args.test, test_paths=args.test_path)
+    test_ids = collect_tests(TEST_FILE, patterns=patterns, test_paths=test_paths)
     print(f"Collected {len(test_ids)} tests")
 
     # Save test list
@@ -461,7 +549,7 @@ def main():
     old_results = {}
     new_results = {}
 
-    for backend_key in ["old", "new"]:
+    for backend_key in backends_to_run:
         backend_label = BACKENDS[backend_key]["label"]
         print(f"\n{'='*60}")
         print(f"Running {backend_label} (TORCHINDUCTOR_NPU_BACKEND={BACKENDS[backend_key]['env']})")
@@ -505,17 +593,46 @@ def main():
         else:
             new_results = results
 
-    # Cross-reference failures and build final artifacts
-    print("\nCross-referencing failures...")
-    cross_reference_failures(old_results, new_results, output_dir)
+    # Load previous results if --compare-with is set
+    if args.compare_with:
+        print(f"\nLoading previous results from: {args.compare_with}")
+        # Compare current run against the SAME backend from the previous run
+        # If --backend new, load previous new results into old_results slot
+        # so the comparison reads as "old (previous) vs new (current)"
+        if args.backend == "new":
+            prev_results = load_previous_results(args.compare_with, "new")
+            if not prev_results:
+                # Fallback: try old backend from previous run
+                prev_results = load_previous_results(args.compare_with, "old")
+            old_results = prev_results
+        else:
+            # --backend old: compare against previous old results
+            prev_results = load_previous_results(args.compare_with, "old")
+            if not prev_results:
+                prev_results = load_previous_results(args.compare_with, "new")
+            new_results = prev_results
 
-    # Clean up staging
-    print("\nCleaning up staging...")
-    cleanup_staging(output_dir)
+    # Determine comparison mode
+    comparing = len(old_results) > 0 and len(new_results) > 0
 
-    # Generate report
-    print("\nGenerating comparison report...")
-    generate_report(old_results, new_results, output_dir)
+    if comparing:
+        # Cross-reference failures and build final artifacts
+        print("\nCross-referencing failures...")
+        cross_reference_failures(old_results, new_results, output_dir)
+
+        # Clean up staging
+        print("\nCleaning up staging...")
+        cleanup_staging(output_dir)
+
+        # Generate comparison report
+        print("\nGenerating comparison report...")
+        generate_report(old_results, new_results, output_dir)
+    else:
+        # Standalone report (single backend, no comparison)
+        print("\nGenerating standalone report...")
+        current_results = old_results if args.backend == "old" else new_results
+        generate_standalone_report(current_results, output_dir)
+
     print(f"\nDone. All artifacts saved to: {output_dir}")
 
 
