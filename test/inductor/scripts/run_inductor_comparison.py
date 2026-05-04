@@ -53,9 +53,28 @@ def parse_args():
         description="Compare old vs new NPU inductor backend test results"
     )
     parser.add_argument(
-        "--test",
-        default="",
-        help="pytest -k pattern to filter tests (default: run all)",
+        "-k", "--test",
+        action="append",
+        metavar="PATTERN",
+        help="pytest -k pattern to filter tests (can be specified multiple times; combined with OR logic)",
+    )
+    parser.add_argument(
+        "--test-path",
+        action="append",
+        metavar="NODE_ID",
+        help="Exact pytest node ID to run (e.g. test_torchinductor.py::TestNew::test_conv2d; can be specified multiple times)",
+    )
+    parser.add_argument(
+        "--backend",
+        choices=["old", "new"],
+        default=None,
+        help="Run only the specified backend (skips the other; use with --compare-with for diffing)",
+    )
+    parser.add_argument(
+        "--compare-with",
+        metavar="DIR",
+        default=None,
+        help="Path to a previous run's output directory; compare single-backend results against it (requires --backend)",
     )
     parser.add_argument(
         "--output",
@@ -68,7 +87,13 @@ def parse_args():
         default=300,
         help="Per-test timeout in seconds (default: 300)",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    # Validation
+    if args.compare_with and not args.backend:
+        parser.error("--compare-with requires --backend")
+    if args.compare_with and not Path(args.compare_with).is_dir():
+        parser.error(f"--compare-with path is not a directory: {args.compare_with}")
+    return args
 
 
 def collect_tests(test_file, pattern):
