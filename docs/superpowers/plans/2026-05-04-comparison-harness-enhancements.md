@@ -12,7 +12,7 @@
 - `test/inductor/scripts/run_inductor_comparison.py` — all feature changes
 
 **Files Created:**
-- `test/inductor/scripts/test_harness.py` — unit tests for pure/mockable helpers
+- `test/inductor/scripts/test_run_inductor_comparison.py` — unit tests for pure/mockable helpers
 
 ---
 
@@ -459,7 +459,7 @@ git commit -m "add standalone report generation for single-backend mode"
 ### Task 5: Unit Tests for Harness Helpers
 
 **Files:**
-- Create: `test/inductor/scripts/test_harness.py`
+- Create: `test/inductor/scripts/test_run_inductor_comparison.py`
 
 Tests the pure functions and the new `load_previous_results()` and `generate_standalone_report()` functions. Runs standalone — no torch_npu needed.
 
@@ -639,7 +639,7 @@ def test_aggregate_junit_xml():
 
 Run:
 ```bash
-cd /tmp && python -m pytest /root/torch-npu-internal/test/inductor/scripts/test_harness.py -v
+cd /tmp && python -m pytest /root/torch-npu-internal/test/inductor/scripts/test_run_inductor_comparison.py -v
 ```
 
 Expected: All tests pass (no torch_npu needed — these test pure functions and file I/O)
@@ -647,7 +647,7 @@ Expected: All tests pass (no torch_npu needed — these test pure functions and 
 - [ ] **Step 3: Commit**
 
 ```bash
-git add test/inductor/scripts/test_harness.py
+git add test/inductor/scripts/test_run_inductor_comparison.py
 git commit -m "add unit tests for comparison harness pure functions"
 ```
 
