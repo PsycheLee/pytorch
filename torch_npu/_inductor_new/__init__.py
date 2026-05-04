@@ -12,6 +12,7 @@ from torch._inductor.codegen.common import (
     register_device_op_overrides,
 )
 from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
+from torch._inductor.decomposition import register_decomposition
 from torch._inductor.graph import GraphLowering
 
 from .codegen.scheduling import NPUScheduling
@@ -27,6 +28,8 @@ from .utils import (
     patch_debug_output_code,
     get_backend_name,
 )
+
+aten = torch.ops.aten
 
 
 # Pre-load standard device op overrides (cpu, cuda, xpu, mps) before registering NPU.
@@ -66,6 +69,28 @@ def _patch_codegen_with_cpp_wrapper():
     GraphLowering.codegen_with_cpp_wrapper = npu_codegen_with_cpp_wrapper
 
 
+def _register_npu_decompositions():
+    """Register NPU-specific decompositions."""
+    @register_decomposition([aten.erfc])
+    def erfc(x):
+        return torch.ones_like(x) - torch.erf(x)
+
+
+def _register_npu_fallbacks():
+    """Register fallbacks for ops that NPU MLIR cannot handle."""
+    from torch._inductor.lowering import make_fallback
+
+    # Bessel functions not in CANN libdevice (j0, j1, y0, y1)
+    fallback_ops = [
+        aten.special_bessel_j0,
+        aten.special_bessel_j1,
+        aten.special_bessel_y0,
+        aten.special_bessel_y1,
+    ]
+    for op in fallback_ops:
+        make_fallback(op, warn=False)
+
+
 def register_backend():
     """
     Register the new NPU backend.
@@ -83,6 +108,10 @@ def register_backend():
 
     # Patch GraphLowering to support NPU
     _patch_codegen_with_cpp_wrapper()
+
+    # Register NPU-specific decompositions and fallbacks
+    _register_npu_decompositions()
+    _register_npu_fallbacks()
 
     # Register backend for NPU device using PyTorch GPU backend components
     register_backend_for_device(
