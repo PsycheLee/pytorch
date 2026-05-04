@@ -96,12 +96,33 @@ def parse_args():
     return args
 
 
-def collect_tests(test_file, pattern):
-    """Collect test IDs using pytest --collect-only."""
+def collect_tests(test_file, patterns=None, test_paths=None):
+    """Collect test IDs using pytest --collect-only.
+
+    Args:
+        test_file: Path to the test file.
+        patterns: List of pytest -k patterns (combined with OR logic).
+        test_paths: List of exact pytest node IDs to run directly.
+    """
     test_file_abs = str(test_file.resolve())
+
+    if test_paths:
+        # Exact node IDs — collect by passing them directly to pytest
+        collected = []
+        for tp in test_paths:
+            # Make absolute if not already
+            parts = tp.split("::")
+            if not Path(parts[0]).is_absolute():
+                parts[0] = test_file_abs
+                tp = "::".join(parts)
+            collected.append(tp)
+        return collected
+
     cmd = [_DEFAULT_PYTHON, "-m", "pytest", "--collect-only", "-q", test_file_abs]
-    if pattern:
-        cmd.extend(["-k", pattern])
+    if patterns:
+        combined = " or ".join(f"({p})" for p in patterns)
+        cmd.extend(["-k", combined])
+
     env = _build_env()
     result = subprocess.run(
         cmd,
@@ -113,18 +134,14 @@ def collect_tests(test_file, pattern):
     )
     test_ids = []
     for line in result.stdout.strip().split("\n"):
-        # Format: test/inductor/test_torchinductor.py::TestCase::test_add
-        # Pytest may return relative paths; convert to absolute for subprocess cwd="/tmp"
         match = re.match(r"^(.+::.+)$", line.strip())
         if match:
             test_id = match.group(1)
-            # Replace relative test file path with absolute path
             parts = test_id.split("::")
             if not Path(parts[0]).is_absolute():
                 parts[0] = test_file_abs
                 test_id = "::".join(parts)
             test_ids.append(test_id)
-    # Remove summary line like "123 tests collected"
     test_ids = [t for t in test_ids if "::" in t]
     return test_ids
 
@@ -434,7 +451,7 @@ def main():
 
     # Collect tests
     print("\nCollecting tests...")
-    test_ids = collect_tests(TEST_FILE, args.test)
+    test_ids = collect_tests(TEST_FILE, args.test, args.test_path)
     print(f"Collected {len(test_ids)} tests")
 
     # Save test list
