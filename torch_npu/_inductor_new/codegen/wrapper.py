@@ -76,10 +76,3 @@ class NPUWrapperCodegen(PythonWrapperCodegen):
     # don't assert
     def codegen_input_size_asserts(self) -> None:
         pass
-
-    def codegen_device_copy(self, src, dst, non_blocking: bool):
-        # NPU requires explicit copy for constant tensors from CPU to NPU.
-        # GPU backend's .copy_() works for GPU tensors, but NPU constant
-        # tensors stay on CPU and cause ValueError when passed to Triton.
-        # This override ensures the copy is explicit and NPU-aware.
-        self.writeline(f"{dst}.copy_({src}, {non_blocking})")
