@@ -398,13 +398,15 @@ def _classify_status(old_status, new_status):
     return "MISMATCH"
 
 
-def generate_standalone_report(current_results, output_dir):
+def generate_standalone_report(current_results, output_dir, backend_key=None):
     """Generate a standalone report for a single-backend run."""
     all_test_ids = sorted(current_results.keys())
     lines = []
     sep = "=" * 80
     lines.append(sep)
     lines.append(" NPU Inductor Backend - Standalone Report")
+    if backend_key:
+        lines.append(f" Backend: {BACKENDS[backend_key]['label']} (TORCHINDUCTOR_NPU_BACKEND={BACKENDS[backend_key]['env']})")
     lines.append(f" Date: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     lines.append(sep)
     lines.append("")
@@ -602,14 +604,16 @@ def main():
         if args.backend == "new":
             prev_results = load_previous_results(args.compare_with, "new")
             if not prev_results:
-                # Fallback: try old backend from previous run
                 prev_results = load_previous_results(args.compare_with, "old")
+                if prev_results:
+                    print("Warning: Fallback to old_backend results for comparison")
             old_results = prev_results
         else:
-            # --backend old: compare against previous old results
             prev_results = load_previous_results(args.compare_with, "old")
             if not prev_results:
                 prev_results = load_previous_results(args.compare_with, "new")
+                if prev_results:
+                    print("Warning: Fallback to new_backend results for comparison")
             new_results = prev_results
 
     # Determine comparison mode
@@ -629,9 +633,11 @@ def main():
         generate_report(old_results, new_results, output_dir)
     else:
         # Standalone report (single backend, no comparison)
+        if args.compare_with:
+            print("Warning: No matching previous results found. Falling back to standalone report.")
         print("\nGenerating standalone report...")
         current_results = old_results if args.backend == "old" else new_results
-        generate_standalone_report(current_results, output_dir)
+        generate_standalone_report(current_results, output_dir, args.backend)
 
     print(f"\nDone. All artifacts saved to: {output_dir}")
 
