@@ -11,7 +11,8 @@ from torch._inductor.codegen.common import (
     register_backend_for_device,
     register_device_op_overrides,
 )
-from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
+from torch._inductor import config
+from .codegen.cpp_wrapper import CppWrapperNpu
 from torch._inductor.decomposition import register_decomposition
 from torch._inductor.graph import GraphLowering
 
@@ -113,10 +114,19 @@ def register_backend():
     _register_npu_decompositions()
     _register_npu_fallbacks()
 
-    # Register backend for NPU device using PyTorch GPU backend components
+    # Disable persistent reductions for NPU — Grid1D launch hangs on NPU driver.
+    # GPU backend uses Grid1D which works for persistent reductions.
+    # NPU needs GridNpu (not yet implemented) for persistent reductions.
+    config.triton.persistent_reductions = False
+
+    # Use CppWrapperNpu instead of CppWrapperCpu for AOTI support.
+    # CppWrapperCpu is designed for CPU C++ kernels only and doesn't support
+    # NPU Triton kernels (no cubin loading, no stream management).
+    # CppWrapperNpu extends CppWrapperGpu with device="npu" for proper
+    # Triton kernel support.
     register_backend_for_device(
         "npu",
         NPUScheduling,
         NPUWrapperCodegen,
-        CppWrapperCpu,
+        CppWrapperNpu,
     )

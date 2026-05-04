@@ -64,6 +64,53 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
         V.kernel.cse.put(cache_key, (mantissa, exponent))
         return (mantissa, exponent)
 
+    @staticmethod
+    def erfcx(x):
+        # CANN libdevice is missing erfcx. Use the identity: erfcx(x) = (1 - erf(x)) * exp(x*x)
+        # GPU backend emits libdevice.erfcx(x) which fails on NPU.
+        return f"(1.0 - tl_math.erf({x})) * tl_math.exp({x} * {x})"
+
+    @staticmethod
+    def i1(x):
+        # CANN libdevice is missing cyl_bessel_i1 (only has cyl_bessel_i0).
+        # Use a Taylor series approximation for small x: I1(x) = x/2 + x^3/16 + x^5/384 + ...
+        # For larger x, use the asymptotic relation: I1(x) ≈ exp(x)/sqrt(2*pi*x)
+        # GPU backend emits libdevice.cyl_bessel_i1(x) which fails on NPU.
+        return f"triton_helpers.bessel_i1({x})"
+
+    @staticmethod
+    def modified_bessel_i1(x):
+        # Same as i1 — CANN libdevice is missing cyl_bessel_i1.
+        # GPU backend emits libdevice.cyl_bessel_i1(x) which fails on NPU.
+        return f"triton_helpers.bessel_i1({x})"
+
+    @staticmethod
+    def log_ndtr(x):
+        # CANN libdevice is missing log_ndtr, and PyTorch's Triton override has no triton implementation.
+        # GPU backend falls back to C++ (calc_log_ndtr). Use a numerical approximation:
+        # log_ndtr(x) ≈ log(0.5 * (1 + erf(x / sqrt(2))))
+        # For large negative x, use: log_ndtr(x) ≈ -x^2/2 - log(-x*sqrt(2*pi))
+        return f"triton_helpers.log_ndtr({x})"
+
+    @staticmethod
+    def round(x):
+        # CANN libdevice.nearbyint only supports fp32, not fp64.
+        # GPU backend emits libdevice.nearbyint(x) which fails for fp64 on NPU.
+        # Use tl.math.round() which has a software fallback for all dtypes.
+        return f"tl_math.round({x})"
+
+    @staticmethod
+    def minimum(a, b):
+        # NPU requires explicit PropagateNan.ALL for correct NaN propagation.
+        # Base class emits triton_helpers.minimum(a, b) without the parameter.
+        return f"triton_helpers.minimum({a}, {b}, tl.PropagateNan.ALL)"
+
+    @staticmethod
+    def maximum(a, b):
+        # NPU requires explicit PropagateNan.ALL for correct NaN propagation.
+        # Base class emits triton_helpers.maximum(a, b) without the parameter.
+        return f"triton_helpers.maximum({a}, {b}, tl.PropagateNan.ALL)"
+
 
 class NPUTritonKernel(TritonKernel):
     """
