@@ -435,7 +435,7 @@ def generate_standalone_report(current_results, output_dir):
     lines.append(sep)
 
     report = "\n".join(lines) + "\n"
-    report_path = output_dir / "standalone_report.txt"
+    report_path = output_dir / "comparison_report.txt"
     report_path.write_text(report)
     print("\n" + report)
     return report
