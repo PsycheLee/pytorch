@@ -9,7 +9,10 @@
 **Tech Stack:** Python 3.11, `argparse`, `xml.etree.ElementTree`, `subprocess`
 
 **Files Modified:**
-- `test/inductor/scripts/run_inductor_comparison.py` — all changes
+- `test/inductor/scripts/run_inductor_comparison.py` — all feature changes
+
+**Files Created:**
+- `test/inductor/scripts/test_harness.py` — unit tests for pure/mockable helpers
 
 ---
 
@@ -453,7 +456,204 @@ git commit -m "add standalone report generation for single-backend mode"
 
 ---
 
-### Task 5: Verify Script Runs & End-to-End Test
+### Task 5: Unit Tests for Harness Helpers
+
+**Files:**
+- Create: `test/inductor/scripts/test_harness.py`
+
+Tests the pure functions and the new `load_previous_results()` and `generate_standalone_report()` functions. Runs standalone — no torch_npu needed.
+
+- [ ] **Step 1: Write the test file**
+
+```python
+import os
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+# Import harness functions directly
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+from test.inductor.scripts.run_inductor_comparison import (
+    _classify_status,
+    _sanitize_test_name,
+    _parse_junit_status,
+    _aggregate_junit_xml,
+    load_previous_results,
+)
+
+# ── _classify_status ──
+
+def test_classify_both_pass():
+    assert _classify_status("passed", "passed") == "OK"
+
+def test_classify_regression():
+    assert _classify_status("passed", "failed") == "REGRESSION"
+
+def test_classify_regression_on_error():
+    assert _classify_status("passed", "error") == "REGRESSION"
+
+def test_classify_timeout_new():
+    assert _classify_status("passed", "timeout") == "TIMEOUT_NEW"
+
+def test_classify_skipped_new():
+    assert _classify_status("passed", "skipped") == "SKIPPED_NEW"
+
+def test_classify_improved():
+    assert _classify_status("failed", "passed") == "IMPROVED"
+
+def test_classify_timeout_old():
+    assert _classify_status("timeout", "passed") == "TIMEOUT_OLD"
+
+def test_classify_skipped_old():
+    assert _classify_status("skipped", "passed") == "SKIPPED_OLD"
+
+def test_classify_both_failed():
+    assert _classify_status("failed", "failed") == "BOTH_FAILED"
+
+def test_classify_both_failed_error():
+    assert _classify_status("error", "error") == "BOTH_FAILED"
+
+def test_classify_both_timeout():
+    assert _classify_status("timeout", "timeout") == "BOTH_TIMEOUT"
+
+def test_classify_mismatch_skipped_old():
+    assert _classify_status("skipped", "failed") == "SKIPPED_OLD"
+
+def test_classify_mismatch_skipped_new():
+    assert _classify_status("failed", "skipped") == "SKIPPED_NEW"
+
+# ── _sanitize_test_name ──
+
+def test_sanitize_simple():
+    assert _sanitize_test_name("file.py::Test::test_add") == "test_add"
+
+def test_sanitize_with_params():
+    name = _sanitize_test_name("file.py::Test::test_add[foo-bar]")
+    assert "foo" in name and "bar" in name
+
+def test_sanitize_with_special_chars():
+    assert _sanitize_test_name("file.py::Test::test_foo()") == "test_foo"
+
+def test_sanitize_nested():
+    assert _sanitize_test_name("file.py::TestClass::test_method") == "test_method"
+
+# ── _parse_junit_status ──
+
+def _write_junit(xml_path, status):
+    """Write a minimal JUnit XML with given status."""
+    root = ET.Element("testsuite")
+    tc = ET.SubElement(root, "testcase", name="test_foo", time="1.0")
+    if status == "failed":
+        ET.SubElement(tc, "failure", message="boom")
+    elif status == "skipped":
+        ET.SubElement(tc, "skipped")
+    elif status == "error":
+        ET.SubElement(tc, "error", message="crash")
+    tree = ET.ElementTree(root)
+    tree.write(str(xml_path), encoding="unicode", xml_declaration=True)
+
+def test_parse_junit_passed():
+    with tempfile.NamedTemporaryFile(suffix=".xml", delete=False) as f:
+        _write_junit(f.name, "passed")
+    try:
+        assert _parse_junit_status(f.name) == "passed"
+    finally:
+        os.unlink(f.name)
+
+def test_parse_junit_failed():
+    with tempfile.NamedTemporaryFile(suffix=".xml", delete=False) as f:
+        _write_junit(f.name, "failed")
+    try:
+        assert _parse_junit_status(f.name) == "failed"
+    finally:
+        os.unlink(f.name)
+
+def test_parse_junit_skipped():
+    with tempfile.NamedTemporaryFile(suffix=".xml", delete=False) as f:
+        _write_junit(f.name, "skipped")
+    try:
+        assert _parse_junit_status(f.name) == "skipped"
+    finally:
+        os.unlink(f.name)
+
+def test_parse_junit_error():
+    with tempfile.NamedTemporaryFile(suffix=".xml", delete=False) as f:
+        _write_junit(f.name, "error")
+    try:
+        assert _parse_junit_status(f.name) == "error"
+    finally:
+        os.unlink(f.name)
+
+def test_parse_junit_missing_file():
+    assert _parse_junit_status("/nonexistent/file.xml") == "error"
+
+# ── load_previous_results ──
+
+def test_load_previous_results_parses_xml():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        backend_dir = Path(tmpdir) / "new_backend"
+        backend_dir.mkdir()
+        xml_path = backend_dir / "results.xml"
+        root = ET.Element("testsuite")
+        tc1 = ET.SubElement(root, "testcase", name="test_a", time="1.5")
+        tc2 = ET.SubElement(root, "testcase", name="test_b", time="2.0")
+        ET.SubElement(tc2, "failure", message="boom")
+        tc3 = ET.SubElement(root, "testcase", name="test_c", time="0.1")
+        ET.SubElement(tc3, "skipped")
+        tree = ET.ElementTree(root)
+        tree.write(str(xml_path), encoding="unicode", xml_declaration=True)
+
+        results = load_previous_results(tmpdir, "new")
+        assert results["test_a"]["status"] == "passed"
+        assert results["test_a"]["elapsed"] == 1.5
+        assert results["test_b"]["status"] == "failed"
+        assert results["test_c"]["status"] == "skipped"
+
+def test_load_previous_results_missing_dir():
+    results = load_previous_results("/nonexistent/path", "old")
+    assert results == {}
+
+# ── _aggregate_junit_xml ──
+
+def test_aggregate_junit_xml():
+    with tempfile.NamedTemporaryFile(suffix=".xml", delete=False) as f:
+        f.close()
+        results = {
+            "test_a": {"status": "passed", "elapsed": 1.0},
+            "test_b": {"status": "failed", "elapsed": 2.0},
+            "test_c": {"status": "skipped", "elapsed": 0.5},
+        }
+        _aggregate_junit_xml(results, f.name)
+        tree = ET.parse(f.name)
+        root = tree.getroot()
+        testcases = root.findall(".//testcase")
+        assert len(testcases) == 3
+        names = {tc.get("name") for tc in testcases}
+        assert names == {"test_a", "test_b", "test_c"}
+    finally:
+        os.unlink(f.name)
+```
+
+- [ ] **Step 2: Run the unit tests**
+
+Run:
+```bash
+cd /tmp && python -m pytest /root/torch-npu-internal/test/inductor/scripts/test_harness.py -v
+```
+
+Expected: All tests pass (no torch_npu needed — these test pure functions and file I/O)
+
+- [ ] **Step 3: Commit**
+
+```bash
+git add test/inductor/scripts/test_harness.py
+git commit -m "add unit tests for comparison harness pure functions"
+```
+
+---
+
+### Task 6: Verify Script Runs & End-to-End Test
 
 **Files:**
 - Modify: `test/inductor/scripts/run_inductor_comparison.py` (any final fixes)
@@ -541,7 +741,7 @@ git commit -m "fix comparison harness issues found during smoke testing"
 
 ---
 
-### Task 6: Sync to venv (if needed)
+### Task 7: Sync to venv (if needed)
 
 **Files:**
 - No source changes — file sync only
