@@ -96,6 +96,14 @@ def parse_args():
     return args
 
 
+def _resolve_test_id(node_id, test_file_abs):
+    """Resolve a relative test node ID to an absolute path."""
+    parts = node_id.split("::")
+    if not Path(parts[0]).is_absolute():
+        parts[0] = test_file_abs
+    return "::".join(parts)
+
+
 def collect_tests(test_file, patterns=None, test_paths=None):
     """Collect test IDs using pytest --collect-only.
 
@@ -106,17 +114,11 @@ def collect_tests(test_file, patterns=None, test_paths=None):
     """
     test_file_abs = str(test_file.resolve())
 
+    if test_paths and patterns:
+        print("Warning: --test-path takes precedence; ignoring -k patterns.")
     if test_paths:
         # Exact node IDs — collect by passing them directly to pytest
-        collected = []
-        for tp in test_paths:
-            # Make absolute if not already
-            parts = tp.split("::")
-            if not Path(parts[0]).is_absolute():
-                parts[0] = test_file_abs
-                tp = "::".join(parts)
-            collected.append(tp)
-        return collected
+        return [_resolve_test_id(tp, test_file_abs) for tp in test_paths]
 
     cmd = [_DEFAULT_PYTHON, "-m", "pytest", "--collect-only", "-q", test_file_abs]
     if patterns:
@@ -136,11 +138,7 @@ def collect_tests(test_file, patterns=None, test_paths=None):
     for line in result.stdout.strip().split("\n"):
         match = re.match(r"^(.+::.+)$", line.strip())
         if match:
-            test_id = match.group(1)
-            parts = test_id.split("::")
-            if not Path(parts[0]).is_absolute():
-                parts[0] = test_file_abs
-                test_id = "::".join(parts)
+            test_id = _resolve_test_id(match.group(1), test_file_abs)
             test_ids.append(test_id)
     test_ids = [t for t in test_ids if "::" in t]
     return test_ids
@@ -451,7 +449,7 @@ def main():
 
     # Collect tests
     print("\nCollecting tests...")
-    test_ids = collect_tests(TEST_FILE, args.test, args.test_path)
+    test_ids = collect_tests(TEST_FILE, patterns=args.test, test_paths=args.test_path)
     print(f"Collected {len(test_ids)} tests")
 
     # Save test list
