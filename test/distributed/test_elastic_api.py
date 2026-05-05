@@ -12,7 +12,6 @@ from torch.testing._internal.common_utils import run_tests, TestCase
 
 if os.getenv("CIRCLECI"):
     print("T85992919 temporarily disabling in circle ci", file=sys.stderr)
-    sys.exit(0)
 
 class EtcdTestBase(TestCase):
     """Base class with common setup - fails fast on any error"""
