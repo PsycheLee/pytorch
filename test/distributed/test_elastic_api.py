@@ -6,11 +6,11 @@ import datetime
 import threading
 import time
 
+
 try:
     import etcd  # type: ignore[import]
 except ModuleNotFoundError:
     from . import _etcd_stub as etcd
-
 
 from torch.distributed.elastic.rendezvous.etcd_server import EtcdServer
 from torch.distributed.elastic.rendezvous.etcd_store import EtcdStore
