@@ -1,21 +1,4 @@
-"""
-Add validation cases for torch.distributed.elastic on NPU.
-
-Note: These tests run on CPU-only environment, no need to import torch_npu as
-these APIs are hardware-agnostic infrastructure utilities for distributed
-coordination (etcd-based metadata store).
-If add new api testcase to this document, and the api need import torch_npu, please remove notes.
-
-Validated APIs:
-  - torch.distributed.elastic.rendezvous.etcd_store.EtcdStore
-  - torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.set
-  - torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.get
-  - torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.add
-  - torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.check
-  - torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.wait
-  - torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.set_timeout
-
-"""
+# Owner(s): ["module: tests"]
 
 import base64
 import concurrent.futures
