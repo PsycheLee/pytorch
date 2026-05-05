@@ -17,15 +17,15 @@ Validated APIs:
 
 """
 
-from torch.testing._internal.common_utils import TestCase, run_tests
+import base64
+import concurrent.futures
+import datetime
 import threading
 import time
-import base64
-import datetime
-import concurrent.futures
 
-from torch.distributed.elastic.rendezvous.etcd_store import EtcdStore
 from torch.distributed.elastic.rendezvous.etcd_server import EtcdServer
+from torch.distributed.elastic.rendezvous.etcd_store import EtcdStore
+from torch.testing._internal.common_utils import run_tests, TestCase
 
 
 class EtcdTestBase(TestCase):
@@ -250,7 +250,8 @@ class TestEtcdStoreAdd(EtcdTestBase):
         start_time = time.time()
         with concurrent.futures.ThreadPoolExecutor(max_workers=100) as executor:
             futures = [executor.submit(worker) for _ in range(100)]
-            results = [f.result() for f in futures]  # 异常直接传播
+            for f in futures:
+                f.result()
         elapsed = time.time() - start_time
 
         final_value = int(self.store.get(key))
