@@ -224,9 +224,11 @@ def patch_inductor_wrapper():
                 raise ImportError(
                     "torch_mlir is not installed, install it first."
                 ) from e
-            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (
-                npu_inductor_plugin,
-                torch_mlir_patch,
+            importlib.import_module(
+                "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_inductor_plugin"
+            )
+            importlib.import_module(
+                "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.torch_mlir_patch"
             )
 
         elif (
@@ -234,10 +236,10 @@ def patch_inductor_wrapper():
             or torch._inductor.config.npu_backend == "dvm"
         ):
             os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "dvm"
-            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (
-                npu_inductor_plugin,
+            importlib.import_module(
+                "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_inductor_plugin"
             )
-            from torch_npu._inductor.dvm import mlir_fusion
+            importlib.import_module("torch_npu._inductor.dvm.mlir_fusion")
 
         elif (
             self.config.get("npu_backend") == "default"
