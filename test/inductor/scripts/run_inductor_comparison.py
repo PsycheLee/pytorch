@@ -338,12 +338,6 @@ def _worker_run_tests(args):
     """
     worker_id, device_id, test_ids, backend_key, timeout, output_dir, junit_xml_path = args
 
-    import os
-    env = os.environ.copy()
-    env["ASCEND_RT_VISIBLE_DEVICES"] = str(device_id)
-    # Ensure worker uses its own debug dir
-    debug_dir = worker_debug_dir(worker_id)
-
     results = {}
     for i, test_id in enumerate(test_ids, 1):
         test_safe = _sanitize_test_name(test_id)
