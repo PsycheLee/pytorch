@@ -22,8 +22,10 @@ from run_inductor_comparison import (
     _classify_status,
     _parse_junit_status,
     _sanitize_test_name,
+    DEBUG_DIR,
     generate_standalone_report,
     load_previous_results,
+    worker_debug_dir,
 )
 
 # ── _classify_status() ───────────────────────────────────────────────────────
@@ -435,3 +437,19 @@ class TestGenerateStandaloneReport:
         generate_standalone_report(self._sample_results(), tmp_path)
         captured = capsys.readouterr()
         assert "Standalone Report" in captured.out
+
+
+# ── worker_debug_dir() ───────────────────────────────────────────────────────
+
+
+class TestWorkerDebugDir:
+    """Test worker_debug_dir() returns correct paths."""
+
+    def test_worker_0(self):
+        assert worker_debug_dir(0) == DEBUG_DIR.parent / "torch_compile_debug_worker_0"
+
+    def test_worker_1(self):
+        assert worker_debug_dir(1) == DEBUG_DIR.parent / "torch_compile_debug_worker_1"
+
+    def test_worker_3(self):
+        assert worker_debug_dir(3) == DEBUG_DIR.parent / "torch_compile_debug_worker_3"
