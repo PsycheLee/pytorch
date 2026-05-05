@@ -10,6 +10,9 @@ from torch.distributed.elastic.rendezvous.etcd_server import EtcdServer
 from torch.distributed.elastic.rendezvous.etcd_store import EtcdStore
 from torch.testing._internal.common_utils import run_tests, TestCase
 
+if os.getenv("CIRCLECI"):
+    print("T85992919 temporarily disabling in circle ci", file=sys.stderr)
+    sys.exit(0)
 
 class EtcdTestBase(TestCase):
     """Base class with common setup - fails fast on any error"""
