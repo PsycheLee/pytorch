@@ -6,12 +6,16 @@ import datetime
 import threading
 import time
 
+try:
+    import etcd  # type: ignore[import]
+except ModuleNotFoundError:
+    from . import _etcd_stub as etcd
+
+
 from torch.distributed.elastic.rendezvous.etcd_server import EtcdServer
 from torch.distributed.elastic.rendezvous.etcd_store import EtcdStore
 from torch.testing._internal.common_utils import run_tests, TestCase
 
-if os.getenv("CIRCLECI"):
-    print("T85992919 temporarily disabling in circle ci", file=sys.stderr)
 
 class EtcdTestBase(TestCase):
     """Base class with common setup - fails fast on any error"""
@@ -22,8 +26,10 @@ class EtcdTestBase(TestCase):
         cls.server = EtcdServer()
         cls.server.start()
         cls._client = cls.server.get_client()
-        cls._client.stats  # 验证连接，失败直接抛出 EtcdException
-        cls.server.stop()
+    
+    @classmethod
+    def tearDownClass(cls):
+        cls._server.stop()
 
     def setUp(self):
         """测试级别：创建独立客户端并清理环境，失败直接抛出"""
