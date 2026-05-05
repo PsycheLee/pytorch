@@ -86,10 +86,6 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
         # it suffices as a type hint for the purposes of producing the correct code for this type.
         return SymbolicCallArg(expr, numel_expr)
 
-    # don't free anything
-    def make_buffer_free(self, buffer):
-        return ""
-
     # don't assert
     def codegen_input_size_asserts(self) -> None:
         pass
@@ -104,7 +100,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
         """
         if not config.benchmark_harness:
             return None
-        
+
         if npu_config.aot_inductor.debug_kernel:
             return self.add_npu_repro(output)
 
@@ -127,7 +123,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
                     "print(result)",
                 ]
             )
-    
+
     def add_repro_func(self, output):
         seen_constants = set()
 
@@ -144,7 +140,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
             sha1 = hashlib.sha1()
             sha1.update(byte)
             return sha1.hexdigest()
-        
+
         def save_tensor(tensor, path):
             dirname = os.path.dirname(path)
             if not os.path.exists(dirname):
@@ -193,11 +189,11 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
                     # these 'global var_name' lines
                     output.writeline(f"global {name}")
                     add_torchbind_input(name, torchbind_obj)
-            
+
             call_str = f"call([{', '.join(V.graph.graph_inputs.keys())}])"
             output.writeline(f"fn = lambda: {call_str}")
             output.writeline("return fn()")
-    
+
     def add_benchmark_func(self, output):
         def add_fake_input(name, shape, stride, device, dtype):
             output.writeline(
@@ -244,7 +240,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
                         value.get_device(),
                         value.get_dtype(),
                     )
-            
+
             call_str = f"repro_run({', '.join(V.graph.graph_inputs.keys())})"
             output.writeline(f"fn = lambda: {call_str}")
             output.writeline("return fn()")
