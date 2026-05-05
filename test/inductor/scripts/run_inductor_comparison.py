@@ -628,6 +628,7 @@ def main():
         print("Pattern: (all)")
 
     print(f"Timeout: {args.timeout}s")
+    print(f"Workers: {args.workers}")
     print(f"Output: {output_dir}")
 
     # Determine backends to run
@@ -651,49 +652,102 @@ def main():
     old_results = {}
     new_results = {}
 
-    for backend_key in backends_to_run:
-        backend_label = BACKENDS[backend_key]["label"]
-        print(f"\n{'='*60}")
-        print(f"Running {backend_label} (TORCHINDUCTOR_NPU_BACKEND={BACKENDS[backend_key]['env']})")
-        print(f"{'='*60}")
+    if args.workers == 1:
+        # Single-worker path (unchanged behavior)
+        for backend_key in backends_to_run:
+            backend_label = BACKENDS[backend_key]["label"]
+            print(f"\n{'='*60}")
+            print(f"Running {backend_label} (TORCHINDUCTOR_NPU_BACKEND={BACKENDS[backend_key]['env']})")
+            print(f"{'='*60}")
 
-        backend_dir = output_dir / backend_label
-        backend_dir.mkdir(parents=True, exist_ok=True)
-        results = {}
+            backend_dir = output_dir / backend_label
+            backend_dir.mkdir(parents=True, exist_ok=True)
+            results = {}
 
-        for i, test_id in enumerate(test_ids, 1):
-            test_safe = _sanitize_test_name(test_id)
-            test_name_short = test_id.split("::")[-1]
-            junit_xml = backend_dir / f"_temp_junit.xml"
+            for i, test_id in enumerate(test_ids, 1):
+                test_safe = _sanitize_test_name(test_id)
+                test_name_short = test_id.split("::")[-1]
+                junit_xml = backend_dir / f"_temp_junit.xml"
 
-            print(f"  [{i}/{len(test_ids)}] {test_name_short}...", end=" ", flush=True)
-            result = run_single_test(test_id, backend_key, args.timeout, junit_xml)
-            status = result["status"]
-            print(f"{status} ({result['elapsed']}s)")
+                print(f"  [{i}/{len(test_ids)}] {test_name_short}...", end=" ", flush=True)
+                result = run_single_test(test_id, backend_key, args.timeout, junit_xml)
+                status = result["status"]
+                print(f"{status} ({result['elapsed']}s)")
 
-            results[test_id] = result
+                results[test_id] = result
 
-            # Save log
-            log_dir = backend_dir / "debug_staging" / test_safe
-            log_dir.mkdir(parents=True, exist_ok=True)
-            with open(log_dir / "test.log", "w") as f:
-                f.write("=== STDOUT ===\n")
-                f.write(result["stdout"])
-                f.write("\n=== STDERR ===\n")
-                f.write(result["stderr"])
+                log_dir = backend_dir / "debug_staging" / test_safe
+                log_dir.mkdir(parents=True, exist_ok=True)
+                with open(log_dir / "test.log", "w") as f:
+                    f.write("=== STDOUT ===\n")
+                    f.write(result["stdout"])
+                    f.write("\n=== STDERR ===\n")
+                    f.write(result["stderr"])
 
-            # Copy debug artifacts
-            copy_debug_artifacts(test_safe, backend_key, output_dir)
+                copy_debug_artifacts(test_safe, backend_key, output_dir)
 
-        # Aggregate JUnit XML
-        _aggregate_junit_xml(results, backend_dir / "results.xml")
+            _aggregate_junit_xml(results, backend_dir / "results.xml")
 
-        print(f"\n{backend_label} complete.")
+            print(f"\n{backend_label} complete.")
 
-        if backend_key == "old":
-            old_results = results
-        else:
-            new_results = results
+            if backend_key == "old":
+                old_results = results
+            else:
+                new_results = results
+    else:
+        # Multi-worker path
+        import multiprocessing
+
+        # Split test IDs into chunks (round-robin distribution)
+        chunks = [test_ids[i::args.workers] for i in range(args.workers)]
+
+        for backend_key in backends_to_run:
+            backend_label = BACKENDS[backend_key]["label"]
+            print(f"\n{'='*60}")
+            print(f"Running {backend_label} (TORCHINDUCTOR_NPU_BACKEND={BACKENDS[backend_key]['env']}) with {args.workers} workers")
+            print(f"{'='*60}")
+
+            backend_dir = output_dir / backend_label
+            backend_dir.mkdir(parents=True, exist_ok=True)
+            junit_xml = backend_dir / f"_temp_junit"
+
+            worker_args = [
+                (w_id, w_id, chunks[w_id], backend_key, args.timeout, str(junit_xml))
+                for w_id in range(args.workers)
+            ]
+
+            results = {}
+            with multiprocessing.Pool(processes=args.workers) as pool:
+                worker_results = pool.map(_worker_run_tests, worker_args)
+
+            for wr in worker_results:
+                results.update(wr)
+
+            # Save logs from worker results
+            for test_id, result in results.items():
+                test_safe = _sanitize_test_name(test_id)
+                log_dir = backend_dir / "debug_staging" / test_safe
+                log_dir.mkdir(parents=True, exist_ok=True)
+                with open(log_dir / "test.log", "w") as f:
+                    f.write("=== STDOUT ===\n")
+                    f.write(result["stdout"])
+                    f.write("\n=== STDERR ===\n")
+                    f.write(result["stderr"])
+
+            # Copy debug artifacts from all workers
+            for w_id in range(args.workers):
+                for test_id in chunks[w_id]:
+                    test_safe = _sanitize_test_name(test_id)
+                    copy_debug_artifacts(test_safe, backend_key, output_dir, worker_id=w_id)
+
+            _aggregate_junit_xml(results, backend_dir / "results.xml")
+
+            print(f"\n{backend_label} complete ({len(results)} tests).")
+
+            if backend_key == "old":
+                old_results = results
+            else:
+                new_results = results
 
     # Load previous results if --compare-with is set
     if args.compare_with:
