@@ -35,6 +35,10 @@ if not TEST_FILE.exists():
     TEST_FILE = Path("/root/torch-npu-internal/test/inductor/test_torchinductor.py")
 DEBUG_DIR = Path("/tmp") / "torch_compile_debug"
 
+def worker_debug_dir(worker_id):
+    """Return the per-worker debug directory for a given worker ID."""
+    return DEBUG_DIR.parent / f"torch_compile_debug_worker_{worker_id}"
+
 # Locate the correct Python interpreter.
 # Must use the venv's Python that has torch_npu installed with _C.so,
 # NOT the system Python or the repo source tree.
@@ -159,10 +163,11 @@ def collect_tests(test_file, patterns=None, test_paths=None):
     return test_ids
 
 
-def clear_debug_dir():
-    """Remove torch_compile_debug/ to ensure fresh artifacts."""
-    if DEBUG_DIR.exists():
-        shutil.rmtree(DEBUG_DIR, ignore_errors=True)
+def clear_debug_dir(worker_id=None):
+    """Remove torch_compile_debug/ (or per-worker variant) to ensure fresh artifacts."""
+    target = DEBUG_DIR if worker_id is None else worker_debug_dir(worker_id)
+    if target.exists():
+        shutil.rmtree(target, ignore_errors=True)
 
 
 def _has_pytest_timeout():
@@ -192,17 +197,19 @@ def _build_env(extra=None):
     return env
 
 
-def run_single_test(test_id, backend_key, timeout, junit_xml_path):
+def run_single_test(test_id, backend_key, timeout, junit_xml_path, worker_id=None):
     """Run a single test via pytest subprocess.
     Returns dict with: status, elapsed, stdout, stderr
     """
     backend_val = BACKENDS[backend_key]["env"]
-    clear_debug_dir()
+    clear_debug_dir(worker_id)
 
     env = _build_env({
         "TORCHINDUCTOR_NPU_BACKEND": backend_val,
         "TORCH_COMPILE_DEBUG": "1",
     })
+    if worker_id is not None:
+        env["TORCH_COMPILE_DEBUG_RUN_DIR"] = str(worker_debug_dir(worker_id))
 
     cmd = [
         _DEFAULT_PYTHON, "-m", "pytest",
@@ -292,15 +299,19 @@ def load_previous_results(compare_dir, backend_key):
     return results
 
 
-def copy_debug_artifacts(test_safe_name, backend_key, output_dir):
+def copy_debug_artifacts(test_safe_name, backend_key, output_dir, worker_id=None):
     """Copy torch_compile_debug/run_*/torchinductor/ artifacts to staging area."""
     staging_base = output_dir / BACKENDS[backend_key]["label"] / "debug_staging" / test_safe_name
-    if not DEBUG_DIR.exists():
+    if worker_id is not None:
+        source_debug = worker_debug_dir(worker_id)
+    else:
+        source_debug = DEBUG_DIR
+    if not source_debug.exists():
         staging_base.mkdir(parents=True, exist_ok=True)
         return
 
     # Find run_* directories
-    for run_dir in sorted(DEBUG_DIR.glob("run_*")):
+    for run_dir in sorted(source_debug.glob("run_*")):
         torchinductor_dir = run_dir / "torchinductor"
         if torchinductor_dir.is_dir():
             dest = staging_base / "torchinductor"
