@@ -1,6 +1,5 @@
 import logging
 import os  # noqa: C101
-from typing import Any, Callable, Dict, Optional, TYPE_CHECKING
 import torch
 from torch._inductor import config
 from triton.runtime.driver import driver
@@ -23,14 +22,14 @@ prop = driver.active.utils.get_device_properties(device)
 num_cube_core = prop["num_aicore"]
 num_vector_core = prop["num_aicore"]
 
-# unit byte 
+# unit byte
 npu_block = 32
 
 
 # For debug
 class aot_inductor:
     # If debug_kernel is set, codegen in python wrapper (output_code.py) and cpp wrapper (model.pt2)
-    # will be modified to dump fx graph and weights. Meanwhile, generate repro func in output_code.py. 
+    # will be modified to dump fx graph and weights. Meanwhile, generate repro func in output_code.py.
     # Then, run aoti and output_code.py will dump tensor args before and after each triton kernel,
     # which can be used to detect which kernel is incorrect.
     debug_kernel = os.environ.get("AOTI_ASCEND_DEBUG_KERNEL", False)
@@ -63,7 +62,7 @@ class _npugraph_trees:
     @disable_cpu_input_check.setter
     def disable_cpu_input_check(self, value):
         self._disable_cpu_input_check = bool(value)
-        # When disable_cpu_input_check is True, set slow_path_cudagraph_asserts to True to skip the CPU check. 
+        # When disable_cpu_input_check is True, set slow_path_cudagraph_asserts to True to skip the CPU check.
         if value:
             torch._inductor.config.triton.slow_path_cudagraph_asserts = False
 
@@ -81,15 +80,25 @@ auto_fallback = os.environ.get("INDUCTOR_ASCEND_AUTO_FALLBACK", True)
 fallback_warning = os.environ.get("INDUCTOR_ASCEND_FALLBACK_WARNING", False)
 
 # Trace fx graph when lowering and dump.
-dump_fx_graph = os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False) \
-                or check_accuracy \
-                or aot_inductor.debug_kernel
+dump_fx_graph = (
+    os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False)
+    or check_accuracy
+    or aot_inductor.debug_kernel
+)
 # Specify kernel ids that to be force fallback to fx graph call.
 # Usage: `torch_npu._inductor.config.force_fallback_kernel_id = 'all' `
 #    or  `torch_npu._inductor.config.force_fallback_kernel_id = [1, 2, 10] `
 # (1) 'all' means try to fallback all kernel to fx graph call.
 # (2) [1, 2, 10] means try to fallback kernel like triton_xxx_1, triton_xxx_2 and triton_xxx_10
 force_fallback_kernel_id = []
+
+# Control whether to skip stride assertions for ops that may change stride
+# at runtime (like _to_copy on NPU forcing Contiguous memory format).
+#
+# Usage:
+#   - Skip specific ops: skip_specific_stride_asserts = [torch.ops.aten._to_copy.default, ...]
+#   - Disable skip: skip_specific_stride_asserts = [] (default)
+skip_specific_stride_asserts = []
 
 acc_comp_tol = {
     torch.float32: {'rtol': 1.3e-6, 'atol': 1e-5},
@@ -126,8 +135,11 @@ def set_compile_threads():
         torchinductor_compile_threads = int(os.environ["TORCHINDUCTOR_COMPILE_THREADS"])
         if torchinductor_compile_threads == 1:
             return
-        log.warning(f"TORCHINDUCTOR_COMPILE_THREADS is set to {torchinductor_compile_threads}, "
-                    "but currently only support 1. It will be modified to 1.")
+        log.warning(
+            "TORCHINDUCTOR_COMPILE_THREADS is set to %s, "
+            "but currently only support 1. It will be modified to 1.",
+            torchinductor_compile_threads,
+        )
 
     os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
     torch._inductor.config.compile_threads = 1

@@ -1,8 +1,9 @@
 import itertools
 import torch
-from torch._inductor.virtualized import ops, OpsValue, V
-from torch._inductor.ir import log, Layout
+from torch._inductor.virtualized import V
+from torch._inductor.ir import log, Layout, ExternKernel
 from torch._inductor import config
+from . import config as npu_config
 
 
 def patch_fallback_kernel_codegen():
@@ -86,3 +87,32 @@ def patch_fallback_kernel_codegen():
 
     from torch._inductor.ir import FallbackKernel
     FallbackKernel.codegen = codegen_npu
+
+
+def patch_extern_kernel_codegen_size_asserts():
+    original_codegen_size_asserts = ExternKernel.codegen_size_asserts
+
+    def npu_codegen_size_asserts(self, wrapper):
+        fx_node = getattr(self, 'fx_node', None)
+
+        should_skip = False
+        if fx_node and fx_node.target:
+            skip_config = npu_config.skip_specific_stride_asserts
+
+            # Only skip ops that are in the configured list
+            if isinstance(skip_config, (list, tuple)):
+                should_skip = fx_node.target in skip_config
+
+        if should_skip:
+            if config.size_asserts and not V.graph.cpp_wrapper:
+                from torch._inductor.utils import sympy_product
+
+                if sympy_product(self.get_size()) == 0:
+                    return
+                wrapper.writeline(
+                    f"# NPU: Skipping stride assertion for {fx_node.target} (stride may change at runtime)"
+                )
+        else:
+            original_codegen_size_asserts(self, wrapper)
+
+    ExternKernel.codegen_size_asserts = npu_codegen_size_asserts
