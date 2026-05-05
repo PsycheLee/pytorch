@@ -6,12 +6,6 @@ import datetime
 import threading
 import time
 
-
-try:
-    import etcd  # type: ignore[import]
-except ModuleNotFoundError:
-    from . import _etcd_stub as etcd
-
 from torch.distributed.elastic.rendezvous.etcd_server import EtcdServer
 from torch.distributed.elastic.rendezvous.etcd_store import EtcdStore
 from torch.testing._internal.common_utils import run_tests, TestCase
@@ -36,9 +30,6 @@ class EtcdTestBase(TestCase):
         self.server = EtcdServer()
         self.server.start()
         self.client = self.server.get_client()
-        self._client = etcd.Client(
-            host=self.server._host, port=self.server._port, version_prefix="/v2"
-        )
         self.store = EtcdStore(self.client, "/test_prefix/")
 
     def tearDown(self):
