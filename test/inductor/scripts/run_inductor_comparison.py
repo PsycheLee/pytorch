@@ -12,6 +12,7 @@ Usage:
 import argparse
 import os
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -331,16 +332,15 @@ def _worker_run_tests(args):
     """Worker subprocess entry point.
 
     Args:
-        args: Tuple of (worker_id, device_id, test_ids, backend_key, timeout, output_dir, junit_xml_path)
+        args: Tuple of (worker_id, device_id, test_ids, backend_key, timeout, junit_xml_path)
 
     Returns:
         dict of test_id -> result dict
     """
-    worker_id, device_id, test_ids, backend_key, timeout, output_dir, junit_xml_path = args
+    worker_id, device_id, test_ids, backend_key, timeout, junit_xml_path = args
 
     results = {}
     for i, test_id in enumerate(test_ids, 1):
-        test_safe = _sanitize_test_name(test_id)
         test_name_short = test_id.split("::")[-1]
 
         print(f"[worker {worker_id}] [{i}/{len(test_ids)}] {test_name_short}...", flush=True, end=" ")
@@ -365,7 +365,7 @@ def _worker_run_tests(args):
 
         start = time.time()
         try:
-            result = subprocess.run(
+            proc = subprocess.run(
                 cmd,
                 capture_output=True,
                 text=True,
@@ -376,19 +376,24 @@ def _worker_run_tests(args):
             )
             elapsed = time.time() - start
             status = _parse_junit_status(f"{junit_xml_path}_{worker_id}")
+            stdout = proc.stdout
+            stderr = proc.stderr
         except subprocess.TimeoutExpired as e:
             elapsed = time.time() - start
             status = "timeout"
-            result = type('Result', (), {
-                'stdout': e.stdout.decode() if e.stdout else "",
-                'stderr': e.stderr.decode() if e.stderr else "",
-            })()
+            # Kill the orphaned process group
+            try:
+                os.killpg(os.getpgid(e.pid), signal.SIGKILL)
+            except (ProcessLookupError, OSError):
+                pass
+            stdout = e.stdout or ""
+            stderr = e.stderr or ""
 
         res = {
             "status": status,
             "elapsed": round(elapsed, 2),
-            "stdout": result.stdout,
-            "stderr": result.stderr,
+            "stdout": stdout,
+            "stderr": stderr,
         }
         print(f"{status} ({res['elapsed']}s)", flush=True)
         results[test_id] = res
