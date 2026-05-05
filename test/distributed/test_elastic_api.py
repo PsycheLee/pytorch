@@ -26,7 +26,7 @@ class EtcdTestBase(TestCase):
         cls.server = EtcdServer()
         cls.server.start()
         cls._client = cls.server.get_client()
-    
+
     @classmethod
     def tearDownClass(cls):
         cls._server.stop()
@@ -36,6 +36,9 @@ class EtcdTestBase(TestCase):
         self.server = EtcdServer()
         self.server.start()
         self.client = self.server.get_client()
+        self._client = etcd.Client(
+            host=self.server._host, port=self.server._port, version_prefix="/v2"
+        )
         self.store = EtcdStore(self.client, "/test_prefix/")
 
     def tearDown(self):
