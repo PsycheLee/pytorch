@@ -1,7 +1,8 @@
 import inspect
+import importlib
+import logging
 import os
 import sys
-import logging
 
 import torch
 import torch_npu
@@ -218,7 +219,7 @@ def patch_inductor_wrapper():
             device_id = torch_npu.npu.current_device()
             torch_npu._C._recovery_all_npu_stream(device_id)
             try:
-                import torch_mlir
+                importlib.import_module("torch_mlir")
             except ImportError as e:
                 raise ImportError(
                     "torch_mlir is not installed, install it first."

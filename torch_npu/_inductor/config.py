@@ -128,8 +128,9 @@ def parse_rtol_atol(env_str: str):
         match = re.match(r"^(rtol|atol)\s*=\s*([0-9.eE+-]+)$", part, re.IGNORECASE)
         if not match:
             log.warning(
-                f"INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL environment variable has invalid format: {part}. "
-                f"It should be like 'rtol=1e-6,atol=1e-5'."
+                "INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL environment variable has invalid format: %s. "
+                "It should be like 'rtol=1e-6,atol=1e-5'.",
+                part,
             )
             continue
 
@@ -142,8 +143,10 @@ def parse_rtol_atol(env_str: str):
                 atol = value
         except ValueError:
             log.warning(
-                f"INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL environment variable has invalid value for {key}: {value_str}. "
-                f"It should be a float number."
+                "INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL environment variable has invalid value for %s: %s. "
+                "It should be a float number.",
+                key,
+                value_str,
             )
             continue
 
