@@ -11,7 +11,6 @@ from torch._inductor.codegen.common import (
     register_backend_for_device,
     register_device_op_overrides,
 )
-from torch._inductor import config
 from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
 from torch._inductor.decomposition import register_decomposition
 from torch._inductor.graph import GraphLowering
@@ -113,11 +112,6 @@ def register_backend():
     # Register NPU-specific decompositions and fallbacks
     _register_npu_decompositions()
     _register_npu_fallbacks()
-
-    # Disable persistent reductions for NPU — Grid1D launch hangs on NPU driver.
-    # GPU backend uses Grid1D which works for persistent reductions.
-    # NPU needs GridNpu (not yet implemented) for persistent reductions.
-    config.triton.persistent_reductions = False
 
     register_backend_for_device(
         "npu",
