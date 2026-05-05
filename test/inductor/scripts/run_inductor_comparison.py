@@ -327,6 +327,81 @@ def copy_debug_artifacts(test_safe_name, backend_key, output_dir, worker_id=None
                     shutil.copytree(str(item), str(sib_dest))
 
 
+def _worker_run_tests(args):
+    """Worker subprocess entry point.
+
+    Args:
+        args: Tuple of (worker_id, device_id, test_ids, backend_key, timeout, output_dir, junit_xml_path)
+
+    Returns:
+        dict of test_id -> result dict
+    """
+    worker_id, device_id, test_ids, backend_key, timeout, output_dir, junit_xml_path = args
+
+    import os
+    env = os.environ.copy()
+    env["ASCEND_RT_VISIBLE_DEVICES"] = str(device_id)
+    # Ensure worker uses its own debug dir
+    debug_dir = worker_debug_dir(worker_id)
+
+    results = {}
+    for i, test_id in enumerate(test_ids, 1):
+        test_safe = _sanitize_test_name(test_id)
+        test_name_short = test_id.split("::")[-1]
+
+        print(f"[worker {worker_id}] [{i}/{len(test_ids)}] {test_name_short}...", flush=True, end=" ")
+        clear_debug_dir(worker_id)
+
+        backend_val = BACKENDS[backend_key]["env"]
+        w_env = _build_env({
+            "TORCHINDUCTOR_NPU_BACKEND": backend_val,
+            "TORCH_COMPILE_DEBUG": "1",
+            "ASCEND_RT_VISIBLE_DEVICES": str(device_id),
+        })
+
+        cmd = [
+            _DEFAULT_PYTHON, "-m", "pytest",
+            f"{test_id}",
+            "-v",
+            "--tb=long",
+        ]
+        if _has_pytest_timeout():
+            cmd.extend(["--timeout", str(timeout)])
+        cmd.extend([f"--junit-xml={junit_xml_path}_{worker_id}"])
+
+        start = time.time()
+        try:
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                cwd="/tmp",
+                timeout=timeout + 30,
+                env=w_env,
+                start_new_session=True,
+            )
+            elapsed = time.time() - start
+            status = _parse_junit_status(f"{junit_xml_path}_{worker_id}")
+        except subprocess.TimeoutExpired as e:
+            elapsed = time.time() - start
+            status = "timeout"
+            result = type('Result', (), {
+                'stdout': e.stdout.decode() if e.stdout else "",
+                'stderr': e.stderr.decode() if e.stderr else "",
+            })()
+
+        res = {
+            "status": status,
+            "elapsed": round(elapsed, 2),
+            "stdout": result.stdout,
+            "stderr": result.stderr,
+        }
+        print(f"{status} ({res['elapsed']}s)", flush=True)
+        results[test_id] = res
+
+    return results
+
+
 def _sanitize_test_name(test_id):
     """Convert test ID to a safe directory name."""
     # e.g. test/inductor/test_torchinductor.py::TestCase::test_add[foo-bar]
