@@ -7,8 +7,8 @@ if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
     try:
         import torch_mlir
         from torch_mlir import ir
-    except:
-        raise ImportError("torch_mlir is not installed, install it first.")
+    except ImportError as err:
+        raise ImportError("torch_mlir is not installed, install it first.") from err
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
 else:
     import torch
@@ -61,7 +61,7 @@ else:
         from .codegen.cpp_utils import patch_device_to_aten
         from .utils import patch_is_same_tensor
         from .fx_passes.joint_graph import patch_constant_fold_uniform_value
-        from .ir import patch_fallback_kernel_codegen
+        from .ir import patch_fallback_kernel_codegen, patch_extern_kernel_codegen_size_asserts
 
         patch_codegen_with_cpp_wrapper()
         patch_get_cpp_torch_device_options()
@@ -69,6 +69,7 @@ else:
         patch_is_same_tensor()
         patch_constant_fold_uniform_value()
         patch_fallback_kernel_codegen()
+        patch_extern_kernel_codegen_size_asserts()
 
         patch_aot_code_compiler_compile()
 
@@ -86,7 +87,7 @@ else:
 
     _register_npu_inductor_decompositons()
 
-    if npu_config.enable_full_lowering_fallback.strip()=='allfallback':
+    if npu_config.enable_full_lowering_fallback.strip() == 'allfallback':
         _enable_full_lowering_fallback()
     else:
         _register_npu_inductor_fallbacks()
