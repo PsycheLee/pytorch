@@ -10,6 +10,9 @@ from torch_npu.npu._backends import get_soc_version
 from .utils import classproperty
 
 
+log = logging.getLogger(__name__)
+
+
 # By default, native Torch/inductor set 'inplace_buffers = True', while it will disable NPU-IR's multi-buffer.
 # Here, we add this env variable as a switch to decide whether or not to reuse a kernel input as its output.
 enable_inplace_buffers = os.environ.get("ENABLE_INPLACE_BUFFERS", "1").lower() in (
@@ -124,7 +127,7 @@ def parse_rtol_atol(env_str: str):
     for part in parts:
         match = re.match(r"^(rtol|atol)\s*=\s*([0-9.eE+-]+)$", part, re.IGNORECASE)
         if not match:
-            logging.warning(
+            log.warning(
                 f"INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL environment variable has invalid format: {part}. "
                 f"It should be like 'rtol=1e-6,atol=1e-5'."
             )
@@ -138,7 +141,7 @@ def parse_rtol_atol(env_str: str):
             elif key.lower() == "atol":
                 atol = value
         except ValueError:
-            logging.warning(
+            log.warning(
                 f"INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL environment variable has invalid value for {key}: {value_str}. "
                 f"It should be a float number."
             )

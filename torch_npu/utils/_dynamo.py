@@ -1,6 +1,7 @@
 import inspect
 import os
 import sys
+import logging
 
 import torch
 import torch_npu
@@ -218,7 +219,6 @@ def patch_inductor_wrapper():
             torch_npu._C._recovery_all_npu_stream(device_id)
             try:
                 import torch_mlir
-                from torch_mlir import ir
             except ImportError as e:
                 raise ImportError(
                     "torch_mlir is not installed, install it first."
@@ -334,7 +334,7 @@ def patch_user_defined_class_variable():
 
 def fake_record_stream(self, s):
     """
-    let dynamo trace Tensor.record_stream as this emtpy function,
+    let dynamo trace Tensor.record_stream as this empty function,
     and you can replace it later in your compile backend to an actual function
     """
     if isinstance(self, torch._subclasses.fake_tensor.FakeTensor):
