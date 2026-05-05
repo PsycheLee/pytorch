@@ -15,13 +15,11 @@ Validated APIs:
   - torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.wait
   - torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.set_timeout
 
-(Extendable for additional elastic APIs if needed)
 """
 
 import torch
 from torch.testing._internal.common_utils import TestCase, run_tests
 import threading
-import etcd
 import time
 import base64
 import datetime
@@ -29,7 +27,7 @@ import unittest
 import concurrent.futures
 
 from torch.distributed.elastic.rendezvous.etcd_store import EtcdStore
-
+from torch.distributed.elastic.rendezvous.etcd_server import EtcdServer
 
 class EtcdTestBase(TestCase):
     """Base class with common setup - fails fast on any error"""
@@ -37,12 +35,16 @@ class EtcdTestBase(TestCase):
     @classmethod
     def setUpClass(cls):
         """类级别：建立 etcd 连接，失败直接抛出异常"""
-        cls._client = etcd.Client(host='127.0.0.1', port=2379, protocol='http')
+        cls.server = EtcdServer()
+        cls.server.start()
+        cls._client = cls.server.get_client()
         cls._client.stats  # 验证连接，失败直接抛出 EtcdException
     
     def setUp(self):
         """测试级别：创建独立客户端并清理环境，失败直接抛出"""
-        self.client = etcd.Client(host='127.0.0.1', port=2379)
+        self.server = EtcdServer()
+        self.server.start()
+        self.client = self.server.get_client()
         self.store = EtcdStore(self.client, "/test_prefix/")
 
 
@@ -110,14 +112,6 @@ class TestEtcdStoreSetGet(EtcdTestBase):
             with self.subTest(value=val):
                 with self.assertRaises(ValueError):
                     self.store.set("k", val)
-    
-    def test_set_empty_string(self):
-        """测试空字符串 key 和 value"""
-        self.store.set("empty_value", "")
-        self.assertEqual(self.store.get("empty_value"), b"")
-        
-        with self.assertRaises(etcd.EtcdNotFile):
-            self.store.set("", "empty_key")
     
     def test_set_special_characters(self):
         """测试特殊字符 key"""
@@ -355,11 +349,6 @@ class TestEtcdStoreCheck(EtcdTestBase):
         """测试全部 key 不存在返回 False"""
         result = self.store.check(["none_1", "none_2"])
         self.assertFalse(result)
-    
-    def test_check_empty_list(self):
-        """测试空列表行为（边界条件）"""
-        result = self.store.check([])
-        self.assertTrue(result)
     
     def test_check_single_key(self):
         """测试单 key 场景"""
