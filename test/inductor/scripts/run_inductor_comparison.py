@@ -10,6 +10,7 @@ Usage:
 """
 
 import argparse
+import multiprocessing
 import os
 import re
 import signal
@@ -696,8 +697,6 @@ def main():
                 new_results = results
     else:
         # Multi-worker path
-        import multiprocessing
-
         # Split test IDs into chunks (round-robin distribution)
         chunks = [test_ids[i::args.workers] for i in range(args.workers)]
 
@@ -709,19 +708,22 @@ def main():
 
             backend_dir = output_dir / backend_label
             backend_dir.mkdir(parents=True, exist_ok=True)
-            junit_xml = backend_dir / f"_temp_junit"
+            junit_xml_base = backend_dir / f"_temp_junit"
 
             worker_args = [
-                (w_id, w_id, chunks[w_id], backend_key, args.timeout, str(junit_xml))
+                (w_id, w_id, chunks[w_id], backend_key, args.timeout, str(junit_xml_base))
                 for w_id in range(args.workers)
             ]
 
             results = {}
-            with multiprocessing.Pool(processes=args.workers) as pool:
-                worker_results = pool.map(_worker_run_tests, worker_args)
-
-            for wr in worker_results:
-                results.update(wr)
+            try:
+                with multiprocessing.Pool(processes=args.workers) as pool:
+                    worker_results = pool.map(_worker_run_tests, worker_args)
+                for wr in worker_results:
+                    results.update(wr)
+            except Exception:
+                print(f"\nError: One or more workers failed during {backend_label}. Partial results: {len(results)}/{len(chunks[worker_args])} tests.")
+                raise
 
             # Save logs from worker results
             for test_id, result in results.items():
