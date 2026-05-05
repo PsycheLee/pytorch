@@ -87,12 +87,27 @@ def parse_args():
         default=300,
         help="Per-test timeout in seconds (default: 300)",
     )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="Number of parallel workers (default: 1; each worker uses one NPU device)",
+    )
     args = parser.parse_args()
     # Validation
     if args.compare_with and not args.backend:
         parser.error("--compare-with requires --backend")
     if args.compare_with and not Path(args.compare_with).is_dir():
         parser.error(f"--compare-with path is not a directory: {args.compare_with}")
+    if args.workers < 1:
+        parser.error("--workers must be >= 1")
+    if args.workers > 1:
+        import torch
+        import torch.npu
+        if not torch.npu.is_available():
+            parser.error("--workers > 1 requires NPU to be available")
+        if args.workers > torch.npu.device_count():
+            parser.error(f"--workers ({args.workers}) exceeds available NPU devices ({torch.npu.device_count()})")
     return args
 
 
