@@ -1018,7 +1018,7 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
             native_functions
         )
 
-        aoti_output_dir = os.path.join(output_dir, "../inductor/aoti_torch/gengerated")
+        aoti_output_dir = os.path.join(output_dir, "../inductor/aoti_torch/generated")
         if not os.path.exists(aoti_output_dir):
             os.makedirs(aoti_output_dir, exist_ok=True)
         aoti_fm = make_file_manager(aoti_output_dir)
