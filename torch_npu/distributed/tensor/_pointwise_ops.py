@@ -2,7 +2,11 @@
 import torch
 from torch.distributed.tensor._op_schema import OpSchema, RuntimeSchemaInfo
 from torch_npu._compat.distributed import register_op_strategy
-from torch.distributed.tensor._ops._pointwise_ops import pointwise_strategy
+pointwise_strategy = None
+from torch.distributed.tensor._ops._pointwise_ops import (
+    _register_single_dim_pointwise,
+    _ALL_PARTIAL_BINARY_PRESERVING_RULES
+    )
 
 
 npu = torch.ops.npu
