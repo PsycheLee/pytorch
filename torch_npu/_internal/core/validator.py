@@ -2,6 +2,7 @@ import torch
 import torch_npu
 from torch_npu._internal.core.state import _STATE
 
+
 __all__ = [
     "validate_c_extension_children_ready",
     "validate_npu_extension_state",
@@ -26,13 +27,19 @@ def validate_npu_extension_state():
         raise RuntimeError("torch_npu._C is not available before extension init")
 
     if not _STATE.privateuse1_backend_registered:
-        raise RuntimeError("privateuse1 backend must be registered before torch_npu._C._initExtension()")
+        raise RuntimeError(
+            "privateuse1 backend must be registered before torch_npu._C._initExtension()"
+        )
 
     if not _STATE.dynamo_backends_registered:
-        raise RuntimeError("dynamo backends must be registered before torch_npu._C._initExtension()")
+        raise RuntimeError(
+            "dynamo backends must be registered before torch_npu._C._initExtension()"
+        )
 
     if not _STATE.dynamo_device_interface_registered:
-        raise RuntimeError("dynamo device interface must be registered before torch_npu._C._initExtension()")
+        raise RuntimeError(
+            "dynamo device interface must be registered before torch_npu._C._initExtension()"
+        )
 
 
 def validate_c_extension_state():
@@ -40,7 +47,9 @@ def validate_c_extension_state():
         raise RuntimeError("torch_npu._C._initExtension is not available")
 
     if not _STATE.extension_initialized:
-        raise RuntimeError("torch_npu._C._initExtension() must be completed before post-extension steps")
+        raise RuntimeError(
+            "torch_npu._C._initExtension() must be completed before post-extension steps"
+        )
 
 
 def validate_distributed_state():

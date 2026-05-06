@@ -1,7 +1,7 @@
 import torch
-import torch_npu
 import torch.distributed.launcher.api
 import torch.distributed.nn.functional
+import torch_npu
 from torch_npu._internal.patches.patch_manager import PatchManager
 
 
@@ -68,7 +68,11 @@ def _resolve_attr(root, attr_path: str):
 
 def _assign_attr(target_root, target_path: str, source_root, source_path: str):
     parts = target_path.split(".")
-    owner = _resolve_attr(target_root, ".".join(parts[:-1])) if len(parts) > 1 else target_root
+    owner = (
+        _resolve_attr(target_root, ".".join(parts[:-1]))
+        if len(parts) > 1
+        else target_root
+    )
     setattr(owner, parts[-1], _resolve_attr(source_root, source_path))
 
 
@@ -103,8 +107,10 @@ def _patch_allgather_base_backward(torch):
         torch.distributed.nn.functional._AllGatherBase.backward(...)
             -> torch_npu.distributed.nn.functional._allgather_base_backward_hccl(...)
     """
+
     def _lazy_allgather_base_backward_hccl(*args, **kwargs):
         from torch_npu.distributed.nn.functional import _allgather_base_backward_hccl
+
         return _allgather_base_backward_hccl(*args, **kwargs)
 
     torch.distributed.nn.functional._AllGatherBase.backward = (
