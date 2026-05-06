@@ -221,6 +221,52 @@ def find_common_positions(list1, list2):
     
     return merged_list, positions
 
+def refresh_input_meta_with_buffer_layout(node):
+    val = node.meta.get('val')
+    try:
+        layout = getattr(V.graph.try_get_buffer(node.target), "layout", None)
+    except Exception:
+        layout = None
+    if not torch.is_tensor(val) or layout is None:
+        return val
+
+    size, stride = tuple(layout.size), tuple(layout.stride)
+    if val.size() != size or val.stride() != stride:
+        with V.graph.fake_mode:
+            val = torch.empty_strided(
+                size,
+                stride,
+                dtype=val.dtype,
+                device=val.device,
+                requires_grad=val.requires_grad,
+            )
+        node.meta['val'] = val
+    return val
+
+
+def force_contiguous_output_buffer_layout(name):
+    try:
+        buffer = V.graph.try_get_buffer(name)
+    except Exception:
+        return
+
+    layout = getattr(buffer, "layout", None)
+    if not isinstance(layout, ir.Layout) or layout.is_contiguous():
+        return
+    if buffer.get_inputs_that_alias_output() or buffer.get_mutation_names():
+        return
+    if not V.graph.sizevars.statically_known_equals(layout.offset, 0):
+        return
+
+    buffer.layout = ir.FixedLayout(
+        layout.device,
+        layout.dtype,
+        layout.size,
+        ir.FlexibleLayout.contiguous_strides(layout.size),
+        layout.offset,
+    )
+
+
 def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode], triton_kernel: TritonKernel):
     call_inputs = []
     for snode in snodes:
@@ -233,7 +279,7 @@ def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode],
     for node in traced_graph.graph.nodes:
         if node.op == 'placeholder':
             call_inputs.append(node.target)
-            inputs.append(node.meta['val'])
+            inputs.append(refresh_input_meta_with_buffer_layout(node))
     non_contiguous_indices = {}
     non_contiguous_indices["inputs"] = [i for i, inp in enumerate(inputs) if torch.is_tensor(inp) and not inp.is_contiguous()]
     num_inputs = len(call_inputs)
@@ -249,6 +295,9 @@ def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode],
             call_outputs.append(snode.node.get_name())
     num_outputs = len(call_outputs)
     call_args, mutated_indices = find_common_positions(call_inputs, call_outputs)
+    for call_output in call_outputs:
+        if call_output not in call_inputs:
+            force_contiguous_output_buffer_layout(call_output)
     outputs = traced_graph.last_node if isinstance(traced_graph.last_node, List) \
         else [traced_graph.last_node]
     outputs = [output for output in outputs if output.name not in (V.graph.removed_buffers | V.graph.inplaced_to_remove)]
