@@ -1,52 +1,32 @@
 import atexit
 import collections
-from collections import Counter
 import functools
 import itertools
-import shutil
 import os
-from torch.utils._ordered_set import OrderedSet
+from collections import Counter
 
 import torch
 import torch.nn.functional as F
-from torch import Tensor
-
 from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
+from torch.utils import _triton
+from torch.utils._ordered_set import OrderedSet
 
-from torch.utils import  _triton
+
 _triton.has_triton = lambda: False
 
-from typing import (
-    Set,
-    Dict,
-    Optional,
-    Tuple,
-    List
-)
-from torch._dynamo.utils import dynamo_timed
+from torch._decomp import decomposition_table
 from torch._inductor.async_compile import shutdown_compile_workers
-from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
+from torch._inductor.codegen.common import register_backend_for_device
 from torch._inductor.virtualized import V
-from torch._inductor import decomposition as inductor_decomp
 
+from .. import config as anir_config
 from ..npu.codegen.akg import AkgScheduling
 from ..npu.codegen.mlir import NpuMlirScheduling
 from ..npu.codegen.wrapper import NpuMlirWrapperCodeGen
 from ..npu.npu_lowering import _register_npu_inductor_fallbacks
-from ..npu.utils import (
-    npu_optimize_fx_graph,
-    run_once,
-    logger,
-)
-
-from .. import config as anir_config
-
-from torch._decomp import (
-    decomposition_table,
-)
-
-from . import npu_patch_deprecated, torch_mlir_patch
+from ..npu.utils import logger, npu_optimize_fx_graph
 from .npu_meta import npu_patch_meta
+
 
 # Fix Error: Exit earlier than child process.
 atexit.register(shutdown_compile_workers)
@@ -55,9 +35,13 @@ atexit.register(shutdown_compile_workers)
 npu_patch_meta()
 
 from torch._dynamo import config as dynamo_config
+
+
 dynamo_config.fake_tensor_cache_enabled = False
 
 from torch._inductor import config
+
+
 config.layout_optimization = False
 config.size_asserts = False
 config.fallback_random = True
@@ -70,13 +54,13 @@ aten = torch.ops.aten
 
 ## Override original dynamo device interface in torch_npu
 from torch_npu.utils._dynamo_device import NpuInterface
-if os.getenv('TORCHINDUCTOR_USE_AKG', '0') == '1':
+
+
+if os.getenv("TORCHINDUCTOR_USE_AKG", "0") == "1":
     try:
-        import akg
-        import torch_mlir
         register_backend_for_device("npu", AkgScheduling, NpuMlirWrapperCodeGen)
     except:
-        logger.warning(f"akg not found, fallback to torch-mlir for compilation.")
+        logger.warning("akg not found, fallback to torch-mlir for compilation.")
         register_backend_for_device("npu", NpuMlirScheduling, NpuMlirWrapperCodeGen)
 else:
     register_backend_for_device("npu", NpuMlirScheduling, NpuMlirWrapperCodeGen)
@@ -85,10 +69,11 @@ try:
     from torch_npu.npu import device_count
 except:
     from torch_npu.npu.utils import device_count
+
 from torch._dynamo.device_interface import register_interface_for_device
 
-class NewNpuInterface(NpuInterface):
 
+class NewNpuInterface(NpuInterface):
     @staticmethod
     def is_available() -> bool:
         return device_count() > 0
@@ -98,7 +83,9 @@ class NewNpuInterface(NpuInterface):
         # npu has no concept of cc. triton-npu compiler depends on subarch instead
         return torch.npu.get_device_name(device)
 
+
 register_interface_for_device("npu", NewNpuInterface)
+
 
 # recover from torch_npu._inductor patches to source code
 def src_call(self, model_, inputs_):
@@ -106,25 +93,30 @@ def src_call(self, model_, inputs_):
 
     return compile_fx(model_, inputs_, config_patches=self.config)
 
+
 from torch import _TorchCompileInductorWrapper
+
 
 _TorchCompileInductorWrapper.__call__ = src_call
 
 ## npu patch
-from ..npu import npu_decomp
 from torch._C import DispatchKey
-from torch._prims_common.wrappers import out_wrapper
+
 
 def disable_implicit_decomposition():
-    '''
+    """
     Since torch official will implicitly decompose some aten ops,
     disable some ops here to avoid poor performance after decompose.
-    '''
+    """
     disable_aten_ops = [
-        'aten.upsample_nearest1d.vec', 'aten.upsample_nearest1d.default',
-        'aten.upsample_nearest2d.vec', 'aten.upsample_nearest2d.default',
-        'aten.upsample_nearest3d.vec', 'aten.upsample_nearest3d.default',
-        'aten.upsample_bilinear2d.vec', 'aten.upsample_bilinear2d.default',
+        "aten.upsample_nearest1d.vec",
+        "aten.upsample_nearest1d.default",
+        "aten.upsample_nearest2d.vec",
+        "aten.upsample_nearest2d.default",
+        "aten.upsample_nearest3d.vec",
+        "aten.upsample_nearest3d.default",
+        "aten.upsample_bilinear2d.vec",
+        "aten.upsample_bilinear2d.default",
     ]
     for op_override in decomposition_table.keys():
         if str(op_override) in disable_aten_ops:
@@ -132,7 +124,7 @@ def disable_implicit_decomposition():
                 op_override.py_kernels.pop(DispatchKey.Autograd)
             if DispatchKey.CompositeImplicitAutograd in op_override.py_kernels:
                 op_override.py_kernels.pop(DispatchKey.CompositeImplicitAutograd)
-                
+
 
 def _patch_run_node(tracer, node, args, kwargs, nnmodule):
     op = node.op
@@ -144,12 +136,12 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
 
         try:
             if op == "call_function":
-                # patch start 
-                if 'npu.npu_fusion_attention' in str(node.target):
-                    if 'actual_seq_qlen' in kwargs:
-                        kwargs['actual_seq_qlen'] = list(kwargs['actual_seq_qlen'])
-                    if 'actual_seq_kvlen' in kwargs:
-                        kwargs['actual_seq_kvlen'] = list(kwargs['actual_seq_kvlen'])
+                # patch start
+                if "npu.npu_fusion_attention" in str(node.target):
+                    if "actual_seq_qlen" in kwargs:
+                        kwargs["actual_seq_qlen"] = list(kwargs["actual_seq_qlen"])
+                    if "actual_seq_kvlen" in kwargs:
+                        kwargs["actual_seq_kvlen"] = list(kwargs["actual_seq_kvlen"])
                 # patch end
                 return node.target(*args, **kwargs)
             elif op == "call_method":
@@ -183,7 +175,7 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
 
 
 def _register_npu_inductor_fallbacks_operation():
-    from ..npu import inductor_patch
+    pass
 
 
 _register_npu_inductor_fallbacks_operation()
@@ -191,51 +183,60 @@ disable_implicit_decomposition()
 torch._dynamo.utils.run_node = _patch_run_node
 
 
-from torch._dynamo.backends import common 
 from torch._dynamo.backends.common import AotAutograd
+
 
 def wrap_compiler(fn):
     @functools.wraps(fn)
     def npu_compiler(gm: torch.fx.GraphModule, example_inputs, *args, **kwargs):
         npu_optimize_fx_graph(gm)
         return fn(gm, example_inputs, *args, **kwargs)
+
     return npu_compiler
+
 
 def wrap_aot_autograd(fn):
     @functools.wraps(fn)
     def npu_aot_autograd(*args, **kwargs):
         _register_npu_inductor_fallbacks()
+
         def wrap_compiler_by_key(name):
             if name in kwargs:
                 kwargs[name] = wrap_compiler(kwargs[name])
-        wrap_compiler_by_key('fw_compiler')
-        wrap_compiler_by_key('bw_compiler')
-        wrap_compiler_by_key('inference_compiler')
+
+        wrap_compiler_by_key("fw_compiler")
+        wrap_compiler_by_key("bw_compiler")
+        wrap_compiler_by_key("inference_compiler")
         return fn(*args, **kwargs)
+
     return npu_aot_autograd
+
 
 AotAutograd.__call__ = wrap_aot_autograd(AotAutograd.__call__)
 
-# recompute last usage for inductor scheduler 
+# recompute last usage for inductor scheduler
 from torch._inductor import scheduler
 from torch._inductor.scheduler import (
-    Dep,
-    WeakDep,
-    Scheduler, 
-    SchedulerNode, 
-    SchedulerBuffer,
-    FusedSchedulerNode,
     BaseSchedulerNode,
-    ForeachKernelSchedulerNode,
+    Dep,
     ExternKernelSchedulerNode,
+    ForeachKernelSchedulerNode,
+    FusedSchedulerNode,
+    MemoryDep,
     NopKernelSchedulerNode,
+    Scheduler,
+    SchedulerBuffer,
+    SchedulerNode,
+    WeakDep,
     WhyNoFuse,
-    MemoryDep
-    )
+)
 
-def used_or_aliased_buffer_names(node) -> Set[str]:
+
+def used_or_aliased_buffer_names(node) -> set[str]:
     used_names: OrderedSet[str] = OrderedSet()
-    if isinstance(node, (SchedulerNode, FusedSchedulerNode)) and not isinstance(node, ForeachKernelSchedulerNode):
+    if isinstance(node, (SchedulerNode, FusedSchedulerNode)) and not isinstance(
+        node, ForeachKernelSchedulerNode
+    ):
         snodes = [node] if isinstance(node, SchedulerNode) else node.snodes
         for snode in snodes:
             traced_graph = snode.node.data.traced_graph
@@ -255,12 +256,16 @@ def used_or_aliased_buffer_names(node) -> Set[str]:
                         deps.append(alias)
     return used_names
 
+
 def set_last_usage(
-    node: BaseSchedulerNode, future_used_buffers: Set[str], mutation_real_name: Dict[str, str]
+    node: BaseSchedulerNode,
+    future_used_buffers: set[str],
+    mutation_real_name: dict[str, str],
 ):
     used_buffers = used_or_aliased_buffer_names(node)
     used_buffers = OrderedSet(mutation_real_name.get(k, k) for k in used_buffers)
     node.last_usage = used_buffers - future_used_buffers
+
 
 def wrap_scheduler_codegen(fn):
     @functools.wraps(fn)
@@ -272,14 +277,16 @@ def wrap_scheduler_codegen(fn):
             set_last_usage(node, future_used_buffers, self.mutation_real_name)
             future_used_buffers.update(node.last_usage)
         return fn(self, *args, **kwargs)
+
     return npu_sheduler_codegen
+
 
 def npu_compute_ancestors(self) -> None:
     """
     Populate each node.ancestors
     """
     # note self.nodes is topologically sorted
-    name_to_ancestors: Dict[str, OrderedSet[str]] = {}
+    name_to_ancestors: dict[str, OrderedSet[str]] = {}
     for node in self.nodes:
         ancestors: OrderedSet[str] = OrderedSet()
         for dep in node.unmet_dependencies:
@@ -295,10 +302,11 @@ def npu_compute_ancestors(self) -> None:
         node.min_order = order
         node.max_order = order
 
+
 def _npu_prune_redundant_deps(
     node: BaseSchedulerNode,
-    name_to_fused_node: Dict[str, BaseSchedulerNode],
-    name_to_buf: Dict[str, SchedulerBuffer],
+    name_to_fused_node: dict[str, BaseSchedulerNode],
+    name_to_buf: dict[str, SchedulerBuffer],
 ) -> None:
     """
     Prunes weakdeps intended for mutation ordering
@@ -334,6 +342,7 @@ def _npu_prune_redundant_deps(
     if deps_to_prune:
         node.unmet_dependencies = node.unmet_dependencies - deps_to_prune
         node.set_read_writes(node.read_writes.remove_reads(deps_to_prune))
+
 
 def npu_can_fuse_vertical(
     self, node1: BaseSchedulerNode, node2: BaseSchedulerNode
@@ -381,7 +390,8 @@ def npu_can_fuse_vertical(
 
     return True
 
-def _npu_get_unmet_dep_nodes(self, snode: BaseSchedulerNode) -> List[BaseSchedulerNode]:
+
+def _npu_get_unmet_dep_nodes(self, snode: BaseSchedulerNode) -> list[BaseSchedulerNode]:
     unmet_deps = set()
     if isinstance(
         snode,
@@ -395,11 +405,14 @@ def _npu_get_unmet_dep_nodes(self, snode: BaseSchedulerNode) -> List[BaseSchedul
         for dep in snode.unmet_dependencies:
             unmet_deps.add(dep.name)
     else:
-        raise RuntimeError(
-            f"get_unmet_dep_nodes is not implemented for {type(snode)}."
-        )
-    unmet_dep_ops = (self.name_to_buf[dep].defining_op for dep in unmet_deps if dep in self.name_to_buf)
+        raise RuntimeError(f"get_unmet_dep_nodes is not implemented for {type(snode)}.")
+    unmet_dep_ops = (
+        self.name_to_buf[dep].defining_op
+        for dep in unmet_deps
+        if dep in self.name_to_buf
+    )
     return list({self.name_to_fused_node[n.get_name()] for n in unmet_dep_ops})
+
 
 if anir_config.enable_graph_trace:
     Scheduler._codegen = wrap_scheduler_codegen(Scheduler._codegen)
@@ -407,6 +420,7 @@ if anir_config.enable_graph_trace:
     scheduler._prune_redundant_deps = _npu_prune_redundant_deps
     Scheduler.can_fuse_vertical = npu_can_fuse_vertical
     Scheduler._get_unmet_dep_nodes = _npu_get_unmet_dep_nodes
+
 
 def wrap_avg_pool2d(fn):
     @functools.wraps(fn)
@@ -417,45 +431,48 @@ def wrap_avg_pool2d(fn):
             return output.to(torch.bfloat16)
         else:
             return fn(input, *args, **kwargs)
+
     return dynamo_avg_pool2d
 
+
 F.avg_pool2d = wrap_avg_pool2d(F.avg_pool2d)
+
 
 # patches for transfer_to_npu
 def patch_transfer_to_npu():
     try:
-        import torch
-        import torch_npu
         from torch_npu.contrib import transfer_to_npu
         from torch_npu.contrib.transfer_to_npu import (
+            _replace_cuda_to_npu_in_kwargs,
             _replace_cuda_to_npu_in_list,
             device_kwargs_list,
-            _replace_cuda_to_npu_in_kwargs,
         )
 
-        def new_wrapper_cuda(module, method):    
+        def new_wrapper_cuda(module, method):
             src_method = f"_src_{method}"
-            if hasattr(getattr(module, method), '__wrapped__'):
+            if hasattr(getattr(module, method), "__wrapped__"):
                 src_func = getattr(module, method).__wrapped__
             else:
                 src_func = getattr(module, method)
 
             setattr(module, src_method, src_func)
             fn = getattr(module, src_method)
-            
+
             def decorated(*args, **kwargs):
-                replace_int = fn.__name__ in ['to', 'to_empty']
+                replace_int = fn.__name__ in ["to", "to_empty"]
                 if args:
                     args_new = list(args)
                     args = _replace_cuda_to_npu_in_list(args_new, replace_int)
                 if kwargs:
                     for device_arg in device_kwargs_list:
-                        device = kwargs.get(device_arg, None)
+                        device = kwargs.get(device_arg)
                         if device is not None:
                             _replace_cuda_to_npu_in_kwargs(kwargs, device_arg, device)
-                    device_ids = kwargs.get('device_ids', None)
+                    device_ids = kwargs.get("device_ids")
                     if type(device_ids) == list:
-                        device_ids = _replace_cuda_to_npu_in_list(device_ids, replace_int)
+                        device_ids = _replace_cuda_to_npu_in_list(
+                            device_ids, replace_int
+                        )
                 return fn(*args, **kwargs)
 
             setattr(module, method, decorated)

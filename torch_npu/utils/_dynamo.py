@@ -1,11 +1,8 @@
+import importlib
 import inspect
 import os
 import sys
 from typing import Any, Optional, TYPE_CHECKING
-
-
-if TYPE_CHECKING:
-    from torch._dynamo.symbolic_convert import InstructionTranslator
 
 import torch
 import torch_npu
@@ -25,6 +22,10 @@ from torch._dynamo.variables.torch import (
 )
 from torch._dynamo.variables.user_defined import UserDefinedClassVariable
 from torch_npu.dynamo import _get_global_npu_backend
+
+
+if TYPE_CHECKING:
+    from torch._dynamo.symbolic_convert import InstructionTranslator
 
 
 use_jit_script = False
@@ -121,8 +122,7 @@ class _InductorNpuRegistry:
     def register_inductor_npu(cls):
         if cls.has_initialized() or cls._disabled_register:
             return
-        from torch_npu import _inductor  # noqa: F401
-
+        importlib.import_module("torch_npu._inductor")
         cls._has_inited = True
 
     @classmethod
@@ -193,8 +193,8 @@ def patch_inductor_wrapper():
             device_id = torch_npu.npu.current_device()
             torch_npu._C._recovery_all_npu_stream(device_id)
             try:
-                import torch_mlir  # noqa: F401
-                from torch_mlir import ir  # noqa: F401
+                importlib.import_module("torch_mlir")
+                importlib.import_module("torch_mlir.ir")
             except ImportError as e:
                 raise ImportError(
                     "torch_mlir is not installed, install it first."
@@ -202,9 +202,18 @@ def patch_inductor_wrapper():
             from torch_npu._inductor import ori_make_fallback
 
             torch._inductor.lowering.make_fallback = ori_make_fallback
-            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (  # noqa: F401
-                npu_inductor_plugin,
+            importlib.import_module(
+                "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_inductor_plugin"
             )
+        elif (
+            self.config.get("npu_backend") == "dvm"
+            or torch._inductor.config.npu_backend == "dvm"
+        ):
+            os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "dvm"
+            importlib.import_module(
+                "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_inductor_plugin"
+            )
+            importlib.import_module("torch_npu._inductor.dvm.mlir_fusion")
 
         elif (
             self.config.get("npu_backend") == "default"
