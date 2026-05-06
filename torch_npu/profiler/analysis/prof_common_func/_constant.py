@@ -229,6 +229,9 @@ class Constant(object):
     PYTHON_TRACE_DATA = "python_trace_data"
     MSTX_OP_DATA = "mstx_op_data"
 
+    # msprof env name
+    MSPROF_STATIC_ENV = "PROFILER_SAMPLECONFIG"
+    MSPROF_DYNAMIC_ENV = "PROFILING_MODE"
 
 def print_info_msg(message: str):
     current_time = time.localtime()
@@ -331,7 +334,7 @@ class DbConstant():
     TABLE_OPERATOR_MEMORY = "OP_MEMORY"
     TABLE_NPU_OP_MEM = "NPU_OP_MEM"
     TABLE_META_DATA = "META_DATA"
-    
+
     # rank device map table name
     TABLE_RANK_DEVICE_MAP = "RANK_DEVICE_MAP"
     # host info
@@ -356,7 +359,7 @@ class DbConstant():
 
 class TableColumnsManager():
     TableColumns = {
-        DbConstant.TABLE_CANN_API : [
+        DbConstant.TABLE_CANN_API: [
             ("startNs", Constant.SQL_INTEGER_TYPE),
             ("endNs", Constant.SQL_INTEGER_TYPE),
             ("type", Constant.SQL_INTEGER_TYPE),
@@ -364,28 +367,28 @@ class TableColumnsManager():
             ("connectionId", Constant.SQL_INTEGER_TYPE),
             ("name", Constant.SQL_INTEGER_TYPE)
         ],
-        DbConstant.TABLE_STRING_IDS : [
+        DbConstant.TABLE_STRING_IDS: [
             ("id", Constant.SQL_INTEGER_TYPE),
             ("value", Constant.SQL_TEXT_TYPE)
         ],
-        DbConstant.TABLE_CONNECTION_IDS : [
+        DbConstant.TABLE_CONNECTION_IDS: [
             ("id", Constant.SQL_INTEGER_TYPE),
             ("connectionId", Constant.SQL_INTEGER_TYPE)
         ],
-        DbConstant.TABLE_PYTORCH_CALLCHAINS : [
+        DbConstant.TABLE_PYTORCH_CALLCHAINS: [
             ("id", Constant.SQL_INTEGER_TYPE),
             ("stack", Constant.SQL_INTEGER_TYPE),
             ("stackDepth", Constant.SQL_INTEGER_TYPE)
         ],
-        DbConstant.TABLE_RANK_DEVICE_MAP : [
+        DbConstant.TABLE_RANK_DEVICE_MAP: [
             ("rankId", Constant.SQL_INTEGER_TYPE),
             ("deviceId", Constant.SQL_INTEGER_TYPE)
         ],
-        DbConstant.TABLE_ENUM_API_TYPE : [
+        DbConstant.TABLE_ENUM_API_TYPE: [
             ("id", Constant.SQL_INTEGER_TYPE),
             ("name", Constant.SQL_TEXT_TYPE)
         ],
-        DbConstant.TABLE_PYTORCH_API : [
+        DbConstant.TABLE_PYTORCH_API: [
             ("startNs", Constant.SQL_TEXT_TYPE),
             ("endNs", Constant.SQL_TEXT_TYPE),
             ("globalTid", Constant.SQL_INTEGER_TYPE),
@@ -398,7 +401,7 @@ class TableColumnsManager():
             ("callchainId", Constant.SQL_INTEGER_TYPE),
             ("type", Constant.SQL_INTEGER_TYPE)
         ],
-        DbConstant.TABLE_MEMORY_RECORD : [
+        DbConstant.TABLE_MEMORY_RECORD: [
             ("component", Constant.SQL_INTEGER_TYPE),
             ("timestamp", Constant.SQL_INTEGER_TYPE),
             ("totalAllocated", Constant.SQL_INTEGER_TYPE),
@@ -407,7 +410,7 @@ class TableColumnsManager():
             ("streamPtr", Constant.SQL_INTEGER_TYPE),
             ("deviceId", Constant.SQL_INTEGER_TYPE)
         ],
-        DbConstant.TABLE_OPERATOR_MEMORY : [
+        DbConstant.TABLE_OPERATOR_MEMORY: [
             ("name", Constant.SQL_INTEGER_TYPE),
             ("size", Constant.SQL_INTEGER_TYPE),
             ("allocationTime", Constant.SQL_INTEGER_TYPE),
@@ -424,7 +427,7 @@ class TableColumnsManager():
             ("streamPtr", Constant.SQL_INTEGER_TYPE),
             ("deviceId", Constant.SQL_INTEGER_TYPE),
         ],
-        DbConstant.TABLE_ANALYZER_BANDWIDTH : [
+        DbConstant.TABLE_ANALYZER_BANDWIDTH: [
             ("hccl_op_name", Constant.SQL_TEXT_TYPE),
             ("group_name", Constant.SQL_TEXT_TYPE),
             ("transport_type", Constant.SQL_TEXT_TYPE),
@@ -438,7 +441,7 @@ class TableColumnsManager():
             ("step", Constant.SQL_TEXT_TYPE),
             ("type", Constant.SQL_TEXT_TYPE)
         ],
-        DbConstant.TABLE_ANALYZER_MATRIX : [
+        DbConstant.TABLE_ANALYZER_MATRIX: [
             ("hccl_op_name", Constant.SQL_TEXT_TYPE),
             ("group_name", Constant.SQL_TEXT_TYPE),
             ("src_rank", Constant.SQL_TEXT_TYPE),
@@ -451,7 +454,7 @@ class TableColumnsManager():
             ("type", Constant.SQL_TEXT_TYPE),
             ("op_name", Constant.SQL_TEXT_TYPE)
         ],
-        DbConstant.TABLE_ANALYZER_TIME : [
+        DbConstant.TABLE_ANALYZER_TIME: [
             ("hccl_op_name", Constant.SQL_TEXT_TYPE),
             ("group_name", Constant.SQL_TEXT_TYPE),
             ("start_timestamp", Constant.SQL_NUMERIC_TYPE),
@@ -463,7 +466,7 @@ class TableColumnsManager():
             ("step", Constant.SQL_TEXT_TYPE),
             ("type", Constant.SQL_TEXT_TYPE)
         ],
-        DbConstant.TABLE_STEP_TRACE_TIME : [
+        DbConstant.TABLE_STEP_TRACE_TIME: [
             ("deviceId", Constant.SQL_INTEGER_TYPE),
             ("step", Constant.SQL_TEXT_TYPE),
             ("computing", Constant.SQL_NUMERIC_TYPE),
@@ -476,20 +479,20 @@ class TableColumnsManager():
             ("communication_not_overlapped_and_exclude_receive", Constant.SQL_NUMERIC_TYPE),
             ("preparing", Constant.SQL_NUMERIC_TYPE)
         ],
-        DbConstant.TABLE_HOST_INFO : [
+        DbConstant.TABLE_HOST_INFO: [
             ('hostUid', Constant.SQL_TEXT_TYPE),
             ('hostName', Constant.SQL_TEXT_TYPE)
         ],
-        DbConstant.TABLE_META_DATA : [
+        DbConstant.TABLE_META_DATA: [
             ('name', Constant.SQL_TEXT_TYPE),
             ('value', Constant.SQL_TEXT_TYPE)
         ],
-        DbConstant.TABLE_STEP_TIME : [
+        DbConstant.TABLE_STEP_TIME: [
             ("id", Constant.SQL_INTEGER_TYPE),
             ("startNs", Constant.SQL_INTEGER_TYPE),
             ("endNs", Constant.SQL_INTEGER_TYPE)
         ],
-        DbConstant.TABLE_GC_RECORD : [
+        DbConstant.TABLE_GC_RECORD: [
             ("startNs", Constant.SQL_INTEGER_TYPE),
             ("endNs", Constant.SQL_INTEGER_TYPE),
             ("globalTid", Constant.SQL_INTEGER_TYPE)
