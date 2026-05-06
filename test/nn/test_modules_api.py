@@ -191,6 +191,7 @@ class TestNPUModuleAPIs(TestCase):
 
     def test_module_to_empty_non_recursive(self):
         """Ensure to_empty(recurse=False) only materializes top-level parameters."""
+
         class Layer(nn.Module):
             def __init__(self, in_features, out_features):
                 super().__init__()
@@ -244,7 +245,7 @@ class TestNPUModuleAPIs(TestCase):
 
     def test_type(self):
         """Test dtype conversion using .type() including NPU-specific types."""
-        
+
         class MyModule(nn.Module):
             def __init__(self, in_features, out_features, device=None, dtype=None):
                 super().__init__()
