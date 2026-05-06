@@ -10,8 +10,8 @@ bStore
 bStores
 BU
 cann
-can
 CANN
+can
 CAN
 contiguities
 continguous
