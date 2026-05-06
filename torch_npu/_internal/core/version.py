@@ -10,4 +10,5 @@ def get_cann_version(module="CANN"):
 
     """
     import torch_npu._C
+
     return torch_npu._C._get_cann_version(module)
