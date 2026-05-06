@@ -1146,6 +1146,11 @@ def parse_args(args=None):
         help="Runs a dynamic shapes version of the benchmark, if available.",
     )
     parser.add_argument(
+        "--dynamic-batch-only",
+        action="store_true",
+        help="Only assume batch dimension is dynamic.  Implies --dynamic-shapes",
+    )
+    parser.add_argument(
         "--output",
         help="Overrides the output filename",
     )
@@ -1391,6 +1396,13 @@ def run(runner, args, original_dir=None):
         else:
             output_filename = f"speedup_{args.backend}.csv"
 
+    if args.dynamic_batch_only:
+        args.dynamic_shapes = True
+        torch._dynamo.config.assume_static_by_default = True
+    if args.dynamic_shapes:
+        if not args.dynamic_batch_only:
+            torch._dynamo.config.assume_static_by_default = False
+
     if args.ddp:
         # but just to measure impact on singlenode of performing graph-breaks.
         # Left it as a follow up to keep this PR isolated.
@@ -1601,6 +1613,13 @@ def run(runner, args, original_dir=None):
                         torch._dynamo.mark_dynamic(t, i)
                         marked = True
                         break
+            if (
+                args.dynamic_batch_only
+                and batch_size > 1
+            ):
+                tree_map_only(torch.Tensor, detect_and_mark_batch, example_inputs)
+                if not marked:
+                    raise AssertionError(f"nothing in example_inputs had a dim with {batch_size}")
 
             model, example_inputs = runner.cast_based_on_args(model, example_inputs)
             runner.run_one_model(
