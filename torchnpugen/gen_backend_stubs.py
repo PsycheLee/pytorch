@@ -863,7 +863,7 @@ def gen_per_operator_headers(
                 },
             )
 
-        inl_headers = f"#include <ATen/{dispatch_key}Functions_inl.h>"
+        inl_headers = f"#include <torch_npu/csrc/aten/ops/{dispatch_key}Functions_inl.h>"
 
         ops_fm.write_with_template(
             f"{dispatch_key}Functions.h",
