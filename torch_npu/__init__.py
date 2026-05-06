@@ -2,21 +2,21 @@ __all__ = ["HiFloat8Tensor", "erase_stream", "matmul_checksum"]
 
 import os
 
+
 # Disable autoloading before running 'import torch' to avoid circular dependencies
 ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
 os.environ["TORCH_WARM_POOL"] = "0"
 
-from torch_npu._internal.core.pre_init import PreInitChecker
-from torch_npu._internal.core.module_loader import ModuleLoader
-from torch_npu._internal.registry.registry_manager import RegistryManager
-from torch_npu._internal.core._exports import export_all
-from torch_npu._internal.patches.patch_manager import PatchManager
-from torch_npu._internal.core.optional_features import OptionalFeatureManager
-from torch_npu.version import __version__ as __version__
-
 # Import-time env access logging patch. Keep early to capture initialization-time getenv.
 import torch_npu.utils.patch_getenv
+from torch_npu._internal.core._exports import export_all
+from torch_npu._internal.core.module_loader import ModuleLoader
+from torch_npu._internal.core.optional_features import OptionalFeatureManager
+from torch_npu._internal.core.pre_init import PreInitChecker
+from torch_npu._internal.patches.patch_manager import PatchManager
+from torch_npu._internal.registry.registry_manager import RegistryManager
+from torch_npu.version import __version__ as __version__
 
 
 def _initialize():
