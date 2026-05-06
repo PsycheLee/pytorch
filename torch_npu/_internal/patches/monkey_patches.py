@@ -1,11 +1,11 @@
 import sys
 import types
-import torch
 
+import torch
+from torch_npu._internal.patches.patch_manager import PatchManager
 from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
 from torch_npu.utils._error_code import ErrCode, pta_error
-from torch_npu._internal.patches.patch_manager import PatchManager
 
 
 all_monkey_patches = [

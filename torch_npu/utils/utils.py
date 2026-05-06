@@ -3,7 +3,9 @@ import sys
 import time
 import warnings
 from warnings import _showwarnmsg_impl
+
 from torch_npu._internal.common.warning_utils import _should_print_warning
+
 
 __all__ = []
 
@@ -45,7 +47,7 @@ def _apply_npu_show_warning():
 
 def _is_interactive_command_line():
     # check whether it is standard python interactive environment
-    if hasattr(sys, 'ps1'):
+    if hasattr(sys, "ps1"):
         return True
 
     # check whether it is IPython or Jupyter environment
@@ -60,7 +62,7 @@ def _is_interactive_command_line():
         return True
 
     # check whether it is notebook mode
-    if 'ipykernel' in sys.modules:
+    if "ipykernel" in sys.modules:
         return True
 
     return False

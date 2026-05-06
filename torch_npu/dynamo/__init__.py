@@ -5,9 +5,9 @@ import warnings
 
 from torch._dynamo import register_backend as _register_backend
 from torch._dynamo.backends.registry import _BACKENDS
-
 from torch_npu._internal.common.warning_utils import _should_print_warning
 from torch_npu.utils._error_code import ErrCode, pta_error
+
 
 _global_npu_backend = {}
 __all__ = []
@@ -17,14 +17,18 @@ _BACKENDS_REGISTERED = False
 NPUGRAPH_EX_BACKEND = "npugraph_ex"
 
 
-
 class _ImportError(Exception):
     def __init__(self, pkg_name):
         super().__init__(self)
         self.err_info = (
-            "\nAn error occurred when import `" + pkg_name + "` and the above is the specific error message. \n"
-            "This error message was generated when import " + pkg_name + ", but thrown asynchronously here. \n"
-            "Please check the error message above. \n") + pta_error(ErrCode.INTERNAL)
+            "\nAn error occurred when import `"
+            + pkg_name
+            + "` and the above is the specific error message. \n"
+            "This error message was generated when import "
+            + pkg_name
+            + ", but thrown asynchronously here. \n"
+            "Please check the error message above. \n"
+        ) + pta_error(ErrCode.INTERNAL)
 
     def __str__(self):
         return self.err_info
@@ -48,12 +52,16 @@ def _eager_npu_backend(gm, *args, **kwargs):
 
 def _get_global_npu_backend(name, config=None):
     global _global_npu_backend
-    if name != NPUGRAPH_EX_BACKEND and name in _global_npu_backend.keys():
+    if name != NPUGRAPH_EX_BACKEND and name in _global_npu_backend:
         return _global_npu_backend[name]
-    if 'torchair' not in sys.modules:
-        raise AssertionError("Could not find module torchair. "
-                             "Please check if torchair is removed from sys.modules." + pta_error(ErrCode.NOT_FOUND))
+    if "torchair" not in sys.modules:
+        raise AssertionError(
+            "Could not find module torchair. "
+            "Please check if torchair is removed from sys.modules."
+            + pta_error(ErrCode.NOT_FOUND)
+        )
     import torchair
+
     _global_npu_backend[name] = torchair.get_npu_backend(compiler_config=config)
     return _global_npu_backend[name]
 
@@ -70,8 +78,8 @@ class _LazyBackend:
         # -     getattr(m, name, None)
         error_msg = "\n[ERROR] {time} (PID:{pid}, Device:-1, RankID:-1) ERR00005 PTA internal error"
         return error_msg.format(
-            time=time.strftime("%Y-%m-%d-%H:%M:%S", time.localtime()),
-            pid=os.getpid())
+            time=time.strftime("%Y-%m-%d-%H:%M:%S", time.localtime()), pid=os.getpid()
+        )
 
 
 class _LazyTorchair(_LazyBackend):
@@ -88,8 +96,10 @@ class _LazyTorchair(_LazyBackend):
             return getattr(self._torchair, name)
 
         if name not in self._allowed_list:
-            raise AttributeError(f"Try to get {self._pkg_name}'s attr `{name}` before {self._pkg_name} is initialized."
-                                 + self._pta_error_code())
+            raise AttributeError(
+                f"Try to get {self._pkg_name}'s attr `{name}` before {self._pkg_name} is initialized."
+                + self._pta_error_code()
+            )
 
         try:
             from . import torchair
@@ -118,8 +128,10 @@ class _LazyNpuGraphEx(_LazyBackend):
             return getattr(self._npugraph_ex, name)
 
         if name not in self._allowed_list:
-            raise AttributeError(f"Try to get {self._pkg_name}'s attr `{name}` before {self._pkg_name} is initialized."
-                                 + self._pta_error_code())
+            raise AttributeError(
+                f"Try to get {self._pkg_name}'s attr `{name}` before {self._pkg_name} is initialized."
+                + self._pta_error_code()
+            )
 
         try:
             from . import npugraph_ex
@@ -137,21 +149,23 @@ def _lazy_exec(*args, **kwargs):
 
 
 def _get_default_backend(name):
-    if not os.path.exists(os.path.join(os.path.dirname(__file__), 'torchair')):
+    if not os.path.exists(os.path.join(os.path.dirname(__file__), "torchair")):
         if _should_print_warning():
             warnings.warn(
                 "Register eager implementation for the 'npu' backend of dynamo, "
-                "as torch_npu was not compiled with torchair.")
+                "as torch_npu was not compiled with torchair."
+            )
         return _eager_npu_backend
 
     global _global_backend_name
     _global_backend_name = name
-    sys.modules['torchair'] = _LazyTorchair('torchair')
+    sys.modules["torchair"] = _LazyTorchair("torchair")
     return _lazy_exec
 
 
 def _exec(*args, **kwargs):
     import npugraph_ex
+
     config = npugraph_ex.CompilerConfig()
     config.mode = NPUGRAPH_EX_BACKEND
     return npugraph_ex.get_npu_backend(compiler_config=config)(*args, **kwargs)
@@ -163,7 +177,7 @@ def _get_npugraph_ex_backend():
 
 
 def _register_npu_backend(backend, name="npu"):
-    if name in _BACKENDS.keys():
+    if name in _BACKENDS:
         del _BACKENDS[name]
     _register_backend(backend, name)
 
