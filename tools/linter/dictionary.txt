@@ -9,11 +9,10 @@ bLoads
 bStore
 bStores
 BU
-CANN
 cann
-can
 CAN
-contiguities
+CANN
+can
 continguous
 contiguity
 coo
