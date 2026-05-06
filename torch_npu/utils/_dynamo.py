@@ -122,6 +122,7 @@ class _InductorNpuRegistry:
         if cls.has_initialized() or cls._disabled_register:
             return
         import torch_npu._inductor  # noqa:F401
+        
         cls._has_inited = True
 
     @classmethod
