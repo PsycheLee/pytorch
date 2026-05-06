@@ -53,7 +53,15 @@ cur_path = os.path.dirname(os.path.realpath(__file__))
 config_path = os.path.join(cur_path, 'apis_config.json')
 
 
-class _GeneratorProxy(torch.Generator):
+class _TorchTypeProxyMeta(type(torch.Generator)):
+
+    # Keep isinstance(obj, torch.Generator/Event) working for base C++ objects
+    # when torch.Generator/Event is rebound to a proxy type.
+    def __instancecheck__(cls, instance):
+        return super().__instancecheck__(instance) or isinstance(instance, cls.__mro__[1])
+
+
+class _GeneratorProxy(torch.Generator, metaclass=_TorchTypeProxyMeta):
 
     def __new__(cls, device='cpu'):
         device = _replace_cuda_to_npu_in_list([device], None)[0]
@@ -61,7 +69,7 @@ class _GeneratorProxy(torch.Generator):
         return instance
 
 
-class _EventProxy(torch.Event):
+class _EventProxy(torch.Event, metaclass=_TorchTypeProxyMeta):
 
     def __new__(cls, *args, **kwargs):
         if args:
@@ -424,6 +432,11 @@ def _init():
     _device_wrapper(torch.cuda, torch_cuda_fn_white_list)
     torch.cuda.device.__init__ = _wrapper_cuda(torch.cuda.device.__init__)
     torch.cuda.amp.autocast_mode = torch_npu.npu.amp.autocast_mode
+    
+    def _update_cuda_default_generators():
+        torch.cuda.default_generators = torch_npu.npu.default_generators
+    
+    torch_npu.npu._lazy_call(_update_cuda_default_generators)
 
     # torch.cuda.memory.*
     _device_wrapper(torch.npu.memory, ['_record_memory_history', '_snapshot'])
