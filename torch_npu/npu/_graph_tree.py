@@ -348,13 +348,13 @@ def npugraphify_impl(
         int_key = get_ints(inputs)
         fn = fn_cache.get(int_key)
         if fn is not None:
-            log.debug(f"[NPUGRAPH][Compile] cache hit, key={int_key}")
+            log.debug(f"[NPUGRAPH-TREE][Compile] cache hit, key={int_key}")
             return fn(inputs)
 
         if int_key is None:
-            log.debug("[NPUGRAPH][Compile] recording, key=None")
+            log.debug("[NPUGRAPH-TREE][Compile] recording, key=None")
         else:
-            log.debug(f"[NPUGRAPH][Compile] recording, key={int_key}")
+            log.debug(f"[NPUGRAPH-TREE][Compile] recording, key={int_key}")
 
         if not has_warn:
             has_warn = maybe_warning_due_to_dynamic_shape(fn_cache, int_key)
@@ -1059,7 +1059,7 @@ class NPUGraphNode:
         return outputs
 
     def run(self, new_inputs: List[InputType]) -> OutputType:
-        log.debug(f"[NPUGRAPH][Node][Run] node={self.id}")
+        log.debug(f"[NPUGRAPH-TREE][Node][Run] node={self.id}")
         self.check_static_inputs_are_stable(new_inputs)
 
         self._copy_inputs_and_remove_from_src(self.reconstructed_inputs, new_inputs)
@@ -1193,7 +1193,7 @@ class NPUGraphNode:
 
     def _record(self, model: ModelType, inputs: List[InputType]) -> OutputType:
         "Record the model"
-        log.debug(f"[NPUGRAPH][Node][Record] node={self.id}, graph_id={self.graph_id.id}, input_count={len(inputs)}")
+        log.debug(f"[NPUGRAPH-TREE][Node][Record] node={self.id}, graph_id={self.graph_id.id}, input_count={len(inputs)}")
 
         def static_input_iter() -> Generator[torch.Tensor, None, None]:
             for i in self.wrapped_function.static_input_idxs:
@@ -2189,7 +2189,7 @@ class NPUGraphTreeManager:
         if isinstance(self.current_node, NPUWarmupNode):
             raise RuntimeError("self.current_node is NPUWarmupNode object")
         graph_id = self.new_graph_id()
-        log.debug(f"[NPUGRAPH][Node][Record] function={function_id.id}, graph={graph_id.id}")
+        log.debug(f"[NPUGRAPH-TREE][Node][Record] function={function_id.id}, graph={graph_id.id}")
         torch.npu.synchronize()
         node = NPUGraphNode(
             self.ids_to_funcs[function_id],
@@ -2217,7 +2217,7 @@ class NPUGraphTreeManager:
         self.current_node = node
         self.path_state = ExecutionState.EXECUTION
         self.update_generation()
-        log.debug(f"[NPUGRAPH][Execute] node={self.current_node.id}")
+        log.debug(f"[NPUGRAPH-TREE][Execute] node={self.current_node.id}")
         return node.run(new_inputs)
 
     def run_eager(
@@ -2227,9 +2227,9 @@ class NPUGraphTreeManager:
         # we will deallocate it
         already_warm = function_id in self.warmed_up_functions
         if not already_warm:
-            log.debug(f"[NPUGRAPH][Warmup] Running warmup, function={function_id}")
+            log.debug(f"[NPUGRAPH-TREE][Warmup] Running warmup, function={function_id}")
         else:
-            log.debug(f"[NPUGRAPH][Eager] Running eager (ancestor warmup), function={function_id}")
+            log.debug(f"[NPUGRAPH-TREE][Eager] Running eager (ancestor warmup), function={function_id}")
         self.warmed_up_functions.add(function_id)
         node = NPUWarmupNode(
             self.ids_to_funcs[function_id],

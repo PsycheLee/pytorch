@@ -48,12 +48,14 @@ MempoolId_t graph_pool_handle()
 
 void graph_task_group_begin(c10_npu::NPUStream stream)
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][TaskGroup] begin, stream=%p", static_cast<void*>(stream.stream(false)));
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskGrpBegin(stream));
 }
 
 NPUTaskGroupHandle graph_task_group_end(c10_npu::NPUStream stream)
 {
     aclrtTaskGrp group;
+    NPUGRAPH_LOGD("[NPUGRAPH][TaskGroup] end");
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskGrpEnd(stream, &group));
     NPUTaskGroupHandle handle;
     handle.task_group = group;
@@ -62,11 +64,13 @@ NPUTaskGroupHandle graph_task_group_end(c10_npu::NPUStream stream)
 
 void graph_task_update_begin(c10_npu::NPUStream stream, NPUTaskGroupHandle handle)
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][TaskGroup] update begin, handle=%p", static_cast<void*>(handle.task_group));
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskUpdateBegin(stream, handle.task_group));
 }
 
 void graph_task_update_end(c10_npu::NPUStream stream)
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][TaskGroup] update end");
     NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskUpdateEnd(stream));
 }
 
@@ -244,7 +248,7 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
 
 void NPUGraph::capture_end()
 {
-    NPUGRAPH_LOGD("NPUGraph: capture completed");
+    NPUGRAPH_LOGD("[NPUGRAPH][Capture] end");
     auto stream = c10_npu::getCurrentNPUStream();
 
     TORCH_CHECK(stream == capture_stream_,

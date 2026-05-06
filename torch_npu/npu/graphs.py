@@ -545,7 +545,6 @@ class NPUGraph(torch_npu._C._NPUGraph):
                 "Try to capture by setting auto_dispatch_capture=True during capture",
                 pta_error(ErrCode.PARAM),
             )
-        log.debug(f"[NPUGRAPH][Update] records={len(self.graph_dispatch_records) if hasattr(self, 'graph_dispatch_records') else 0}")
         self.graph_dispatch_mode.update_capture_record(cpu_update_input)
 
     def debug_dump(self, debug_path):

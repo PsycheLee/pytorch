@@ -74,7 +74,7 @@ def check_multiple_devices_or_any_cpu_nodes(
         msg = f"cpu device ({cpu_node.name})"
         stack_trace = _get_use_stack_trace(cpu_node)
         log.info(f"NPUGraph: skipped — CPU node detected ({cpu_node.name})")
-        log.warning(f"[NPUGRAPH][DFX] Fix: use .to('npu'), stack:\n{stack_trace}")
+        log.debug(f"[NPUGRAPH][DFX] Fix: use .to('npu'), stack:\n{stack_trace}")
         if stack_trace:
             return format_default_skip_message(f"{msg}. Found from : \n {stack_trace}")
         return format_default_skip_message(msg)
