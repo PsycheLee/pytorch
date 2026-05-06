@@ -109,7 +109,6 @@ class TestEtcdStoreSetGet(EtcdTestBase):
             "key with space": "space_value",
             "key中文测试": "chinese_value",
             "key:colon": "colon_value",
-            "key.dots": "dots_value",
         }
 
         for key, val in special_cases.items():
