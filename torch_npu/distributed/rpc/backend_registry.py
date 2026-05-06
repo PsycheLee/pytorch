@@ -1,5 +1,7 @@
 __all__ = []
 
+import os
+
 import torch
 import torch.distributed as dist
 import torch.distributed.rpc as rpc
@@ -286,6 +288,9 @@ def _npu_tensorpipe_init_backend_handler(
 
 
 def _rpc_backend_registry():
+    if os.getenv("TORCH_NPU_DISABLE_C10D_PYBIND") is not None:
+        return
+
     if hasattr(torch_npu._C, "_rpc_npu_init"):
         torch_npu._C._rpc_npu_init()
         rpc.backend_registry.register_backend(

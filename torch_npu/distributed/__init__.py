@@ -24,11 +24,20 @@ if is_available() and not torch_npu._C._c10d_npu_init():
     raise RuntimeError("Failed to initialize torch_npu.distributed" + dist_error(ErrCode.INTERNAL))
 
 
-from torch_npu._C._distributed_c10d import (
-    ParallelStore,
-    _verify_params_across_processes,
-    _is_support_hccl_comm_name,
-)
+try:
+    from torch_npu._C._distributed_c10d import (
+        ParallelStore,
+        _verify_params_across_processes,
+        _is_support_hccl_comm_name,
+    )
+except ImportError:
+    ParallelStore = None
+
+    def _verify_params_across_processes(*args, **kwargs):
+        return None
+
+    def _is_support_hccl_comm_name():
+        return False
 
 
 from torch_npu.distributed import rendezvous, tensor, nn
