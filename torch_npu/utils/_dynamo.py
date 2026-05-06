@@ -1,4 +1,3 @@
-import importlib
 import inspect
 import logging
 import os
@@ -219,27 +218,21 @@ def patch_inductor_wrapper():
             device_id = torch_npu.npu.current_device()
             torch_npu._C._recovery_all_npu_stream(device_id)
             try:
-                importlib.import_module("torch_mlir")
+                import torch_mlir  # noqa:F401
             except ImportError as e:
                 raise ImportError(
                     "torch_mlir is not installed, install it first."
                 ) from e
-            importlib.import_module(
-                "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_inductor_plugin"
-            )
-            importlib.import_module(
-                "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.torch_mlir_patch"
-            )
+            import torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_inductor_plugin  # noqa:F401
+            import torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.torch_mlir_patch  # noqa:F401
 
         elif (
             self.config.get("npu_backend") == "dvm"
             or torch._inductor.config.npu_backend == "dvm"
         ):
             os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "dvm"
-            importlib.import_module(
-                "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_inductor_plugin"
-            )
-            importlib.import_module("torch_npu._inductor.dvm.mlir_fusion")
+            import torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_inductor_plugin  # noqa:F401
+            import torch_npu._inductor.dvm.mlir_fusion  # noqa:F401
 
         elif (
             self.config.get("npu_backend") == "default"
