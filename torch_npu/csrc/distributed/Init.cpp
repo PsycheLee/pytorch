@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <deque>
 
 #include <torch/custom_class.h>
@@ -214,6 +215,11 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
     auto m =
         torch_npu_C_m.def_submodule("_distributed_c10d", "distributed c10d bindings");
     auto module = py::handle(m).cast<py::module>();
+    if (std::getenv("TORCH_NPU_DISABLE_C10D_PYBIND") != nullptr) {
+        module.def("_verify_params_across_processes", [](py::args, py::kwargs) {});
+        module.def("_is_support_hccl_comm_name", []() { return false; });
+        Py_RETURN_TRUE;
+    }
 
     module.def("_compute_bucket_assignment_by_size",
         [](const std::vector<at::Tensor>& tensors,
@@ -371,8 +377,10 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
             });
 
     py::module_ dist = py::module_::import("torch._C._distributed_c10d");
-    auto processGroupHCCL = intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupHCCL>(
-        module, "ProcessGroupHCCL", dist.attr("Backend"))
+    const bool disableHcclPybind = std::getenv("TORCH_NPU_DISABLE_HCCL_PYBIND") != nullptr;
+    if (!disableHcclPybind) {
+        auto processGroupHCCL = intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupHCCL>(
+            module, "ProcessGroupHCCL", dist.attr("Backend"))
         .def(py::init<const c10::intrusive_ptr<::c10d::Store>&,
                 int,
                 int,
@@ -453,30 +461,33 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
             &::c10d_npu::ProcessGroupHCCL::setTimeout,
              py::arg("timeout"),
              py::call_guard<py::gil_scoped_release>())
-        .def("_add_ephemeral_timeout",
-            &::c10d_npu::ProcessGroupHCCL::addEphemeralTimeout,
-             py::arg("timeout"),
-             py::call_guard<py::gil_scoped_release>());
+            .def("_add_ephemeral_timeout",
+                &::c10d_npu::ProcessGroupHCCL::addEphemeralTimeout,
+                 py::arg("timeout"),
+                 py::call_guard<py::gil_scoped_release>());
 
-    intrusive_ptr_class_<::c10d_npu::ProcessGroupHCCL::Options>(
-        processGroupHCCL,
-        "Options",
-        dist.attr("Backend").attr("Options"))
-        .def(py::init<>())
-        .def_readwrite("op_timeout", &::c10d_npu::ProcessGroupHCCL::Options::opTimeout)
-        .def_readwrite("is_high_priority_stream",
-                       &::c10d_npu::ProcessGroupHCCL::Options::is_high_priority_stream)
-        .def_readwrite("global_ranks_in_group",
-                       &::c10d_npu::ProcessGroupHCCL::Options::global_ranks_in_group)
-        .def_readwrite("hccl_config", &::c10d_npu::ProcessGroupHCCL::Options::hccl_config)
-        .def_readwrite("group_id",
-                       &::c10d_npu::ProcessGroupHCCL::Options::group_id);
+        intrusive_ptr_class_<::c10d_npu::ProcessGroupHCCL::Options>(
+            processGroupHCCL,
+            "Options",
+            dist.attr("Backend").attr("Options"))
+            .def(py::init<>())
+            .def_readwrite("op_timeout", &::c10d_npu::ProcessGroupHCCL::Options::opTimeout)
+            .def_readwrite("is_high_priority_stream",
+                           &::c10d_npu::ProcessGroupHCCL::Options::is_high_priority_stream)
+            .def_readwrite("global_ranks_in_group",
+                           &::c10d_npu::ProcessGroupHCCL::Options::global_ranks_in_group)
+            .def_readwrite("hccl_config", &::c10d_npu::ProcessGroupHCCL::Options::hccl_config)
+            .def_readwrite("group_id",
+                           &::c10d_npu::ProcessGroupHCCL::Options::group_id);
+    }
     
     // bind for ProcessGroupLCCL
-    auto processGroupLCCL = intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupLCCL>(
-        module, "ProcessGroupLCCL", dist.attr("Backend"))
-        .def(py::init<const c10::intrusive_ptr<::c10d::Store>&, int, int>(),
-            py::call_guard<py::gil_scoped_release>());
+    if (!disableHcclPybind) {
+        intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupLCCL>(
+            module, "ProcessGroupLCCL", dist.attr("Backend"))
+            .def(py::init<const c10::intrusive_ptr<::c10d::Store>&, int, int>(),
+                py::call_guard<py::gil_scoped_release>());
+    }
 
     auto cDist = py::module_::import("torch._C._distributed_c10d");
     auto parallelStore = intrusive_ptr_no_gil_destructor_class_<::c10d::ParallelTcpStore>(
