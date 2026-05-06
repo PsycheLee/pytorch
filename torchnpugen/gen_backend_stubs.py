@@ -397,10 +397,16 @@ def main() -> None:
     parser.add_argument(
         '--op_plugin_yaml_path', type=str, default=None,
         help='path to the source yaml file containing kernel definitions in op_plugin')
+    parser.add_argument(
+        "--update_aoti_c_shim",
+        action="store_true",
+        help="Update AOTInductor C shim after adding an entry to inductor_fallback_ops in torchgen/aoti/fallback_ops.py. "
+        "WARNING: Do not use this unless you are sure what you are doing!!!",
+    )
     options = parser.parse_args()
 
     run(options.source_yaml, options.output_dir, options.dry_run,
-        options.impl_path, options.op_plugin_impl_path, options.op_plugin_yaml_path)
+        options.impl_path, options.op_plugin_impl_path, options.op_plugin_yaml_path, options.update_aoti_c_shim)
 
 
 def gen_dispatcher_registrations(
@@ -882,7 +888,7 @@ def gen_per_operator_headers(
 
 
 def run(source_yaml: str, output_dir: str, dry_run: bool,
-        impl_path: Optional[str], op_plugin_impl_path: Optional[str], op_plugin_yaml_path: Optional[str]) -> None:
+        impl_path: Optional[str], op_plugin_impl_path: Optional[str], op_plugin_yaml_path: Optional[str], update_aoti_c_shim: bool,) -> None:
     rename_privateuse1_dispatch_key()
     torchgen_path = get_torchgen_dir()
 
@@ -1016,7 +1022,14 @@ def run(source_yaml: str, output_dir: str, dry_run: bool,
         if not os.path.exists(aoti_output_dir):
             os.makedirs(aoti_output_dir, exist_ok=True)
         aoti_fm = make_file_manager(aoti_output_dir)
-        gen_npu_c_shim_files(aoti_fm, ops_fm, native_functions, grouped_native_functions, backend_indices, [backend_dispatch_key, autograd_dispatch_key])
+        structured_native_functions = [
+            g for g in grouped_native_functions if isinstance(g, NativeFunctionsGroup)
+        ]
+        gen_npu_c_shim_files(
+            aoti_fm, native_functions, backend_indices,
+            [backend_dispatch_key, autograd_dispatch_key],
+            structured_native_functions, update_aoti_c_shim,
+        )
 
 
 def apply_torchgen_patch():
