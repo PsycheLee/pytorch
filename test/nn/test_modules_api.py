@@ -1,3 +1,5 @@
+# Owner: test_team
+
 """
 Add validation cases for torch.nn.models APIs on NPU:
 1. test/test_modules.py from PyTorch community lacks sufficient API validations, so this file is added.
@@ -76,7 +78,7 @@ class TestNPUModuleAPIs(TestCase):
         m.append(nn.Linear(30, 40).to(device))
         m.insert(0, nn.Linear(10, 20).to(device))
         m.pop(-1)  # 修复：指定索引
-        m.pop(0)   # 修复：指定索引
+        m.pop(0)  # 修复：指定索引
 
         self.assertEqual(len(m), 2)
         for sub in m:
