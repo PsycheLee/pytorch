@@ -64,40 +64,40 @@ private:
 } // namespace npu_logging
 
 // public macros for logging message
-#define TORCH_NPU_LOGD(module, format, ...)                                     \
-    do {                                                                        \
-        if (module->getAllowLevel() <= npu_logging::LoggingLevel::DEBUG) {      \
-            module->debug(__FILE__, __LINE__, format, ##__VA_ARGS__);           \
-        }                                                                       \
+#define TORCH_NPU_LOGD(module, format, ...)                                                 \
+    do {                                                                                    \
+        if (C10_UNLIKELY(module->getAllowLevel() <= npu_logging::LoggingLevel::DEBUG)) {    \
+            module->debug(__FILE__, __LINE__, format, ##__VA_ARGS__);                       \
+        }                                                                                   \
     } while (0);
 
-#define TORCH_NPU_LOGI(module, format, ...)                                     \
-    do {                                                                        \
-        if (module->getAllowLevel() <= npu_logging::LoggingLevel::INFO) {       \
-            module->info(__FILE__, __LINE__, format, ##__VA_ARGS__);            \
-        }                                                                       \
+#define TORCH_NPU_LOGI(module, format, ...)                                                 \
+    do {                                                                                    \
+        if (C10_LIKELY(module->getAllowLevel() <= npu_logging::LoggingLevel::INFO)) {       \
+            module->info(__FILE__, __LINE__, format, ##__VA_ARGS__);                        \
+        }                                                                                   \
     } while (0);
 
-#define TORCH_NPU_LOGW(module, format, ...)                                     \
-    do {                                                                        \
-        if (module->getAllowLevel() <= npu_logging::LoggingLevel::WARNING) {    \
-            module->warn(__FILE__, __LINE__, format, ##__VA_ARGS__);            \
-        }                                                                       \
+#define TORCH_NPU_LOGW(module, format, ...)                                                 \
+    do {                                                                                    \
+        if (C10_LIKELY(module->getAllowLevel() <= npu_logging::LoggingLevel::WARNING)) {    \
+            module->warn(__FILE__, __LINE__, format, ##__VA_ARGS__);                        \
+        }                                                                                   \
     } while (0);
 
-#define TORCH_NPU_LOGE(module, format, ...)                                     \
-    do {                                                                        \
-        if (module->getAllowLevel() <= npu_logging::LoggingLevel::ERROR) {      \
-            module->error(__FILE__, __LINE__, format, ##__VA_ARGS__);           \
-        }                                                                       \
+#define TORCH_NPU_LOGE(module, format, ...)                                                 \
+    do {                                                                                    \
+        if (C10_LIKELY(module->getAllowLevel() <= npu_logging::LoggingLevel::ERROR)) {      \
+            module->error(__FILE__, __LINE__, format, ##__VA_ARGS__);                       \
+        }                                                                                   \
     } while (0);
 
 // public macros for logging long message
-#define TORCH_NPU_LOGIL(module, format, ...)                                    \
-    do {                                                                        \
-        if (module->getAllowLevel() <= npu_logging::LoggingLevel::INFO) {       \
-            module->long_info(__FILE__, __LINE__, format, ##__VA_ARGS__);       \
-        }                                                                       \
+#define TORCH_NPU_LOGIL(module, format, ...)                                                \
+    do {                                                                                    \
+        if (C10_LIKELY(module->getAllowLevel() <= npu_logging::LoggingLevel::INFO)) {       \
+            module->long_info(__FILE__, __LINE__, format, ##__VA_ARGS__);                   \
+        }                                                                                   \
     } while (0);
 
 #endif
