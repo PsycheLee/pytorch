@@ -31,6 +31,24 @@ class TestCannExport(unittest.TestCase):
         self.assertIsNotNone(parser._cann_path)
         self.assertIsNotNone(parser.msprof_path)
 
+    def test_cann_export_parser_msprof_path_none(self):
+        with patch("os.path.isdir", return_value=True), \
+            patch("subprocess.run") as mock_run, \
+            patch('torch_npu.profiler.analysis.prof_common_func._path_manager.ProfilerPathManager.get_cann_path',
+                  return_value="/fake/cann/path"), \
+            patch('torch_npu.profiler.analysis.prof_view.cann_parse._cann_export.ProfilerConfig') as mock_config, \
+            patch('torch_npu.profiler.analysis.prof_view.cann_parse._cann_export.ProfilerLogger') as mock_logger:
+            mock_run.return_value.returncode = 0
+            parser = CANNExportParser("test", {"profiler_path": "/fake/path", "export_type": ["db"]})
+            parser.msprof_path = None
+
+            with self.assertRaises(RuntimeError) as context:
+                parser.run({})
+
+            error_msg = str(context.exception)
+            self.assertIn("'msprof' command not found", error_msg)
+            self.assertIn("Please re-source the CANN package", error_msg)
+
 
 if __name__ == "__main__":
     run_test()
