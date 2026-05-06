@@ -5,11 +5,14 @@ Add validation cases for torch.nn.models APIs on NPU:
 """
 
 import re
+import warnings
+
+import torch_npu
+
 import torch
 import torch.nn as nn
 from torch.testing._internal.common_utils import run_tests, TestCase
-import torch_npu
-import warnings
+
 
 device = torch.device("npu:0")
 
@@ -18,7 +21,7 @@ class TestNPUModuleAPIs(TestCase):
     def test_module_device_consistency(self):
         """验证Module设备迁移后参数/缓冲区设备一致"""
         m = nn.Sequential(nn.Linear(10, 20), nn.ReLU(), nn.BatchNorm1d(20)).to(device)
-        
+
         for p in m.parameters():
             self.assertEqual(p.device, device)
         for b in m.buffers():
@@ -31,13 +34,13 @@ class TestNPUModuleAPIs(TestCase):
         m.dict = nn.ModuleDict({"linear": nn.Linear(10, 20), "base": base})
         m.list = nn.ModuleList([nn.Linear(20, 30), base])
         m.to(device)
-        
+
         sd = m.state_dict()
         torch.npu.synchronize()
-        
+
         for v in sd.values():
             self.assertEqual(v.device, device)
-        
+
         base2 = nn.Sequential(nn.Linear(10, 20), nn.ReLU(), nn.BatchNorm1d(20))
         m2 = nn.Module()
         m2.dict = nn.ModuleDict({"linear": nn.Linear(10, 20), "base": base2})
@@ -45,20 +48,20 @@ class TestNPUModuleAPIs(TestCase):
         m2.load_state_dict(sd)
         m2.to(device)
         torch.npu.synchronize()
-        
+
         for (n1, p1), (n2, p2) in zip(m.named_parameters(), m2.named_parameters()):
             self.assertTrue(torch.allclose(p1, p2))
 
     def test_moduledict_operations(self):
         """验证ModuleDict增删/索引/遍历"""
         m = nn.ModuleDict({"a": nn.Linear(10, 20).to(device)})
-        
+
         self.assertIn("a", m)
         m["b"] = nn.Linear(20, 30).to(device)
         self.assertEqual(m["b"].weight.device, device)
         del m["b"]
         self.assertNotIn("b", m)
-        
+
         for sub in m.values():
             for p in sub.parameters():
                 self.assertEqual(p.device, device)
@@ -66,15 +69,15 @@ class TestNPUModuleAPIs(TestCase):
     def test_modulelist_operations(self):
         """验证ModuleList索引/新增/删除/遍历"""
         m = nn.ModuleList([nn.Linear(20, 30).to(device), nn.BatchNorm1d(30).to(device)])
-        
+
         self.assertEqual(m[0].weight.device, device)
         self.assertEqual(m[1].running_mean.device, device)
-        
+
         m.append(nn.Linear(30, 40).to(device))
         m.insert(0, nn.Linear(10, 20).to(device))
         m.pop(-1)  # 修复：指定索引
         m.pop(0)   # 修复：指定索引
-        
+
         self.assertEqual(len(m), 2)
         for sub in m:
             for p in sub.parameters():
@@ -82,24 +85,27 @@ class TestNPUModuleAPIs(TestCase):
 
     def test_to(self):
         m = nn.Linear(3, 5)
-        self.assertIs(m, m.to('cpu'))
-        self.assertIs(m, m.to('cpu', dtype=torch.float32))
+        self.assertIs(m, m.to("cpu"))
+        self.assertIs(m, m.to("cpu", dtype=torch.float32))
         self.assertEqual(m.float(), m.to(torch.float32))
-        self.assertRaises(RuntimeError, lambda: m.to('cpu', copy=True))
+        self.assertRaises(RuntimeError, lambda: m.to("cpu", copy=True))
 
         if torch_npu.npu.is_available():
-            for npu_dev in ['npu', 'npu:0' if torch_npu.npu.device_count() == 1 else 'npu:1']:
+            for npu_dev in [
+                "npu",
+                "npu:0" if torch_npu.npu.device_count() == 1 else "npu:1",
+            ]:
                 m2 = m.npu(device=npu_dev)
                 self.assertIs(m2, m2.to(npu_dev))
-                self.assertEqual(m, m2.to('cpu'))
+                self.assertEqual(m, m2.to("cpu"))
                 self.assertEqual(m2, m.to(npu_dev))
                 self.assertIs(m2, m2.to(dtype=torch.float32))
                 self.assertEqual(m2.float(), m2.to(dtype=torch.float32))
-    
+
     def test_module_to_argparse(self):
         net = nn.Sequential(nn.Linear(3, 3)).npu()
-        cpu = torch.device('cpu')
-        npu = torch.device('npu:0')
+        cpu = torch.device("cpu")
+        npu = torch.device("npu:0")
         with self.assertRaises(TypeError):
             net.to(cpu, True)
         with self.assertRaises(TypeError):
@@ -137,29 +143,31 @@ class TestNPUModuleAPIs(TestCase):
                 self.assertIs(m.weight.dtype, dtype)
                 # Check warning occurs
                 self.assertEqual(len(w), 1)
-                self.assertTrue("Complex modules are a new feature" in str(w[-1].message))
+                self.assertTrue(
+                    "Complex modules are a new feature" in str(w[-1].message)
+                )
 
     def test_module_to_empty(self):
         class MyModule(nn.Module):
             def __init__(self, in_features, out_features, device=None, dtype=None):
                 super().__init__()
                 factory_kwargs = {"device": device, "dtype": dtype}
-                self.weight = nn.Parameter(torch.randn(in_features, out_features, **factory_kwargs))
+                self.weight = nn.Parameter(
+                    torch.randn(in_features, out_features, **factory_kwargs)
+                )
 
             def forward(self, x):
                 return x @ self.weight
 
         # Test meta module instantiation.
         input = torch.randn(5, 10, device=device, dtype=torch.float32)
-        m = MyModule(10, 1, device='meta', dtype=torch.float32)
+        m = MyModule(10, 1, device="meta", dtype=torch.float32)
         m(input)
 
         # Test empty meta module error with torch.nn.Module.to().
         with self.assertRaisesRegex(
             NotImplementedError,
-            re.escape(
-                "Cannot copy out of meta tensor; no data!"
-            ),
+            re.escape("Cannot copy out of meta tensor; no data!"),
         ):
             m.to(device)
 
@@ -171,7 +179,7 @@ class TestNPUModuleAPIs(TestCase):
         m(input)
 
         # Test creating meta module from materialized module.
-        m.to_empty(device='meta')
+        m.to_empty(device="meta")
         m(input)
 
     def test_module_to_empty_non_recursive(self):
@@ -179,7 +187,7 @@ class TestNPUModuleAPIs(TestCase):
             def __init__(self, in_features, out_features):
                 super().__init__()
                 self.weight = nn.Parameter(torch.randn(in_features, out_features))
-                self.register_buffer('buf', torch.randn(out_features))
+                self.register_buffer("buf", torch.randn(out_features))
 
             def forward(self, x):
                 return x @ self.weight + self.buf
@@ -188,13 +196,13 @@ class TestNPUModuleAPIs(TestCase):
             def __init__(self, in_features, out_features):
                 super().__init__()
                 self.weight = nn.Parameter(torch.randn(in_features, out_features))
-                self.register_buffer('buf1', torch.randn(out_features))
+                self.register_buffer("buf1", torch.randn(out_features))
                 self.layer = Layer(out_features, out_features)
 
             def forward(self, x):
                 return self.layer(x @ self.weight + self.buf1)
 
-        with torch.device('meta'):
+        with torch.device("meta"):
             m = MyModule(3, 5)
 
         m.to_empty(device=device, recurse=False)
@@ -206,7 +214,7 @@ class TestNPUModuleAPIs(TestCase):
         # parameters/buffers of children submodules should still be on meta
         for p in (*m.layer.parameters(), *m.layer.buffers()):
             self.assertTrue(p.is_meta)
-    
+
     def test_train_errors_for_invalid_mode(self):
         class SubclassNet(nn.Module):
             def __init__(self) -> None:
@@ -222,14 +230,16 @@ class TestNPUModuleAPIs(TestCase):
         with self.assertRaises(ValueError):
             subclass_net.train("invalid_str")
         with self.assertRaises(ValueError):
-            sequential_net.train(torch.device('cpu'))
+            sequential_net.train(torch.device("cpu"))
 
     def test_type(self):
         class MyModule(nn.Module):
             def __init__(self, in_features, out_features, device=None, dtype=None):
                 super().__init__()
                 factory_kwargs = {"device": device, "dtype": dtype}
-                self.weight = nn.Parameter(torch.randn(in_features, out_features, **factory_kwargs))
+                self.weight = nn.Parameter(
+                    torch.randn(in_features, out_features, **factory_kwargs)
+                )
 
             def forward(self, x):
                 return x @ self.weight
@@ -255,6 +265,11 @@ class TestNPUModuleAPIs(TestCase):
             self.assertEqual(param.dtype, torch.cfloat)
         for buffer in m4.buffers():
             self.assertEqual(buffer.dtype, torch.cfloat)
+
+    def test_xpu_is_available(self):
+        result = torch.xpu.is_available()
+        self.assertIsInstance(result, bool)
+        self.assertEqual(result, False)
 
     def test_zero_grad(self):
         i = torch.randn(2, 5, requires_grad=True, device=device)
@@ -282,14 +297,14 @@ class TestNPUModuleAPIs(TestCase):
         self.assertIsNotNone(module.bias.grad)
         self.assertGreater(module.weight.grad.data.abs().sum(), 0)
         self.assertGreater(module.bias.grad.data.abs().sum(), 0)
-        module.zero_grad(set_to_none=False)   # Force set to zeros.
+        module.zero_grad(set_to_none=False)  # Force set to zeros.
         self.assertEqual(module.weight.grad.data, module.weight.data.clone().zero_())
         self.assertEqual(module.bias.grad.data, module.bias.data.clone().zero_())
 
         module.zero_grad()
         self.assertIsNone(module.weight.grad)
         self.assertIsNone(module.bias.grad)
-        
+
 
 if __name__ == "__main__":
     run_tests()
