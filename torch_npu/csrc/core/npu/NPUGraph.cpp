@@ -308,31 +308,11 @@ void NPUGraph::super_kernel_optimize(const aclskOptions *options)
 
 void NPUGraph::reset()
 {
-    // I'd prefer these checks throw exceptions, not print warnings,
-    // but the destructor calls reset(), and at least one CI build
-    // refuses to compile with a throwing destructor.
-    //
-    // Instead of calling reset() in the destructor to clean up, I could
-    // call reset() in the __del__ method of a thin Python wrapper,
-    // in which case reset would be allowed to throw exceptions.
-    // But Stackoverflow does not like user-defined __del__.
-    // __del__ prevents Graph instances from EVER being garbage collected
-    // if they participate in a reference cycle.
-    // And exceptions thrown in __del__ only print a warning anyway.
-    //
-    // Calling reset() in the C++ destructor, with warnings instead of exceptions
-    // if calls fail, is the compromise we chose.
-    //
-    // If capture_begin, the capture, or capture_end failed at some point, this NPUGraph, the generator,
-    // and the allocator could end up in all kinds of weird states depending where failure occurred.
-    // If the user catches the failure exception in a script, or is running in REPL or (god forbid)
-    // a Jupyter notebook, I don't see an easy way for reset() to gracefully fix all such possible error states.
     if (has_graph_exec_) {
         // Pin ACL/current device to the graph's capture device: npuSynchronizeDevice and
         // AclmdlRIDestroy are keyed off current device; releasePool routes by index but
         // subsequent aclrtFree paths also expect consistent device context on multi-card.
-        
-        // notifyCaptureDestroy may throw. How should we handle this?
+
         if (c10_npu::option::OptionsManager::CheckForceUncached()) {
             const NPUGuard device_guard(capture_dev_);
             if (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
