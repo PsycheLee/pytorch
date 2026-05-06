@@ -1,4 +1,4 @@
-# Owner: test_team
+# Owner(s): ["module: nn"]
 
 """
 Add validation cases for torch.nn.models APIs on NPU:
