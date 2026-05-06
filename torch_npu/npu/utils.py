@@ -89,7 +89,7 @@ def _is_gte_cann_version(version, module="CANN"):
 
     """
     result = torch_npu._C._is_gte_cann_version(version, module)
-    return True if result else False
+    return bool(result)
 
 
 def synchronize(device=None):
@@ -209,7 +209,7 @@ class device_of(device):
 
     def __init__(self, obj):
         idx = obj.get_device() if obj.is_npu else -1
-        super(device_of, self).__init__(idx)
+        super().__init__(idx)
 
 
 class StreamContext:
@@ -493,7 +493,7 @@ def stress_detect(detect_type="aic"):
                 if worker_id == worker_index:
                     hccl_detect_group = torch.distributed.new_group(ranks=rank_list)
                 else:
-                    other_group = torch.distributed.new_group(ranks=rank_list)
+                    other_group = torch.distributed.new_group(ranks=rank_list)  # noqa: F841
         try:
             comm = hccl_detect_group._get_backend(torch.device("npu")).get_hccl_comm(
                 local_rank

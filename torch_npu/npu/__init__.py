@@ -147,7 +147,7 @@ import re
 import threading
 import traceback
 from multiprocessing.util import register_after_fork as _register_after_fork
-from typing import cast, List, Optional, Tuple, Union
+from typing import cast, Optional, Union
 
 import torch
 import torch_npu
