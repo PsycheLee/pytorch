@@ -70,6 +70,11 @@ class _npugraph_trees:
 
 npugraph_trees = _npugraph_trees()
 
+# NPU_INDUCTOR_FALLBACK_ALL=1 forces ops entering the NPU inductor lowering
+# path to register fallback lowerings, so optimized/fused lowerings are not
+# used. User-defined Triton kernel wrappers are still allowed to keep
+# handwritten kernels runnable.
+enable_full_lowering_fallback = os.environ.get("NPU_INDUCTOR_FALLBACK_LIST", "")
 traced_fx_graph_cache = os.environ.get("INDUCTOR_ASCEND_FX_GRAPH_CACHE", None)
 check_accuracy = os.environ.get("INDUCTOR_ASCEND_CHECK_ACCURACY", False)
 auto_fallback = os.environ.get("INDUCTOR_ASCEND_AUTO_FALLBACK", True)
@@ -85,6 +90,14 @@ dump_fx_graph = os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False) \
 # (1) 'all' means try to fallback all kernel to fx graph call.
 # (2) [1, 2, 10] means try to fallback kernel like triton_xxx_1, triton_xxx_2 and triton_xxx_10
 force_fallback_kernel_id = []
+
+# Control whether to skip stride assertions for ops that may change stride
+# at runtime (like _to_copy on NPU forcing Contiguous memory format).
+#
+# Usage:
+#   - Skip specific ops: skip_specific_stride_asserts = [torch.ops.aten._to_copy.default, ...]
+#   - Disable skip: skip_specific_stride_asserts = [] (default)
+skip_specific_stride_asserts = []
 
 acc_comp_tol = {
     torch.float32: {'rtol': 1.3e-6, 'atol': 1e-5},

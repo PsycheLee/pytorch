@@ -96,7 +96,6 @@ bool force_stop_error_flag = false;
 const char* nslb_path = c10_npu::option::OptionsManager::GetNslbPath();
 bool status_save_enable = c10_npu::option::OptionsManager::CheckStatusSaveEnable();
 std::string status_save_path = c10_npu::option::OptionsManager::GetStatusSavePath();
-std::shared_ptr<npu_logging::Logger> loggerEnv = npu_logging::logging().getLogger("torch_npu.env");
 
 inline c10_npu::NPUStream getNPUStreamByCurrentType(c10::DeviceIndex device = -1)
 {
@@ -134,9 +133,18 @@ uint64_t getNumelForHCCL(const at::Tensor& self)
 
 HcclReduceOp getHcclReduceOp(const c10d::ReduceOp reduceOp, at::Tensor& input)
 {
-    if (reduceOp == c10d::ReduceOp::AVG || reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+    if (reduceOp == c10d::ReduceOp::AVG) {
         // HCCL does not support ReduceOp::AVG yet
         // PTA supports it by summing first, then dividing
+        return HCCL_REDUCE_SUM;
+    }
+
+    if (reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+        TORCH_CHECK(
+            input.scalar_type() == at::kHalf || input.scalar_type() == at::kFloat ||
+            input.scalar_type() == at::kBFloat16 || input.scalar_type() == at::kDouble,
+            "PreMulSum Data type must be half, float, bfloat16 or double",
+            DIST_ERROR(ErrCode::TYPE));
         return HCCL_REDUCE_SUM;
     }
 
@@ -276,7 +284,7 @@ bool getDeterministicState()
         // The env variable has a higher priority.
         const char* envValue = std::getenv("HCCL_DETERMINISTIC");
         if (envValue != nullptr) {
-            loggerEnv->info("get env HCCL_DETERMINISTIC = %s", envValue);
+            TORCH_NPU_ENV_LOGI("get env HCCL_DETERMINISTIC = %s", envValue);
             std::string valueStr(envValue);
             std::transform(valueStr.begin(), valueStr.end(), valueStr.begin(), ::tolower);
             if (valueStr == "true") {
@@ -1067,6 +1075,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     waitTimeoutDumpInMilSec_ = c10d::getCvarInt(TORCH_HCCL_WAIT_TIMEOUT_DUMP_MILSEC, 60 * 1000);  // 60 Sec
     coordCheckIntervalMilSec_ = c10d::getCvarInt(TORCH_HCCL_COORD_CHECK_MILSEC, 1000);
     hcclTraceBufferSize_ = c10d::getCvarInt(TORCH_HCCL_TRACE_BUFFER_SIZE, 0);
+    debugInfoPipeFile_ = c10d::getCvarString({"TORCH_HCCL_DEBUG_INFO_PIPE_FILE"}, "");
 
     // store_ usually is wrapped with PrefixStore and the prefix is different
     // across different ProcessGroupNCCL(PG) instances. We need to get the
@@ -1590,7 +1599,7 @@ void ProcessGroupHCCL::heartbeatMonitor()
         // DumpPipe is one per-trainer process, and its convenient to name them
         // after 'global' ranks in the system, So we assume processgroup options_->global_ranks_in_group.empty() is
         // the global PG and has globally unique rank ids across trainers.
-        dumpPipe.emplace(rank_);
+        dumpPipe.emplace(rank_, debugInfoPipeFile_, hcclTraceBufferSize_);
     }
 
     while (true) {
@@ -2665,34 +2674,45 @@ bool ProcessGroupHCCL::createHCCLCommEx(
         return false;
     }
     c10_npu::OptionalNPUGuard npuGuard;
-    // global process group
-    if (options_->global_ranks_in_group.empty() && commType == HcclCommType::DEFAULT) {
-        auto startTime = std::chrono::steady_clock::now();
-        for (size_t i = 0; i < devices.size(); ++i) {
-            int rank = getRank() * static_cast<int>(devices.size()) + static_cast<int>(i);
-
-            npuGuard.set_index(devices[i].index());
-            HcclCommConfig config;
-            if (commConfig == nullptr) {
-                config = createHcclCommConfigWithOptions();
-                commConfig = &config;
-            }
-            auto comm = HCCLComm::createGlobalHcclComm(rankTableFile.c_str(), rank, commConfig);
-            if (comm == nullptr) {
-                TORCH_NPU_HCCL_LOGI("Create global hccl comm with ranktable failed, switch to original interface.");
-                return false;
-            }
-            hcclComms[i] = comm;
-            // Creates the HCCL streams
-            streamVal.push_back(getHcclNPUStream(devices[i]));
-        }
-        auto endTime = std::chrono::steady_clock::now();
-        auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
-        TORCH_NPU_HCCL_LOGI("Create global hccl comm with ranktable success, take %d milliseconds", timeElapsed.count());
-        return true;
+    // global process group only; sub comm derivation is handled by createHCCLCommSub
+    if (!(options_->global_ranks_in_group.empty() && commType == HcclCommType::DEFAULT)) {
+        TORCH_NPU_HCCL_LOGI("createHCCLCommEx only handles global comm with ranktable, skip for sub/P2P comm.");
+        return false;
     }
+    auto startTime = std::chrono::steady_clock::now();
+    for (size_t i = 0; i < devices.size(); ++i) {
+        int rank = getRank() * static_cast<int>(devices.size()) + static_cast<int>(i);
 
-    // sub process group
+        npuGuard.set_index(devices[i].index());
+        HcclCommConfig config;
+        if (commConfig == nullptr) {
+            config = createHcclCommConfigWithOptions();
+            commConfig = &config;
+        }
+        auto comm = HCCLComm::createGlobalHcclComm(rankTableFile.c_str(), rank, commConfig);
+        if (comm == nullptr) {
+            TORCH_NPU_HCCL_LOGI("Create global hccl comm with ranktable failed, switch to original interface.");
+            return false;
+        }
+        hcclComms[i] = comm;
+        // Creates the HCCL streams
+        streamVal.push_back(getHcclNPUStream(devices[i]));
+    }
+    auto endTime = std::chrono::steady_clock::now();
+    auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
+    TORCH_NPU_HCCL_LOGI("Create global hccl comm with ranktable success, take %d milliseconds", static_cast<int>(timeElapsed.count()));
+    return true;
+}
+
+bool ProcessGroupHCCL::createHCCLCommSub(
+    const std::string& devicesKey,
+    const std::vector<at::Device>& devices,
+    HcclCommType commType,
+    HcclCommConfig* commConfig,
+    std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
+    std::vector<c10_npu::NPUStream> &streamVal,
+    int p2pRank)
+{
     if (!hcclCreateSubCommConfigExist()) {
         TORCH_NPU_HCCL_LOGI("The hcclCreateSubCommConfig is not exist, switch to original interface.");
         return false;
@@ -2705,14 +2725,15 @@ bool ProcessGroupHCCL::createHCCLCommEx(
     try {
         globalHcclComm = global_->getHcclCommByDevices(devices);
     } catch (const std::exception& e) {
-        TORCH_NPU_HCCL_LOGI("create the global HCCL Communicator failed, the exception info is %s, switch to original interface.", e.what());
+        TORCH_NPU_HCCL_LOGI("Get global HCCL communicator failed: %s, switch to original interface.", e.what());
         return false;
     }
     if (!globalHcclComm) {
-        TORCH_NPU_HCCL_LOGI("Create sub hccl comm by hcclCreateSubCommConfig failed, globalHcclComm is nullptr, switch to original interface.");
+        TORCH_NPU_HCCL_LOGI("Create sub hccl comm failed, globalHcclComm is nullptr, switch to original interface.");
         return false;
     }
 
+    c10_npu::OptionalNPUGuard npuGuard;
     uint64_t hcclid = (std::hash<string>{}(options_->group_id));
     auto subStartTime = std::chrono::steady_clock::now();
     for (size_t i = 0; i < devices.size(); ++i) {
@@ -2779,7 +2800,7 @@ bool ProcessGroupHCCL::createHCCLCommEx(
     auto subEndTime = std::chrono::steady_clock::now();
     auto subTimeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(subEndTime - subStartTime);
     TORCH_NPU_HCCL_LOGI("Create sub hccl comm by hcclCreateSubCommConfig success, group id is %s, subCommId is %llu, devicesKey is %s, use %d ms.",
-        options_->group_id.c_str(), hcclid, devicesKey.c_str(), subTimeElapsed.count());
+        options_->group_id.c_str(), hcclid, devicesKey.c_str(), static_cast<int>(subTimeElapsed.count()));
     return true;
 }
 
@@ -2860,7 +2881,19 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::createHCCLComm(
         };
         at_npu::native::OpCommand::RunOpApiV3("hcclGroupEnd", hccl_call);
     }
-    if (!createHCCLCommEx(devicesKey, devices, commType, commConfig, hcclComms, streamVal, p2pRank)) {
+    bool isSubComm = !(options_->global_ranks_in_group.empty() && commType == HcclCommType::DEFAULT);
+    bool created = false;
+    if (isSubComm) {
+        // Sub comm: derive from global_ via hcclCreateSubCommConfig (works for both ranktable and rootinfo)
+        created = createHCCLCommSub(devicesKey, devices, commType, commConfig, hcclComms, streamVal, p2pRank);
+        if (!created) {
+            TORCH_NPU_HCCL_LOGI("Sub comm derivation failed, fallback to original interface.");
+        }
+    } else {
+        // Global comm: try ranktable path first
+        created = createHCCLCommEx(devicesKey, devices, commType, commConfig, hcclComms, streamVal, p2pRank);
+    }
+    if (!created) {
         createHCCLCommOrigin(devicesKey, devices, commType, commConfig, hcclComms, streamVal, p2pRank);
     }
     // restart the HcclGroupStart
@@ -4690,7 +4723,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv_inner(
             at_npu::native::OpCommand::RunOpApiV3("HcclBatchSendRecv", hccl_call, false, &stream);
             return HCCL_SUCCESS;
         },
-        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {
             // No need to detect recv.
             if (c10_npu::model_state().get_model_mode() == c10_npu::ModelMode::L_TRAIN
                 && c10_npu::option::OptionsManager::GetSilenceCheckFlag() != c10_npu::option::CHECK_CLOSE) {
@@ -4698,6 +4731,30 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv_inner(
                     if (op_type[i] != "irecv") {
                         c10_npu::NPUStreamGuard guard(hcclStreams[0]);
                         silenceCheck(tensors[i], c10d::OpType::SEND);
+                    }
+                }
+            }
+            // collective() only records tensors_tmp={tensors[0]} via its input loop.
+            // tensors[1..n] also participate in HCCL DMA but are invisible to the
+            // allocator — record them here to prevent use-after-free across streams.
+            auto mode = c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse();
+            for (size_t i = 1; i < tensors.size(); ++i) {
+                if (mode == c10_npu::option::AVOID_RECORD_STREAM) {
+                    work->stashed_for_allocator_safety_->stash(tensors[i]);
+                } else {
+                    c10_npu::NPUCachingAllocator::recordStream(
+                        tensors[i].storage().data_ptr(), hcclStreams[0]);
+                    if (mode == c10_npu::option::ERASE_RECORD_STREAM ||
+                        mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
+                        work->recorded_inputs_.push_back(
+                            std::make_pair(tensors[i].storage().getWeakStorageImpl(), hcclStreams[0]));
+                        if (mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
+                            auto block_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(
+                                tensors[i].storage().data_ptr());
+                            work->recorded_block_ptr_for_inputs_.push_back(block_ptr);
+                            c10_npu::NPUCachingAllocator::recordHcclWorkForBlock(
+                                block_ptr, static_cast<void*>(work.get()));
+                        }
                     }
                 }
             }
