@@ -105,7 +105,7 @@ class ProfilerPathManager:
 
     @classmethod
     def get_plt_dir_path(cls, profiler_path: str) -> str:
-        plt_dir_pattern = Constant.PLATFORM_ANALISYS_DIR + r"_\d{1,20}"
+        plt_dir_pattern = Constant.PLATFORM_ANALYSIS_DIR + r"_\d{1,20}"
         sub_dirs = os.listdir(os.path.realpath(profiler_path))
         for sub_dir in sub_dirs:
             sub_path = os.path.join(profiler_path, sub_dir)
