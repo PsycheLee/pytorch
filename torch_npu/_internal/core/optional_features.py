@@ -1,5 +1,6 @@
 import os
 import warnings
+
 from torch_npu.utils.utils import _is_interactive_command_line
 
 
@@ -17,6 +18,7 @@ class OptionalFeatureManager:
         """
         if "TORCH_NPU_SANITIZER" in os.environ:
             import torch_npu.npu._sanitizer as csan
+
             csan.enable_npu_sanitizer()
 
     @staticmethod
@@ -35,8 +37,9 @@ class OptionalFeatureManager:
         """
         transfer_to_npu_env = os.getenv("TORCH_TRANSFER_TO_NPU", "0")
         if transfer_to_npu_env == "1":
-            from torch_npu.contrib import transfer_to_npu
+            from torch_npu.contrib import transfer_to_npu  # noqa: F401
         elif transfer_to_npu_env != "0":
             raise ValueError(
                 f"Invalid value for TORCH_TRANSFER_TO_NPU: {transfer_to_npu_env}. "
-                "Only '0' or '1' is supported.")
+                "Only '0' or '1' is supported."
+            )

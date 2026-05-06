@@ -1,14 +1,15 @@
 import torch
+import torch_npu
 from torch.distributed.tensor._ops._common_rules import pointwise_rule
-from torch.distributed.tensor._ops.utils import normalize_dims
-from torch_npu._compat.distributed import register_prop_rule
 from torch.distributed.tensor._ops._matrix_ops import bmm_strategy
 from torch.distributed.tensor._ops._view_ops import (
-    register_op_strategy_map,
     dim_maps,
-    InputDim
+    InputDim,
+    register_op_strategy_map,
 )
-import torch_npu
+from torch.distributed.tensor._ops.utils import normalize_dims
+from torch_npu._compat.distributed import register_prop_rule
+
 
 __all__ = []
 
@@ -28,12 +29,10 @@ def _register_ops_under_dtensor_rules():
         npu.npu_layer_norm_eval.default,
         # backward point-wise ops
         # please keep the entries below alphabetically sorted
-        npu.npu_fast_gelu_backward.default
+        npu.npu_fast_gelu_backward.default,
     ]
 
-    matrix_ops = [
-        npu.npu_bmmV2.default
-    ]
+    matrix_ops = [npu.npu_bmmV2.default]
     # pointwise rule
     for op in pointwise_ops:
         register_prop_rule(op)(pointwise_rule)
@@ -43,9 +42,11 @@ def _register_ops_under_dtensor_rules():
         register_prop_rule(op)(bmm_strategy)
 
     # reshape_prop under view_ops
-    dim_maps.update({
-        torch_npu.npu_transpose: lambda input, dims: tuple(
-            InputDim(i) for i in normalize_dims(dims, input.ndim)
-        )
-    })
+    dim_maps.update(
+        {
+            torch_npu.npu_transpose: lambda input, dims: tuple(
+                InputDim(i) for i in normalize_dims(dims, input.ndim)
+            )
+        }
+    )
     register_op_strategy_map(npu.npu_transpose.default, torch_npu.npu_transpose)

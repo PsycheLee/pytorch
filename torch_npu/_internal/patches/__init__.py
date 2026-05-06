@@ -6,4 +6,5 @@
 
 from torch_npu._internal.patches.patch_manager import PatchManager
 
+
 __all__ = ["PatchManager"]
