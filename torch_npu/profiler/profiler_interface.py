@@ -1,42 +1,42 @@
+# ruff: noqa: UP045
+import functools
 import os
 import time
-import functools
-from typing import Optional, Iterable, Callable, Dict
+import uuid
+from collections.abc import Callable, Iterable
+from typing import Optional
 
 import torch
 from torch.distributed.distributed_c10d import _world as distributed_world
 from torch_npu._C._profiler import (
-    ProfilerActivity,
-    NpuProfilerConfig,
-    _supported_npu_activities,
+    _finalize_profiler,
+    _get_freq,
+    _get_monotonic,
+    _get_syscnt,
+    _get_syscnt_enable,
     _init_profiler,
-    _warmup_profiler,
     _start_profiler,
     _stop_profiler,
-    _finalize_profiler,
-    _get_syscnt_enable,
-    _get_freq,
-    _get_syscnt,
-    _get_monotonic
+    _supported_npu_activities,
+    _warmup_profiler,
+    NpuProfilerConfig,
+    ProfilerActivity,
 )
-from torch_npu.npu import _lazy_init
-from torch_npu.npu import Event
-from torch_npu.utils.collect_env import get_torch_npu_version, get_cann_version
+from torch_npu.npu import _lazy_init, Event
+from torch_npu.utils.collect_env import get_cann_version, get_torch_npu_version
 
-from ._profiler_path_creator import ProfPathCreator
 from ._profiler_gc_detect import ProfGCDetector
-from .scheduler import ProfilerAction
-from .experimental_config import _ExperimentalConfig
-from .analysis.prof_common_func._constant import Constant
+from ._profiler_path_creator import ProfPathCreator
 from .analysis._npu_profiler import NpuProfiler
-from .analysis.prof_common_func._constant import print_warn_msg
+from .analysis.prof_common_func._constant import Constant, print_warn_msg
 from .analysis.prof_common_func._file_manager import FileManager
-from .analysis.prof_common_func._utils import collect_env_vars, no_exception_func, check_msprof_env
-from .analysis.prof_common_func._path_manager import ProfilerPathManager
 from .analysis.prof_common_func._log import ProfilerLogger
-from ..utils._path_manager import PathManager
+from .analysis.prof_common_func._utils import collect_env_vars, no_exception_func, check_msprof_env
+from .experimental_config import _ExperimentalConfig
+from .scheduler import ProfilerAction
 
-__all__ = ['supported_activities']
+
+__all__ = ["supported_activities"]
 
 
 def _enable_event_record():
@@ -80,7 +80,6 @@ class _ProfInterface:
         metadata: Dict = None,
         experimental_config: Optional[_ExperimentalConfig] = None,
     ) -> None:
-        self._is_env_valid = check_msprof_env()
         self.prof_path = ""
         self.syscnt_enable = False
         self.freq = 100
@@ -99,28 +98,20 @@ class _ProfInterface:
         self.metadata = metadata
         self.gc_detector = None
         self._check_params()
-
-        if self._is_env_valid:
-            _lazy_init()
+        _lazy_init()
 
     def init_trace(self):
-        if not self._is_env_valid:
-            return
         ProfPathCreator().create_prof_dir()
         self.prof_path = ProfPathCreator().get_prof_dir()
         _init_profiler(self.prof_path, self.activities)
 
     def warmup_trace(self):
-        if not self._is_env_valid:
-            return
         prof_config = [self.prof_path, self.record_shapes, self.profile_memory,
                        self.with_stack, self.with_flops, self.with_modules, self.experimental_config()]
         npu_prof_config = NpuProfilerConfig(*tuple(prof_config))
         _warmup_profiler(npu_prof_config, self.activities)
 
     def start_trace(self):
-        if not self._is_env_valid:
-            return
         prof_config = [self.prof_path, self.record_shapes, self.profile_memory,
                        self.with_stack, self.with_flops, self.with_modules, self.experimental_config()]
         npu_prof_config = NpuProfilerConfig(*tuple(prof_config))
@@ -134,15 +125,11 @@ class _ProfInterface:
         self.start_gc_detect()
 
     def stop_trace(self):
-        if not self._is_env_valid:
-            return
         _stop_profiler()
         self.stop_gc_detect()
         _disable_event_record()
 
     def finalize_trace(self):
-        if not self._is_env_valid:
-            return
         _finalize_profiler()
         self._dump_profiler_info()
         self._dump_metadata()
@@ -150,13 +137,9 @@ class _ProfInterface:
         ProfilerLogger.destroy()
 
     def delete_prof_dir(self):
-        if not self._is_env_valid:
-            return
         ProfPathCreator().delete_prof_dir()
 
     def analyse(self, analysis_type: str = Constant.TENSORBOARD_TRACE_HANDLER, output_path: str = None, **kwargs):
-        if not self._is_env_valid:
-            return
         try:
             NpuProfiler.analyse(self.prof_path, analysis_type, output_path, **kwargs)
         except Exception as e:
