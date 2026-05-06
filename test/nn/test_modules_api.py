@@ -256,24 +256,6 @@ class TestNPUModuleAPIs(TestCase):
         for buffer in m4.buffers():
             self.assertEqual(buffer.dtype, torch.cfloat)
 
-    # def test_xpu_basic(self):
-    #     class MyModule(nn.Module):
-    #         def __init__(self, in_features, out_features, device=None, dtype=None):
-    #             super().__init__()
-    #             factory_kwargs = {"device": device, "dtype": dtype}
-    #             self.weight = nn.Parameter(torch.randn(in_features, out_features, **factory_kwargs))
-
-    #         def forward(self, x):
-    #             return x @ self.weight
-
-    #     m = MyModule(3, 5, device=device, dtype=torch.float32)
-    #     m2 = m.xpu()
-    #     self.assertIs(m, m2)
-    #     for param in m.parameters():
-    #         self.assertTrue(param.device.type == "xpu")
-    #     for buf in m.buffers():
-    #         self.assertTrue(buf.device.type == "xpu")
-
     def test_zero_grad(self):
         i = torch.randn(2, 5, requires_grad=True, device=device)
         module = nn.Linear(5, 5, device=device)
