@@ -38,6 +38,7 @@
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/core/OverflowUtils.h"
 #include "torch_npu/csrc/npu/Module.h"
+#include "torch_npu/csrc/npu/NPURecovery.h"
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
 #include "torch_npu/csrc/npu/DataParallelComm.h"
 #include "torch_npu/csrc/npu/NPUPluggableAllocator.h"
@@ -941,7 +942,7 @@ PyObject* THNPModule_npuCanDeviceAccessPeer_wrap(PyObject* self, PyObject* args)
     PyObject *value_1 = nullptr;
     PyObject *value_2 = nullptr;
     if (!PyArg_ParseTuple(args, "OO", &value_1, &value_2)) {
-        throw torch::TypeError("Pybind failed to parse parameters." +
+        C10_THROW_ERROR(TypeError, "Pybind failed to parse parameters." +
                                PTA_ERROR(ErrCode::TYPE));
     }
     int32_t device_id = THPUtils_unpackInt(value_1);
@@ -1516,7 +1517,6 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
             default:
                 AT_ERROR("invalid TraceEntry action");
         }
-        throw std::runtime_error("unreachable");
     };
 
     for (const auto& traceInfo : snapshot.device_traces) {
@@ -1708,7 +1708,7 @@ PyObject* THNPModule_setOption_wrap(PyObject* self, PyObject* arg)
     HANDLE_TH_ERRORS
 
     if (!PyDict_Check(arg)) {
-        throw torch::TypeError("npu option must be a dict." + PTA_ERROR(ErrCode::TYPE));
+        C10_THROW_ERROR(TypeError, "npu option must be a dict." + PTA_ERROR(ErrCode::TYPE));
     }
 
     PyObject *key = nullptr;
@@ -1718,11 +1718,11 @@ PyObject* THNPModule_setOption_wrap(PyObject* self, PyObject* arg)
 
     while (PyDict_Next(arg, &pos, &key, &value)) {
         if (key == nullptr || !PyUnicode_Check(key)) {
-            throw torch::TypeError("option name is nullptr or is not string." + PTA_ERROR(ErrCode::TYPE));
+            C10_THROW_ERROR(TypeError, "option name is nullptr or is not string." + PTA_ERROR(ErrCode::TYPE));
         }
 
         if (value == nullptr || !PyUnicode_Check(value)) {
-            throw torch::TypeError("option value is nullptr or is not string." + PTA_ERROR(ErrCode::TYPE));
+            C10_THROW_ERROR(TypeError, "option value is nullptr or is not string." + PTA_ERROR(ErrCode::TYPE));
         }
 
         const char *pKey = PyUnicode_AsUTF8(key);
@@ -1973,7 +1973,7 @@ PyObject* THNPModule_npu_set_thread_affinity(PyObject* self, PyObject* args)
     int core_start;
     int core_end;
     if (!PyArg_ParseTuple(args, "ii", &core_start, &core_end)) {
-        throw torch::TypeError("Pybind failed to parse parameters." + PTA_ERROR(ErrCode::TYPE));
+        C10_THROW_ERROR(TypeError, "Pybind failed to parse parameters." + PTA_ERROR(ErrCode::TYPE));
     }
 
     if (core_start == -1) {
@@ -2071,7 +2071,7 @@ static PyObject* THNPModule_set_device_res_limit(PyObject* self, PyObject *args)
     PyObject* value = nullptr;
 
     if (!PyArg_ParseTuple(args, "OOO",  &device,  &type, &value)) {
-        throw torch::TypeError("Pybind failed to parse parameters." +
+        C10_THROW_ERROR(TypeError, "Pybind failed to parse parameters." +
                                PTA_ERROR(ErrCode::TYPE));
     }
     int32_t device_ = THPUtils_unpackLong(device);
@@ -2089,7 +2089,7 @@ static PyObject* THNPModule_get_device_res_limit(PyObject* self, PyObject *args)
     PyObject* type = nullptr;
 
     if (!PyArg_ParseTuple(args, "OO",  &device, &type)) {
-        throw torch::TypeError("Pybind failed to parse parameters." +
+        C10_THROW_ERROR(TypeError, "Pybind failed to parse parameters." +
                                PTA_ERROR(ErrCode::TYPE));
     }
     int32_t device_ = THPUtils_unpackLong(device);
@@ -2212,7 +2212,7 @@ static PyObject* THNPModule_set_stream_res_limit(PyObject* self, PyObject *args,
         &device_type,
         &type,
         &value)) {
-        throw torch::TypeError("Pybind failed to parse parameters." +
+        C10_THROW_ERROR(TypeError, "Pybind failed to parse parameters." +
                                PTA_ERROR(ErrCode::TYPE));
     }
     auto stream = c10_npu::NPUStream::unpack3(
@@ -2242,7 +2242,7 @@ static PyObject* THNPModule_reset_stream_res_limit(PyObject* self, PyObject *arg
         &stream_id,
         &device_index,
         &device_type)) {
-        throw torch::TypeError("Pybind failed to parse parameters." +
+        C10_THROW_ERROR(TypeError, "Pybind failed to parse parameters." +
                                PTA_ERROR(ErrCode::TYPE));
     }
     auto stream = c10_npu::NPUStream::unpack3(
@@ -2272,7 +2272,7 @@ static PyObject* THNPModule_get_stream_res_limit(PyObject* self, PyObject *args,
         &device_index,
         &device_type,
         &type)) {
-        throw torch::TypeError("Pybind failed to parse parameters." +
+        C10_THROW_ERROR(TypeError, "Pybind failed to parse parameters." +
                                PTA_ERROR(ErrCode::TYPE));
     }
     auto stream = c10_npu::NPUStream::unpack3(
