@@ -154,6 +154,7 @@ class TestNPUModuleAPIs(TestCase):
 
     def test_module_to_empty(self):
         """Validate behavior of meta tensors and materialization via to_empty()."""
+
         class MyModule(nn.Module):
             def __init__(self, in_features, out_features, device=None, dtype=None):
                 super().__init__()
@@ -224,6 +225,7 @@ class TestNPUModuleAPIs(TestCase):
 
     def test_train_errors_for_invalid_mode(self):
         """Check that invalid arguments to train() raise ValueError."""
+
         class SubclassNet(nn.Module):
             def __init__(self) -> None:
                 super().__init__()
@@ -242,6 +244,7 @@ class TestNPUModuleAPIs(TestCase):
 
     def test_type(self):
         """Test dtype conversion using .type() including NPU-specific types."""
+        
         class MyModule(nn.Module):
             def __init__(self, in_features, out_features, device=None, dtype=None):
                 super().__init__()
