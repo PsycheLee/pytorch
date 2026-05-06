@@ -67,7 +67,11 @@ def _resolve_attr(root, attr_path: str):
 
 def _assign_attr(target_root, target_path: str, source_root, source_path: str):
     parts = target_path.split(".")
-    owner = _resolve_attr(target_root, ".".join(parts[:-1])) if len(parts) > 1 else target_root
+    owner = (
+        _resolve_attr(target_root, ".".join(parts[:-1]))
+        if len(parts) > 1
+        else target_root
+    )
     setattr(owner, parts[-1], _resolve_attr(source_root, source_path))
 
 

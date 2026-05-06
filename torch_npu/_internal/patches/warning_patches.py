@@ -1,5 +1,5 @@
-from functools import wraps
 import warnings
+from functools import wraps
 
 from torch_npu._internal.patches.patch_manager import PatchManager
 
@@ -36,13 +36,9 @@ def apply_npu_show_warning_patch():
 def apply_deprecated_api_warning_patch():
     import torch
 
-    setattr(
-        torch.nn,
-        "DropoutWithByteMask",
-        _wrap_torch_patch_warning_func(torch.nn.DropoutWithByteMask),
+    torch.nn.DropoutWithByteMask = _wrap_torch_patch_warning_func(
+        torch.nn.DropoutWithByteMask
     )
-    setattr(
-        torch.nn.functional,
-        "dropout_with_byte_mask",
-        _wrap_torch_patch_warning_func(torch.nn.functional.dropout_with_byte_mask),
+    torch.nn.functional.dropout_with_byte_mask = _wrap_torch_patch_warning_func(
+        torch.nn.functional.dropout_with_byte_mask
     )

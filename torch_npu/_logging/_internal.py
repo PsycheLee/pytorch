@@ -1,4 +1,5 @@
 import os
+
 import torch._logging._internal
 from torch_npu import _C
 
@@ -13,10 +14,15 @@ def _set_logs():
     """
 
     # ignore if env var is set
-    if os.environ.get('TORCH_LOGS', None) is not None or os.environ.get('TORCH_NPU_LOGS', None) is not None:
+    if (
+        os.environ.get("TORCH_LOGS", None) is not None
+        or os.environ.get("TORCH_NPU_LOGS", None) is not None
+    ):
         return
 
-    _C._logging._LogContext.GetInstance().setLogs(torch._logging._internal.log_state.log_qname_to_level)
+    _C._logging._LogContext.GetInstance().setLogs(
+        torch._logging._internal.log_state.log_qname_to_level
+    )
 
 
 def _trigger_set_logs_decorator(func):
@@ -24,6 +30,7 @@ def _trigger_set_logs_decorator(func):
         result = func(*args, **kwargs)
         _set_logs()
         return result
+
     return wrapper
 
 
@@ -49,6 +56,10 @@ def _update_log_state_from_env():
     if log_setting is not None:
         torch._logging._internal.LOG_ENV_VAR = "TORCH_NPU_LOGS"
         torch._logging._internal._init_logs()
-        _C._logging._LogContext.GetInstance().setLogs(torch._logging._internal.log_state.log_qname_to_level)
+        _C._logging._LogContext.GetInstance().setLogs(
+            torch._logging._internal.log_state.log_qname_to_level
+        )
     elif os.environ.get("TORCH_LOGS", None) is not None:
-        _C._logging._LogContext.GetInstance().setLogs(torch._logging._internal.log_state.log_qname_to_level)
+        _C._logging._LogContext.GetInstance().setLogs(
+            torch._logging._internal.log_state.log_qname_to_level
+        )

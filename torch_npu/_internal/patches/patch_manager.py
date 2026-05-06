@@ -1,7 +1,7 @@
-from collections import defaultdict
-from importlib import import_module
 import pkgutil
-from typing import Callable, Dict, List, Optional
+from collections import defaultdict
+from collections.abc import Callable
+from importlib import import_module
 
 
 PatchFn = Callable[[], None]
@@ -34,13 +34,13 @@ class PatchManager:
 
     PATCH_MODULE_SUFFIX = "_patches"
 
-    _patch_groups: Dict[str, List[PatchFn]] = defaultdict(list)
-    _custom_full_patch_order: Optional[List[str]] = None
+    _patch_groups: dict[str, list[PatchFn]] = defaultdict(list)
+    _custom_full_patch_order: list[str] | None = None
     _builtin_patches_registered: bool = False
-    _applied_groups: Dict[str, bool] = defaultdict(bool)
+    _applied_groups: dict[str, bool] = defaultdict(bool)
 
     @classmethod
-    def register_patch(cls, group: str, fn: Optional[PatchFn] = None):
+    def register_patch(cls, group: str, fn: PatchFn | None = None):
         """
         Register a patch function into a patch group.
 
@@ -72,14 +72,14 @@ class PatchManager:
             cls._patch_groups[group].append(fn)
 
     @classmethod
-    def set_patch_order(cls, order: List[str]):
+    def set_patch_order(cls, order: list[str]):
         """
         Override full patch apply order.
         """
         cls._custom_full_patch_order = list(order)
 
     @classmethod
-    def sorted_patch_order(cls) -> List[str]:
+    def sorted_patch_order(cls) -> list[str]:
         """
         Resolve final patch execution order.
 
@@ -91,10 +91,7 @@ class PatchManager:
         else:
             base_order = list(cls.DEFAULT_PATCH_ORDER)
 
-        extra_groups = [
-            group for group in cls._patch_groups.keys()
-            if group not in base_order
-        ]
+        extra_groups = [group for group in cls._patch_groups if group not in base_order]
 
         return base_order + extra_groups
 
@@ -114,7 +111,9 @@ class PatchManager:
 
         prefix = patches_pkg.__name__ + "."
 
-        for module_info in sorted(pkgutil.iter_modules(patches_pkg.__path__), key=lambda x: x.name):
+        for module_info in sorted(
+            pkgutil.iter_modules(patches_pkg.__path__), key=lambda x: x.name
+        ):
             module_name = module_info.name
 
             if module_name == "patch_manager":
