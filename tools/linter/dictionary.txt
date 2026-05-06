@@ -10,9 +10,14 @@ bStore
 bStores
 BU
 cann
+can
+CANN
+CAN
 contiguities
+continguous
 contiguity
 coo
+destory
 DEPENDEES
 deser
 din
@@ -56,6 +61,8 @@ ser
 serde
 serder
 serdes
+segements
+submiting
 sme
 statics
 strat
@@ -64,6 +71,9 @@ subtiles
 supercede
 supercedes
 te
+tbe
+the
 THW
 tne
+underlaying
 WONT
