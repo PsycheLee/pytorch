@@ -9,10 +9,10 @@ bLoads
 bStore
 bStores
 BU
-cann
 contiguities
 contiguity
 coo
+cann
 DEPENDEES
 deser
 din
