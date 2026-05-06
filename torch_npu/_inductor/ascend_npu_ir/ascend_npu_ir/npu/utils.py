@@ -475,9 +475,9 @@ class MLIRProcessor:
         num_outputs = len(func_type.results)
         return signature, num_outputs, ranks
     
-    def process_mlir(self, 
-                    module: Union[str, Any], 
-                    get_sig: bool = True, 
+    def process_mlir(self,
+                    module: Union[str, Any],
+                    get_sig: bool = True,
                     dynamic: bool = False) -> tuple:
         """
         处理MLIR模块的核心方法
