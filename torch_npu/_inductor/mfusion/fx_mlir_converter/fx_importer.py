@@ -21,6 +21,8 @@ from typing import List, Dict
 
 import torch
 import torch.fx
+from torch.utils._sympy.numbers import int_oo
+from torch.utils._sympy.value_ranges import ValueRanges
 from torch_mlir import ir
 from torch_mlir.extras.fx_importer import FxImporter
 from torch_mlir.dialects import torch as torch_d
@@ -35,6 +37,21 @@ from torch.export.graph_signature import (
 )
 
 __all__ = ["import_mlir_module_from_fx"]
+
+_INT64_MIN = -(1 << 63)
+_INT64_MAX = (1 << 63) - 1
+
+
+def _normalize_var_to_range(var_to_range):
+    """Convert torch symbolic infinities to finite i64 bounds for torch-mlir."""
+    normalized = {}
+    for symbol, value_range in var_to_range.items():
+        if not getattr(value_range, "is_int", False):
+            continue
+        lower = _INT64_MIN if value_range.lower == -int_oo else value_range.lower
+        upper = _INT64_MAX if value_range.upper == int_oo else value_range.upper
+        normalized[symbol] = ValueRanges(lower, upper)
+    return normalized
 
 
 def import_mlir_module_from_fx(gm: torch.fx.GraphModule) -> ir.Module:
@@ -169,7 +186,7 @@ def import_mlir_module_from_fx(gm: torch.fx.GraphModule) -> ir.Module:
                         break
         if shape_env is None or not hasattr(shape_env, "var_to_range"):
             return {}
-        return shape_env.var_to_range
+        return _normalize_var_to_range(shape_env.var_to_range)
 
     FakeExportedProgram = namedtuple(
         "FakeExportedProgram",
