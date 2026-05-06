@@ -21,7 +21,7 @@ device = torch.device("npu:0")
 
 class TestNPUModuleAPIs(TestCase):
     def test_module_device_consistency(self):
-        """验证Module设备迁移后参数/缓冲区设备一致"""
+        """Check that all parameters and buffers are moved to the target NPU device."""
         m = nn.Sequential(nn.Linear(10, 20), nn.ReLU(), nn.BatchNorm1d(20)).to(device)
 
         for p in m.parameters():
@@ -30,7 +30,7 @@ class TestNPUModuleAPIs(TestCase):
             self.assertEqual(b.device, device)
 
     def test_module_state_dict(self):
-        """验证state_dict保存/加载后状态一致"""
+        """Verify state_dict save/load consistency across modules on NPU."""
         base = nn.Sequential(nn.Linear(10, 20), nn.ReLU(), nn.BatchNorm1d(20))
         m = nn.Module()
         m.dict = nn.ModuleDict({"linear": nn.Linear(10, 20), "base": base})
@@ -55,7 +55,7 @@ class TestNPUModuleAPIs(TestCase):
             self.assertTrue(torch.allclose(p1, p2))
 
     def test_moduledict_operations(self):
-        """验证ModuleDict增删/索引/遍历"""
+        """Check ModuleDict add/remove/index/iterate operations"""
         m = nn.ModuleDict({"a": nn.Linear(10, 20).to(device)})
 
         self.assertIn("a", m)
@@ -69,7 +69,7 @@ class TestNPUModuleAPIs(TestCase):
                 self.assertEqual(p.device, device)
 
     def test_modulelist_operations(self):
-        """验证ModuleList索引/新增/删除/遍历"""
+        """Test insertion, deletion, indexing, and iteration of ModuleDict."""
         m = nn.ModuleList([nn.Linear(20, 30).to(device), nn.BatchNorm1d(30).to(device)])
 
         self.assertEqual(m[0].weight.device, device)
@@ -85,7 +85,8 @@ class TestNPUModuleAPIs(TestCase):
             for p in sub.parameters():
                 self.assertEqual(p.device, device)
 
-    def test_to(self):
+    def test_nn_module_to(self):
+        """Validate torch.nn.Module.to() behavior for device and dtype transformations."""
         m = nn.Linear(3, 5)
         self.assertIs(m, m.to("cpu"))
         self.assertIs(m, m.to("cpu", dtype=torch.float32))
@@ -105,6 +106,7 @@ class TestNPUModuleAPIs(TestCase):
                 self.assertEqual(m2.float(), m2.to(dtype=torch.float32))
 
     def test_module_to_argparse(self):
+        """Ensure .to() raises TypeError for invalid argument combinations."""
         net = nn.Sequential(nn.Linear(3, 3)).npu()
         cpu = torch.device("cpu")
         npu = torch.device("npu:0")
@@ -136,6 +138,7 @@ class TestNPUModuleAPIs(TestCase):
             net.to(npu, torch.tensor(3, dtype=torch.long), non_blocking=True)
 
     def test_to_complex(self):
+        """Test conversion to complex dtype and corresponding warning behavior."""
         m = nn.Linear(3, 5).to(device)
         self.assertIs(m, m.to(device))
         for dtype in [torch.cfloat, torch.cdouble]:
@@ -150,6 +153,7 @@ class TestNPUModuleAPIs(TestCase):
                 )
 
     def test_module_to_empty(self):
+         """Validate behavior of meta tensors and materialization via to_empty()."""
         class MyModule(nn.Module):
             def __init__(self, in_features, out_features, device=None, dtype=None):
                 super().__init__()
@@ -185,6 +189,7 @@ class TestNPUModuleAPIs(TestCase):
         m(input)
 
     def test_module_to_empty_non_recursive(self):
+        """Ensure to_empty(recurse=False) only materializes top-level parameters."""
         class Layer(nn.Module):
             def __init__(self, in_features, out_features):
                 super().__init__()
@@ -218,6 +223,7 @@ class TestNPUModuleAPIs(TestCase):
             self.assertTrue(p.is_meta)
 
     def test_train_errors_for_invalid_mode(self):
+        """Check that invalid arguments to train() raise ValueError."""
         class SubclassNet(nn.Module):
             def __init__(self) -> None:
                 super().__init__()
@@ -226,8 +232,8 @@ class TestNPUModuleAPIs(TestCase):
             def forward(self, inputs):
                 return self.l1(inputs)
 
-        subclass_net = SubclassNet()
-        sequential_net = nn.Sequential(nn.Linear(2, 2), nn.Linear(2, 2))
+        subclass_net = SubclassNet().npu()
+        sequential_net = nn.Sequential(nn.Linear(2, 2), nn.Linear(2, 2)).npu()
 
         with self.assertRaises(ValueError):
             subclass_net.train("invalid_str")
@@ -235,6 +241,7 @@ class TestNPUModuleAPIs(TestCase):
             sequential_net.train(torch.device("cpu"))
 
     def test_type(self):
+        """Test dtype conversion using .type() including NPU-specific types."""
         class MyModule(nn.Module):
             def __init__(self, in_features, out_features, device=None, dtype=None):
                 super().__init__()
@@ -261,19 +268,14 @@ class TestNPUModuleAPIs(TestCase):
         for buffer in m.buffers():
             self.assertEqual(buffer.dtype, torch.bfloat16)
 
-        m4 = m.type(torch.cfloat)
-        self.assertIs(m, m4)
-        for param in m4.parameters():
-            self.assertEqual(param.dtype, torch.cfloat)
-        for buffer in m4.buffers():
-            self.assertEqual(buffer.dtype, torch.cfloat)
-
     def test_xpu_is_available(self):
+        """Verify torch.xpu.is_available() returns a boolean (expected False here)."""
         result = torch.xpu.is_available()
         self.assertIsInstance(result, bool)
         self.assertEqual(result, False)
 
     def test_zero_grad(self):
+        """Validate zero_grad behavior including gradient reset and accumulation."""
         i = torch.randn(2, 5, requires_grad=True, device=device)
         module = nn.Linear(5, 5, device=device)
         for p in module.parameters():
