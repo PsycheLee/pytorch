@@ -1,7 +1,7 @@
 diff --git a/test/test_multiprocessing.py b/test/test_multiprocessing.py
 old mode 100644
 new mode 100755
-index 85c3b4d2cb3..b2614460876
+index 85c3b4d2cb3..6b2916b2f71
 --- a/test/test_multiprocessing.py
 +++ b/test/test_multiprocessing.py
 @@ -8,8 +8,10 @@ import sys
@@ -44,7 +44,7 @@ index 85c3b4d2cb3..b2614460876
          p = Process(target=run, args=(rank,))
          p.start()
          processes.append(p)
-@@ -683,13 +686,14 @@ if __name__ == "__main__":
+@@ -683,7 +686,7 @@ if __name__ == "__main__":
          specs = queue.get()
          tensors = []
          for spec in specs:
@@ -53,14 +53,7 @@ index 85c3b4d2cb3..b2614460876
          self.assertEqual(tensors, [1, 1])
  
          del tensors, spec
-         event.set()
- 
-     @unittest.skipIf(not TEST_CUDA_IPC, "CUDA IPC not available")
-+    # @unittest.skipIf(not VERSION_LIMIT, "CANN or NPU-driver is not supported")
-     def test_event(self):
-         ctx = mp.get_context("spawn")
-         queue = ctx.Queue()
-@@ -1052,4 +1056,5 @@ if __name__ == "__main__":
+@@ -1052,4 +1055,5 @@ if __name__ == "__main__":
  
  
  if __name__ == "__main__":
