@@ -1,16 +1,16 @@
-# FlexAttention CATLASS FAI Reports
+# FlexAttention CATLASS FAI 报告索引
 
-This directory records staged validation for the internal FlexAttention -> CATLASS FAI path.
+本目录记录 FlexAttention 到 CATLASS FAI 内部路径的分阶段验证材料。
 
-## Stages
+## 阶段
 
-- FAI-U0 Baseline Traceability: `20260507_fai_u0_01_traceability_cleanup_report.md`
+- FAI-U0 基线可追踪性：`20260507_fai_u0_01_traceability_cleanup_report.md`
+- FAI-U1 语义可用性：`20260507_fai_u1_01_semantic_usability_report.md`
 
-## Output Directories
+## 输出目录
 
-- `../results/`: machine-readable JSON and short Markdown summaries.
-- `../logs/`: captured command output from container runs.
-- `../artifacts/`: selected generated files used to prove which backend path ran.
+- `../results/`：机器可读 JSON 和简短 Markdown 结果摘要。
+- `../logs/`：容器内运行命令的完整输出日志。
+- `../artifacts/`：用于证明实际后端链路的关键生成文件。
 
-Each stage should be committed and pushed independently after its container run is captured.
-- `20260507_fai_u1_01_semantic_usability_report.md`: U1 semantic envelope implementation and verification notes.
+每个阶段在容器内完成验证后，应独立提交并分别推送到 GitCode 与 GitHub。

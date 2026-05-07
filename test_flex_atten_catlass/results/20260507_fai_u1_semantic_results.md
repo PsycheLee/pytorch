@@ -1,20 +1,18 @@
-# FAI-U1 Semantic Usability Results
+# FAI-U1 语义可用性验证结果
 
-## Correctness / Guards
-- no_mask_identity: PASS, backend=CATLASS_FAI, maskType=0, scoreScale=1.0, max_abs=0.00048828125
-  wrappers: test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/cnmf56dpboyworpzatxdizocwnxmarfnsxfqppax4muhqan7dso5.cpp, test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/cpgyxw6vb4qa3wo2wuakwff66idaool224vepqzazazsd25jloz6.cpp
-- causal_identity: PASS, backend=CATLASS_FAI, maskType=2, scoreScale=1.0, max_abs=0.0009765625
-  wrappers: test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/cg5mqrmbptw6itu6cjrtea7nekfeyxvxpt2q6hhl5wr76otbidwe.cpp, test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/cxwvvwt2czqbdphzislmswq4po2cuwylt6vt7aixb4zoimkyx2jm.cpp
-- no_mask_score_half: PASS, backend=CATLASS_FAI, maskType=0, scoreScale=0.5, max_abs=0.000244140625
-  wrappers: test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/cduvc3yqxquay2yvnpjbqskit7tscrxqg5qt2yry2giaal75uhmm.cpp, test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/cmh6fgbdhzztmbkn5wgvhlivsctmgouyzaphob3rbuzw5j6nzo7g.cpp
-- causal_score_half: PASS, backend=CATLASS_FAI, maskType=2, scoreScale=0.5, max_abs=0.001953125
-  wrappers: test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/clfhsja77inffhzlil4kbcn3n5wv6sbhoa3fodplyvhcg47mho7w.cpp, test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/czpoghoh6cyl5ymcrcgje66v736do5wwlkktysfvupcaqvjvshuj.cpp
-- reject_custom_score_add_one: PASS, backend=None, maskType=None, scoreScale=None, max_abs=None
-  message: BackendCompilerFailed('backend=\'inductor\' raised:\nLoweringException: RuntimeError: BACKEND=\'CATLASS\' requested but CATLASS FAI cannot be used: score_mod must be identity or score multiplied/divided by a numeric constant; got placeholder:arg0_1; placeholder:arg1_1; placeholder:arg2_1; placeholder:arg3_1; placeholder:arg4_1; call_function:aten.add.Tensor; output:output\n  target: flex_attention\n  args[0]: TensorBox(StorageBox(\n    InputBuffer(name=\'arg0_1\', layout=FixedLayout(\'npu:0\', torch.float16, size=[1, 8, 128, 128], stride=[131072, 16384, 128, 1]))\n  ))\n  args[1]: TensorBox(StorageBox(\n    InputBuffer(name=\'arg1_1\', layout=FixedLayout(\'npu:0\', torch.float16, size=[1, 8, 128, 128], stride=[131072, 16384, 128, 1]))\n  ))\n  args[2]: TensorBox(StorageBox(\n    InputBuffer(name=\'arg2_1\', layout=FixedLayout(\'npu:0\', torch.float16, size=[1, 8, 128, 128], stride=[131072, 16384, 128, 1]))\n  ))\n  args[3]: Subgraph(name=\'sdpa_score0\', graph_module=<lambda>(), graph=None)\n  args[4]: (1, 1, TensorBox(StorageBox(\n    Pointwise(\n      \'npu\',\n      torch.int32,\n      def inner_fn(index):\n          _, _, _ = index\n          tmp0 = ops.constant(1, torch.int32)...
-- reject_custom_diagonal_mask: PASS, backend=None, maskType=None, scoreScale=None, max_abs=None
-  message: BackendCompilerFailed('backend=\'inductor\' raised:\nLoweringException: RuntimeError: BACKEND=\'CATLASS\' requested but CATLASS FAI cannot be used: mask_mod/block_mask must be no-mask or causal q_idx >= kv_idx; got placeholder:arg0_1; placeholder:arg1_1; placeholder:arg2_1; placeholder:arg3_1; call_function:aten.eq.Tensor; output:output\n  target: flex_attention\n  args[0]: TensorBox(StorageBox(\n    InputBuffer(name=\'arg0_1\', layout=FixedLayout(\'npu:0\', torch.float16, size=[1, 8, 128, 128], stride=[131072, 16384, 128, 1]))\n  ))\n  args[1]: TensorBox(StorageBox(\n    InputBuffer(name=\'arg1_1\', layout=FixedLayout(\'npu:0\', torch.float16, size=[1, 8, 128, 128], stride=[131072, 16384, 128, 1]))\n  ))\n  args[2]: TensorBox(StorageBox(\n    InputBuffer(name=\'arg2_1\', layout=FixedLayout(\'npu:0\', torch.float16, size=[1, 8, 128, 128], stride=[131072, 16384, 128, 1]))\n  ))\n  args[3]: Subgraph(name=\'sdpa_score0\', graph_module=<lambda>(), graph=None)\n  args[4]: (128, 128, TensorBox(StorageBox(\n    InputBuffer(name=\'arg4_1\', layout=FixedLayout(\'npu:0\', torch.int32, size=[1, 8, 1], stride=[8, 1, 1]))\n  )), TensorBox(StorageBox(\n    InputBuffer(name=\'arg3_1\', layout=Fix...
+## 正确性与 Guard
 
-## Benchmark
-- eager_sdpa_no_mask: PASS, median_ms=0.1390203833580017, mean_ms=0.19044987857341766, min_ms=0.12855976819992065
-- catlass_no_mask_identity: PASS, median_ms=44.28899008780718, mean_ms=44.74893398582935, min_ms=44.026659801602364
-- catlass_causal_identity: PASS, median_ms=44.89495977759361, mean_ms=48.67181573063135, min_ms=44.08827982842922
+- `no_mask_identity`：PASS，后端 `CATLASS_FAI`，`maskType=0`，`scoreScale=1.0`，最大绝对误差 `0.00048828125`。
+- `causal_identity`：PASS，后端 `CATLASS_FAI`，`maskType=2`，`scoreScale=1.0`，最大绝对误差 `0.0009765625`。
+- `no_mask_score_half`：PASS，后端 `CATLASS_FAI`，`maskType=0`，`scoreScale=0.5`，最大绝对误差 `0.000244140625`。
+- `causal_score_half`：PASS，后端 `CATLASS_FAI`，`maskType=2`，`scoreScale=0.5`，最大绝对误差 `0.001953125`。
+- `reject_custom_score_add_one`：PASS，显式拒绝不支持的 `score + 1.0` score graph，错误信息包含 `score_mod` 和 `CATLASS FAI cannot be used`。
+- `reject_custom_diagonal_mask`：PASS，显式拒绝不支持的 diagonal mask graph，错误信息包含 `mask_mod` 和 `CATLASS FAI cannot be used`。
+
+## 性能 Smoke
+
+- `eager_sdpa_no_mask`：PASS，median `0.1390203833580017 ms`，mean `0.19044987857341766 ms`，min `0.12855976819992065 ms`。
+- `catlass_no_mask_identity`：PASS，median `44.28899008780718 ms`，mean `44.74893398582935 ms`，min `44.026659801602364 ms`。
+- `catlass_causal_identity`：PASS，median `44.89495977759361 ms`，mean `48.67181573063135 ms`，min `44.08827982842922 ms`。
+
+说明：U1 的重点是语义正确性和后端可追踪性。当前 CATLASS wrapper 仍有额外 workspace、mask 准备和 layout 处理成本，性能优化留给后续阶段。

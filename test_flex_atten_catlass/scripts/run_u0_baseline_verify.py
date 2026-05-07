@@ -123,12 +123,12 @@ def refresh_artifacts() -> list[str]:
         shutil.copy2(wrapper, target)
         copied.append(str(target.relative_to(REPO_ROOT)))
     manifest = ARTIFACT_DIR / "MANIFEST.md"
-    lines = ["# FAI-U0 Baseline Artifacts", "", f"Inductor cache: `{CACHE_DIR}`", ""]
-    lines.append("## Generated CATLASS Wrappers")
+    lines = ["# FAI-U0 基线产物清单", "", f"Inductor cache：`{CACHE_DIR}`", ""]
+    lines.append("## 生成的 CATLASS Wrapper")
     if copied:
         lines.extend(f"- `{path}`" for path in copied)
     else:
-        lines.append("- No generated CATLASS wrapper found.")
+        lines.append("- 未找到生成的 CATLASS wrapper。")
     manifest.write_text("\n".join(lines) + "\n")
     return copied
 
@@ -224,13 +224,13 @@ def benchmark_cases(warmup: int = 2, repeat: int = 5) -> list[BenchResult]:
 def write_outputs(payload: dict) -> None:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     (RESULTS_DIR / f"{STEM}_results.json").write_text(json.dumps(payload, indent=2, sort_keys=True))
-    lines = ["# FAI-U0 Baseline Results", "", "## Correctness / Guard"]
+    lines = ["# FAI-U0 基线验证结果", "", "## 正确性与 Guard"]
     for row in payload["correctness"]:
         lines.append(f"- {row['name']}: {row['status']}, backend={row.get('backend_selected')}, max_abs={row.get('max_abs_diff')}")
         if row.get("message"):
             lines.append(f"  message: {row['message']}")
     lines.append("")
-    lines.append("## Benchmark")
+    lines.append("## 性能 Smoke")
     for row in payload["benchmark"]:
         lines.append(f"- {row['name']}: {row['status']}, median_ms={row.get('median_ms')}, mean_ms={row.get('mean_ms')}, min_ms={row.get('min_ms')}")
         if row.get("message"):

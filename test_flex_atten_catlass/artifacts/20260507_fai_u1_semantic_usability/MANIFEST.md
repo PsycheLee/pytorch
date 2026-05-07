@@ -1,8 +1,8 @@
-# FAI-U1 Semantic Usability Artifacts
+# FAI-U1 语义可用性产物清单
 
-Inductor cache: `/tmp/20260507_fai_u1_semantic_cache_53522`
+Inductor cache：`/tmp/20260507_fai_u1_semantic_cache_53522`
 
-## Generated CATLASS Wrappers
+## 生成的 CATLASS Wrapper
 - `test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/cduvc3yqxquay2yvnpjbqskit7tscrxqg5qt2yry2giaal75uhmm.cpp`
 - `test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/cg5mqrmbptw6itu6cjrtea7nekfeyxvxpt2q6hhl5wr76otbidwe.cpp`
 - `test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/clfhsja77inffhzlil4kbcn3n5wv6sbhoa3fodplyvhcg47mho7w.cpp`

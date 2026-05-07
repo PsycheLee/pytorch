@@ -1,8 +1,8 @@
-# FAI-U0 Baseline Artifacts
+# FAI-U0 基线产物清单
 
-Inductor cache: `/tmp/20260507_fai_u0_baseline_cache_327`
+Inductor cache：`/tmp/20260507_fai_u0_baseline_cache_327`
 
-## Generated CATLASS Wrappers
+## 生成的 CATLASS Wrapper
 - `test_flex_atten_catlass/artifacts/20260507_fai_u0_baseline_verify/generated_catlass/ceoxqxg22gscj7dbq5ch323tg2ep3ihpzacki2fj556wv57soqjn.cpp`
 - `test_flex_atten_catlass/artifacts/20260507_fai_u0_baseline_verify/generated_catlass/cpdivrd43amvoprtec65gro4vtt5eghpd7wtfdea36qs6dpji6ie.cpp`
 - `test_flex_atten_catlass/artifacts/20260507_fai_u0_baseline_verify/generated_catlass/cuedi24ddngu5xskh6lk4tmihxl3mhgsiqqmwfqggi27kodfpei5.cpp`

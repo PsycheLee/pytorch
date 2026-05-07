@@ -1,49 +1,49 @@
-# FAI-U1 Semantic Usability Report
+# FAI-U1 语义可用性报告
 
-Date: 2026-05-07
+日期：2026-05-07
 
-## Scope
+## 范围
 
-FAI-U1 expands the U0 CATLASS FAI path from one no-mask identity-score smoke case to a small semantic envelope that is useful for FlexAttention callers:
+FAI-U1 在 U0 的 CATLASS FAI no-mask identity-score smoke 基础上，扩展到一组对 FlexAttention 调用者真正有用的小语义包络：
 
-- no-mask + identity score
-- causal mask + identity score
-- no-mask + constant score scale (`score * 0.5`, same lowering class as `0.5 * score` and `score / c`)
-- causal mask + constant score scale
+- 无 mask + identity score。
+- causal mask + identity score。
+- 无 mask + 常量 score scale，即 `score * 0.5`，同时兼容同类形式 `0.5 * score` 和 `score / c`。
+- causal mask + 常量 score scale。
 
-The fixed MVP hardware envelope remains unchanged: fp16, `[B,H,S,D]=[1,8,128,128]`, equal Q/K/V heads, default base scale, and dense contiguous or token-major inputs.
+固定 MVP 硬件包络保持不变：fp16、`[B,H,S,D]=[1,8,128,128]`、Q/K/V head 数一致、默认 base scale、输入为 dense contiguous 或 token-major。
 
-## Implementation
+## 实现方案
 
-- `torch_npu/_inductor/kernel/flex_attention_fai.py` now has semantic graph matchers for score and mask subgraphs.
-- Causal mask detection accepts the FX form of `q_idx >= kv_idx` and records `FAIMaskType.CAUSAL = 2` in `FAIMatchResult`.
-- Constant score scaling accepts `score * c`, `c * score`, and `score / c`; the multiplier is stored as `score_scale_multiplier`.
-- The lowering path now passes the structured match result into `create_catlass_fai_kernel`, so codegen receives `mask_type` and `score_scale_multiplier` instead of reusing U0 hard-coded defaults.
-- `torch_npu/_inductor/codegen/catlass/fai_template.py` renders `maskType` and `scoreScaleMultiplier` into the generated C++ wrapper.
-- For causal execution, the wrapper reserves a 1024x1024 fp16 upper-triangular mask in Inductor workspace and passes that device pointer to `FAInferFp16`; this is required because the current CATLASS FAI masked epilogue reads a mask tensor even when the semantic mode is causal.
-- After `FAInferTiling::GetFATilingParam`, the wrapper multiplies `faTilingData.scaleValue` by the score multiplier, preserving CATLASS' default `1/sqrt(D)` base scale.
+- `torch_npu/_inductor/kernel/flex_attention_fai.py` 新增 score graph 和 mask graph 的语义匹配器。
+- causal mask 检测接受 `q_idx >= kv_idx` 的 FX 形式，并在 `FAIMatchResult` 中记录 `FAIMaskType.CAUSAL = 2`。
+- 常量 score scale 支持 `score * c`、`c * score` 和 `score / c`，匹配出的乘数保存为 `score_scale_multiplier`。
+- lowering 路径把结构化匹配结果传入 `create_catlass_fai_kernel`，codegen 不再复用 U0 的硬编码默认值，而是接收 `mask_type` 和 `score_scale_multiplier`。
+- `torch_npu/_inductor/codegen/catlass/fai_template.py` 将 `maskType` 和 `scoreScaleMultiplier` 渲染进生成的 C++ wrapper。
+- causal 执行时，wrapper 会在 Inductor workspace 中预留一个 `1024x1024` 的 fp16 上三角 mask，并把 device pointer 传给 `FAInferFp16`；这是因为当前 CATLASS FAI masked epilogue 即使在 causal 语义模式下也会读取 mask tensor。
+- `FAInferTiling::GetFATilingParam` 返回后，wrapper 会把 `faTilingData.scaleValue` 乘以 `score_scale_multiplier`，从而保留 CATLASS 默认 `1/sqrt(D)` base scale，再叠加 FlexAttention 的 score_mod 语义。
 
-## Verification
+## 验证结果
 
-Run log:
+验收日志：
 
 ```text
 test_flex_atten_catlass/logs/20260507_fai_u1_semantic_correctness_run003.log
 ```
 
-Structured results:
+结构化结果：
 
 ```text
 test_flex_atten_catlass/results/20260507_fai_u1_semantic_results.json
 test_flex_atten_catlass/results/20260507_fai_u1_semantic_results.md
 ```
 
-Artifacts:
+关键产物：
 
 ```text
 test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/
 ```
 
-The verifier checks numerical correctness against an explicit PyTorch reference and checks generated wrapper text for the expected `maskType` and `scoreScaleMultiplier`, proving the positive cases use CATLASS FAI rather than silently falling back.
+验证器会把输出与显式 PyTorch reference 对齐，同时检查生成 wrapper 文本中的 `maskType` 和 `scoreScaleMultiplier`，证明正向用例确实走了 CATLASS FAI，而不是静默 fallback。
 
-Final run status: run003 passed all four positive semantic cases, both negative guard cases, and the benchmark smoke. run001/run002 were matcher-debug attempts and are not the acceptance log.
+最终验收状态：`run003` 通过 4 个正向语义用例、2 个负向 guard 用例和 benchmark smoke。`run001/run002` 是 matcher 调试过程日志，不作为验收日志。
