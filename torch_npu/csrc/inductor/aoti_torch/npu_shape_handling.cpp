@@ -40,29 +40,29 @@ uint64_t ShapeOpStrategyBase::EncodeTransformStep(int op, int index, int64_t ori
      ◦ dimension: the dimension being operated on
      ◦ The composition is: dimension(highest 8 bits) | original_size(next 36 bits) | index(next 16 bits) | op(lowest 4 bits)
      */
-    TORCH_CHECK(op >= 0 && op <= OP_MASK,
-        "op should be in range [0, ", OP_MASK, "]");
-    TORCH_CHECK(index >= 0 && index <= INDEX_MASK,
-        "tensor index should be in range [0, ", INDEX_MASK, "]");
-    TORCH_CHECK(original_size >= 0 && original_size <= SIZE_MASK,
-        "tensor size should be in range [0, ", SIZE_MASK, "]");
-    TORCH_CHECK(dimension >= 0 && dimension <= DIM_MASK,
-        "dimension should be in range [0, ", DIM_MASK, "]");
+    TORCH_CHECK(op >= 0 && op <= TORCH_NPU_OP_MASK,
+        "op should be in range [0, ", TORCH_NPU_OP_MASK, "]");
+    TORCH_CHECK(index >= 0 && index <= TORCH_NPU_INDEX_MASK,
+        "tensor index should be in range [0, ", TORCH_NPU_INDEX_MASK, "]");
+    TORCH_CHECK(original_size >= 0 && original_size <= TORCH_NPU_SIZE_MASK,
+        "tensor size should be in range [0, ", TORCH_NPU_SIZE_MASK, "]");
+    TORCH_CHECK(dimension >= 0 && dimension <= TORCH_NPU_DIM_MASK,
+        "dimension should be in range [0, ", TORCH_NPU_DIM_MASK, "]");
     uint64_t operation = 0;
-    operation |= static_cast<uint64_t>(op) & OP_MASK;
-    operation |= (static_cast<uint64_t>(index) & INDEX_MASK) << INDEX_SHIFT_AMOUNT;
-    operation |= (static_cast<uint64_t>(original_size) & SIZE_MASK) << SIZE_SHIFT_AMOUNT;
-    operation |= (static_cast<uint64_t>(dimension) & DIM_MASK) << DIM_SHIFT_AMOUNT;
+    operation |= static_cast<uint64_t>(op) & TORCH_NPU_OP_MASK;
+    operation |= (static_cast<uint64_t>(index) & TORCH_NPU_INDEX_MASK) << INDEX_SHIFT_AMOUNT;
+    operation |= (static_cast<uint64_t>(original_size) & TORCH_NPU_SIZE_MASK) << SIZE_SHIFT_AMOUNT;
+    operation |= (static_cast<uint64_t>(dimension) & TORCH_NPU_DIM_MASK) << DIM_SHIFT_AMOUNT;
     return operation;
 }
 
 void ShapeOpStrategyBase::DecodeTransformStep(uint64_t operation, int& op, int& index,
     int64_t& original_size, int& dimension)
 {
-    op = static_cast<int>(operation & OP_MASK);
-    index = static_cast<int>((operation >> INDEX_SHIFT_AMOUNT) & INDEX_MASK);
-    original_size = static_cast<int64_t>((operation >> SIZE_SHIFT_AMOUNT) & SIZE_MASK);
-    dimension = static_cast<int>((operation >> DIM_SHIFT_AMOUNT) & DIM_MASK);
+    op = static_cast<int>(operation & TORCH_NPU_OP_MASK);
+    index = static_cast<int>((operation >> INDEX_SHIFT_AMOUNT) & TORCH_NPU_INDEX_MASK);
+    original_size = static_cast<int64_t>((operation >> SIZE_SHIFT_AMOUNT) & TORCH_NPU_SIZE_MASK);
+    dimension = static_cast<int>((operation >> DIM_SHIFT_AMOUNT) & TORCH_NPU_DIM_MASK);
 }
 
 void BSShapeOpStrategy::InitializeCore(std::vector<int64_t>& gears, int dimension,
