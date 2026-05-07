@@ -10,7 +10,6 @@ Add validation cases for torch.jit.ScriptModule hook APIs on NPU:
    torch.jit.ScriptModule.register_state_dict_post_hook
 """
 
-import torch_npu  # noqa: F401
 
 import torch
 import torch.nn as nn
