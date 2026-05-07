@@ -2,7 +2,6 @@ __all__ = ["is_hccl_available", "reinit_process_group"]
 
 import os
 from datetime import timedelta
-from typing import Optional
 from functools import wraps
 import warnings
 import logging
@@ -12,10 +11,10 @@ import torch.distributed.distributed_c10d as dist_c10d
 from torch.distributed.elastic.rendezvous import RendezvousParameters
 from torch.distributed.distributed_c10d import _get_default_group, get_group_rank, _check_single_tensor, \
     _check_tensor_list, _coalescing_manager, _ensure_all_tensors_same_dtype, get_rank, _rank_not_in_group, \
-    _warn_not_in_group, GatherOptions, _validate_output_list_for_rank, GroupMember, _get_group_size, \
+    _warn_not_in_group, _validate_output_list_for_rank, GroupMember, _get_group_size, \
     _get_object_coll_device, _object_to_tensor, get_world_size, _tensor_to_object, all_gather, Backend, \
-    get_backend, GatherOptions, _update_default_pg, _unregister_all_process_groups, \
-    ProcessGroup, default_pg_timeout, ReduceScatterOptions, _unregister_process_group, _check_valid_timeout, \
+    GatherOptions, _update_default_pg, _unregister_all_process_groups, \
+    ProcessGroup, ReduceScatterOptions, _unregister_process_group, _check_valid_timeout, \
     _find_pg_by_ranks_and_tag, is_initialized, _get_split_source, BackendConfig, is_mpi_available, is_gloo_available, \
     is_nccl_available, is_ucc_available, is_xccl_available, get_debug_level, DebugLevel, _process_group_color, \
     _create_process_group_wrapper, _GLOO_AVAILABLE, _check_p2p_op_list, isend
@@ -31,7 +30,6 @@ if is_mpi_available():
 if is_nccl_available():
     from torch.distributed.distributed_c10d import ProcessGroupNCCL
 if is_gloo_available():
-    from torch._C._distributed_c10d import _ProcessGroupWrapper
     from torch.distributed.distributed_c10d import ProcessGroupGloo
 if is_ucc_available():
     from torch.distributed.distributed_c10d import ProcessGroupUCC
@@ -118,7 +116,7 @@ def _gather(tensor, gather_list=None, dst=0, group=None, async_op=False):
         Async work handle, if async_op is set to True.
         None, if not async_op or if not part of the group
     Note:
-        Npu replaces gather with all_gather in default mode, uses gather with group send/recv in compatibility mode 
+        Npu replaces gather with all_gather in default mode, uses gather with group send/recv in compatibility mode
     """
 
     _check_single_tensor(tensor, "tensor")
@@ -278,7 +276,7 @@ def _clear_pg_cache_in_torch(group: ProcessGroup):
 
 def reinit_process_group(group=None, rebuild_link=True):
     device_id = torch.npu.current_device()
-    logger.info(f"reinit process group, group={group}, rebuild link={rebuild_link}, device={device_id}")
+    logger.info("reinit process group, group=%s, rebuild link=%s, device=%s", group, rebuild_link, device_id)
     if group is None:
         group = dist_c10d._world.default_pg
     if not rebuild_link:
@@ -286,15 +284,15 @@ def reinit_process_group(group=None, rebuild_link=True):
         for pg in dist_c10d._pg_map:
             if (npu_device in pg._device_types):
                 pg._get_backend(npu_device).resume_hccl_comm(device_id)
-        logger.info(f"resume hccl comm end, device_id={device_id}")
+        logger.info("resume hccl comm end, device_id=%s", device_id)
         return None
     else:
         backend = dist_c10d.Backend(dist_c10d._world.pg_map[group][0])
         if 'hccl' in backend:
-            logger.info(f"reinit hccl comm start, group={group}, device_id={device_id}")
+            logger.info("reinit hccl comm start, group=%s, device_id=%s", group, device_id)
             group._get_backend(torch.device('npu'))._delete_tcpstore_key()
             group._get_backend(torch.device('npu')).abort_hccl_comm("reinit")
-        logger.info(f"reinit hccl comm end, group={group}, device_id={device_id}")
+        logger.info("reinit hccl comm end, group=%s, device_id=%s", group, device_id)
         return group
 
 
@@ -316,8 +314,8 @@ def _reduce_scatter_tensor_uneven(output, input, input_split_sizes=None, op=dist
         _warn_not_in_group("reduce_scatter_tensor_uneven")
         return None
 
-    if output.device.type != 'npu' or input.device.type != 'npu': 
-        warnings.warn("Support for Tensors is limited to those of type npu") 
+    if output.device.type != 'npu' or input.device.type != 'npu':
+        warnings.warn("Support for Tensors is limited to those of type npu")
         return None
 
     if group is None or group is GroupMember.WORLD:
@@ -327,7 +325,7 @@ def _reduce_scatter_tensor_uneven(output, input, input_split_sizes=None, op=dist
     opts = ReduceScatterOptions()
     opts.reduceOp = op
     input_split_sizes = [] if input_split_sizes is None else input_split_sizes
-    
+
     work = group.reduce_scatter_tensor_uneven(output, input, input_split_sizes, opts)
 
     if async_op:
@@ -341,11 +339,11 @@ def _all_gather_into_tensor_uneven(output, input, output_split_sizes=None, group
     if _rank_not_in_group(group):
         _warn_not_in_group("all_gather_into_tensor_uneven")
         return None
-    
+
     if output.device.type != 'npu' or input.device.type != 'npu':
-        warnings.warn("Support for Tensors is limited to those of type npu") 
+        warnings.warn("Support for Tensors is limited to those of type npu")
         return None
-    
+
     if group is None or group is GroupMember.WORLD:
         group = _get_default_group()
     group = group._get_backend(torch.device("npu"))
@@ -384,22 +382,29 @@ def _trigger_rendezvous_decorator(func):
                 master_addr = os.getenv("MASTER_ADDR", "127.0.0.1")
                 master_port = os.getenv("MASTER_PORT", "29500")
                 args = (f"parallel://{master_addr}:{master_port}",) + args[1:]
-                logger.info(f"torch_npu_run change the rendezvous url from env:// to {args[0]}")
+                logger.info("torch_npu_run change the rendezvous url from env:// to %s", args[0])
         return func(*args, **kwargs)
     return wrapper
 
 
 def _destructor_process_group():
+    world = dist_c10d._world
+    for pg_to_shutdown in sorted(world.pg_names, key=lambda x: world.pg_names[x], reverse=True):
+        try:
+            pg_to_shutdown.shutdown()
+        except Exception:
+            logger.warning("Failed to shutdown process group during NPU exit.", exc_info=True)
+
     _update_default_pg(None)
-    dist_c10d._world.pg_map.clear()
-    dist_c10d._world.pg_names.clear()
-    dist_c10d._world.pg_group_ranks.clear()
-    dist_c10d._world.pg_backend_config.clear()
-    dist_c10d._world.pg_to_tag.clear()
-    dist_c10d._world.tags_to_pg.clear()
-    dist_c10d._world.pg_coalesce_state.clear()
+    world.pg_map.clear()
+    world.pg_names.clear()
+    world.pg_group_ranks.clear()
+    world.pg_backend_config.clear()
+    world.pg_to_tag.clear()
+    world.tags_to_pg.clear()
+    world.pg_coalesce_state.clear()
     _unregister_all_process_groups()
-    dist_c10d._world.group_count = 0
+    world.group_count = 0
 
 
 def _hccl_get_sequence_number_for_group(self):
@@ -496,7 +501,7 @@ def _patched_new_process_group_helper(
     backend_config = BackendConfig(backend)
     # Set the default backend when single backend is passed in.
     if "," not in str(backend) and ":" not in str(backend):
-        assert backend in Backend.backend_type_map, f"Unknown backend type {backend}"
+        assert backend in Backend.backend_type_map, f"Unknown backend type {backend}"  # noqa: S101
         if backend == Backend.UNDEFINED:
             # Currently when backend is UNDEFINED, both ``gloo`` and ``nccl`` backends
             # will be created, we use nccl(if cuda is available) or gloo as default
@@ -560,7 +565,7 @@ def _patched_new_process_group_helper(
             if not is_nccl_available():
                 raise RuntimeError("Distributed package doesn't have NCCL built in")
             if backend_options is not None:
-                assert isinstance(backend_options, ProcessGroupNCCL.Options), (
+                assert isinstance(backend_options, ProcessGroupNCCL.Options), (  # noqa: S101
                     "Expected backend_options argument to be of type ProcessGroupNCCL.Options"
                 )
                 if backend_options._timeout != timeout:
@@ -602,7 +607,7 @@ def _patched_new_process_group_helper(
             )
             backend_type = ProcessGroup.BackendType.XCCL
         else:
-            assert backend_str.upper() in Backend._plugins, (
+            assert backend_str.upper() in Backend._plugins, (  # noqa: S101
                 f"Unknown c10d backend type {backend_str.upper()}"
             )
 
@@ -628,10 +633,10 @@ def _patched_new_process_group_helper(
 
         # Set sequence numbers for gloo and nccl backends.
         if backend_str == Backend.GLOO:
-            assert isinstance(backend_class, ProcessGroupGloo)
+            assert isinstance(backend_class, ProcessGroupGloo)  # noqa: S101
             backend_class._set_sequence_number_for_group()
         elif backend_str == Backend.NCCL:
-            assert isinstance(backend_class, ProcessGroupNCCL)
+            assert isinstance(backend_class, ProcessGroupNCCL)  # noqa: S101
             backend_class._set_sequence_number_for_group()
 
         # If the type is a subclass of ProcessGroup then return this process group immediately
@@ -668,7 +673,7 @@ def _patched_new_process_group_helper(
 
         # register only a single backend when all get_device_backend_map values are the same
         if len(set(backend_config.get_device_backend_map().values())) == 1:
-            for device in backend_config.get_device_backend_map().keys():
+            for device in backend_config.get_device_backend_map():
                 pg._register_backend(torch.device(device), backend_type, backend_class)
 
             # break out of outer loop to not create any more backends
@@ -677,8 +682,8 @@ def _patched_new_process_group_helper(
         pg._register_backend(torch.device(device), backend_type, backend_class)
 
     # set group_name and group_dsec to backend
-    assert group_name is not None
-    assert group_desc is not None
+    assert group_name is not None  # noqa: S101
+    assert group_desc is not None  # noqa: S101
     pg._set_group_name(group_name)
     pg._set_group_desc(group_desc)
 
@@ -733,7 +738,7 @@ def _hccl_add_ephemeral_timeout_for_all_pgs(timeout: timedelta) -> None:
     except ImportError:
         return
 
-    for pg in _world.pg_map.keys():
+    for pg in dist_c10d._world.pg_map:
         devices = pg._device_types
         if torch.device("npu") in devices:
             backend = pg._get_backend(torch.device("npu"))
