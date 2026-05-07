@@ -7,6 +7,7 @@ are loaded lazily via __getattr__.
 
 from typing import Any
 
+
 __all__ = ["MFusionPatch", "mfusion_graph_fusion"]
 
 
