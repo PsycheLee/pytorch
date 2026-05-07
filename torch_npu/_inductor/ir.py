@@ -97,8 +97,16 @@ class ScatterTemplate(Scatter):
 
 
 def reduction_split_factor(reduction_ranges):
-    ranges = [num for num in reduction_ranges if num > 1]
-    if len(ranges) == 0:
+    def get_hint(x):
+        if isinstance(x, (int, float)):
+            return x
+        try:
+            return int(V.graph.sizevars.size_hint(x))
+        except Exception:
+            return 1
+
+    ranges = [h for num in reduction_ranges if (h := get_hint(num)) > 1]
+    if not ranges:
         return 1
     return min(ranges)
 
