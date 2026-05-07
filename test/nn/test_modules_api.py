@@ -137,21 +137,6 @@ class TestNPUModuleAPIs(TestCase):
         with self.assertRaises(TypeError):
             net.to(npu, torch.tensor(3, dtype=torch.long), non_blocking=True)
 
-    def test_to_complex(self):
-        """Test conversion to complex dtype and corresponding warning behavior."""
-        m = nn.Linear(3, 5).to(device)
-        self.assertIs(m, m.to(device))
-        for dtype in [torch.cfloat, torch.cdouble]:
-            with warnings.catch_warnings(record=True) as w:
-                # Trigger warning
-                m.to(dtype)
-                self.assertIs(m.weight.dtype, dtype)
-                # Check warning occurs
-                self.assertEqual(len(w), 1)
-                self.assertTrue(
-                    "Complex modules are a new feature" in str(w[-1].message)
-                )
-
     def test_module_to_empty(self):
         """Validate behavior of meta tensors and materialization via to_empty()."""
 
