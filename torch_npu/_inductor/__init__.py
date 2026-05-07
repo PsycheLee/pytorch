@@ -10,19 +10,22 @@ os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
 from .codegen.common import register_device_op_overrides_npu
 register_device_op_overrides_npu()
 
-if os.getenv('TORCHINDUCTOR_ENABLE_MFUSION', '0') == '1':
+if os.getenv("TORCHINDUCTOR_ENABLE_MFUSION", "0") == "1":
     from .mfusion import graph_fusion as _mfusion_graph_fusion
 
-if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
+if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
     try:
-        import torch_mlir
-        from torch_mlir import ir
-    except:
-        raise ImportError("torch_mlir is not installed, install it first.")
+        import importlib
+
+        importlib.import_module("torch_mlir")
+    except ImportError as e:
+        raise ImportError(
+            "torch_mlir is not installed, install it first."
+        ) from e
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
     from .ascend_npu_ir.ascend_npu_ir.npu import torch_mlir_patch
-    
-elif os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'dvm':
+
+elif os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "dvm":
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
     from .dvm import mlir_fusion
 else:
@@ -111,11 +114,14 @@ else:
 
         _patch_npu_inductor_ir()
 
-    from .lowering import _register_npu_inductor_fallbacks, _enable_full_lowering_fallback
+    from .lowering import (
+        _enable_full_lowering_fallback,
+        _register_npu_inductor_fallbacks,
+    )
 
     _register_npu_inductor_decompositons()
 
-    if npu_config.enable_full_lowering_fallback.strip()=='allfallback':
+    if npu_config.enable_full_lowering_fallback.strip() == "allfallback":
         _enable_full_lowering_fallback()
     else:
         _register_npu_inductor_fallbacks()
@@ -147,25 +153,30 @@ else:
     post_grad_custom_pass_fuc()
     if os.environ.get("PARALLEL_SCHEDULER_OPTIMIZAR", "false").lower() == "true":
         from .fx_passes.parallel_scheduler_pass import parallel_scheduler
+
         parallel_scheduler()
 
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
     def _replace_benchmark_all_configs():
         from torch._inductor.runtime.triton_heuristics import CachingAutotuner
-        from .runtime.triton_heuristics import benchmark_all_configs, _benchmark_all_configs
+
+        from .runtime.triton_heuristics import (
+            _benchmark_all_configs,
+            benchmark_all_configs,
+        )
+
         CachingAutotuner._benchmark_all_configs = _benchmark_all_configs
         CachingAutotuner.benchmark_all_configs = benchmark_all_configs
 
-
     def _replace_precompile():
-        from .runtime.triton_heuristics import precompile_parallel, NPUCachingAutotuner
+        from .runtime.triton_heuristics import NPUCachingAutotuner, precompile_parallel
+
         NPUCachingAutotuner.precompile = precompile_parallel
 
-
-    if (aggresive_autotune):
+    if aggresive_autotune:
         _replace_benchmark_all_configs()
 
-    if (max_precompiled_thread_num > 1):
+    if max_precompiled_thread_num > 1:
         _replace_precompile()
 
     register_fa_pass()
@@ -180,45 +191,77 @@ else:
 
 
     def add_additional_op():
-        from torch._prims_common import ELEMENTWISE_TYPE_PROMOTION_KIND
         from torch._inductor.ops_handler import OpsHandler
         from torch._inductor.utils import register_op_dtype_propagation_rules
+        from torch._prims_common import ELEMENTWISE_TYPE_PROMOTION_KIND
 
         def cat_insert_slice(self, dst, src, offset, size, output_size):
             return self._default("cat_insert_slice", (dst, src, offset, size, output_size), {})
 
         OpsHandler.cat_insert_slice = cat_insert_slice
-        register_op_dtype_propagation_rules("cat_insert_slice", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
+        register_op_dtype_propagation_rules(
+            "cat_insert_slice", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None
+        )
 
         def cat_store(self, dst, src, size, store_offset_index, output_buffer_index):
-            return self._default("cat_store", (dst, src, size, store_offset_index, output_buffer_index), {})
+            return self._default(
+                "cat_store",
+                (dst, src, size, store_offset_index, output_buffer_index),
+                {},
+            )
 
         OpsHandler.cat_store = cat_store
-        register_op_dtype_propagation_rules("cat_store", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
+        register_op_dtype_propagation_rules(
+            "cat_store", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None
+        )
 
-        def index_select(self, name, index, indirect_var, set_indirect, bound, index_select_type):
-            return self._default("index_select", (name, index, indirect_var, set_indirect, bound, index_select_type), {})
+        def index_select(
+            self, name, index, indirect_var, set_indirect, bound, index_select_type
+        ):
+            return self._default(
+                "index_select",
+                (name, index, indirect_var, set_indirect, bound, index_select_type),
+                {},
+            )
 
         OpsHandler.index_select = index_select
-        register_op_dtype_propagation_rules("index_select", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
+        register_op_dtype_propagation_rules(
+            "index_select", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None
+        )
 
-        def gather_template(self, name, index, indirect_var, set_indirect, index_boundary):
-            return self._default("gather_template", (name, index, indirect_var, set_indirect, index_boundary), {})
+        def gather_template(
+            self, name, index, indirect_var, set_indirect, index_boundary
+        ):
+            return self._default(
+                "gather_template",
+                (name, index, indirect_var, set_indirect, index_boundary),
+                {},
+            )
 
         OpsHandler.gather_template = gather_template
-        register_op_dtype_propagation_rules("gather_template", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
+        register_op_dtype_propagation_rules(
+            "gather_template", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None
+        )
 
         def indexput_template(self, name, index, value, indirect_var, boundary):
-            return self._default("indexput_template", (name, index, value, indirect_var, boundary), {})
+            return self._default(
+                "indexput_template", (name, index, value, indirect_var, boundary), {}
+            )
 
         OpsHandler.indexput_template = indexput_template
-        register_op_dtype_propagation_rules("indexput_template", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
+        register_op_dtype_propagation_rules(
+            "indexput_template", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None
+        )
 
         def scatter_template(self, name, index, value, indirect_var, boundary):
-            return self._default("scatter_template", (name, index, value, indirect_var, boundary), {})
+            return self._default(
+                "scatter_template", (name, index, value, indirect_var, boundary), {}
+            )
 
         OpsHandler.scatter_template = scatter_template
-        register_op_dtype_propagation_rules("scatter_template", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None)
+        register_op_dtype_propagation_rules(
+            "scatter_template", ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT, None
+        )
 
 
     add_additional_op()
