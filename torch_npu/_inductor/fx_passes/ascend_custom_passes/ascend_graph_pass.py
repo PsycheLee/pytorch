@@ -332,11 +332,7 @@ def fold_clone(graph: torch.fx.Graph) -> None:
         if "tensor_meta" not in inp.meta:
             continue
         org_memoryformat = inp.meta["tensor_meta"].memory_format
-        target_memoryformat = (
-            clone.kwargs["memory_format"]
-            if "memory_format" in clone.kwargs
-            else org_memoryformat
-        )
+        target_memoryformat = clone.kwargs.get("memory_format", org_memoryformat)
         if org_memoryformat == target_memoryformat:
             clone.replace_all_uses_with(inp)
             propagate_fake_tensor(inp, clone, lambda x: x)
@@ -415,7 +411,7 @@ def fold_reduce(graph: torch.fx.Graph) -> None:
         if not isinstance(dims, list):
             dims = [dims]
         keep_dim = get_input_kw_node(reduce, "keepdim") or False
-        if all([shape[dim] == 1 for dim in dims]):
+        if all(shape[dim] == 1 for dim in dims):
             with graph.inserting_before(reduce):
                 fold_res = _get_fold_result(graph, inp, dims, keep_dim)
             if fold_res:
@@ -436,7 +432,7 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
         view_shape = get_node_shape(node)
         if view_shape is None:
             continue
-        user = list(node.users)[0]
+        user = next(iter(node.users))
         if check_act_op(user)[0]:
             with graph.inserting_before(user):
                 new_act = graph.create_node(
@@ -537,10 +533,10 @@ def fold_slice(graph: torch.fx.Graph) -> None:
         if node.target == torch.ops.aten.slice.Tensor:
             if _fold_slice(node, graph):
                 changed = True
-                log.info(f"FoldSliceLike: Folded slice node {node.name}")
+                log.info("FoldSliceLike: Folded slice node %s", {node.name})
         elif node.target == torch.ops.aten.slice_scatter.default:
             if _fold_slice_scatter(node, graph):
-                log.info(f"FoldSliceLike: Folded slice_scatter node {node.name}")
+                log.info("FoldSliceLike: Folded slice_scatter node %s", {node.name})
                 changed = True
     eliminate_dead_code(graph, changed, fold_slice.__name__)
 
@@ -2388,4 +2384,4 @@ def eliminate_dead_code(graph, changed, fn_name, POST=True):
         if POST:
             graph.lint()
             graph.eliminate_dead_code()
-        log.info(f"[inductor_fx] {fn_name} works")
+        log.info("[inductor_fx] %s works", fn_name)
