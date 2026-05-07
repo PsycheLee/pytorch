@@ -769,6 +769,174 @@ result = torch_npu.npu_swiglu(x, dim=-1).cpu()
         self._assert_match(r_off, r_on)
 
 
+class TestDvmAclgraphCoexistence(_DvmTestBase):
+    """DVM + aclgraph (NPUGraph) capture/replay coexistence.
+
+    aclgraph captures ACL kernel launches on a stream. DVM Flush eventually emits
+    standard aclrtLaunchKernel calls that aclgraph records normally. The flush
+    happens automatically inside capture_end() because NPUStream::stream() →
+    aclrtStream implicit conversion calls MakeSureQueueEmpty() → LazyFusionFlush().
+
+    Constraints:
+      - TASK_QUEUE_ENABLE must be 1 (aclgraph rejects 2; DVM rejects 0)
+      - capture must run on a non-default stream (aclgraph requirement)
+
+    Each test runs in a subprocess with both env vars forced; verifies the
+    captured graph replays produce outputs matching eager execution.
+    """
+
+    @staticmethod
+    def _run_capture(body):
+        """Spawn subprocess with TASK_QUEUE_ENABLE=1 + DVM on, run capture+replay code,
+        return tensor of (max_diff_per_replay) for the assertion."""
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        env = os.environ.copy()
+        env.pop("ASCEND_LAZY_FUSION_FLAGS", None)
+        env["TASK_QUEUE_ENABLE"] = "1"
+        env["TORCH_NPU_LAZY_FUSION"] = "True"
+        with tempfile.TemporaryDirectory() as tmp:
+            save = os.path.join(tmp, "diffs.pt")
+            full_code = (
+                "import torch, torch_npu\n"
+                "torch.manual_seed(42)\n"
+                "device = 'npu:0'\n"
+                "torch.npu.set_device(0)\n"
+                "s = torch.npu.Stream()\n"
+                f"{body}\n"
+                f"torch.save(diffs, {save!r})\n"
+            )
+            r = subprocess.run([sys.executable, "-c", full_code],
+                               env=env, capture_output=True, text=True, timeout=180)
+            if r.returncode != 0:
+                raise RuntimeError(f"aclgraph subprocess failed:\n{r.stderr[-500:]}")
+            import torch
+            return torch.load(save, weights_only=False)
+
+    def test_aclgraph_swiglu(self):
+        """Capture a single npu_swiglu, replay with new inputs, verify match eager."""
+        diffs = self._run_capture("""
+with torch.npu.stream(s):
+    x_in = torch.empty(2, 8, 256, dtype=torch.float16, device=device)
+    for _ in range(3): torch_npu.npu_swiglu(x_in, dim=-1)
+    torch.npu.synchronize()
+    g = torch.npu.NPUGraph()
+    with torch.npu.graph(g):
+        out = torch_npu.npu_swiglu(x_in, dim=-1)
+    ds = []
+    for _ in range(5):
+        xn = torch.randn(2, 8, 256, dtype=torch.float16, device=device)
+        ref = torch_npu.npu_swiglu(xn, dim=-1)
+        x_in.copy_(xn); g.replay(); torch.npu.synchronize()
+        ds.append((ref.float() - out.float()).abs().max().item())
+diffs = torch.tensor(ds)
+""")
+        self.assertTrue((diffs < 1e-3).all().item(), f"diffs: {diffs.tolist()}")
+
+    def test_aclgraph_long_chain(self):
+        """30+ DVM ops in capture force multiple intermediate flushes; all must be recorded."""
+        diffs = self._run_capture("""
+with torch.npu.stream(s):
+    x_in = torch.empty(4, 256, dtype=torch.float16, device=device)
+    def chain(t):
+        for _ in range(30): t = t * 1.001 + 0.001
+        return t
+    for _ in range(3): chain(x_in)
+    torch.npu.synchronize()
+    g = torch.npu.NPUGraph()
+    with torch.npu.graph(g):
+        out = chain(x_in)
+    ds = []
+    for _ in range(3):
+        xn = torch.randn(4, 256, dtype=torch.float16, device=device)
+        ref = chain(xn)
+        x_in.copy_(xn); g.replay(); torch.npu.synchronize()
+        ds.append((ref.float() - out.float()).abs().max().item())
+diffs = torch.tensor(ds)
+""")
+        self.assertTrue((diffs < 5e-2).all().item(), f"diffs: {diffs.tolist()}")
+
+    def test_aclgraph_attention_pattern(self):
+        """Full attention block: matmul → where → softmax → matmul (mixed DVM + aclnn)."""
+        diffs = self._run_capture("""
+B, H, S = 2, 4, 16
+with torch.npu.stream(s):
+    q_in = torch.empty(B, H, S, 32, dtype=torch.float16, device=device)
+    k_in = torch.empty(B, H, 32, S, dtype=torch.float16, device=device)
+    v_in = torch.empty(B, H, S, 32, dtype=torch.float16, device=device)
+    causal = torch.ones(S, S, dtype=torch.bool, device=device).tril()
+    mv = torch.tensor(torch.finfo(torch.float16).min, dtype=torch.float16, device=device)
+    def attn(q, k, v):
+        s_ = q @ k * (32 ** -0.5)
+        s_ = torch.where(causal, s_, mv)
+        return torch.softmax(s_, dim=-1) @ v
+    for _ in range(3): attn(q_in, k_in, v_in)
+    torch.npu.synchronize()
+    g = torch.npu.NPUGraph()
+    with torch.npu.graph(g):
+        out = attn(q_in, k_in, v_in)
+    ds = []
+    for _ in range(3):
+        qn = torch.randn(B, H, S, 32, dtype=torch.float16, device=device)
+        kn = torch.randn(B, H, 32, S, dtype=torch.float16, device=device)
+        vn = torch.randn(B, H, S, 32, dtype=torch.float16, device=device)
+        ref = attn(qn, kn, vn)
+        q_in.copy_(qn); k_in.copy_(kn); v_in.copy_(vn)
+        g.replay(); torch.npu.synchronize()
+        ds.append((ref.float() - out.float()).abs().max().item())
+diffs = torch.tensor(ds)
+""")
+        self.assertTrue((diffs < 1e-2).all().item(), f"diffs: {diffs.tolist()}")
+
+    def test_aclgraph_multi_graph(self):
+        """Multiple independent NPUGraphs in same process — interleaved replay."""
+        diffs = self._run_capture("""
+with torch.npu.stream(s):
+    x_in = torch.empty(4, 128, dtype=torch.float16, device=device)
+    for _ in range(3): torch.abs(x_in); torch.neg(x_in)
+    torch.npu.synchronize()
+    g1, g2 = torch.npu.NPUGraph(), torch.npu.NPUGraph()
+    with torch.npu.graph(g1):
+        out1 = torch.abs(x_in) * 2.0
+    with torch.npu.graph(g2):
+        out2 = torch.neg(x_in) + 1.0
+    ds = []
+    for _ in range(3):
+        xn = torch.randn(4, 128, dtype=torch.float16, device=device)
+        r1 = torch.abs(xn) * 2.0
+        r2 = torch.neg(xn) + 1.0
+        x_in.copy_(xn)
+        g2.replay(); g1.replay(); g2.replay()  # interleaved order
+        torch.npu.synchronize()
+        ds.append(max((r1.float() - out1.float()).abs().max().item(),
+                      (r2.float() - out2.float()).abs().max().item()))
+diffs = torch.tensor(ds)
+""")
+        self.assertTrue((diffs < 1e-3).all().item(), f"diffs: {diffs.tolist()}")
+
+    def test_aclgraph_replay_stability(self):
+        """100 replays with different inputs — verify deterministic, no drift."""
+        diffs = self._run_capture("""
+with torch.npu.stream(s):
+    x_in = torch.empty(4, 128, dtype=torch.float16, device=device)
+    for _ in range(3): torch_npu.npu_swiglu(x_in, dim=-1)
+    torch.npu.synchronize()
+    g = torch.npu.NPUGraph()
+    with torch.npu.graph(g):
+        out = torch_npu.npu_swiglu(x_in, dim=-1)
+    max_d = 0.0
+    for _ in range(100):
+        xn = torch.randn(4, 128, dtype=torch.float16, device=device)
+        ref = torch_npu.npu_swiglu(xn, dim=-1)
+        x_in.copy_(xn); g.replay(); torch.npu.synchronize()
+        max_d = max(max_d, (ref.float() - out.float()).abs().max().item())
+diffs = torch.tensor([max_d])
+""")
+        self.assertTrue((diffs < 1e-3).all().item(), f"max_diff over 100 replays: {diffs.item()}")
+
+
 class TestDvmReduceOps(_DvmTestBase):
     """Reduce ops: sum (all, dim, multi-dim)."""
 
