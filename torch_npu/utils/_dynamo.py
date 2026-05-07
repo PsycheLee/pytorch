@@ -22,6 +22,7 @@ from torch._dynamo.variables.torch import (
 from torch._dynamo.variables.user_defined import UserDefinedClassVariable
 from torch_npu.dynamo import _get_global_npu_backend
 
+
 if TYPE_CHECKING:
     from torch._dynamo.symbolic_convert import InstructionTranslator
 
@@ -120,6 +121,7 @@ class _InductorNpuRegistry:
         if cls.has_initialized() or cls._disabled_register:
             return
         from torch_npu import _inductor  # noqa: F401
+
         cls._has_inited = True
 
     @classmethod
@@ -158,8 +160,10 @@ def register_inductor_npu():
 
 def patch_inductor_wrapper():
     from typing import Any, Literal
+
     from torch import _TorchCompileInductorWrapper
-    from torch.utils._config_module import Config, ConfigModule, _ConfigEntry
+    from torch.utils._config_module import _ConfigEntry, Config, ConfigModule
+
     src_call = _TorchCompileInductorWrapper.__call__
     src_init = _TorchCompileInductorWrapper.__init__
     src_get_config_copy = ConfigModule.get_config_copy
