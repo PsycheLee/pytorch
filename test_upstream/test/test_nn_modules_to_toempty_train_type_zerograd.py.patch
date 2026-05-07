@@ -1,5 +1,5 @@
 diff --git a/test/test_nn.py b/test/test_nn.py
-index 30609247cb1..cc7f8ecc2f4 100644
+index 30609247cb1..dd04a62d1dc 100644
 --- a/test/test_nn.py
 +++ b/test/test_nn.py
 @@ -217,21 +217,24 @@ class TestNN(NNTestCase):
@@ -37,7 +37,29 @@ index 30609247cb1..cc7f8ecc2f4 100644
          for p in module.parameters():
              p.requires_grad = False
          module.zero_grad()
-@@ -1508,18 +1511,25 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -275,7 +278,7 @@ class TestNN(NNTestCase):
+             output.backward(torch.ones(1, 5, 10, 10))
+ 
+             with torch.no_grad():
+-                output2 = module(y)
++                output2 = module(y)cmd
+                 self.assertFalse(output2.requires_grad)
+                 self.assertRaises(RuntimeError, lambda: output2.backward(torch.ones(1, 5, 10, 10)))
+ 
+@@ -425,6 +428,12 @@ class TestNN(NNTestCase):
+         subclass_net = SubclassNet()
+         sequential_net = nn.Sequential(nn.Linear(2, 2), nn.Linear(2, 2))
+ 
++        subclass_net.train(False)
++        self.assertFalse(subclass_net.training)
++
++        sequential_net.train(True)
++        self.assertTrue(sequential_net.training)
++
+         error_modes = ["invalid_str", torch.device('cpu')]
+         modules_to_check = [subclass_net, sequential_net]
+ 
+@@ -1508,18 +1517,25 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
          self.assertRaises(ValueError, net.set_submodule, "t.l", "bazz")
  
      def test_module_to_argparse(self):
@@ -65,7 +87,7 @@ index 30609247cb1..cc7f8ecc2f4 100644
          with self.assertRaises(TypeError):
              net.to([])
          with self.assertRaises(TypeError):
-@@ -1528,6 +1538,8 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -1528,6 +1544,8 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
              net.to(torch.tensor(3, dtype=torch.long), non_blocking=True)
          with self.assertRaises(TypeError):
              net.to(cpu, torch.tensor(3, dtype=torch.long), non_blocking=True)
@@ -74,7 +96,7 @@ index 30609247cb1..cc7f8ecc2f4 100644
  
      def test_RNN_nonlinearity(self):
          rnn = torch.nn.RNN(1, 10)
-@@ -1729,6 +1741,23 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -1729,6 +1747,23 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
              self.assertIsInstance(l.weight.data, torch.cuda.HalfTensor)
              self.assertIsInstance(l.bias.data, torch.cuda.HalfTensor)
              self.assertIsInstance(net.indices, torch.cuda.LongTensor)
@@ -98,7 +120,7 @@ index 30609247cb1..cc7f8ecc2f4 100644
          net.to(torch.device("cpu"), non_blocking=True)
          self.assertIsInstance(l.weight.data, torch.HalfTensor)
          self.assertIsInstance(l.bias.data, torch.HalfTensor)
-@@ -1743,6 +1772,10 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -1743,6 +1778,10 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
              net.to(device='cuda', dtype=torch.float)
              self.assertIsInstance(l.weight.data, torch.cuda.FloatTensor)
              self.assertIsInstance(l.bias.data, torch.cuda.FloatTensor)
@@ -109,7 +131,7 @@ index 30609247cb1..cc7f8ecc2f4 100644
  
      def test_non_leaf_parameters(self):
          l1 = nn.Linear(10, 10)
-@@ -12548,24 +12581,23 @@ if __name__ == '__main__':
+@@ -12548,24 +12587,23 @@ if __name__ == '__main__':
              def __init__(self, in_features, out_features, device=None, dtype=None):
                  super().__init__()
                  factory_kwargs = {"device": device, "dtype": dtype}
@@ -141,7 +163,7 @@ index 30609247cb1..cc7f8ecc2f4 100644
          ):
              m.to(device)
  
-@@ -12577,7 +12609,7 @@ if __name__ == '__main__':
+@@ -12577,7 +12615,7 @@ if __name__ == '__main__':
          m(input)
  
          # Test creating meta module from materialized module.
@@ -150,7 +172,7 @@ index 30609247cb1..cc7f8ecc2f4 100644
          m(input)
  
      def test_module_to_empty_non_recursive(self, device):
-@@ -12600,6 +12632,7 @@ if __name__ == '__main__':
+@@ -12600,6 +12638,7 @@ if __name__ == '__main__':
              def forward(self, x):
                  return self.layer(x @ self.weight + self.buf1)
  
