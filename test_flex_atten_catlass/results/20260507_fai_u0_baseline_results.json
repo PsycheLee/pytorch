@@ -1,0 +1,85 @@
+{
+  "benchmark": [
+    {
+      "mean_ms": 0.13729166239500046,
+      "median_ms": 0.1383693888783455,
+      "message": "",
+      "min_ms": 0.12988969683647156,
+      "name": "eager_sdpa",
+      "status": "PASS"
+    },
+    {
+      "mean_ms": 42.89337620139122,
+      "median_ms": 42.7706902846694,
+      "message": "",
+      "min_ms": 42.621820233762264,
+      "name": "compiled_flex_catlass",
+      "status": "PASS"
+    }
+  ],
+  "correctness": [
+    {
+      "backend_requested": "CATLASS",
+      "backend_selected": "CATLASS_FAI",
+      "fallback_used": false,
+      "generated_wrapper_paths": [
+        "test_flex_atten_catlass/artifacts/20260507_fai_u0_baseline_verify/generated_catlass/cpdivrd43amvoprtec65gro4vtt5eghpd7wtfdea36qs6dpji6ie.cpp",
+        "test_flex_atten_catlass/artifacts/20260507_fai_u0_baseline_verify/generated_catlass/cuedi24ddngu5xskh6lk4tmihxl3mhgsiqqmwfqggi27kodfpei5.cpp"
+      ],
+      "inductor_cache_dir": "/tmp/20260507_fai_u0_baseline_cache_327",
+      "max_abs_diff": 0.000244140625,
+      "mean_abs_diff": 5.960464477539063e-08,
+      "message": "",
+      "name": "catlass_vs_sdpa_no_mask_contiguous",
+      "status": "PASS"
+    },
+    {
+      "backend_requested": "CATLASS",
+      "backend_selected": "CATLASS_FAI",
+      "fallback_used": false,
+      "generated_wrapper_paths": [
+        "test_flex_atten_catlass/artifacts/20260507_fai_u0_baseline_verify/generated_catlass/ceoxqxg22gscj7dbq5ch323tg2ep3ihpzacki2fj556wv57soqjn.cpp",
+        "test_flex_atten_catlass/artifacts/20260507_fai_u0_baseline_verify/generated_catlass/cpdivrd43amvoprtec65gro4vtt5eghpd7wtfdea36qs6dpji6ie.cpp",
+        "test_flex_atten_catlass/artifacts/20260507_fai_u0_baseline_verify/generated_catlass/cuedi24ddngu5xskh6lk4tmihxl3mhgsiqqmwfqggi27kodfpei5.cpp",
+        "test_flex_atten_catlass/artifacts/20260507_fai_u0_baseline_verify/generated_catlass/cuzrqari34l2qxxk4xfblg3nddxlpelptidk6gdrvpgzaojlpien.cpp"
+      ],
+      "inductor_cache_dir": "/tmp/20260507_fai_u0_baseline_cache_327",
+      "max_abs_diff": 0.000244140625,
+      "mean_abs_diff": 5.960464477539063e-08,
+      "message": "",
+      "name": "catlass_vs_sdpa_no_mask_token_major",
+      "status": "PASS"
+    },
+    {
+      "backend_requested": "CATLASS",
+      "backend_selected": null,
+      "fallback_used": false,
+      "generated_wrapper_paths": null,
+      "inductor_cache_dir": null,
+      "max_abs_diff": null,
+      "mean_abs_diff": null,
+      "message": "BackendCompilerFailed('backend=\\'inductor\\' raised:\\nLoweringException: RuntimeError: BACKEND=\\'CATLASS\\' requested but CATLASS FAI cannot be used: only seq_len=128 and head_dim=128 are supported\\n  target: flex_attention\\n  args[0]: TensorBox(StorageBox(\\n    InputBuffer(name=\\'arg0_1\\', layout=FixedLayout(\\'npu:0\\', torch.float16, size=[1, 8, 128, 64], stride=[65536, 8192, 64, 1]))\\n  ))\\n  args[1]: TensorBox(StorageBox(\\n    InputBuffer(name=\\'arg1_1\\', layout=FixedLayout(\\'npu:0\\', torch.float16, size=[1, 8, 128, 64], stride=[65536, 8192, 64, 1]))\\n  ))\\n  args[2]: TensorBox(StorageBox(\\n ...",
+      "name": "catlass_guard_rejects_head_dim_64",
+      "status": "PASS"
+    },
+    {
+      "backend_requested": "AUTO",
+      "backend_selected": "TRITON_OR_FALLBACK",
+      "fallback_used": true,
+      "generated_wrapper_paths": null,
+      "inductor_cache_dir": null,
+      "max_abs_diff": null,
+      "mean_abs_diff": null,
+      "message": "BackendCompilerFailed('backend=\\'inductor\\' raised:\\nLoweringException: NotImplementedError: 64-bit indexing is not yet implemented for triton templates\\n  target: flex_attention\\n  args[0]: TensorBox(StorageBox(\\n    InputBuffer(name=\\'arg0_1\\', layout=FixedLayout(\\'npu:0\\', torch.float16, size=[1, 8, 128, 64], stride=[65536, 8192, 64, 1]))\\n  ))\\n  args[1]: TensorBox(StorageBox(\\n    InputBuffer(name=\\'arg1_1\\', layout=FixedLayout(\\'npu:0\\', torch.float16, size=[1, 8, 128, 64], stride=[65536, 8192, 64, 1]))\\n  ))\\n  args[2]: TensorBox(StorageBox(\\n    InputBuffer(name=\\'arg2_1\\', layout=Fixe...",
+      "name": "auto_fallback_head_dim_64_observable",
+      "status": "UNSUPPORTED"
+    }
+  ],
+  "env": {
+    "cache_dir": "/tmp/20260507_fai_u0_baseline_cache_327",
+    "catlass_dir": "/home/whzhang/catlass-flexatten",
+    "torch": "2.7.1+cpu",
+    "torch_npu": "/home/whzhang/pytorch-flexatten/build/packages/torch_npu/__init__.py"
+  },
+  "stage": "FAI-U0"
+}

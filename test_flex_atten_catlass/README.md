@@ -34,6 +34,21 @@ Coverage:
 - guard test for unsupported `head_dim=64`
 - median/mean/min latency for eager SDPA, compiled Triton FlexAttention, and compiled CATLASS_FAI
 
+## FAI-U0 Baseline Traceability
+
+Inside the `flexatten-910b:v1` container, run:
+
+```bash
+source /home/miniconda3/Ascend/cann-8.5.0/set_env.sh
+cd /tmp
+PYTHONPATH=/tmp/flexatten_pydeps:/home/whzhang/pytorch-flexatten/build/packages \
+TORCHINDUCTOR_NPU_CATLASS_DIR=/home/whzhang/catlass-flexatten \
+python3.11 /home/whzhang/pytorch-flexatten/test_flex_atten_catlass/scripts/run_u0_baseline_verify.py
+```
+
+The script writes fixed baseline outputs under `test_flex_atten_catlass/results/`,
+`test_flex_atten_catlass/reports/`, and `test_flex_atten_catlass/artifacts/`.
+
 ## Single Smoke Test
 
 `run_catlass_fai_mvp.py` is a shorter smoke test for the phase-0 acceptance shape.

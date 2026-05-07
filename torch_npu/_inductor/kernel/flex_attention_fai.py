@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import math
 import os
+import sys
+from dataclasses import dataclass
+from enum import IntEnum
 from typing import Any, Sequence
 
 import sympy
@@ -17,6 +20,26 @@ from torch_npu._inductor.config import catlass as catlass_config
 
 
 _EXPLICIT_BACKENDS = {"CATLASS", "CATLASS_FAI"}
+
+
+class FAIMaskType(IntEnum):
+    NO_MASK = 0
+    MASK_SPEC = 1
+    CAUSAL = 2
+
+
+@dataclass(frozen=True)
+class FAIMatchResult:
+    can_use: bool
+    fail_reason: str | None
+    backend: str
+    dtype: str | None = None
+    shape: tuple[int, ...] | None = None
+    layout_kind: str | None = None
+    mask_kind: str | None = None
+    score_kind: str | None = None
+    mask_type: int | None = None
+    score_scale_multiplier: float | None = None
 
 
 def _as_static_int(value: Any) -> int | None:
@@ -84,6 +107,37 @@ def _catlass_fai_sources_available() -> bool:
     )
 
 
+def _diagnostics_enabled() -> bool:
+    return os.environ.get("TORCHINDUCTOR_NPU_FLEX_ATTENTION_FAI_LOG", "0") == "1"
+
+
+def _emit_diagnostic(message: str) -> None:
+    if _diagnostics_enabled():
+        print(f"[CATLASS_FAI] {message}", file=sys.stderr)
+
+
+def _dtype_name(query: TensorBox | None) -> str | None:
+    if query is None:
+        return None
+    try:
+        return str(query.get_dtype())
+    except Exception:
+        return None
+
+
+def _layout_kind(shape: list[int] | None, stride: list[int] | None) -> str | None:
+    if shape is None or stride is None or len(shape) != 4 or len(stride) != 4:
+        return None
+    _, h, s, d = shape
+    token_major_inner_stride = [d, h * d, 1]
+    contiguous_inner_stride = [s * d, d, 1]
+    if stride[1:] == token_major_inner_stride:
+        return "token_major"
+    if stride[1:] == contiguous_inner_stride:
+        return "contiguous"
+    return "unsupported"
+
+
 def _enabled_by_auto(kernel_options: dict[str, Any]) -> bool:
     if str(kernel_options.get("BACKEND", "AUTO")).upper() != "AUTO":
         return False
@@ -92,6 +146,33 @@ def _enabled_by_auto(kernel_options: dict[str, Any]) -> bool:
 
 def _backend(kernel_options: dict[str, Any]) -> str:
     return str(kernel_options.get("BACKEND", "AUTO")).upper()
+
+
+def _match_result(
+    query: TensorBox,
+    kernel_options: dict[str, Any],
+    can_use: bool,
+    fail_reason: str | None,
+    *,
+    q_shape: list[int] | None = None,
+    q_stride: list[int] | None = None,
+    mask_kind: str | None = None,
+    score_kind: str | None = None,
+    mask_type: int | None = None,
+    score_scale_multiplier: float | None = None,
+) -> FAIMatchResult:
+    return FAIMatchResult(
+        can_use=can_use,
+        fail_reason=fail_reason,
+        backend=_backend(kernel_options),
+        dtype=_dtype_name(query),
+        shape=tuple(q_shape) if q_shape is not None else None,
+        layout_kind=_layout_kind(q_shape, q_stride),
+        mask_kind=mask_kind,
+        score_kind=score_kind,
+        mask_type=mask_type,
+        score_scale_multiplier=score_scale_multiplier,
+    )
 
 
 def can_use_catlass_fai(
@@ -105,45 +186,70 @@ def can_use_catlass_fai(
     score_mod_other_buffers: Sequence[Any],
     mask_mod_other_buffers: Sequence[Any],
 ) -> tuple[bool, str]:
+    result = match_catlass_fai(
+        query,
+        key,
+        value,
+        subgraph,
+        mask_graph,
+        scale,
+        kernel_options,
+        score_mod_other_buffers,
+        mask_mod_other_buffers,
+    )
+    return result.can_use, result.fail_reason or ""
+
+
+def match_catlass_fai(
+    query: TensorBox,
+    key: TensorBox,
+    value: TensorBox,
+    subgraph: Any,
+    mask_graph: Any,
+    scale: Any,
+    kernel_options: dict[str, Any],
+    score_mod_other_buffers: Sequence[Any],
+    mask_mod_other_buffers: Sequence[Any],
+) -> FAIMatchResult:
+    q_shape = _static_shape(query)
+    q_stride = _static_stride(query)
     if not _catlass_fai_sources_available():
-        return False, "CATLASS FAI example sources are not available under catlass_dir"
+        return _match_result(query, kernel_options, False, "CATLASS FAI example sources are not available under catlass_dir", q_shape=q_shape, q_stride=q_stride)
     if (
         query.get_dtype() != torch.float16
         or key.get_dtype() != torch.float16
         or value.get_dtype() != torch.float16
     ):
-        return False, "only fp16 query/key/value are supported"
+        return _match_result(query, kernel_options, False, "only fp16 query/key/value are supported", q_shape=q_shape, q_stride=q_stride)
     if score_mod_other_buffers or mask_mod_other_buffers:
-        return False, "captured score_mod/mask_mod buffers are not supported"
+        return _match_result(query, kernel_options, False, "captured score_mod/mask_mod buffers are not supported", q_shape=q_shape, q_stride=q_stride)
     if not _is_trivial_score_graph(subgraph):
-        return False, "score_mod must be the default identity graph"
+        return _match_result(query, kernel_options, False, "score_mod must be the default identity graph", q_shape=q_shape, q_stride=q_stride, score_kind="unsupported")
     if not _is_trivial_mask_graph(mask_graph):
-        return False, "mask_mod/block_mask must be the default no-mask graph"
+        return _match_result(query, kernel_options, False, "mask_mod/block_mask must be the default no-mask graph", q_shape=q_shape, q_stride=q_stride, mask_kind="unsupported", score_kind="identity")
 
-    q_shape = _static_shape(query)
     k_shape = _static_shape(key)
     v_shape = _static_shape(value)
-    q_stride = _static_stride(query)
     k_stride = _static_stride(key)
     v_stride = _static_stride(value)
     if q_shape is None or k_shape is None or v_shape is None:
-        return False, "dynamic q/k/v shapes are not supported"
+        return _match_result(query, kernel_options, False, "dynamic q/k/v shapes are not supported", q_shape=q_shape, q_stride=q_stride, mask_kind="no_mask", score_kind="identity")
     if q_stride is None or k_stride is None or v_stride is None:
-        return False, "dynamic q/k/v strides are not supported"
+        return _match_result(query, kernel_options, False, "dynamic q/k/v strides are not supported", q_shape=q_shape, q_stride=q_stride, mask_kind="no_mask", score_kind="identity")
     if len(q_shape) != 4 or len(k_shape) != 4 or len(v_shape) != 4:
-        return False, "q/k/v must be rank-4 [B, H, S, D] tensors"
+        return _match_result(query, kernel_options, False, "q/k/v must be rank-4 [B, H, S, D] tensors", q_shape=q_shape, q_stride=q_stride, mask_kind="no_mask", score_kind="identity")
 
     bq, hq, sq, dq = q_shape
     bk, hk, sk, dk = k_shape
     bv, hv, sv, dv = v_shape
     if (bq, bk, bv) != (1, 1, 1):
-        return False, "only single-batch inputs are supported"
+        return _match_result(query, kernel_options, False, "only single-batch inputs are supported", q_shape=q_shape, q_stride=q_stride, mask_kind="no_mask", score_kind="identity")
     if not (hq == hk == hv):
-        return False, "GQA/MQA are not supported; q/k/v head counts must match"
+        return _match_result(query, kernel_options, False, "GQA/MQA are not supported; q/k/v head counts must match", q_shape=q_shape, q_stride=q_stride, mask_kind="no_mask", score_kind="identity")
     if not (sq == sk == sv == 128 and dq == dk == dv == 128):
-        return False, "only seq_len=128 and head_dim=128 are supported"
+        return _match_result(query, kernel_options, False, "only seq_len=128 and head_dim=128 are supported", q_shape=q_shape, q_stride=q_stride, mask_kind="no_mask", score_kind="identity")
     if not _is_default_scale(scale, dq):
-        return False, "only the default 1/sqrt(head_dim) scale is supported"
+        return _match_result(query, kernel_options, False, "only the default 1/sqrt(head_dim) scale is supported", q_shape=q_shape, q_stride=q_stride, mask_kind="no_mask", score_kind="identity")
 
     token_major_inner_stride = [dq, hq * dq, 1]
     contiguous_inner_stride = [sq * dq, dq, 1]
@@ -154,11 +260,19 @@ def can_use_catlass_fai(
         or v_stride[1:] not in supported_inner_strides
     ):
         return (
-            False,
-            "q/k/v must be dense fp16 tensors with either standard contiguous "
-            f"inner stride {contiguous_inner_stride} or token-major inner stride {token_major_inner_stride}",
+            _match_result(
+                query,
+                kernel_options,
+                False,
+                "q/k/v must be dense fp16 tensors with either standard contiguous "
+                f"inner stride {contiguous_inner_stride} or token-major inner stride {token_major_inner_stride}",
+                q_shape=q_shape,
+                q_stride=q_stride,
+                mask_kind="no_mask",
+                score_kind="identity",
+            )
         )
-    return True, ""
+    return _match_result(query, kernel_options, True, None, q_shape=q_shape, q_stride=q_stride, mask_kind="no_mask", score_kind="identity", mask_type=int(FAIMaskType.NO_MASK), score_scale_multiplier=1.0)
 
 
 def should_use_catlass_fai(
@@ -175,7 +289,7 @@ def should_use_catlass_fai(
     backend = _backend(kernel_options)
     if backend not in _EXPLICIT_BACKENDS and not _enabled_by_auto(kernel_options):
         return False
-    can_use, reason = can_use_catlass_fai(
+    result = match_catlass_fai(
         query,
         key,
         value,
@@ -186,11 +300,13 @@ def should_use_catlass_fai(
         score_mod_other_buffers,
         mask_mod_other_buffers,
     )
-    if can_use:
+    if result.can_use:
+        _emit_diagnostic(f"selected CATLASS_FAI backend: {result}")
         return True
+    _emit_diagnostic(f"CATLASS_FAI fallback/reject: {result.fail_reason}; match={result}")
     if backend in _EXPLICIT_BACKENDS:
         raise RuntimeError(
-            f"BACKEND={backend!r} requested but CATLASS FAI MVP cannot be used: {reason}"
+            f"BACKEND={backend!r} requested but CATLASS FAI cannot be used: {result.fail_reason}"
         )
     return False
 
