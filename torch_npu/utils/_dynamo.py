@@ -171,7 +171,7 @@ def patch_inductor_wrapper():
         if "npu_backend" not in ori_dict:
             ori_dict["npu_backend"] = "default"
             self._config["npu_backend"] = _ConfigEntry(
-                    Config(default="default", value_type=NpuBackendType)
+                    Config("npu_backend", default="default", type=NpuBackendType),
             )
         return ori_dict
 
