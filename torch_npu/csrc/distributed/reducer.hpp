@@ -21,6 +21,7 @@
 #include <torch/csrc/autograd/variable.h>
 #ifndef _WIN32
 #include <torch/csrc/distributed/autograd/context/context.h>
+#include "torch_npu/csrc/_compat/autograd.h"
 #endif
 #include <c10d/logger.hpp>
 #include <c10d/debug.h>
@@ -249,11 +250,14 @@ protected:
     // NOLINTNEXTLINE(cppcoreguidelines-non-private-member-variables-in-classes)
     std::vector<bool> expect_sparse_gradients_;
 
-    std::vector<std::shared_ptr<torch::autograd::Node>>
+    // COMPAT(>= 2.13): grad_accumulators_ and hooks_ element type changed from
+    //   std::shared_ptr<Node> to c10::intrusive_ptr<Node> (#181782).
+    // CAN REMOVE else branch when MIN_SUPPORTED >= (2, 13)
+    std::vector<NPU_GRAD_FN_TYPE(torch::autograd::Node)>
         grad_accumulators_; // NOLINT(cppcoreguidelines-non-private-member-variables-in-classes)
     // NOLINTNEXTLINE(cppcoreguidelines-non-private-member-variables-in-classes)
     std::unordered_map<torch::autograd::Node*, size_t> gradAccToVariableMap_;
-    std::vector<std::pair<uintptr_t, std::shared_ptr<torch::autograd::Node>>>
+    std::vector<std::pair<uintptr_t, NPU_GRAD_FN_TYPE(torch::autograd::Node)>>
         hooks_; // NOLINT(cppcoreguidelines-non-private-member-variables-in-classes)
 
     // NOLINTNEXTLINE(cppcoreguidelines-non-private-member-variables-in-classes)
