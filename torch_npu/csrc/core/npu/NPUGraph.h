@@ -12,6 +12,21 @@
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 
+#define NPUGRAPH_LOGD(format, ...)                                           \
+    do {                                                                      \
+        TORCH_NPU_LOGD(GetNPUGraphLogger(), format, ##__VA_ARGS__);           \
+    } while (0);
+
+#define NPUGRAPH_LOGI(format, ...)                                           \
+    do {                                                                      \
+        TORCH_NPU_LOGI(GetNPUGraphLogger(), format, ##__VA_ARGS__);           \
+    } while (0);
+
+#define NPUGRAPH_LOGE(format, ...)                                           \
+    do {                                                                      \
+        TORCH_NPU_LOGE(GetNPUGraphLogger(), format, ##__VA_ARGS__);           \
+    } while (0);
+
 namespace at {
     struct Generator;
 }
