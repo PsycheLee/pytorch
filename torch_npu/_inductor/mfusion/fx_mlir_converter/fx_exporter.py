@@ -20,18 +20,20 @@ torch.fx.GraphModule.
 import logging
 import operator
 import re
-from typing import Dict, Any, Optional, Tuple, List
+from typing import Any
 
-import torch
-import torch.fx
 from torch_mlir import ir
-from torch._subclasses.fake_tensor import FakeTensorMode
 from torch_mlir.extras.fx_importer import (
     TORCH_DTYPE_TO_INT,
     TORCH_LAYOUT_TO_INT,
     TORCH_MEMORY_FORMAT_TO_INT,
 )
+
+import torch
+import torch.fx
+from torch._subclasses.fake_tensor import FakeTensorMode
 from torch_npu._inductor.mfusion import subgraph_registry
+
 
 __all__ = [
     "FxExporter",
@@ -72,8 +74,8 @@ def _flat_symbol_ref_attr_to_symbol_name(attr: ir.Attribute) -> str:
 
 
 def _infer_aten_mm_2d_output_shape(
-    lhs_shape: Tuple[Any, ...], rhs_shape: Tuple[Any, ...], trans_a: bool, trans_b: bool
-) -> Tuple[Any, Any]:
+    lhs_shape: tuple[Any, ...], rhs_shape: tuple[Any, ...], trans_a: bool, trans_b: bool
+) -> tuple[Any, Any]:
     """2D matmul output shape matching mfuse.aclnn.mm trans_x1/trans_x2 (last-two-dim transpose)."""
     if len(lhs_shape) != 2 or len(rhs_shape) != 2:
         raise NotImplementedError(
@@ -100,9 +102,11 @@ def _make_dvm_mm_fake_forward(trans_a: bool, trans_b: bool):
     return _fn
 
 
-def patch_dvm_mm_targets_for_fake_eval(gm: torch.fx.GraphModule) -> List[Tuple[torch.fx.Node, Any]]:
+def patch_dvm_mm_targets_for_fake_eval(
+    gm: torch.fx.GraphModule,
+) -> list[tuple[torch.fx.Node, Any]]:
     """Temporarily replace aten.mm with a shape-only stub where dvm_trans_* is set (storage layout != torch.mm)."""
-    patches: List[Tuple[torch.fx.Node, Any]] = []
+    patches: list[tuple[torch.fx.Node, Any]] = []
     for node in gm.graph.nodes:
         if node.op != "call_function" or node.target is not aten.mm.default:
             continue
@@ -118,7 +122,7 @@ def patch_dvm_mm_targets_for_fake_eval(gm: torch.fx.GraphModule) -> List[Tuple[t
 
 
 def restore_dvm_mm_patches(
-    gm: torch.fx.GraphModule, patches: List[Tuple[torch.fx.Node, Any]]
+    gm: torch.fx.GraphModule, patches: list[tuple[torch.fx.Node, Any]]
 ) -> None:
     for node, target in patches:
         node.target = target
@@ -129,7 +133,7 @@ def restore_dvm_mm_patches(
 def fake_tensor_propagate_mfusion_subgraph(
     sub_gm: torch.fx.GraphModule,
     fake_inputs: list,
-    fake_mode: Optional[FakeTensorMode] = None,
+    fake_mode: FakeTensorMode | None = None,
 ) -> None:
     """FakeTensorProp on an MFusion-exported subgraph; fixes mm when dvm_trans_* disagrees with torch.mm.
 
@@ -228,7 +232,7 @@ def _get_schema_from_operator(op: ir.Operation) -> str:
     return f"({args_str}) -> {ret_str}"
 
 
-def _tensor_from_mlir_type(mlir_type: ir.Type) -> Optional[torch.Tensor]:
+def _tensor_from_mlir_type(mlir_type: ir.Type) -> torch.Tensor | None:
     type_str = str(mlir_type)
     match = re.match(r"!torch\.(?:vtensor|tensor)<\[(.*?)\],\s*([a-z0-9]+)>", type_str)
     if match is None:
@@ -253,7 +257,7 @@ def _tensor_from_mlir_type(mlir_type: ir.Type) -> Optional[torch.Tensor]:
         "ui8": torch.uint8,
         "i1": torch.bool,
     }
-    dtype = dtype_map.get(dtype_str, None)
+    dtype = dtype_map.get(dtype_str)
     if dtype is None:
         return None
     return torch.empty(dims, dtype=dtype)
@@ -276,7 +280,7 @@ def _attach_placeholder_meta_from_func(
         arg_index += 1
 
 
-def _build_fake_inputs(gm: torch.fx.GraphModule) -> Optional[list[Any]]:
+def _build_fake_inputs(gm: torch.fx.GraphModule) -> list[Any] | None:
     fake_mode = FakeTensorMode()
     args: list[Any] = []
     for node in gm.graph.nodes:
@@ -322,7 +326,7 @@ def _get_op_target(op_name: str) -> Any:
 
         return curr
     except AttributeError:
-        raise NotImplementedError(f"unknown op: {op_name}")
+        raise NotImplementedError(f"unknown op: {op_name}") from None
 
 
 def _convert_arg_by_schema(arg_value: Any, schema_arg_type: Any, arg_name: str) -> Any:
@@ -354,11 +358,11 @@ class FxExporter:
     def __init__(self, export_single_tuple_output: bool = True):
         self.export_single_tuple_output = export_single_tuple_output
         self.graph = torch.fx.Graph()
-        self.value_map: Dict[ir.Value, Any] = (
-            {}
-        )  # Maps MLIR Value to FX Node or Python Value
+        self.value_map: dict[
+            ir.Value, Any
+        ] = {}  # Maps MLIR Value to FX Node or Python Value
         self.constants_module = torch.nn.Module()
-        self.module: Optional[ir.Module] = None
+        self.module: ir.Module | None = None
 
     def export(self, module: ir.Module) -> torch.fx.GraphModule:
         """
@@ -416,7 +420,7 @@ class FxExporter:
 
         if op_name.startswith("torch.constant."):
             self._process_constant(op)
-        elif op_name.startswith("torch.aten.") or op_name.startswith("torch.prims."):
+        elif op_name.startswith(("torch.aten.", "torch.prims.")):
             self._process_aten_op(op)
         elif op_name == "torch.operator":
             self._process_operator(op)
@@ -509,7 +513,7 @@ class FxExporter:
             if not mapped_operands:
                 raise ValueError(f"Operator {target_name} missing operands")
             subgraph_name = mapped_operands[-1]
-            logger.debug('op name: %s, subgraph name: %s', target_name, subgraph_name)
+            logger.debug("op name: %s, subgraph name: %s", target_name, subgraph_name)
             self._register_fused_operator(op, target_name, subgraph_name)
         elif has_subgraph_symbol:
             # Generic fused-op path used by fx_mlir_converter UT:
@@ -539,7 +543,10 @@ class FxExporter:
         sub_func = None
         for o in self.module.body.operations:
             op_name = o.operation.name if hasattr(o, "operation") else o.name
-            if op_name == "func.func" and o.attributes["sym_name"].value == subgraph_name:
+            if (
+                op_name == "func.func"
+                and o.attributes["sym_name"].value == subgraph_name
+            ):
                 sub_func = o
                 break
         if sub_func is None:
@@ -634,9 +641,7 @@ class FxExporter:
             else None
         )
         if is_dynamic_attr is None:
-            raise ValueError(
-                f"Operator {target_name} missing 'is_dynamic' attribute"
-            )
+            raise ValueError(f"Operator {target_name} missing 'is_dynamic' attribute")
         is_dynamic = is_dynamic_attr.value
         if not isinstance(is_dynamic, bool):
             raise TypeError(
