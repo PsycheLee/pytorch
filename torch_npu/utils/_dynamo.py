@@ -1,21 +1,25 @@
 import inspect
+import os
 import sys
-from typing import TYPE_CHECKING, Any, Optional
+from typing import Any, Optional, TYPE_CHECKING
 
 import torch
+import torch_npu
+from torch import _TorchCompileWrapper
+from torch._dynamo import optimize
 from torch._dynamo.utils import tensortype_to_dtype
-from torch._dynamo.variables.torch import TorchCtxManagerClassVariable, TorchInGraphFunctionVariable
 from torch._dynamo.variables.base import VariableTracker
-from torch._dynamo.variables.ctx_manager import AutocastModeVariable
-from torch._dynamo.variables.user_defined import UserDefinedClassVariable
-from torch._dynamo.variables.functions import SkipFunctionVariable
 from torch._dynamo.variables.constant import ConstantVariable
-from torch._dynamo.variables.tensor import TensorVariable
+from torch._dynamo.variables.ctx_manager import AutocastModeVariable
+from torch._dynamo.variables.functions import SkipFunctionVariable
 from torch._dynamo.variables.lists import TupleVariable
 from torch._dynamo.variables.streams import StreamContextVariable, StreamVariable
-from torch._dynamo import optimize
-from torch import _TorchCompileWrapper
-import torch_npu
+from torch._dynamo.variables.tensor import TensorVariable
+from torch._dynamo.variables.torch import (
+    TorchCtxManagerClassVariable,
+    TorchInGraphFunctionVariable,
+)
+from torch._dynamo.variables.user_defined import UserDefinedClassVariable
 from torch_npu.dynamo import _get_global_npu_backend
 
 if TYPE_CHECKING:
@@ -187,8 +191,11 @@ def patch_inductor_wrapper():
                 import torch_mlir  # noqa: F401
                 from torch_mlir import ir  # noqa: F401
             except ImportError as e:
-                raise ImportError("torch_mlir is not installed, install it first.") from e
+                raise ImportError(
+                    "torch_mlir is not installed, install it first."
+                ) from e
             from torch_npu._inductor import ori_make_fallback
+
             torch._inductor.lowering.make_fallback = ori_make_fallback
             from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (  # noqa: F401
                 npu_inductor_plugin,
@@ -229,6 +236,7 @@ def patch_dynamo_optimize():
             # Init torchair ahead of running model.
             _get_global_npu_backend(backend_name)
         return src_optimize(*args, **kwargs)
+
     torch._dynamo.optimize = npu_optimize
 
 
@@ -270,6 +278,7 @@ def patch_event_variable_python_type():
     """
     Add the 'python_type' method to the EventVariable class.
     """
+
     def python_type(self):
         return type(self.value)
 
