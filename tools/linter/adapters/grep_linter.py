@@ -52,6 +52,8 @@ def as_posix(name: str) -> str:
 
 def run_command(
     args: list[str],
+    *,
+    input: bytes | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     logging.debug("$ %s", " ".join(args))
     start_time = time.monotonic()
@@ -59,6 +61,7 @@ def run_command(
         return subprocess.run(
             args,
             capture_output=True,
+            input=input,
         )
     finally:
         end_time = time.monotonic()
@@ -164,6 +167,7 @@ def lint_file(
     filename: str,
     line_remainders: list[str],
     allowlist_pattern: str,
+    exclude_line_pattern: str,
     replace_pattern: str,
     error_name: str,
 ) -> None:
@@ -179,6 +183,19 @@ def lint_file(
     """
     if not line_remainders:
         return
+
+    if exclude_line_pattern:
+        proc = run_command(
+            [
+                "grep",
+                "-vE",
+                exclude_line_pattern,
+            ],
+            input="\n".join(line_remainders).encode(),
+        )
+        line_remainders = proc.stdout.decode("utf-8").splitlines()
+        if not line_remainders:
+            return
 
     should_skip = check_allowlist(filename, allowlist_pattern)
     if should_skip:
@@ -263,6 +280,10 @@ def main() -> None:
     parser.add_argument(
         "--allowlist-pattern",
         help="if this pattern is true in the file, we don't grep for pattern",
+    )
+    parser.add_argument(
+        "--exclude-line-pattern",
+        help="matching lines to exclude from lint failures",
     )
     parser.add_argument(
         "--linter-name",
@@ -405,6 +426,7 @@ def main() -> None:
             filename,
             line_remainders,
             args.allowlist_pattern,
+            args.exclude_line_pattern,
             args.replace_pattern,
             args.error_name,
         )
