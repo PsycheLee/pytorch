@@ -447,6 +447,14 @@ const DeviceGuard device_guard(device_or_default(device));"""
                 if op_key in GLOBAL_STRUCTURED_OP_INFO_CACHE:
                     impl_name = f"op_plugin::{GLOBAL_STRUCTURED_OP_INFO_CACHE[op_key]}"
 
+            memory_overlap_check = ""
+            if op_key == "index_copy_":
+                memory_overlap_check = (
+                    "    at_npu::native::assert_no_internal_overlap(self);\n"
+                    "    at_npu::native::assert_no_overlap(self, index);\n"
+                    "    at_npu::native::assert_no_overlap(self, source);\n"
+                )
+
             # for op_hook_check
             res_of_op_hook_post_code, return_of_op_hook_post_code = gen_op_hook_post_code(sig)
 
@@ -553,6 +561,7 @@ namespace {{
 {device_check}
 {unsafe_tensor_check}
 {device_guard}
+{memory_overlap_check}
 {record_func_def}
 {op_hook_check}
 {return_code}
