@@ -4,7 +4,6 @@ import itertools
 from math import gcd
 
 import sympy
-from sympy import Integer
 import torch
 from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing,
                                 FloorDiv, sympy_product, Reduction)
@@ -70,7 +69,8 @@ def detect_flattened_dims(kernel, index):
         elif var in kernel.range_tree_nodes_removed:
             parent_axis = kernel.range_tree_nodes_removed[var]
         else:
-            continue
+            raise RuntimeError(f"detect_flattened_dims not support var {var} with divisors {divisors} yet")
+
         for divisor, pair in divisors.items():
             if not pair[0] and not pair[1]:
                 pass
@@ -184,7 +184,7 @@ def rebuild_flattened_dims(indexing):
             elif var in kernel.range_tree_nodes_removed:
                 old_node = kernel.range_tree_nodes_removed[var]
             else:
-                continue
+                raise RuntimeError(f"rebuild_flattened_dims not support var {var} with flatten_dim {flatten_dim} yet")
 
             rebuild_flattened_dim(key, index, old_node, flatten_dim)
 
@@ -803,7 +803,7 @@ def eliminate_zero_term(term):
     elif expr in V.kernel.range_tree_nodes_removed:
         numel = V.kernel.range_tree_nodes_removed[expr].length
     else:
-        return term
+        raise RuntimeError(f"eliminate_zero_term not support var {expr} with divisor {divisor} yet")
 
     length = term.eval(numel, divisor)
     if length == 0:
