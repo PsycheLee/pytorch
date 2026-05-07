@@ -1,44 +1,47 @@
-import operator
 import math
+import operator
+
 import torch
 import torch.fx
-from .register_custom_pass import register_custom_pass
+
+from ...config import log
 from ..utils.check_op_util import (
-    is_zero_like,
-    check_op_by_targets,
-    is_one_like,
-    try_match,
-    is_cast_node,
-    normalize_dtype,
-    get_node_dtype,
-    get_cast_dtype,
-    check_cat_op,
-    get_input_node,
-    get_input_kw_node,
-    check_support_op,
     _get_tensor_meta,
-    check_view,
     check_act_op,
+    check_cat_op,
+    check_op_by_targets,
     check_squeeze_op,
+    check_support_op,
     check_unsqueeze_op,
+    check_view,
     check_where_op,
+    get_cast_dtype,
+    get_input_kw_node,
+    get_input_node,
+    get_node_dtype,
+    is_cast_node,
+    is_one_like,
+    is_zero_like,
     match,
+    normalize_dtype,
+    try_match,   
 )
+from ..utils.fx_pass_level import PassType
 from ..utils.get_binary_fold_result import (
+    _fold_slice,
+    _fold_slice_scatter,
+    _get_fold_result,
     get_binary_fold_result,
     get_node_meta,
     get_node_shape,
     get_node_unique_id,
-    has_storage_or_layout,
-    _get_fold_result,
-    _fold_slice,
-    _fold_slice_scatter,
-    get_slice_dim,
     get_pad_dim_and_size,
+    get_slice_dim,
+    has_storage_or_layout,
     propagate_fake_tensor,
 )
-from ..utils.fx_pass_level import PassType
-from ...config import log
+from .register_custom_pass import register_custom_pass
+
 
 torch.library.define(
     "npu_ext::masked_fill_inf", "(Tensor x, Tensor mask, float value) -> Tensor"
