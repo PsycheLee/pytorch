@@ -1,25 +1,23 @@
-import os
 import logging
-from contextlib import nullcontext
+import os
+from typing import Any, NamedTuple
 
 import torch
 import torch.utils._pytree as pytree
-from torch.fx import Graph, GraphModule, Node
-from typing import Optional, Any, NamedTuple
 from torch._inductor import config as inductor_config
 from torch._inductor.codegen.common import IndentedBuffer
 from torch._inductor.codegen.simd import code_hash
-from torch._inductor.codegen.wrapper import PythonWrapperCodegen, pexpr
+from torch._inductor.codegen.wrapper import pexpr, PythonWrapperCodegen
 from torch._inductor.virtualized import V
 from torch._subclasses.fake_tensor import FakeTensorMode
-
-from torch_npu._inductor.dvm.graph_build import DvmCodegenInterpreter
-from torch_npu._inductor.mfusion.decomp import patch_decomp as patch_mfusion_decomp
-
-from torch_npu._inductor.mfusion import subgraph_registry
+from torch.fx import Graph, GraphModule, Node
 from torch_npu._inductor.dvm.fx_pass import (
     expand_dvm_mm_to_explicit_transpose_for_inductor,
 )
+from torch_npu._inductor.dvm.graph_build import DvmCodegenInterpreter
+from torch_npu._inductor.mfusion import subgraph_registry
+from torch_npu._inductor.mfusion.decomp import patch_decomp as patch_mfusion_decomp
+
 
 # NOTE: Do not import fx_mlir_converter (torch_mlir) at module import time.
 # test_public_bindings.TestPublicBindings.test_modules_can_be_imported requires
@@ -126,10 +124,10 @@ def _mfusion_meta_summary(obj: Any, max_list_items: int = 8) -> Any:
         return {"type": type(obj).__name__, "error": repr(exc)}
 
 
-def _build_fake_inputs_from_meta(meta_vals: list[Any]) -> Optional[list[Any]]:
+def _build_fake_inputs_from_meta(meta_vals: list[Any]) -> list[Any] | None:
     if not all(v is not None for v in meta_vals):
         raise ValueError("invalid meta_vals: all values must be non-None")
-    fake_mode: Optional[FakeTensorMode] = None
+    fake_mode: FakeTensorMode | None = None
     for v in meta_vals:
         if hasattr(v, "fake_mode"):
             fake_mode = v.fake_mode
@@ -155,9 +153,7 @@ def _mfusion_safe_repr(obj: Any, max_len: int = 240) -> str:
     return text
 
 
-def _extract_subgraph_name_from_arg(
-    arg: Any, gm: Optional[GraphModule]
-) -> Optional[str]:
+def _extract_subgraph_name_from_arg(arg: Any, gm: GraphModule | None) -> str | None:
     if isinstance(arg, str):
         return arg
     if (
@@ -320,7 +316,7 @@ def _mfusion_log_saved_metas(
             n.name,
             n.op,
             str(getattr(n, "target", None)),
-            sorted(list(n.meta.keys())),
+            sorted(n.meta.keys()),
             _mfusion_meta_summary(n.meta.get("val", None)),
             _mfusion_meta_summary(n.meta.get("unbacked_bindings", None)),
         )
@@ -433,18 +429,19 @@ def _mfusion_refresh_faketensor_metas(gm: GraphModule) -> None:
         # Force processing all nodes in the reconstructed graph.
         updater.processed_hashes.clear()
         updater.incremental_update()
-    except Exception as exc:
+    except Exception:
         logger.debug(
-            "mfusion graph_fusion failed to refresh node.meta['val']: %s", exc
+            "mfusion graph_fusion failed to refresh node.meta['val']",
+            exc_info=True,
         )
 
 
 def _is_mfusion_op(fallback_kernel) -> bool:
-    logger.debug('is_mfusion_op: %s', fallback_kernel.op_overload._name)
+    logger.debug("is_mfusion_op: %s", fallback_kernel.op_overload._name)
     return fallback_kernel.op_overload._name.startswith("mfusion::")
 
 
-def _ensure_graph_module(orig_graph) -> Optional[GraphModule]:
+def _ensure_graph_module(orig_graph) -> GraphModule | None:
     if isinstance(orig_graph, GraphModule):
         return orig_graph
     if isinstance(orig_graph, Graph):
@@ -452,7 +449,7 @@ def _ensure_graph_module(orig_graph) -> Optional[GraphModule]:
     return None
 
 
-def _get_mfusion_orig_graph(fallback_kernel) -> Optional[GraphModule]:
+def _get_mfusion_orig_graph(fallback_kernel) -> GraphModule | None:
     origin_node = fallback_kernel.get_origin_node()
     if origin_node is None:
         raise RuntimeError("mfusion custom_op has no origin node")
@@ -460,7 +457,7 @@ def _get_mfusion_orig_graph(fallback_kernel) -> Optional[GraphModule]:
     return _ensure_graph_module(payload.fx_gm)
 
 
-def _get_mfusion_mlir(fallback_kernel) -> Optional[str]:
+def _get_mfusion_mlir(fallback_kernel) -> str | None:
     origin_node = fallback_kernel.get_origin_node()
     if origin_node is None:
         return None
@@ -523,15 +520,16 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     # that graphs entering MFusion still contain aten.rms_norm when model uses F.rms_norm.
     _ensure_mfusion_inductor_decomp_patches()
 
-    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_importer import (
-        import_mlir_module_from_fx,
-    )
+    from torch_mlir import ir as mlir_ir
+    from torch_mlir.dialects import torch as torch_d
+
     from torch_npu._inductor.mfusion.fx_mlir_converter.fx_exporter import (
         export_mlir_module_to_fx,
         fake_tensor_propagate_mfusion_subgraph,
     )
-    from torch_mlir import ir as mlir_ir
-    from torch_mlir.dialects import torch as torch_d
+    from torch_npu._inductor.mfusion.fx_mlir_converter.fx_importer import (
+        import_mlir_module_from_fx,
+    )
 
     gm: GraphModule = graph.owning_module
     # NOTE [Inductor meta['val'] invariants]
@@ -544,8 +542,6 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     # Snapshot metas from the *current* graph (pre-roundtrip).
     # NOTE: placeholder names/targets may change after roundtrip, so we must
     # restore placeholder metas by position, not by name.
-    debug_meta = os.getenv("MFUSION_GRAPH_FUSION_DEBUG_META", "0") == "1"
-    # snapshot = _mfusion_snapshot_metas(gm, debug_meta=debug_meta)
 
     # 0.Extract inputs for metadata restoration
     example_inputs = [
@@ -642,7 +638,9 @@ def mfusion_graph_fusion(graph: Graph) -> None:
     _mfusion_print_fx_graph(gm, "# After restore meta, FX Graph:")
 
 
-def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule, payload) -> None:
+def _emit_mfusion_dvm_codegen(
+    self, fallback_kernel, args, sub_gm: GraphModule, payload
+) -> None:
     # payload is already passed in from caller
     sub_gm._mfusion = True
     ktype = "mix" if _mfusion_has_matmul(sub_gm) else "vector"
@@ -655,7 +653,7 @@ def _emit_mfusion_dvm_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
     code = cg.code.getvalue().replace(cg.KERNEL_NAME_PLACEHOLDER, kernel_name)
     self.header.splice(code)
 
-    logger.debug('dvm codegen: %s', code)
+    logger.debug("dvm codegen: %s", code)
 
     buf_name = fallback_kernel.get_name()
     args_list = list(args[:-1])
@@ -713,7 +711,9 @@ def _define_mfusion_akg_kernel(self, mlir: str, num_outputs: int, is_dynamic: bo
     return kernel_name
 
 
-def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, payload) -> None:
+def _emit_mfusion_akg_codegen(
+    self, fallback_kernel, args, sub_gm: GraphModule, payload
+) -> None:
     # payload is already passed in from caller
     mlir = payload.mlir
     if not mlir:
@@ -799,11 +799,11 @@ def _emit_mfusion_akg_codegen(self, fallback_kernel, args, sub_gm: GraphModule, 
 
 
 def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
-    logger.debug('generate fallback kernel: %s', fallback_kernel)
+    logger.debug("generate fallback kernel: %s", fallback_kernel)
     if not _is_mfusion_op(fallback_kernel):
         return MFusionPatch._orig_generate_fallback_kernel(self, fallback_kernel, args)
 
-    logger.debug('generate dvm/akg kernel: %s', fallback_kernel)
+    logger.debug("generate dvm/akg kernel: %s", fallback_kernel)
 
     # Get subgraph_name directly from args[-1], bypassing fallback_kernel.get_origin_node()
     if not args or len(args) == 0:
@@ -814,18 +814,25 @@ def _mfusion_generate_fallback_kernel(self, fallback_kernel, args) -> None:
         )
 
     for i, arg in enumerate(args):
-        logger.debug('arg %d: %s, type: %s, repr: %s', i, arg, type(arg), _mfusion_safe_repr(arg))
+        logger.debug(
+            "arg %d: %s, type: %s, repr: %s", i, arg, type(arg), _mfusion_safe_repr(arg)
+        )
     subgraph_name = args[-1]
 
     # Handle case where subgraph_name may have been repr'd by inductor codegen
     # e.g., "'main_fused_0_'" or '"main_fused_0_"' instead of "main_fused_0_"
     if isinstance(subgraph_name, str):
         # Strip matching outer quotes (single or double)
-        if (subgraph_name.startswith("'") and subgraph_name.endswith("'")) or \
-           (subgraph_name.startswith('"') and subgraph_name.endswith('"')):
+        if (subgraph_name.startswith("'") and subgraph_name.endswith("'")) or (
+            subgraph_name.startswith('"') and subgraph_name.endswith('"')
+        ):
             original = subgraph_name
             subgraph_name = subgraph_name[1:-1]
-            logger.debug('Stripped outer quotes from subgraph_name: %r -> %r', original, subgraph_name)
+            logger.debug(
+                "Stripped outer quotes from subgraph_name: %r -> %r",
+                original,
+                subgraph_name,
+            )
 
     if not isinstance(subgraph_name, str):
         raise RuntimeError(
