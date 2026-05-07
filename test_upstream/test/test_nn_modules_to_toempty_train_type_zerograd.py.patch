@@ -1,13 +1,9 @@
 diff --git a/test/test_nn.py b/test/test_nn.py
-index 30609247cb1..dd04a62d1dc 100644
+index c17f7cb..1128e5a 100644
 --- a/test/test_nn.py
 +++ b/test/test_nn.py
-@@ -217,21 +217,24 @@ class TestNN(NNTestCase):
-         m = nn.Linear(3, 5)
-         self.assertIs(m, m.to('cpu'))
-         self.assertIs(m, m.to('cpu', dtype=torch.float32))
--        self.assertEqual(m.double(), m.to(torch.float64))
-+        self.assertEqual(m.double(), m.to(torch.float32))
+@@ -226,18 +226,21 @@ class TestNN(NNTestCase):
+         self.assertEqual(m.double(), m.to(torch.float64))
          self.assertRaises(RuntimeError, lambda: m.to('cpu', copy=True))
  
 -        if torch.cuda.is_available():
@@ -37,16 +33,7 @@ index 30609247cb1..dd04a62d1dc 100644
          for p in module.parameters():
              p.requires_grad = False
          module.zero_grad()
-@@ -275,7 +278,7 @@ class TestNN(NNTestCase):
-             output.backward(torch.ones(1, 5, 10, 10))
- 
-             with torch.no_grad():
--                output2 = module(y)
-+                output2 = module(y)cmd
-                 self.assertFalse(output2.requires_grad)
-                 self.assertRaises(RuntimeError, lambda: output2.backward(torch.ones(1, 5, 10, 10)))
- 
-@@ -425,6 +428,12 @@ class TestNN(NNTestCase):
+@@ -431,6 +434,12 @@ class TestNN(NNTestCase):
          subclass_net = SubclassNet()
          sequential_net = nn.Sequential(nn.Linear(2, 2), nn.Linear(2, 2))
  
@@ -59,7 +46,7 @@ index 30609247cb1..dd04a62d1dc 100644
          error_modes = ["invalid_str", torch.device('cpu')]
          modules_to_check = [subclass_net, sequential_net]
  
-@@ -1508,18 +1517,25 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -1530,18 +1539,25 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
          self.assertRaises(ValueError, net.set_submodule, "t.l", "bazz")
  
      def test_module_to_argparse(self):
@@ -87,7 +74,7 @@ index 30609247cb1..dd04a62d1dc 100644
          with self.assertRaises(TypeError):
              net.to([])
          with self.assertRaises(TypeError):
-@@ -1528,6 +1544,8 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -1550,6 +1566,8 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
              net.to(torch.tensor(3, dtype=torch.long), non_blocking=True)
          with self.assertRaises(TypeError):
              net.to(cpu, torch.tensor(3, dtype=torch.long), non_blocking=True)
@@ -96,7 +83,7 @@ index 30609247cb1..dd04a62d1dc 100644
  
      def test_RNN_nonlinearity(self):
          rnn = torch.nn.RNN(1, 10)
-@@ -1729,6 +1747,23 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -1751,6 +1769,23 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
              self.assertIsInstance(l.weight.data, torch.cuda.HalfTensor)
              self.assertIsInstance(l.bias.data, torch.cuda.HalfTensor)
              self.assertIsInstance(net.indices, torch.cuda.LongTensor)
@@ -120,7 +107,7 @@ index 30609247cb1..dd04a62d1dc 100644
          net.to(torch.device("cpu"), non_blocking=True)
          self.assertIsInstance(l.weight.data, torch.HalfTensor)
          self.assertIsInstance(l.bias.data, torch.HalfTensor)
-@@ -1743,6 +1778,10 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -1765,6 +1800,10 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
              net.to(device='cuda', dtype=torch.float)
              self.assertIsInstance(l.weight.data, torch.cuda.FloatTensor)
              self.assertIsInstance(l.bias.data, torch.cuda.FloatTensor)
@@ -131,7 +118,7 @@ index 30609247cb1..dd04a62d1dc 100644
  
      def test_non_leaf_parameters(self):
          l1 = nn.Linear(10, 10)
-@@ -12548,24 +12587,23 @@ if __name__ == '__main__':
+@@ -12916,24 +12955,23 @@ if __name__ == '__main__':
              def __init__(self, in_features, out_features, device=None, dtype=None):
                  super().__init__()
                  factory_kwargs = {"device": device, "dtype": dtype}
@@ -163,7 +150,7 @@ index 30609247cb1..dd04a62d1dc 100644
          ):
              m.to(device)
  
-@@ -12577,7 +12615,7 @@ if __name__ == '__main__':
+@@ -12945,7 +12983,7 @@ if __name__ == '__main__':
          m(input)
  
          # Test creating meta module from materialized module.
@@ -172,7 +159,7 @@ index 30609247cb1..dd04a62d1dc 100644
          m(input)
  
      def test_module_to_empty_non_recursive(self, device):
-@@ -12600,6 +12638,7 @@ if __name__ == '__main__':
+@@ -12968,6 +13006,7 @@ if __name__ == '__main__':
              def forward(self, x):
                  return self.layer(x @ self.weight + self.buf1)
  
