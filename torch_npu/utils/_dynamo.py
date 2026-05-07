@@ -367,7 +367,7 @@ def patch_npu_stream_context():
 
 def fake_record_stream(self, s):
     """
-    let dynamo trace Tensor.record_stream as this emtpy function,
+    let dynamo trace Tensor.record_stream as this empty function,
     and you can replace it later in your compile backend to an actual function
     """
     if isinstance(self, torch._subclasses.fake_tensor.FakeTensor):
