@@ -118,7 +118,7 @@ def _gather(tensor, gather_list=None, dst=0, group=None, async_op=False):
         Async work handle, if async_op is set to True.
         None, if not async_op or if not part of the group
     Note:
-        Npu replaces gather with all_gather in default mode, uses gather with group send/recv in compatibility mode 
+        Npu replaces gather with all_gather in default mode, uses gather with group send/recv in compatibility mode
     """
 
     _check_single_tensor(tensor, "tensor")
@@ -316,8 +316,8 @@ def _reduce_scatter_tensor_uneven(output, input, input_split_sizes=None, op=dist
         _warn_not_in_group("reduce_scatter_tensor_uneven")
         return None
 
-    if output.device.type != 'npu' or input.device.type != 'npu': 
-        warnings.warn("Support for Tensors is limited to those of type npu") 
+    if output.device.type != 'npu' or input.device.type != 'npu':
+        warnings.warn("Support for Tensors is limited to those of type npu")
         return None
 
     if group is None or group is GroupMember.WORLD:
@@ -327,7 +327,7 @@ def _reduce_scatter_tensor_uneven(output, input, input_split_sizes=None, op=dist
     opts = ReduceScatterOptions()
     opts.reduceOp = op
     input_split_sizes = [] if input_split_sizes is None else input_split_sizes
-    
+
     work = group.reduce_scatter_tensor_uneven(output, input, input_split_sizes, opts)
 
     if async_op:
@@ -341,11 +341,11 @@ def _all_gather_into_tensor_uneven(output, input, output_split_sizes=None, group
     if _rank_not_in_group(group):
         _warn_not_in_group("all_gather_into_tensor_uneven")
         return None
-    
+
     if output.device.type != 'npu' or input.device.type != 'npu':
-        warnings.warn("Support for Tensors is limited to those of type npu") 
+        warnings.warn("Support for Tensors is limited to those of type npu")
         return None
-    
+
     if group is None or group is GroupMember.WORLD:
         group = _get_default_group()
     group = group._get_backend(torch.device("npu"))
@@ -733,7 +733,7 @@ def _hccl_add_ephemeral_timeout_for_all_pgs(timeout: timedelta) -> None:
     except ImportError:
         return
 
-    for pg in _world.pg_map.keys():
+    for pg in dist_c10d._world.pg_map.keys():
         devices = pg._device_types
         if torch.device("npu") in devices:
             backend = pg._get_backend(torch.device("npu"))
