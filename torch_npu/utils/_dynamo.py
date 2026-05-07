@@ -162,7 +162,7 @@ def patch_inductor_wrapper():
     from typing import Any, Literal
 
     from torch import _TorchCompileInductorWrapper
-    from torch.utils._config_module import _ConfigEntry, Config, ConfigModule
+    from torch.utils._config_module import _ConfigEntry, ConfigModule
 
     src_call = _TorchCompileInductorWrapper.__call__
     src_init = _TorchCompileInductorWrapper.__init__
