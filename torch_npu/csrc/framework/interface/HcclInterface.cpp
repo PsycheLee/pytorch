@@ -5,15 +5,24 @@
 namespace at_npu {
 namespace native {
 namespace hccl {
+#undef TORCH_NPU_LOAD_FUNCTION
+#define TORCH_NPU_LOAD_FUNCTION(funcName) \
+  REGISTER_FUNCTION(libhccl, funcName)
 #undef LOAD_FUNCTION
 #define LOAD_FUNCTION(funcName) \
-  REGISTER_FUNCTION(libhccl, funcName)
+    _Pragma("GCC warning \"'LOAD_FUNCTION' is deprecated, use 'TORCH_NPU_LOAD_FUNCTION' instead\"") \
+    TORCH_NPU_LOAD_FUNCTION(funcName)
+
+#undef TORCH_NPU_GET_FUNC
+#define TORCH_NPU_GET_FUNC(funcName) \
+  GET_FUNCTION(libhccl, funcName)
 #undef GET_FUNC
 #define GET_FUNC(funcName) \
-  GET_FUNCTION(libhccl, funcName)
+    _Pragma("GCC warning \"'GET_FUNC' is deprecated, use 'TORCH_NPU_GET_FUNC' instead\"") \
+    TORCH_NPU_GET_FUNC(funcName)
 
 REGISTER_LIBRARY(libhccl)
-LOAD_FUNCTION(HcclSetConfig)
+TORCH_NPU_LOAD_FUNCTION(HcclSetConfig)
 
 
 extern HcclResult HcclSetConfig(HcclConfig config, HcclConfigValue configValue) {
@@ -21,7 +30,7 @@ extern HcclResult HcclSetConfig(HcclConfig config, HcclConfigValue configValue) 
     static HcclSetConfigFunc func = nullptr;
     if (func == nullptr)
     {
-        func = (HcclSetConfigFunc)GET_FUNC(HcclSetConfig);
+        func = (HcclSetConfigFunc)TORCH_NPU_GET_FUNC(HcclSetConfig);
     }
     if (func == nullptr) {
         TORCH_NPU_WARN(
