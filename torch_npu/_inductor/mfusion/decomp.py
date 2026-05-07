@@ -1,7 +1,6 @@
-import math
 import torch
-from torch._inductor import decomposition as inductor_decomp
 from torch._decomp import remove_decompositions
+from torch._inductor import decomposition as inductor_decomp
 
 aten = torch.ops.aten
 prims = torch.ops.prims
@@ -50,6 +49,7 @@ decomps_to_exclude_npu = [
     torch.ops.npu.npu_rotary_mul,
     torch.ops.npu.npu_rotary_mul_backward,
 ]
+
 
 def matmul_backward(grad, self, other, mask):
     dim_self = self.dim()
@@ -159,6 +159,7 @@ def matmul_backward(grad, self, other, mask):
         )
 
     return grad_self, grad_other
+
 
 def fma(a, b, c):
     return a * b + c
