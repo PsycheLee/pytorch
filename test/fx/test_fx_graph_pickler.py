@@ -6,7 +6,7 @@ import inspect
 import torch
 import torch.fx as fx
 from torch.fx import _graph_pickler
-from torch.testing._internal.common_utils import TestCase, run_tests
+from torch.testing._internal.common_utils import run_tests, TestCase
 
 
 def _npu_available() -> bool:
@@ -87,7 +87,9 @@ class TestFxGraphPickler(TestCase):
     def test_graphpickler_options(self):
         options = _build_options()
         if options is None:
-            self.skipTest("torch.fx._graph_pickler.Options unavailable or requires args")
+            self.skipTest(
+                "torch.fx._graph_pickler.Options unavailable or requires args"
+            )
 
         traced, _ = _build_test_graph("cpu")
         dumps_signature = inspect.signature(_graph_pickler.GraphPickler.dumps)
