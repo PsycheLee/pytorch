@@ -70,17 +70,8 @@ class NPUCombinedScheduling(CUDACombinedScheduling):
                 template_node, epilogue_nodes, prologue_nodes
             )
 
-    def node_can_linear(self, node: Union[FusedSchedulerNode, SchedulerNode]):
+    def node_can_linear(self):
         # user config use linear scheduling for ascend.
-        nodes = node.get_nodes()
-        cat_kernel = False
-        for n in nodes:
-            for body_index in n._body.indexing_exprs.values():
-                if 'cat_store' in str(body_index):
-                    cat_kernel = True
-        if cat_kernel:
-            return True
-
         from ..config import inductor_ascend_linear_mode
         if inductor_ascend_linear_mode != "linear":
             return False
@@ -90,7 +81,7 @@ class NPUCombinedScheduling(CUDACombinedScheduling):
         if not is_ascend950:
             return self._triton_scheduling.codegen_node(node)
 
-        if self.node_can_linear(node):
+        if self.node_can_linear():
             try:
                 return self._triton_scheduling.codegen_node(node)
             except Exception as e:
