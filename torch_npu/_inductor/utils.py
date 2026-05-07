@@ -4,7 +4,6 @@ import functools
 import logging
 from typing import List, Optional
 
-import sympy
 import torch
 import torch_npu
 
