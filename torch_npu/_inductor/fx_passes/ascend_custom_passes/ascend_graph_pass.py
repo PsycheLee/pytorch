@@ -4,36 +4,36 @@ import torch
 import torch.fx
 from .register_custom_pass import register_custom_pass
 from ..utils.check_op_util import (
-    is_zero_like, 
-    check_op_by_targets, 
-    is_one_like, 
-    try_match, 
-    is_cast_node, 
-    normalize_dtype, 
-    get_node_dtype, 
-    get_cast_dtype, 
-    check_cat_op, 
-    get_input_node, 
-    get_input_kw_node, 
-    check_support_op, 
-    _get_tensor_meta, 
-    check_view, 
-    check_act_op, 
-    check_squeeze_op, 
-    check_unsqueeze_op, 
+    is_zero_like,
+    check_op_by_targets,
+    is_one_like,
+    try_match,
+    is_cast_node,
+    normalize_dtype,
+    get_node_dtype,
+    get_cast_dtype,
+    check_cat_op,
+    get_input_node,
+    get_input_kw_node,
+    check_support_op,
+    _get_tensor_meta,
+    check_view,
+    check_act_op,
+    check_squeeze_op,
+    check_unsqueeze_op,
     check_where_op,
     match,
 )
 from ..utils.get_binary_fold_result import (
-    get_binary_fold_result, 
-    get_node_meta, 
-    get_node_shape, 
-    get_node_unique_id, 
-    has_storage_or_layout, 
-    _get_fold_result, 
-    _fold_slice, 
-    _fold_slice_scatter, 
-    get_slice_dim, 
+    get_binary_fold_result,
+    get_node_meta,
+    get_node_shape,
+    get_node_unique_id,
+    has_storage_or_layout,
+    _get_fold_result,
+    _fold_slice,
+    _fold_slice_scatter,
+    get_slice_dim,
     get_pad_dim_and_size,
     propagate_fake_tensor,
 )
@@ -182,7 +182,7 @@ def fold_four_op_pass(graph: torch.fx.Graph) -> None:
     rsub_ops = (torch.rsub, torch.ops.aten.rsub.Tensor, torch.ops.aten.rsub.Scalar)
     mul_ops = (torch.mul, torch.ops.aten.mul.Tensor, torch.ops.aten.mul.Scalar)
     div_ops = (torch.div, torch.ops.aten.div.Tensor, torch.ops.aten.div.Scalar)
-    changed = True 
+    changed = True
     total_changed = False
     while changed:
         changed = False
@@ -580,7 +580,7 @@ def fold_to_copy(graph: torch.fx.Graph) -> None:
         if hasattr(copy_meta, "device") and hasattr(in_meta, "device"):
             if in_meta.device != copy_meta.device:
                 return False
-            
+
         if "pin_memory" in copy.kwargs or "non_blocking" in copy.kwargs:
             return False
         if "memory_format" in copy.kwargs:
@@ -700,7 +700,7 @@ def fold_redundant_ops(graph: torch.fx.Graph):
                 in_meta = _get_tensor_meta(first_arg)
                 squeeze_out_meta = _get_tensor_meta(squeeze_node)
                 in_shape = get_node_shape(first_arg)
-                squeeze_out_shape = get_node_shape(squeeze_node)  
+                squeeze_out_shape = get_node_shape(squeeze_node)
                 if in_meta is None or squeeze_out_meta is None:
                     continue
                 if in_shape is None or squeeze_out_shape is None:
