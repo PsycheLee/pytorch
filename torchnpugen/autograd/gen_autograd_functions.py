@@ -15,6 +15,20 @@ from torchgen.packaged.autograd.gen_autograd_functions import (
     PY_FUNCTION_PROPS_AND_GETTERS
 )
 
+from .utils import TORCH_VERSION
+
+# COMPAT(>= 2.13): packaged gen_autograd_functions emits shared_from_this(),
+# but Node no longer inherits from std::enable_shared_from_this in PyTorch 2.13.
+# CAN REMOVE when MIN_SUPPORTED >= (2, 13)
+_NEEDS_GETPTR = TORCH_VERSION >= (2, 13)
+
+
+def _process_function_compat(info, template):
+    result = process_function(info, template)
+    if _NEEDS_GETPTR:
+        result = result.replace("shared_from_this()", "getptr()")
+    return result
+
 
 def gen_autograd_functions_python(
     out: str,
@@ -52,10 +66,10 @@ def gen_autograd_functions_python(
         },
         env_callable=lambda info: {
             "py_function_initializers": [
-                process_function(info, PY_FUNCTION_DEFINITION)
+                _process_function_compat(info, PY_FUNCTION_DEFINITION)
             ],
             "py_function_props_and_getters": [
-                process_function(info, PY_FUNCTION_PROPS_AND_GETTERS)
+                _process_function_compat(info, PY_FUNCTION_PROPS_AND_GETTERS)
             ],
         },
         num_shards=num_shards,
