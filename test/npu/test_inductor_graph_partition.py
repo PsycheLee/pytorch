@@ -518,15 +518,17 @@ class TestGraphPartitionNPU(TestCase):
 
         foo = torch.compile(foo, mode="reduce-overhead")
 
-        log_stream, ctx = logs_to_string("torch._inductor.scheduler", "cudagraphs")
+        log_stream, ctx = logs_to_string("torch._inductor.utils", "perf_hints")
         with ctx():
             foo(torch.ones([10], device="npu"), torch.ones([20]))
 
         FileCheck().check_count(
-            "Created 2 graph partitions: 1 cudagraphable, 1 non-cudagraphable",
+            "cudagraph partition due to non gpu ops",
             1,
             exactly=True,
-        ).check_count("reason=cpu ops", 1, exactly=True).run(log_stream.getvalue())
+        ).check_count(
+            "cudagraph partition into 2 partitions", 1, exactly=True
+        ).run(log_stream.getvalue())
 
         log_stream, ctx = logs_to_string("torch_npu.aclgraph", "cudagraphs")
         with ctx():
@@ -1120,6 +1122,7 @@ class TestGraphPartitionNPU(TestCase):
     @parametrize("autotune_at_compile_time", [True, False])
     @config.patch("graph_partition", True)
     def test_graph_partition_kernel_reuse(self, autotune_at_compile_time):
+
         def foo(x):
             # partition 1
             x1 = x @ x
@@ -1581,6 +1584,10 @@ class TestGraphPartitionNPU(TestCase):
         # 1 (from not splitting on custom op) x 3 (dynamic shapes) = 3
         self.assertEqual(self.get_manager().new_graph_id().id, 3)
 
+    @unittest.skip(
+        "PyTorch 2.9 inductor.config has no `custom_should_partition_ops`; "
+        "added in upstream 2.10+"
+    )
     @config.patch(implicit_fallbacks=True)
     @config.patch("graph_partition", True)
     def test_graph_partition_custom_rule(self):
@@ -1974,6 +1981,12 @@ class TestGraphPartitionNPU(TestCase):
         out = compiled_f(x)
         self.assertEqual(out, f(x))
 
+    @unittest.skip(
+        "PyTorch 2.9 user-kernel codegen path differs: subgraph wrapper does "
+        "not invoke NPU's define_kernel override, so the partition_0 body "
+        "stays on `pointwise_npu_index` instead of `user_autotune_npu`. "
+        "Restore once user_defined_kernel_codegen flow lands in 2.9 baseline."
+    )
     @config.patch("graph_partition", True)
     @config.patch("triton.cudagraphs", True)
     def test_graph_partition_subgraph_wrapper_user_autotune(self):
