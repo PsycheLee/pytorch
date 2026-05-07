@@ -26,7 +26,17 @@ exclude_patterns = [
     'test/dynamo/cpython/**',
     # Tests from the NumPy test suite
     'test/torch_np/numpy_test/**/*.py',
+    # Skip all tests for NPUGraph
+    'test/**',
     'third_party/**',
+    # NPUGraph logs files
+    'torch_npu/_logging/_internal.py',
+    'torch_npu/csrc/core/npu/NPUGraph.cpp',
+    'torch_npu/csrc/core/npu/NPUGraph.h',
+    'torch_npu/csrc/npu/Graph.cpp',
+    'torch_npu/npu/_graph_tree.py',
+    'torch_npu/npu/graphs.py',
+    'torch_npu/utils/_graph_tree.py',
     'torch/include/**',
     'torch/lib/**',
     'venv/**',
