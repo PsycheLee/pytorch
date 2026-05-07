@@ -26,7 +26,7 @@ use_jit_script = False
 
 class NPUTorchCtxManagerClassVariable(TorchCtxManagerClassVariable):
     def call_function(self, tx, args, kwargs):
-        return NPUAutocastModeVariable.create(self.value, args, kwargs)      
+        return NPUAutocastModeVariable.create(self.value, args, kwargs)
 
 
 class NPUAutocastModeVariable(AutocastModeVariable):
@@ -98,7 +98,7 @@ def TensorVariable_call_method(self, tx, name, args, kwargs):
     ):
         tensortype = next(k for k, v in tensortype_to_dtype.items() if self.dtype in v)
         constant_result = ConstantVariable.create(f"torch.npu.{tensortype.__name__}")
-        
+
         if len(args) == 1:
             return constant_result.getitem_const(args[0])
         elif args:
@@ -198,7 +198,7 @@ def patch_inductor_wrapper():
             torch._inductor.config.comprehensive_padding = False
             os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
             torch._inductor.config.compile_threads = 1
-            
+
     _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.__init__ = new_init
     ConfigModule.get_config_copy = new_get_config_copy
@@ -230,7 +230,7 @@ def patch_dynamo_optimize():
 
 def patch_base_schedulernode():
     from torch._inductor.scheduler import BaseSchedulerNode
-    from torch._inductor.scheduler import ExternKernelSchedulerNode 
+    from torch._inductor.scheduler import ExternKernelSchedulerNode
 
     original_get_read_write_buffer_accesses = BaseSchedulerNode.get_read_write_buffer_accesses
 
@@ -291,7 +291,7 @@ class NpuStreamContextVariable(StreamContextVariable):
                 (None,),
                 {},
             ),
-        )        
+        )
 
         return NpuStreamContextVariable(
             stream_to_enter,
@@ -338,14 +338,14 @@ class NpuStreamContextVariable(StreamContextVariable):
             )
         return super().exit(tx, *args)
 
-    
+
 def patch_npu_stream_context():
     from torch._dynamo.device_interface import get_interface_for_device
 
     def _handle_npu_device_interface_stream(self, tx, stream):
         return NpuStreamContextVariable.create(tx, stream)
-    
-    TorchInGraphFunctionVariable._get_handlers()[get_interface_for_device('npu').stream] = _handle_npu_device_interface_stream    
+
+    TorchInGraphFunctionVariable._get_handlers()[get_interface_for_device('npu').stream] = _handle_npu_device_interface_stream
 
 
 def fake_record_stream(self, s):
@@ -368,22 +368,22 @@ def patch_record_stream():
         return torch._dynamo.variables.TorchInGraphFunctionVariable(
             torch.npu.fake_record_stream
         ).call_function(tx, [self, s], {})
-    
-    torch._dynamo.variables.tensor.TensorVariable.method_record_stream = method_record_stream  
+
+    torch._dynamo.variables.tensor.TensorVariable.method_record_stream = method_record_stream
 
 
 def patch_user_defined_class_variable():
     import functools
     original_method = UserDefinedClassVariable._in_graph_classes
-    
+
     @staticmethod
     @functools.lru_cache(None)
     def patched_in_graph_classes():
         result = original_method()
-        result.add(torch.npu.Event)  
-        result.add(torch.npu.Stream) 
+        result.add(torch.npu.Event)
+        result.add(torch.npu.Stream)
         return result
-    UserDefinedClassVariable._in_graph_classes = patched_in_graph_classes    
+    UserDefinedClassVariable._in_graph_classes = patched_in_graph_classes
 
 
 def add_dynamo_methods():
@@ -401,4 +401,3 @@ def add_dynamo_methods():
     patch_npu_stream_context()
     patch_record_stream()
     patch_user_defined_class_variable()
-
