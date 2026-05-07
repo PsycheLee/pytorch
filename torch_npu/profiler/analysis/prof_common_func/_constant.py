@@ -1,3 +1,4 @@
+# ruff: noqa: UP045
 import os
 import time
 
@@ -280,7 +281,7 @@ def convert_ns2us_str(ns, tail="") -> str:
     return result + tail
 
 
-def convert_us2ns(us: str | float | int, tail="\t") -> int:
+def convert_us2ns(us: Union[str, float, int], tail="\t") -> int:
     # convert us to ns
     us = str(us)
     # remove \t
