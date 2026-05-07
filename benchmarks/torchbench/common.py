@@ -49,6 +49,8 @@ import warnings
 import numpy as np
 import pandas as pd
 import psutil
+from tqdm.auto import tqdm, trange
+
 import torch
 import torch._dynamo
 import torch._dynamo.utils
@@ -1751,7 +1753,11 @@ def get_npu_backend(args):
 
 def configure_compile_options(args):
     try:
-        from torchbench import NPU_DVM_NO_ACLGRAPH, NPU_MLIR_NO_ACLGRAPH, NPU_MFUSION_NO_ACLGRAPH
+        from torchbench import (
+            NPU_DVM_NO_ACLGRAPH,
+            NPU_MFUSION_NO_ACLGRAPH,
+            NPU_MLIR_NO_ACLGRAPH,
+        )
     except ImportError:
         NPU_DVM_NO_ACLGRAPH = set()
         NPU_MLIR_NO_ACLGRAPH = set()
@@ -1795,7 +1801,7 @@ def configure_compile_options(args):
             if npu_backend in ["mlir", "dvm"]:
                 os.environ["TORCHINDUCTOR_NPU_BACKEND"] = npu_backend
         if backend == "inductor" and args.mfusion:
-            os.environ['TORCHINDUCTOR_ENABLE_MFUSION'] = "1"
+            os.environ["TORCHINDUCTOR_ENABLE_MFUSION"] = "1"
         optimize_ctx = functools.partial(torch.compile, **compile_kwargs)
     else:
         optimize_ctx = contextlib.nullcontext()
