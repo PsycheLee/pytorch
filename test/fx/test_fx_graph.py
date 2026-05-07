@@ -1,11 +1,11 @@
 import contextlib
 import io
 import unittest
+
 import torch
 import torch_npu
 from torch.fx import Graph, GraphModule
 from torch.testing._internal.common_utils import TestCase, run_tests
-import tabulate
 
 
 class TestFxGraphApi(TestCase):
@@ -64,6 +64,11 @@ class TestFxGraphApi(TestCase):
 
     @unittest.skipUnless(torch.npu.is_available(), "requires npu")
     def test_graph_print_tabular_with_npu_meta(self):
+        try:
+            import tabulate
+        except ImportError:
+            self.skipTest("tabulate is not installed")
+
         graph = Graph()
 
         x = graph.placeholder("x")
