@@ -47,6 +47,7 @@ else:
     from .utils import get_current_raw_stream, patch_is_gpu, patch_has_triton, disable_foreach, patch_get_first_incompatible_cudagraph_node, patch_is_cudagraph_unsafe_op
     from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
     from .cpp_builder import patch_get_optimization_cflags
+    from .scheduler import patch_get_graph_partition_signature
 
     set_compile_threads()
     disable_comprehensive_padding()
@@ -135,3 +136,5 @@ else:
     patch_get_first_incompatible_cudagraph_node()
     patch_get_optimization_cflags()
     patch_is_cudagraph_unsafe_op()
+
+    patch_get_graph_partition_signature()
