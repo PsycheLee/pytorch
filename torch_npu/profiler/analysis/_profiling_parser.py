@@ -97,9 +97,9 @@ class ProfilingParser:
         if not cann_path:
             return
         if self._analysis_type == Constant.TENSORBOARD_TRACE_HANDLER and Constant.Db in ProfilerConfig().export_type:
-            patten = r'^msprof_\d+\.db$'
+            pattern = r'^msprof_\d+\.db$'
             for filename in os.listdir(cann_path):
-                if re.match(patten, filename) and os.path.isfile(os.path.join(cann_path, filename)):
+                if re.match(pattern, filename) and os.path.isfile(os.path.join(cann_path, filename)):
                     PathManager.remove_file_safety(os.path.join(cann_path, filename))
 
     @no_exception_func()
