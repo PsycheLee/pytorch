@@ -56,10 +56,20 @@ from ...npu.utils import (
 )
 from ... import config as anir_config
 from ...npu.inductor_patch.lowering import merge_fx_graphs
-from ...npu.codegen.mlir import NpuTritonKernel
 
 
 id_iter = count()
+
+
+class NpuMetaTritonKernel(TritonKernel):
+    def call_kernel(self, call_args, name: str):
+        wrapper = V.graph.wrapper_code
+        for call_arg in call_args:
+            if call_arg.startswith('_uwu'):
+                expression = map_strings_to_operators(call_arg)
+                wrapper.writeline(f'{call_arg} = {expression}')
+        if len(call_args) > 0:
+            wrapper.generate_kernel_call(name, call_args)
 
 
 def _nc_key(nc):
@@ -148,7 +158,7 @@ class NpuMetaKernel(Kernel):
         self.mutated_indices = mutated_indices
 
     def get_mlir_output_type(self):
-        return None
+        return OutputType.RAW
 
     def imports_for_benchmark_kernel(self):
         return textwrap.dedent(
@@ -223,7 +233,7 @@ class NpuMetaKernel(Kernel):
 
 
 class NpuMetaScheduling(SIMDScheduling):
-    kernel_type = NpuTritonKernel
+    kernel_type = NpuMetaTritonKernel
     meta_kernel_type = NpuMetaKernel
 
     def __init__(self, sched: Scheduler):
