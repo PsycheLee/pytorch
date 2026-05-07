@@ -370,7 +370,7 @@ def reduce_min(x, dim=None, keepdim=False):
     return f"k.min({x}, {dim}, {keepdim})"
 
 
-@register_dvm_op(aten.view.default, aten.reshape.default)
+@register_dvm_op(aten.view.default, aten.reshape.default, aten._unsafe_view.default)
 def reshape(x, shape):
     shape = format_shape(shape)
     return f"k.reshape({x}, {shape})"
