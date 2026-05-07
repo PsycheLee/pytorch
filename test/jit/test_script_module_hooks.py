@@ -1,3 +1,4 @@
+# Owner(s): ["oncall: jit"]
 """
 Add validation cases for torch.jit.ScriptModule hook APIs on NPU:
 1. test/test_jit.py from PyTorch community lacks sufficient API validations, so this file is added.
@@ -14,7 +15,7 @@ import torch
 import torch.nn as nn
 from torch.testing._internal.common_utils import TestCase, run_tests
 
-import torch_npu
+import torch_npu # noqa: F401
 
 
 class TestScriptModuleHooks(TestCase):
