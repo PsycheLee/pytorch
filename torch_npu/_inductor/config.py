@@ -23,14 +23,14 @@ prop = driver.active.utils.get_device_properties(device)
 num_cube_core = prop["num_aicore"]
 num_vector_core = prop["num_aicore"]
 
-# unit byte 
+# unit byte
 npu_block = 32
 
 
 # For debug
 class aot_inductor:
     # If debug_kernel is set, codegen in python wrapper (output_code.py) and cpp wrapper (model.pt2)
-    # will be modified to dump fx graph and weights. Meanwhile, generate repro func in output_code.py. 
+    # will be modified to dump fx graph and weights. Meanwhile, generate repro func in output_code.py.
     # Then, run aoti and output_code.py will dump tensor args before and after each triton kernel,
     # which can be used to detect which kernel is incorrect.
     debug_kernel = os.environ.get("AOTI_ASCEND_DEBUG_KERNEL", False)
@@ -63,7 +63,7 @@ class _npugraph_trees:
     @disable_cpu_input_check.setter
     def disable_cpu_input_check(self, value):
         self._disable_cpu_input_check = bool(value)
-        # When disable_cpu_input_check is True, set slow_path_cudagraph_asserts to True to skip the CPU check. 
+        # When disable_cpu_input_check is True, set slow_path_cudagraph_asserts to True to skip the CPU check.
         if value:
             torch._inductor.config.triton.slow_path_cudagraph_asserts = False
 
@@ -127,23 +127,3 @@ log = logging.getLogger(__name__)
 aggresive_autotune = os.getenv("INDUCTOR_ASCEND_AGGRESSIVE_AUTOTUNE", '0').lower() in ('1', 'true')
 inductor_static_mode = os.environ.get('INDUCTOR_STATIC_MODE', '0').lower() in ('1', 'yes', 'true')
 profile_path = "./profile_result/"
-
-
-def set_compile_threads():
-    if "TORCHINDUCTOR_COMPILE_THREADS" in os.environ:
-        torchinductor_compile_threads = int(os.environ["TORCHINDUCTOR_COMPILE_THREADS"])
-        if torchinductor_compile_threads == 1:
-            return
-        log.warning(f"TORCHINDUCTOR_COMPILE_THREADS is set to {torchinductor_compile_threads}, "
-                    "but currently only support 1. It will be modified to 1.")
-
-    os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
-    torch._inductor.config.compile_threads = 1
-
-    def get_env_num_workers():
-        return 1
-    torch._inductor.select_algorithm.get_env_num_workers = get_env_num_workers
-
-
-def disable_comprehensive_padding():
-    torch._inductor.config.comprehensive_padding = False
