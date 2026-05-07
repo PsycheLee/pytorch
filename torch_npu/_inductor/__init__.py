@@ -3,6 +3,7 @@ import os
 
 ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
+
 from torch._inductor.async_compile import AsyncCompile
 
 
@@ -15,7 +16,7 @@ from .codegen.common import register_device_op_overrides_npu
 
 register_device_op_overrides_npu()
 
-if os.getenv('TORCHINDUCTOR_ENABLE_MFUSION', '0') == '1':
+if os.getenv("TORCHINDUCTOR_ENABLE_MFUSION", "0") == "1":
     from .mfusion import graph_fusion as _mfusion_graph_fusion
 
 if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
@@ -29,9 +30,10 @@ if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
 elif os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "dvm":
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
     from .dvm import mlir_fusion
+    from .utils import patch_has_triton, patch_is_gpu
+
 else:
     import os
-
     import torch
     from torch._dynamo.device_interface import get_interface_for_device
     from torch._inductor import lowering as inductor_lowering
@@ -109,7 +111,7 @@ else:
 
     _inductor_register_backend_for_device()
 
-    device = get_interface_for_device("npu")
+    get_interface_for_device("npu")
 
     inductor_lowering.make_reduction = make_reduction
 
