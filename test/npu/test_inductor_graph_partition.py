@@ -518,15 +518,17 @@ class TestGraphPartitionNPU(TestCase):
 
         foo = torch.compile(foo, mode="reduce-overhead")
 
-        log_stream, ctx = logs_to_string("torch._inductor.scheduler", "cudagraphs")
+        log_stream, ctx = logs_to_string("torch._inductor.utils", "perf_hints")
         with ctx():
             foo(torch.ones([10], device="npu"), torch.ones([20]))
 
         FileCheck().check_count(
-            "Created 2 graph partitions: 1 cudagraphable, 1 non-cudagraphable",
+            "cudagraph partition due to non gpu ops",
             1,
             exactly=True,
-        ).check_count("reason=cpu ops", 1, exactly=True).run(log_stream.getvalue())
+        ).check_count(
+            "cudagraph partition into 2 partitions", 1, exactly=True
+        ).run(log_stream.getvalue())
 
         log_stream, ctx = logs_to_string("torch_npu.aclgraph", "cudagraphs")
         with ctx():
