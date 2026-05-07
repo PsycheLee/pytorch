@@ -733,7 +733,7 @@ def _hccl_add_ephemeral_timeout_for_all_pgs(timeout: timedelta) -> None:
     except ImportError:
         return
 
-    for pg in _world.pg_map.keys():
+    for pg in dist_c10d._world.pg_map.keys():
         devices = pg._device_types
         if torch.device("npu") in devices:
             backend = pg._get_backend(torch.device("npu"))
