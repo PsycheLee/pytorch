@@ -7,19 +7,17 @@ Add validation cases for torch.jit.ScriptModule hook APIs on NPU:
    torch.jit.ScriptModule.register_load_state_dict_pre_hook,
    torch.jit.ScriptModule.register_load_state_dict_post_hook,
    torch.jit.ScriptModule.register_state_dict_pre_hook,
-   torch.jit.ScriptModule.register_state_dict_post_hook.
+   torch.jit.ScriptModule.register_state_dict_post_hook
 """
 
+import torch_npu  # noqa: F401
+
 import torch
-
 import torch.nn as nn
-from torch.testing._internal.common_utils import TestCase, run_tests
-
-import torch_npu # noqa: F401
+from torch.testing._internal.common_utils import run_tests, TestCase
 
 
 class TestScriptModuleHooks(TestCase):
-
     # register_full_backward_hook: not working for ScriptModule, should raise error
 
     def test_register_full_backward_hook_raises(self):
@@ -134,10 +132,17 @@ class TestScriptModuleHooks(TestCase):
         def post_hook(module, incompatible_keys):
             order.append("post")
 
-        def pre_hook(module, state_dict, prefix, local_metadata, strict,
-                     missing_keys, unexpected_keys, error_msgs):
+        def pre_hook(
+            module,
+            state_dict,
+            prefix,
+            local_metadata,
+            strict,
+            missing_keys,
+            unexpected_keys,
+            error_msgs,
+        ):
             order.append("pre")
-
 
         model = M()
         model.register_load_state_dict_post_hook(post_hook)
@@ -145,18 +150,27 @@ class TestScriptModuleHooks(TestCase):
         model.load_state_dict(model.state_dict())
         self.assertEqual(order, ["pre", "post"])
 
-
         order2 = []
 
-        def pre_hook_modify(module, state_dict, prefix, local_metadata, strict,
-                            missing_keys, unexpected_keys, error_msgs):
+        def pre_hook_modify(
+            module,
+            state_dict,
+            prefix,
+            local_metadata,
+            strict,
+            missing_keys,
+            unexpected_keys,
+            error_msgs,
+        ):
             order2.append("pre")
             for key in list(state_dict.keys()):
                 state_dict[key] = torch.zeros_like(state_dict[key])
 
         def post_hook_check(module, incompatible_keys):
             order2.append("post")
-            self.assertEqual(module.linear.weight, torch.zeros_like(module.linear.weight))
+            self.assertEqual(
+                module.linear.weight, torch.zeros_like(module.linear.weight)
+            )
 
         model2 = M()
         model2.register_load_state_dict_post_hook(post_hook_check)
@@ -176,8 +190,16 @@ class TestScriptModuleHooks(TestCase):
         model = M()
         called = []
 
-        def hook(module, state_dict, prefix, local_metadata, strict,
-                 missing_keys, unexpected_keys, error_msgs):
+        def hook(
+            module,
+            state_dict,
+            prefix,
+            local_metadata,
+            strict,
+            missing_keys,
+            unexpected_keys,
+            error_msgs,
+        ):
             called.append(prefix)
 
         model.register_load_state_dict_pre_hook(hook)
@@ -196,8 +218,16 @@ class TestScriptModuleHooks(TestCase):
         model = M()
         received_module = []
 
-        def hook(module, state_dict, prefix, local_metadata, strict,
-                 missing_keys, unexpected_keys, error_msgs):
+        def hook(
+            module,
+            state_dict,
+            prefix,
+            local_metadata,
+            strict,
+            missing_keys,
+            unexpected_keys,
+            error_msgs,
+        ):
             received_module.append(module)
 
         model.register_load_state_dict_pre_hook(hook)
@@ -216,8 +246,16 @@ class TestScriptModuleHooks(TestCase):
         model = M()
         called = []
 
-        def hook(module, state_dict, prefix, local_metadata, strict,
-                 missing_keys, unexpected_keys, error_msgs):
+        def hook(
+            module,
+            state_dict,
+            prefix,
+            local_metadata,
+            strict,
+            missing_keys,
+            unexpected_keys,
+            error_msgs,
+        ):
             called.append(True)
 
         handle = model.register_load_state_dict_pre_hook(hook)
