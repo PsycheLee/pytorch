@@ -2,23 +2,31 @@ import os
 import re
 from datetime import datetime, timezone
 
-from .prof_common_func._constant import Constant, print_info_msg, print_error_msg, print_warn_msg
+from ...utils._path_manager import PathManager
+from ._profiler_config import ProfilerConfig
 from .prof_common_func._cann_package_manager import CannPackageManager
+from .prof_common_func._constant import (
+    Constant,
+    print_error_msg,
+    print_info_msg,
+    print_warn_msg,
+)
+from .prof_common_func._file_manager import FileManager
+from .prof_common_func._log import ProfilerLogger
 from .prof_common_func._path_manager import ProfilerPathManager
 from .prof_common_func._task_manager import ConcurrentTasksManager
-from .prof_common_func._log import ProfilerLogger
-from .prof_common_func._file_manager import FileManager
 from .prof_common_func._utils import no_exception_func
 from .prof_config._parser_config import ParserConfig
 from .prof_parse._cann_file_parser import CANNFileParser
-from ._profiler_config import ProfilerConfig
-from ...utils._path_manager import PathManager
+
 
 __all__ = []
 
 
 class ProfilingParser:
-    def __init__(self, profiler_path: str, analysis_type: str, output_path: str, kwargs: dict):
+    def __init__(
+        self, profiler_path: str, analysis_type: str, output_path: str, kwargs: dict
+    ):
         self._profiler_path = profiler_path
         self._analysis_type = analysis_type
         self._output_path = output_path
@@ -35,7 +43,7 @@ class ProfilingParser:
         cann_path = ProfilerPathManager.get_cann_path(profiler_path)
         device_paths = ProfilerPathManager.get_device_path(cann_path)
         host_path = ProfilerPathManager.get_host_path(cann_path)
-        rm_dirs = ['sqlite', 'summary', 'timeline'] if simplify_flag else ['sqlite']
+        rm_dirs = ["sqlite", "summary", "timeline"] if simplify_flag else ["sqlite"]
         for rm_dir in rm_dirs:
             if device_paths:
                 for device_path in device_paths:
@@ -47,11 +55,15 @@ class ProfilingParser:
         if simplify_flag:
             if not cann_path:
                 return
-            cann_rm_dirs = ['analyze', 'mindstudio_profiler_log', 'mindstudio_profiler_output']
+            cann_rm_dirs = [
+                "analyze",
+                "mindstudio_profiler_log",
+                "mindstudio_profiler_output",
+            ]
             for cann_rm_dir in cann_rm_dirs:
                 target_path = os.path.join(cann_path, cann_rm_dir)
                 PathManager.remove_path_safety(target_path)
-            log_patten = r'msprof_analysis_\d+\.log$'
+            log_patten = r"msprof_analysis_\d+\.log$"
             for cann_file in os.listdir(cann_path):
                 file_path = os.path.join(cann_path, cann_file)
                 if not os.path.isfile(file_path):
@@ -60,20 +72,27 @@ class ProfilingParser:
                     PathManager.remove_file_safety(file_path)
 
     def update_export_type(self):
-        export_type = self._kwargs.get('export_type', None)
+        export_type = self._kwargs.get("export_type", None)
         if export_type is not None:
             ProfilerConfig().export_type = export_type
         if Constant.Db not in ProfilerConfig().export_type:
             return
-        if self._analysis_type == Constant.EXPORT_CHROME_TRACE or self._analysis_type == Constant.EXPORT_STACK:
-            print_warn_msg("The setting of type in experimental_config as db will be ignored while set export_chrome_trace or export_stacks")
+        if (
+            self._analysis_type == Constant.EXPORT_CHROME_TRACE
+            or self._analysis_type == Constant.EXPORT_STACK
+        ):
+            print_warn_msg(
+                "The setting of type in experimental_config as db will be ignored while set export_chrome_trace or export_stacks"
+            )
             ProfilerConfig().export_type = [Constant.Text]
             return
         if not ProfilerPathManager.get_cann_path(self._profiler_path):
             return
         if not CannPackageManager.is_support_export_db():
-            raise RuntimeError("Current CANN package version does not support export db. "
-                               "If you want to export db, you can install supported CANN package version.")
+            raise RuntimeError(
+                "Current CANN package version does not support export db. "
+                "If you want to export db, you can install supported CANN package version."
+            )
 
     def update_platform_analysis_dir(self):
         plt_dir_path = ProfilerPathManager.get_plt_dir_path(self._profiler_path)
@@ -85,29 +104,37 @@ class ProfilingParser:
         tokens = os.path.basename(os.path.realpath(self._profiler_path)).split("_")
         if len(tokens) > 2 and tokens[2].isnumeric():
             ts_profiler_dir = tokens[2]
-            new_plt_name = "{}_{}".format(Constant.PLATFORM_ANALYSIS_DIR, ts_profiler_dir)
-            future_plt_path = os.path.join(os.path.dirname(self._profiler_path), new_plt_name)
+            new_plt_name = f"{Constant.PLATFORM_ANALYSIS_DIR}_{ts_profiler_dir}"
+            future_plt_path = os.path.join(
+                os.path.dirname(self._profiler_path), new_plt_name
+            )
             if os.path.exists(future_plt_path):
                 PathManager.remove_path_safety(future_plt_path)
             os.replace(plt_dir_path, future_plt_path)
-
 
     def delete_previous_cann_db_files(self):
         cann_path = ProfilerPathManager.get_cann_path(self._profiler_path)
         if not cann_path:
             return
-        if self._analysis_type == Constant.TENSORBOARD_TRACE_HANDLER and Constant.Db in ProfilerConfig().export_type:
-            pattern = r'^msprof_\d+\.db$'
+        if (
+            self._analysis_type == Constant.TENSORBOARD_TRACE_HANDLER
+            and Constant.Db in ProfilerConfig().export_type
+        ):
+            pattern = r"^msprof_\d+\.db$"
             for filename in os.listdir(cann_path):
-                if re.match(pattern, filename) and os.path.isfile(os.path.join(cann_path, filename)):
+                if re.match(pattern, filename) and os.path.isfile(
+                    os.path.join(cann_path, filename)
+                ):
                     PathManager.remove_file_safety(os.path.join(cann_path, filename))
 
     @no_exception_func()
     def analyse_profiling_data(self):
         ProfilerLogger.init(self._profiler_path, "ProfilingParser")
         self.logger = ProfilerLogger.get_instance()
-        print_info_msg(f"Start parsing profiling data in "
-                       f"{'async' if self._kwargs.get('async_mode') else 'sync'} mode at: {self._profiler_path}")
+        print_info_msg(
+            f"Start parsing profiling data in "
+            f"{'async' if self._kwargs.get('async_mode') else 'sync'} mode at: {self._profiler_path}"
+        )
         ProfilerConfig().load_info(self._profiler_path)
         self.update_export_type()
         self.delete_previous_cann_db_files()
@@ -115,19 +142,28 @@ class ProfilingParser:
             self.run_parser()
         except Exception as err:
             print_error_msg(f"Failed to parsing profiling data. {err}")
-            self.logger.error("Failed to parsing profiling data, error: %s", str(err), exc_info=True)
+            self.logger.error(
+                "Failed to parsing profiling data, error: %s", str(err), exc_info=True
+            )
         if self._analysis_type == Constant.TENSORBOARD_TRACE_HANDLER:
-            self.simplify_data(self._profiler_path, ProfilerConfig().data_simplification)
+            self.simplify_data(
+                self._profiler_path, ProfilerConfig().data_simplification
+            )
             self.update_platform_analysis_dir()
             self.generate_parser_done_file()
         end_time = datetime.now(tz=timezone.utc).astimezone()
-        print_info_msg(f"All profiling data parsed in a total time of {end_time - self._start_time}")
+        print_info_msg(
+            f"All profiling data parsed in a total time of {end_time - self._start_time}"
+        )
 
     def generate_parser_done_file(self):
         FileManager.create_empty_file(self._output_path, "analyse.done")
 
     def run_parser(self) -> list:
-        param_dict = {"profiler_path": self._profiler_path, "output_path": self._output_path}
+        param_dict = {
+            "profiler_path": self._profiler_path,
+            "output_path": self._output_path,
+        }
         if self._kwargs:
             param_dict.update(self._kwargs)
         param_dict[Constant.EXPORT_TYPE] = ProfilerConfig().export_type
@@ -144,7 +180,9 @@ class ProfilingParser:
         parser_list = []
         unique_parser_set = set()
         for export_type in set(ProfilerConfig().export_type):
-            for parser in parser_config.get(export_type, {}).get(self._analysis_type, []):
+            for parser in parser_config.get(export_type, {}).get(
+                self._analysis_type, []
+            ):
                 if parser in unique_parser_set:
                     continue
                 unique_parser_set.add(parser)
@@ -152,7 +190,9 @@ class ProfilingParser:
 
         # when cann package support default export db, add db parser to parser list
         if CannPackageManager.is_support_default_export_db():
-            for parser in parser_config.get(Constant.Db, {}).get(self._analysis_type, []):
+            for parser in parser_config.get(Constant.Db, {}).get(
+                self._analysis_type, []
+            ):
                 if parser in unique_parser_set:
                     continue
                 unique_parser_set.add(parser)
@@ -160,5 +200,7 @@ class ProfilingParser:
 
         manager = ConcurrentTasksManager(progress_bar="cursor")
         for parser in parser_list:
-            manager.add_task(parser(ParserConfig.PARSER_NAME_MAP.get(parser), param_dict))
+            manager.add_task(
+                parser(ParserConfig.PARSER_NAME_MAP.get(parser), param_dict)
+            )
         manager.run()
