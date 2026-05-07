@@ -273,6 +273,7 @@ class TestPublicApiCompatibility(TestCase):
                     base_schema[key] = value
         
         # load torchair torch_npu_schema.json
+        # test case
         torchair_schema = {}
         try:
             air_path = 'third_party/torchair/torchair/tests/st/torch_npu_schema.json'
