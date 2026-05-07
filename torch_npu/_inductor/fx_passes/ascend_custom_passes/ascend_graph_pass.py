@@ -40,19 +40,20 @@ from ..utils.get_binary_fold_result import (
 from ..utils.fx_pass_level import PassType
 from ...config import log
 
-
-torch.library.define("npu_ext::masked_fill_inf", "(Tensor x, Tensor mask, float value) -> Tensor")
+torch.library.define(
+    "npu_ext::masked_fill_inf", "(Tensor x, Tensor mask, float value) -> Tensor"
+)
 
 
 @register_custom_pass(PassType.PRE)
 def cat_slice_cat_fold_pass(graph: torch.fx.Graph) -> None:
     changed = False
     for node in reversed(list(graph.nodes)):
-        if node.op != 'call_function' or node.target not in (torch.cat, torch.concat):
+        if node.op != "call_function" or node.target not in (torch.cat, torch.concat):
             continue
         cat2_node = node
         cat2_inputs = cat2_node.args[0]
-        cat2_dim = cat2_node.kwargs.get('dim', -1)
+        cat2_dim = cat2_node.kwargs.get("dim", -1)
         cat2_shape = get_node_shape(cat2_node)
         if not cat2_shape:
             continue
@@ -62,7 +63,7 @@ def cat_slice_cat_fold_pass(graph: torch.fx.Graph) -> None:
         slice_inputs = []
         slice_ranges = []
         for inp in cat2_inputs:
-            if inp.op != 'call_function' or inp.target != operator.getitem:
+            if inp.op != "call_function" or inp.target != operator.getitem:
                 all_slices = False
                 break
             if len(inp.args) < 2 or not isinstance(inp.args[1], tuple):
@@ -81,10 +82,13 @@ def cat_slice_cat_fold_pass(graph: torch.fx.Graph) -> None:
         cat1_node = slice_inputs[0]
         if not all(s == cat1_node for s in slice_inputs):
             continue
-        if cat1_node.op != 'call_function' or cat1_node.target not in (torch.cat, torch.concat):
+        if cat1_node.op != "call_function" or cat1_node.target not in (
+            torch.cat,
+            torch.concat,
+        ):
             continue
         cat1_inputs = cat1_node.args[0]
-        cat1_dim = cat1_node.kwargs.get('dim', -1)
+        cat1_dim = cat1_node.kwargs.get("dim", -1)
         cat1_shape = get_node_shape(cat1_node)
         if not cat1_shape:
             continue
@@ -187,7 +191,9 @@ def fold_four_op_pass(graph: torch.fx.Graph) -> None:
     while changed:
         changed = False
         for node in reversed(list(graph.nodes)):
-            if node.op != 'call_function' or node.target not in (add_ops + sub_ops + rsub_ops + mul_ops + div_ops):
+            if node.op != "call_function" or node.target not in (
+                add_ops + sub_ops + rsub_ops + mul_ops + div_ops
+            ):
                 continue
             if len(node.args) < 2:
                 continue
@@ -287,7 +293,11 @@ def fold_cat(graph: torch.fx.Graph) -> None:
                         args=(cat_input, cat_axis),
                         name=node.name + "_1",
                     )
-                    propagate_fake_tensor(concat_node, cat_input, lambda fake: concat_node.target(fake, cat_axis))
+                    propagate_fake_tensor(
+                        concat_node,
+                        cat_input,
+                        lambda fake: concat_node.target(fake, cat_axis),
+                    )
                 node.replace_all_uses_with(concat_node)
                 graph.erase_node(node)
                 changed = True
@@ -321,10 +331,10 @@ def fold_clone(graph: torch.fx.Graph) -> None:
         inp = clone.args[0]
         if "tensor_meta" not in inp.meta:
             continue
-        org_memoryformat = inp.meta['tensor_meta'].memory_format
+        org_memoryformat = inp.meta["tensor_meta"].memory_format
         target_memoryformat = (
-            clone.kwargs['memory_format']
-            if 'memory_format' in clone.kwargs
+            clone.kwargs["memory_format"]
+            if "memory_format" in clone.kwargs
             else org_memoryformat
         )
         if org_memoryformat == target_memoryformat:
@@ -341,8 +351,7 @@ def fold_detach(graph: torch.fx.Graph) -> None:
     candidates = [
         node
         for node in graph.nodes
-        if node.op == "call_function"
-        and node.target == torch.ops.aten.detach.default
+        if node.op == "call_function" and node.target == torch.ops.aten.detach.default
     ]
     for detach in candidates:
         inp = detach.args[0]
@@ -359,8 +368,7 @@ def fold_expand(graph: torch.fx.Graph) -> None:
     candidates = [
         node
         for node in graph.nodes
-        if node.op == "call_function"
-        and node.target == torch.ops.aten.expand.default
+        if node.op == "call_function" and node.target == torch.ops.aten.expand.default
     ]
 
     def _same_shape(org_shape, target_shape) -> bool:
@@ -392,7 +400,11 @@ def fold_expand(graph: torch.fx.Graph) -> None:
 def fold_reduce(graph: torch.fx.Graph) -> None:
     changed = False
     reduce_tup = (torch.ops.aten.sum.dim_IntList,)
-    candidates = [node for node in graph.nodes if node.op == "call_function" and node.target in reduce_tup]
+    candidates = [
+        node
+        for node in graph.nodes
+        if node.op == "call_function" and node.target in reduce_tup
+    ]
 
     for reduce in reversed(candidates):
         inp = get_input_node(reduce, 0)
@@ -433,14 +445,18 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                     args=(node.args[0],),
                     name=user.name + "_replacement",
                 )
-                propagate_fake_tensor(new_act, node.args[0], lambda fake: user.target(fake))
+                propagate_fake_tensor(
+                    new_act, node.args[0], lambda fake: user.target(fake)
+                )
                 new_act_view = graph.create_node(
                     op="call_function",
                     target=node.target,
                     args=(new_act, node.args[1]),
                     name=node.name + "_replacement",
                 )
-                propagate_fake_tensor(new_act_view, new_act, lambda fake: node.target(fake, node.args[1]))
+                propagate_fake_tensor(
+                    new_act_view, new_act, lambda fake: node.target(fake, node.args[1])
+                )
             user.replace_all_uses_with(new_act_view)
             graph.erase_node(user)
             changed = True
@@ -457,10 +473,17 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                 other_val = get_node_meta(other_node)
             result_shape = get_node_shape(user)
             orig_shape = get_node_shape(node.args[0])
-            if other_shape is not None and result_shape is not None and view_shape is not None and orig_shape is not None:
+            if (
+                other_shape is not None
+                and result_shape is not None
+                and view_shape is not None
+                and orig_shape is not None
+            ):
                 no_broadcast_dims = min(len(other_shape), len(orig_shape))
                 if result_shape == view_shape and (
-                    len(other_shape) == 0 or orig_shape[-no_broadcast_dims:] == view_shape[-no_broadcast_dims:]
+                    len(other_shape) == 0
+                    or orig_shape[-no_broadcast_dims:]
+                    == view_shape[-no_broadcast_dims:]
                 ):
                     with graph.inserting_before(user):
                         new_args = list(user.args)
@@ -475,9 +498,17 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                             name=user.name + "_replacement",
                         )
                         if view_index == 0:
-                            propagate_fake_tensor(new_add, node.args[0], lambda fake: user.target(fake, other_val))
+                            propagate_fake_tensor(
+                                new_add,
+                                node.args[0],
+                                lambda fake: user.target(fake, other_val),
+                            )
                         else:
-                            propagate_fake_tensor(new_add, node.args[0], lambda fake: user.target(other_val, fake))
+                            propagate_fake_tensor(
+                                new_add,
+                                node.args[0],
+                                lambda fake: user.target(other_val, fake),
+                            )
                         new_add_view = graph.create_node(
                             op="call_function",
                             target=node.target,
@@ -485,7 +516,11 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                             name=node.name + "_replacement",
                         )
 
-                        propagate_fake_tensor(new_add_view, new_add, lambda fake: node.target(fake, node.args[1]))
+                        propagate_fake_tensor(
+                            new_add_view,
+                            new_add,
+                            lambda fake: node.target(fake, node.args[1]),
+                        )
                     user.replace_all_uses_with(new_add_view)
                     graph.erase_node(user)
                     changed = True
@@ -626,9 +661,9 @@ def view_fold_pass(graph) -> None:
     for view in candidates:
         inp = view.args[0]
         if (
-          isinstance(inp, torch.fx.Node)
-          and inp.op == "call_function"
-          and inp.target in _view_like_ops
+            isinstance(inp, torch.fx.Node)
+            and inp.op == "call_function"
+            and inp.target in _view_like_ops
         ):
             view.replace_input_with(inp, inp.args[0])
             changed = True
@@ -679,7 +714,10 @@ def fold_redundant_ops(graph: torch.fx.Graph):
         for node in nodes:
             if node.op != "call_function":
                 continue
-            if node.target not in (torch.ops.aten.view.default, torch.ops.aten.reshape.default):
+            if node.target not in (
+                torch.ops.aten.view.default,
+                torch.ops.aten.reshape.default,
+            ):
                 continue
 
             view_node = node
@@ -690,7 +728,10 @@ def fold_redundant_ops(graph: torch.fx.Graph):
                 continue
             users = list(view_node.users)
             for user in users:
-                if user.op != "call_function" or user.target != torch.ops.aten.squeeze.dim:
+                if (
+                    user.op != "call_function"
+                    or user.target != torch.ops.aten.squeeze.dim
+                ):
                     continue
                 squeeze_node = user
                 if not squeeze_node.args:
@@ -729,12 +770,15 @@ def fold_redundant_ops(graph: torch.fx.Graph):
 
 @register_custom_pass(PassType.PRE)
 def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
-    int32_min, int32_max = -2**31, 2**31 - 1
+    int32_min, int32_max = -(2**31), 2**31 - 1
     cast_dtype_limit = [torch.float32, torch.int32, torch.bool, torch.int16, torch.int8]
     changed = False
     for node in list(graph.nodes):  # 使用list避免修改时迭代问题
-        if node.op == 'call_function' and node.target == torch.arange \
-            and node.kwargs.get('dtype', None) == torch.int64:
+        if (
+            node.op == "call_function"
+            and node.target == torch.arange
+            and node.kwargs.get("dtype", None) == torch.int64
+        ):
             # 步骤1: 动态提取 start/end/step (处理不同 args 长度)
             args_len = len(node.args)
             start = 0
@@ -750,9 +794,9 @@ def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
                 end = node.args[1]
                 step = node.args[2]  # arange(start, end, step)
             # 合并 kwargs 覆盖 (e.g., 用户指定 kwargs['start'])
-            start = node.kwargs.get('start', start)
-            end = node.kwargs.get('end', end)
-            step = node.kwargs.get('step', step)
+            start = node.kwargs.get("start", start)
+            end = node.kwargs.get("end", end)
+            step = node.kwargs.get("step", step)
             # 如果 end 为 None，假设无限或跳过 (罕见，但安全)
             if end is None:
                 continue
@@ -764,22 +808,39 @@ def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
                 if not isinstance(step, int):
                     continue
                 # 计算序列长度和 min/max 值
-                num_elements = math.ceil((end - start) / step) if step > 0 else math.ceil((start - end) / -step)
+                num_elements = (
+                    math.ceil((end - start) / step)
+                    if step > 0
+                    else math.ceil((start - end) / -step)
+                )
                 seq_min = min(start, start + (num_elements - 1) * step)
                 seq_max = max(start, start + (num_elements - 1) * step)
                 if seq_min > int32_min and seq_max < int32_max:
-                    node.kwargs = {**node.kwargs, 'dtype': torch.int32}
+                    node.kwargs = {**node.kwargs, "dtype": torch.int32}
                     changed = True
-        if node.op == 'call_method':
+        if node.op == "call_method":
             input_node = node.args[0]
-            input_fake = input_node.meta.get('example_value', None) if hasattr(input_node, 'meta') else None
+            input_fake = (
+                input_node.meta.get("example_value", None)
+                if hasattr(input_node, "meta")
+                else None
+            )
             input_dtype = input_fake.dtype if input_fake is not None else None
-            target_dtype = node.args[1] if len(node.args) > 1 else node.kwargs.get('dtype', None)
-            if input_dtype in cast_dtype_limit and node.target == 'to' and target_dtype == torch.int64:
+            target_dtype = (
+                node.args[1] if len(node.args) > 1 else node.kwargs.get("dtype", None)
+            )
+            if (
+                input_dtype in cast_dtype_limit
+                and node.target == "to"
+                and target_dtype == torch.int64
+            ):
                 if len(node.args) > 1:
                     node.args = (node.args[0], torch.int32)  # 更新 positional dtype
                 else:
-                    node.kwargs = {**node.kwargs, 'dtype': torch.int32}  # 更新 kwargs dtype
+                    node.kwargs = {
+                        **node.kwargs,
+                        "dtype": torch.int32,
+                    }  # 更新 kwargs dtype
                 changed = True
     eliminate_dead_code(graph, changed, dtype_optimal_pass.__name__, False)
 
@@ -788,13 +849,16 @@ def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
 def fusion_attention_v3_pass(graph: torch.fx.Graph) -> None:
     changed = False
     for node in list(graph.nodes):  # 使用list避免迭代时修改图结构
-        if node.op == 'call_function' and node.target == torch.ops.npu.npu_fusion_attention.default:
+        if (
+            node.op == "call_function"
+            and node.target == torch.ops.npu.npu_fusion_attention.default
+        ):
             # 创建新节点调用v3版本
             with graph.inserting_before(node):
                 new_node = graph.call_function(
                     torch.ops.npu.npu_fusion_attention_v3.default,
                     args=node.args,
-                    kwargs=node.kwargs
+                    kwargs=node.kwargs,
                 )
                 new_node.meta.update(node.meta)
             node.replace_all_uses_with(new_node)
@@ -810,7 +874,7 @@ def cat_to_view_pass(graph: torch.fx.Graph) -> None:
     changed = False
 
     for cat in list(graph.nodes):
-        if cat.op != 'call_function' or cat.target != target_cat:
+        if cat.op != "call_function" or cat.target != target_cat:
             continue
         if not cat.args:
             continue
@@ -821,7 +885,7 @@ def cat_to_view_pass(graph: torch.fx.Graph) -> None:
         if cat_shape is None:
             continue
         rank = len(cat_shape)
-        cat_dim_raw = cat.args[1] if len(cat.args) > 1 else cat.kwargs.get('dim', 0)
+        cat_dim_raw = cat.args[1] if len(cat.args) > 1 else cat.kwargs.get("dim", 0)
         if not isinstance(cat_dim_raw, int):
             continue
         cat_dim = cat_dim_raw + rank if cat_dim_raw < 0 else cat_dim_raw
@@ -830,10 +894,12 @@ def cat_to_view_pass(graph: torch.fx.Graph) -> None:
         intervals = []
         valid = True
         for inp in cat_inputs:
-            if not (isinstance(inp, torch.fx.Node)
-                    and inp.op == 'call_function'
-                    and inp.target == target_slice
-                    and len(inp.args) >= 2):
+            if not (
+                isinstance(inp, torch.fx.Node)
+                and inp.op == "call_function"
+                and inp.target == target_slice
+                and len(inp.args) >= 2
+            ):
                 valid = False
                 break
             p = inp.args[0]
@@ -906,7 +972,10 @@ def cat_to_view_pass(graph: torch.fx.Graph) -> None:
             log.info(
                 "cat_to_view_pass: collapsed cat(%d slices, dim=%d) of %s "
                 "→ identity view (full cover [0, %d))",
-                len(cat_inputs), cat_dim, parent.name, dim_size,
+                len(cat_inputs),
+                cat_dim,
+                parent.name,
+                dim_size,
             )
             continue
 
@@ -921,15 +990,18 @@ def cat_to_view_pass(graph: torch.fx.Graph) -> None:
 
         shift = -normalised[0][0]
 
-        parent_fake = parent.meta.get('val')
-        fake_mode = (getattr(parent_fake, 'fake_mode', None)
-                     if parent_fake is not None else None)
+        parent_fake = parent.meta.get("val")
+        fake_mode = (
+            getattr(parent_fake, "fake_mode", None) if parent_fake is not None else None
+        )
         roll_fake = None
         if fake_mode is not None and parent_fake is not None:
             try:
                 with fake_mode:
                     roll_fake = torch.ops.aten.roll.default(
-                        parent_fake, [shift], [cat_dim],
+                        parent_fake,
+                        [shift],
+                        [cat_dim],
                     )
             except Exception:
                 roll_fake = None
@@ -940,54 +1012,60 @@ def cat_to_view_pass(graph: torch.fx.Graph) -> None:
                 args=(parent, [shift], [cat_dim]),
             )
             if roll_fake is not None:
-                roll_node.meta['val'] = roll_fake
-            elif 'val' in cat.meta:
-                roll_node.meta['val'] = cat.meta['val']
+                roll_node.meta["val"] = roll_fake
+            elif "val" in cat.meta:
+                roll_node.meta["val"] = cat.meta["val"]
 
         cat.replace_all_uses_with(roll_node)
         changed = True
         log.info(
             "cat_to_view_pass: collapsed cat(%d slices, dim=%d) of %s "
             "→ roll(shift=%d) (cyclic rotation of full cover [0, %d))",
-            len(cat_inputs), cat_dim, parent.name, shift, dim_size,
+            len(cat_inputs),
+            cat_dim,
+            parent.name,
+            shift,
+            dim_size,
         )
 
     eliminate_dead_code(graph, changed, cat_to_view_pass.__name__)
 
 
-_REPEAT_BROADCAST_FRIENDLY_OPS = frozenset({
-    torch.ops.aten.mul.Tensor,
-    torch.ops.aten.add.Tensor,
-    torch.ops.aten.sub.Tensor,
-    torch.ops.aten.div.Tensor,
-    torch.ops.aten.where.self,
-    torch.ops.aten.eq.Tensor,
-    torch.ops.aten.ne.Tensor,
-    torch.ops.aten.lt.Tensor,
-    torch.ops.aten.le.Tensor,
-    torch.ops.aten.gt.Tensor,
-    torch.ops.aten.ge.Tensor,
-    torch.ops.aten.eq.Scalar,
-    torch.ops.aten.ne.Scalar,
-    torch.ops.aten.lt.Scalar,
-    torch.ops.aten.le.Scalar,
-    torch.ops.aten.gt.Scalar,
-    torch.ops.aten.ge.Scalar,
-    torch.ops.aten.logical_and.default,
-    torch.ops.aten.logical_or.default,
-    torch.ops.aten.logical_xor.default,
-    torch.ops.aten.logical_not.default,
-    torch.ops.aten.bitwise_and.Tensor,
-    torch.ops.aten.bitwise_or.Tensor,
-    torch.ops.aten.bitwise_xor.Tensor,
-    torch.ops.aten.bitwise_not.default,
-    torch.ops.aten.maximum.default,
-    torch.ops.aten.minimum.default,
-    torch.ops.aten.fmod.Tensor,
-    torch.ops.aten.pow.Tensor_Tensor,
-    torch.ops.aten.masked_fill.Scalar,
-    torch.ops.aten.masked_fill.Tensor,
-})
+_REPEAT_BROADCAST_FRIENDLY_OPS = frozenset(
+    {
+        torch.ops.aten.mul.Tensor,
+        torch.ops.aten.add.Tensor,
+        torch.ops.aten.sub.Tensor,
+        torch.ops.aten.div.Tensor,
+        torch.ops.aten.where.self,
+        torch.ops.aten.eq.Tensor,
+        torch.ops.aten.ne.Tensor,
+        torch.ops.aten.lt.Tensor,
+        torch.ops.aten.le.Tensor,
+        torch.ops.aten.gt.Tensor,
+        torch.ops.aten.ge.Tensor,
+        torch.ops.aten.eq.Scalar,
+        torch.ops.aten.ne.Scalar,
+        torch.ops.aten.lt.Scalar,
+        torch.ops.aten.le.Scalar,
+        torch.ops.aten.gt.Scalar,
+        torch.ops.aten.ge.Scalar,
+        torch.ops.aten.logical_and.default,
+        torch.ops.aten.logical_or.default,
+        torch.ops.aten.logical_xor.default,
+        torch.ops.aten.logical_not.default,
+        torch.ops.aten.bitwise_and.Tensor,
+        torch.ops.aten.bitwise_or.Tensor,
+        torch.ops.aten.bitwise_xor.Tensor,
+        torch.ops.aten.bitwise_not.default,
+        torch.ops.aten.maximum.default,
+        torch.ops.aten.minimum.default,
+        torch.ops.aten.fmod.Tensor,
+        torch.ops.aten.pow.Tensor_Tensor,
+        torch.ops.aten.masked_fill.Scalar,
+        torch.ops.aten.masked_fill.Tensor,
+    }
+)
 
 
 @register_custom_pass(PassType.POST)
@@ -996,7 +1074,7 @@ def repeat_to_expand_pass(graph: torch.fx.Graph) -> None:
     changed = False
 
     for rpt in list(graph.nodes):
-        if rpt.op != 'call_function' or rpt.target is not target_repeat:
+        if rpt.op != "call_function" or rpt.target is not target_repeat:
             continue
         if len(rpt.args) < 2:
             continue
@@ -1028,8 +1106,7 @@ def repeat_to_expand_pass(graph: torch.fx.Graph) -> None:
             continue
 
         users_ok = all(
-            (u.op == 'call_function'
-             and u.target in _REPEAT_BROADCAST_FRIENDLY_OPS)
+            (u.op == "call_function" and u.target in _REPEAT_BROADCAST_FRIENDLY_OPS)
             for u in rpt.users
         )
         if not users_ok or not list(rpt.users):
@@ -1037,10 +1114,9 @@ def repeat_to_expand_pass(graph: torch.fx.Graph) -> None:
 
         out_shape = [int(r) * int(s) for r, s in zip(repeats, in_shape)]
 
-        inp_fake = inp.meta.get('val')
+        inp_fake = inp.meta.get("val")
         fake_mode = (
-            getattr(inp_fake, 'fake_mode', None)
-            if inp_fake is not None else None
+            getattr(inp_fake, "fake_mode", None) if inp_fake is not None else None
         )
 
         with graph.inserting_before(rpt):
@@ -1048,13 +1124,14 @@ def repeat_to_expand_pass(graph: torch.fx.Graph) -> None:
                 torch.ops.aten.expand.default,
                 args=(inp, list(out_shape)),
             )
-        if 'val' in rpt.meta:
-            exp.meta['val'] = rpt.meta['val']
+        if "val" in rpt.meta:
+            exp.meta["val"] = rpt.meta["val"]
         elif fake_mode is not None and inp_fake is not None:
             try:
                 with fake_mode:
-                    exp.meta['val'] = torch.ops.aten.expand.default(
-                        inp_fake, out_shape,
+                    exp.meta["val"] = torch.ops.aten.expand.default(
+                        inp_fake,
+                        out_shape,
                     )
             except Exception:
                 pass
@@ -1064,55 +1141,72 @@ def repeat_to_expand_pass(graph: torch.fx.Graph) -> None:
         log.info(
             "repeat_to_expand_pass: rewrote repeat(%s, %s) → "
             "expand(%s, %s) (broadcast-only, %d consumer%s)",
-            inp.name, list(repeats), inp.name, out_shape,
-            len(exp.users), '' if len(exp.users) == 1 else 's',
+            inp.name,
+            list(repeats),
+            inp.name,
+            out_shape,
+            len(exp.users),
+            "" if len(exp.users) == 1 else "s",
         )
 
     eliminate_dead_code(graph, changed, repeat_to_expand_pass.__name__)
 
 
-_IOTA_DTYPE_TRANSPARENT_OPS = frozenset({
-    torch.ops.aten.view.default,
-    torch.ops.aten.reshape.default,
-    torch.ops.aten._unsafe_view.default,
-    torch.ops.aten.unsqueeze.default,
-    torch.ops.aten.squeeze.default,
-    torch.ops.aten.squeeze.dim,
-    torch.ops.aten.squeeze.dims,
-    torch.ops.aten.permute.default,
-    torch.ops.aten.transpose.int,
-    torch.ops.aten.expand.default,
-    torch.ops.aten.broadcast_to.default,
-    torch.ops.aten.clone.default,
-    torch.ops.aten.add.Tensor,
-    torch.ops.aten.sub.Tensor,
-    torch.ops.aten.mul.Tensor,
-    torch.ops.aten.neg.default,
-    torch.ops.aten.abs.default,
-})
+_IOTA_DTYPE_TRANSPARENT_OPS = frozenset(
+    {
+        torch.ops.aten.view.default,
+        torch.ops.aten.reshape.default,
+        torch.ops.aten._unsafe_view.default,
+        torch.ops.aten.unsqueeze.default,
+        torch.ops.aten.squeeze.default,
+        torch.ops.aten.squeeze.dim,
+        torch.ops.aten.squeeze.dims,
+        torch.ops.aten.permute.default,
+        torch.ops.aten.transpose.int,
+        torch.ops.aten.expand.default,
+        torch.ops.aten.broadcast_to.default,
+        torch.ops.aten.clone.default,
+        torch.ops.aten.add.Tensor,
+        torch.ops.aten.sub.Tensor,
+        torch.ops.aten.mul.Tensor,
+        torch.ops.aten.neg.default,
+        torch.ops.aten.abs.default,
+    }
+)
 
-_IOTA_DTYPE_CLOSING_OPS = frozenset({
-    torch.ops.aten.ge.Scalar, torch.ops.aten.ge.Tensor,
-    torch.ops.aten.gt.Scalar, torch.ops.aten.gt.Tensor,
-    torch.ops.aten.le.Scalar, torch.ops.aten.le.Tensor,
-    torch.ops.aten.lt.Scalar, torch.ops.aten.lt.Tensor,
-    torch.ops.aten.eq.Scalar, torch.ops.aten.eq.Tensor,
-    torch.ops.aten.ne.Scalar, torch.ops.aten.ne.Tensor,
-    torch.ops.aten._to_copy.default,
-    torch.ops.prims.convert_element_type.default,
-})
+_IOTA_DTYPE_CLOSING_OPS = frozenset(
+    {
+        torch.ops.aten.ge.Scalar,
+        torch.ops.aten.ge.Tensor,
+        torch.ops.aten.gt.Scalar,
+        torch.ops.aten.gt.Tensor,
+        torch.ops.aten.le.Scalar,
+        torch.ops.aten.le.Tensor,
+        torch.ops.aten.lt.Scalar,
+        torch.ops.aten.lt.Tensor,
+        torch.ops.aten.eq.Scalar,
+        torch.ops.aten.eq.Tensor,
+        torch.ops.aten.ne.Scalar,
+        torch.ops.aten.ne.Tensor,
+        torch.ops.aten._to_copy.default,
+        torch.ops.prims.convert_element_type.default,
+    }
+)
 
 
 def _prims_iota_value_range(node):
-    if not (node.op == 'call_function'
-            and node.target is torch.ops.prims.iota.default
-            and node.args):
+    if not (
+        node.op == "call_function"
+        and node.target is torch.ops.prims.iota.default
+        and node.args
+    ):
         return None
     length = node.args[0]
-    start = node.kwargs.get('start', 0)
-    step = node.kwargs.get('step', 1)
-    if not (isinstance(length, int) and isinstance(start, int)
-            and isinstance(step, int)):
+    start = node.kwargs.get("start", 0)
+    step = node.kwargs.get("step", 1)
+    if not (
+        isinstance(length, int) and isinstance(start, int) and isinstance(step, int)
+    ):
         return None
     if length <= 0:
         return (start, start)
@@ -1128,7 +1222,7 @@ def _collect_iota_downcast_closure(iota_node):
     while queue:
         cur = queue.pop(0)
         for user in cur.users:
-            if user.op != 'call_function':
+            if user.op != "call_function":
                 return None
             t = user.target
             if t in _IOTA_DTYPE_CLOSING_OPS:
@@ -1146,7 +1240,7 @@ def _collect_iota_downcast_closure(iota_node):
 def _refresh_fake_meta(node, fake_mode):
     def resolve(arg):
         if isinstance(arg, torch.fx.Node):
-            return arg.meta.get('val', arg)
+            return arg.meta.get("val", arg)
         if isinstance(arg, (list, tuple)):
             return type(arg)(resolve(x) for x in arg)
         return arg
@@ -1157,7 +1251,7 @@ def _refresh_fake_meta(node, fake_mode):
                 *[resolve(a) for a in node.args],
                 **{k: resolve(v) for k, v in node.kwargs.items()},
             )
-        node.meta['val'] = new_val
+        node.meta["val"] = new_val
     except Exception:
         pass
 
@@ -1168,11 +1262,11 @@ _INT32_MAX = (1 << 31) - 1
 
 def _hashable_const_key(value):
     if isinstance(value, list):
-        return ('__list__',) + tuple(_hashable_const_key(v) for v in value)
+        return ("__list__",) + tuple(_hashable_const_key(v) for v in value)
     if isinstance(value, tuple):
-        return ('__tuple__',) + tuple(_hashable_const_key(v) for v in value)
+        return ("__tuple__",) + tuple(_hashable_const_key(v) for v in value)
     if isinstance(value, dict):
-        return ('__dict__',) + tuple(
+        return ("__dict__",) + tuple(
             sorted((k, _hashable_const_key(v)) for k, v in value.items())
         )
     hash(value)
@@ -1183,14 +1277,12 @@ def _cse_constant_call(graph, target):
     seen = {}
     changed = False
     for n in list(graph.nodes):
-        if n.op != 'call_function' or n.target is not target:
+        if n.op != "call_function" or n.target is not target:
             continue
         try:
             key = (
                 tuple(_hashable_const_key(a) for a in n.args),
-                tuple(sorted(
-                    (k, _hashable_const_key(v)) for k, v in n.kwargs.items()
-                )),
+                tuple(sorted((k, _hashable_const_key(v)) for k, v in n.kwargs.items())),
             )
         except TypeError:
             continue
@@ -1216,9 +1308,9 @@ def fold_iota_arithmetic_pass(graph: torch.fx.Graph) -> None:
             changed = True
 
     for iota in list(graph.nodes):
-        if iota.op != 'call_function' or iota.target is not iota_target:
+        if iota.op != "call_function" or iota.target is not iota_target:
             continue
-        if iota.kwargs.get('dtype') is not torch.int64:
+        if iota.kwargs.get("dtype") is not torch.int64:
             continue
         rng = _prims_iota_value_range(iota)
         if rng is None:
@@ -1227,8 +1319,8 @@ def fold_iota_arithmetic_pass(graph: torch.fx.Graph) -> None:
         if lo < _INT32_MIN or hi_exc - 1 > _INT32_MAX:
             continue
 
-        fake = iota.meta.get('val')
-        fake_mode = getattr(fake, 'fake_mode', None) if fake is not None else None
+        fake = iota.meta.get("val")
+        fake_mode = getattr(fake, "fake_mode", None) if fake is not None else None
         if fake_mode is None:
             continue
 
@@ -1237,33 +1329,34 @@ def fold_iota_arithmetic_pass(graph: torch.fx.Graph) -> None:
             continue
 
         new_kwargs = dict(iota.kwargs)
-        new_kwargs['dtype'] = torch.int32
+        new_kwargs["dtype"] = torch.int32
         iota.kwargs = new_kwargs
         _refresh_fake_meta(iota, fake_mode)
-        if iota.meta.get('val') is None or iota.meta['val'].dtype is not torch.int32:
-            new_kwargs['dtype'] = torch.int64
+        if iota.meta.get("val") is None or iota.meta["val"].dtype is not torch.int32:
+            new_kwargs["dtype"] = torch.int64
             iota.kwargs = new_kwargs
             _refresh_fake_meta(iota, fake_mode)
             continue
 
-        middle_nodes_in_topo = [
-            n for n in graph.nodes if id(n) in middle_ids
-        ]
+        middle_nodes_in_topo = [n for n in graph.nodes if id(n) in middle_ids]
         for n in middle_nodes_in_topo:
             _refresh_fake_meta(n, fake_mode)
         for n in list(graph.nodes):
-            if (n.op == 'call_function'
-                    and n.target in _IOTA_DTYPE_CLOSING_OPS
-                    and any(u is iota or id(u) in middle_ids
-                            for u in n.all_input_nodes)):
+            if (
+                n.op == "call_function"
+                and n.target in _IOTA_DTYPE_CLOSING_OPS
+                and any(u is iota or id(u) in middle_ids for u in n.all_input_nodes)
+            ):
                 _refresh_fake_meta(n, fake_mode)
 
         changed = True
         log.info(
             "fold_iota_arithmetic_pass: downcast iota[%d,%d) int64 → int32"
             " (%d transparent user%s in closure)",
-            lo, hi_exc, len(middle_ids),
-            '' if len(middle_ids) == 1 else 's',
+            lo,
+            hi_exc,
+            len(middle_ids),
+            "" if len(middle_ids) == 1 else "s",
         )
 
     cmp_scalar_to_tensor = {
@@ -1276,7 +1369,7 @@ def fold_iota_arithmetic_pass(graph: torch.fx.Graph) -> None:
     }
 
     for cmp in list(graph.nodes):
-        if cmp.op != 'call_function' or cmp.target not in cmp_scalar_to_tensor:
+        if cmp.op != "call_function" or cmp.target not in cmp_scalar_to_tensor:
             continue
         if len(cmp.args) < 2:
             continue
@@ -1284,13 +1377,15 @@ def fold_iota_arithmetic_pass(graph: torch.fx.Graph) -> None:
         rhs = cmp.args[1]
         if not (isinstance(rhs, (int, float)) and rhs == 0):
             continue
-        if not (isinstance(sub, torch.fx.Node)
-                and sub.op == 'call_function'
-                and sub.target == torch.ops.aten.sub.Tensor):
+        if not (
+            isinstance(sub, torch.fx.Node)
+            and sub.op == "call_function"
+            and sub.target == torch.ops.aten.sub.Tensor
+        ):
             continue
         if len(sub.args) < 2:
             continue
-        alpha = sub.kwargs.get('alpha', 1)
+        alpha = sub.kwargs.get("alpha", 1)
         if alpha != 1:
             continue
 
@@ -1298,22 +1393,25 @@ def fold_iota_arithmetic_pass(graph: torch.fx.Graph) -> None:
         new_target = cmp_scalar_to_tensor[cmp.target]
         with graph.inserting_before(cmp):
             new_cmp = graph.call_function(new_target, args=(a, b))
-        if 'val' in cmp.meta:
-            new_cmp.meta['val'] = cmp.meta['val']
+        if "val" in cmp.meta:
+            new_cmp.meta["val"] = cmp.meta["val"]
         cmp.replace_all_uses_with(new_cmp)
         changed = True
         log.info(
             "fold_iota_arithmetic_pass: folded %s(sub(a, b), 0) → %s(a, b)",
-            cmp.target, new_target,
+            cmp.target,
+            new_target,
         )
 
     eliminate_dead_code(graph, changed, fold_iota_arithmetic_pass.__name__)
 
 
 def _extract_const_full_scalar(node):
-    if not (isinstance(node, torch.fx.Node)
-            and node.op == 'call_function'
-            and node.target == torch.ops.aten.full.default):
+    if not (
+        isinstance(node, torch.fx.Node)
+        and node.op == "call_function"
+        and node.target == torch.ops.aten.full.default
+    ):
         return None
     if len(node.args) < 2:
         return None
@@ -1333,20 +1431,21 @@ def broadcast_const_mask_compress(graph: torch.fx.Graph) -> None:
             continue
 
         w = node.args[0] if node.args else None
-        if not (isinstance(w, torch.fx.Node)
-                and w.op == 'call_function'
-                and w.target == torch.ops.aten.where.self):
+        if not (
+            isinstance(w, torch.fx.Node)
+            and w.op == "call_function"
+            and w.target == torch.ops.aten.where.self
+        ):
             continue
         if len(w.args) < 3:
             continue
 
-        w_users = [u for u in w.users if u.op != 'output']
+        w_users = [u for u in w.users if u.op != "output"]
         if len(w_users) != 1 or w_users[0] is not node:
             continue
 
         cond, full_t, full_f = w.args[0], w.args[1], w.args[2]
-        if not (isinstance(cond, torch.fx.Node)
-                and get_node_dtype(cond) == torch.bool):
+        if not (isinstance(cond, torch.fx.Node) and get_node_dtype(cond) == torch.bool):
             continue
 
         t_val = _extract_const_full_scalar(full_t)
@@ -1360,38 +1459,39 @@ def broadcast_const_mask_compress(graph: torch.fx.Graph) -> None:
             continue
 
         if target_dtype != torch.bool:
-            if not ((t_val == 1 and f_val == 0)
-                    or (t_val == 0 and f_val == 1)):
+            if not ((t_val == 1 and f_val == 0) or (t_val == 0 and f_val == 1)):
                 continue
 
         if t_true:
             new_cond = cond
-            replacement_kind = 'mask'
+            replacement_kind = "mask"
         else:
-            cond_fake = cond.meta.get('val')
-            fake_mode = (getattr(cond_fake, 'fake_mode', None)
-                         if cond_fake is not None else None)
+            cond_fake = cond.meta.get("val")
+            fake_mode = (
+                getattr(cond_fake, "fake_mode", None) if cond_fake is not None else None
+            )
 
             with graph.inserting_before(node):
                 new_cond = graph.call_function(
-                    torch.ops.aten.logical_not.default, args=(cond,),
+                    torch.ops.aten.logical_not.default,
+                    args=(cond,),
                 )
             if fake_mode is not None:
                 try:
                     with fake_mode:
-                        new_cond.meta['val'] = (
-                            torch.ops.aten.logical_not.default(cond_fake)
+                        new_cond.meta["val"] = torch.ops.aten.logical_not.default(
+                            cond_fake
                         )
                 except Exception:
                     pass
-            replacement_kind = 'logical_not(mask)'
+            replacement_kind = "logical_not(mask)"
 
         if target_dtype == torch.bool:
             node.replace_all_uses_with(new_cond)
-            action = 'drop cast, substitute mask'
+            action = "drop cast, substitute mask"
         else:
             node.replace_input_with(w, new_cond)
-            action = 'rewire cast input from where → mask'
+            action = "rewire cast input from where → mask"
 
         changed = True
 
@@ -1399,7 +1499,11 @@ def broadcast_const_mask_compress(graph: torch.fx.Graph) -> None:
             "broadcast_const_mask_compress: collapsed "
             "cast[%s](where(bool_mask, full(%s), full(%s))) → %s "
             "(%s; dropping explicit broadcast to %s)",
-            target_dtype, t_val, f_val, replacement_kind, action,
+            target_dtype,
+            t_val,
+            f_val,
+            replacement_kind,
+            action,
             get_node_shape(w),
         )
 
@@ -1411,7 +1515,7 @@ def _is_zero_tensor_source(node):
         return True
     if not isinstance(node, torch.fx.Node):
         return False
-    if node.op != 'call_function':
+    if node.op != "call_function":
         return False
     if node.target in (
         torch.ops.aten.zeros.default,
@@ -1425,12 +1529,14 @@ def _is_zero_tensor_source(node):
 
 
 def _strip_logical_not(node):
-    if not isinstance(node, torch.fx.Node) or node.op != 'call_function':
+    if not isinstance(node, torch.fx.Node) or node.op != "call_function":
         return node, False
     if node.target is torch.ops.aten.logical_not.default:
         return node.args[0], True
-    if (node.target is torch.ops.aten.bitwise_not.default
-            and get_node_dtype(node.args[0]) == torch.bool):
+    if (
+        node.target is torch.ops.aten.bitwise_not.default
+        and get_node_dtype(node.args[0]) == torch.bool
+    ):
         return node.args[0], True
     return node, False
 
@@ -1444,10 +1550,12 @@ def _are_logically_negated_masks(m1, m2):
 
 
 def _match_masked_zero_where(node):
-    if not (isinstance(node, torch.fx.Node)
-            and node.op == 'call_function'
-            and node.target is torch.ops.aten.where.self
-            and len(node.args) == 3):
+    if not (
+        isinstance(node, torch.fx.Node)
+        and node.op == "call_function"
+        and node.target is torch.ops.aten.where.self
+        and len(node.args) == 3
+    ):
         return None
     cond, val, other = node.args
     if not isinstance(cond, torch.fx.Node):
@@ -1464,11 +1572,11 @@ def masked_add_compose_pass(graph: torch.fx.Graph) -> None:
     changed = False
 
     for add in list(graph.nodes):
-        if add.op != 'call_function' or add.target is not torch.ops.aten.add.Tensor:
+        if add.op != "call_function" or add.target is not torch.ops.aten.add.Tensor:
             continue
         if len(add.args) < 2:
             continue
-        alpha = add.kwargs.get('alpha', 1)
+        alpha = add.kwargs.get("alpha", 1)
         if alpha != 1:
             continue
 
@@ -1490,9 +1598,10 @@ def masked_add_compose_pass(graph: torch.fx.Graph) -> None:
         else:
             mask_pos, val_pos, val_neg = m_lhs, v_lhs, v_rhs
 
-        pos_fake = val_pos.meta.get('val')
-        fake_mode = (getattr(pos_fake, 'fake_mode', None)
-                     if pos_fake is not None else None)
+        pos_fake = val_pos.meta.get("val")
+        fake_mode = (
+            getattr(pos_fake, "fake_mode", None) if pos_fake is not None else None
+        )
 
         with graph.inserting_before(add):
             new_where = graph.call_function(
@@ -1501,42 +1610,45 @@ def masked_add_compose_pass(graph: torch.fx.Graph) -> None:
             )
         if fake_mode is not None:
             try:
-                mp_fake = mask_pos.meta.get('val')
-                vp_fake = val_pos.meta.get('val')
-                vn_fake = val_neg.meta.get('val')
+                mp_fake = mask_pos.meta.get("val")
+                vp_fake = val_pos.meta.get("val")
+                vn_fake = val_neg.meta.get("val")
                 if None not in (mp_fake, vp_fake, vn_fake):
                     with fake_mode:
-                        new_where.meta['val'] = (
-                            torch.ops.aten.where.self(mp_fake, vp_fake, vn_fake)
+                        new_where.meta["val"] = torch.ops.aten.where.self(
+                            mp_fake, vp_fake, vn_fake
                         )
             except Exception:
                 pass
-        if 'val' not in new_where.meta and 'val' in add.meta:
-            new_where.meta['val'] = add.meta['val']
+        if "val" not in new_where.meta and "val" in add.meta:
+            new_where.meta["val"] = add.meta["val"]
 
         add.replace_all_uses_with(new_where)
         changed = True
         log.info(
             "masked_add_compose_pass: folded "
             "where(m, a, 0) + where(~m, b, 0) → where(m, a, b) "
-            "(mask=%s)", mask_pos.name,
+            "(mask=%s)",
+            mask_pos.name,
         )
 
     eliminate_dead_code(graph, changed, masked_add_compose_pass.__name__)
 
 
-_BCM_VIEW_CHAIN_OPS = frozenset({
-    torch.ops.aten.unsqueeze.default,
-    torch.ops.aten.squeeze.default,
-    torch.ops.aten.squeeze.dim,
-    torch.ops.aten.squeeze.dims,
-    torch.ops.aten.view.default,
-    torch.ops.aten.reshape.default,
-    torch.ops.aten._unsafe_view.default,
-    torch.ops.aten.expand.default,
-    torch.ops.aten.broadcast_to.default,
-    torch.ops.aten.flatten.using_ints,
-})
+_BCM_VIEW_CHAIN_OPS = frozenset(
+    {
+        torch.ops.aten.unsqueeze.default,
+        torch.ops.aten.squeeze.default,
+        torch.ops.aten.squeeze.dim,
+        torch.ops.aten.squeeze.dims,
+        torch.ops.aten.view.default,
+        torch.ops.aten.reshape.default,
+        torch.ops.aten._unsafe_view.default,
+        torch.ops.aten.expand.default,
+        torch.ops.aten.broadcast_to.default,
+        torch.ops.aten.flatten.using_ints,
+    }
+)
 
 
 def _walk_back_view_chain_to_cast(node):
@@ -1544,7 +1656,7 @@ def _walk_back_view_chain_to_cast(node):
     cur = node
     visited = set()
     while True:
-        if not isinstance(cur, torch.fx.Node) or cur.op != 'call_function':
+        if not isinstance(cur, torch.fx.Node) or cur.op != "call_function":
             return None, None
         if id(cur) in visited:
             return None, None
@@ -1566,20 +1678,24 @@ def _replay_view_chain(graph, fake_mode, base_node, chain):
     for view in reversed(chain):
         new_args = (cur,) + tuple(view.args[1:])
         new_node = graph.call_function(
-            view.target, args=new_args, kwargs=dict(view.kwargs),
+            view.target,
+            args=new_args,
+            kwargs=dict(view.kwargs),
         )
         if fake_mode is not None:
             try:
-                cur_fake = cur.meta.get('val')
+                cur_fake = cur.meta.get("val")
                 if cur_fake is not None:
+
                     def _resolve(arg, fm=fake_mode):
                         if isinstance(arg, torch.fx.Node):
-                            return arg.meta.get('val', arg)
+                            return arg.meta.get("val", arg)
                         if isinstance(arg, (list, tuple)):
                             return type(arg)(_resolve(x, fm) for x in arg)
                         return arg
+
                     with fake_mode:
-                        new_node.meta['val'] = view.target(
+                        new_node.meta["val"] = view.target(
                             *[_resolve(a) for a in new_args],
                             **{k: _resolve(v) for k, v in view.kwargs.items()},
                         )
@@ -1594,7 +1710,7 @@ def bool_cast_mul_to_where_pass(graph: torch.fx.Graph) -> None:
     changed = False
 
     for mul in list(graph.nodes):
-        if mul.op != 'call_function' or mul.target is not torch.ops.aten.mul.Tensor:
+        if mul.op != "call_function" or mul.target is not torch.ops.aten.mul.Tensor:
             continue
         if len(mul.args) != 2:
             continue
@@ -1619,8 +1735,10 @@ def bool_cast_mul_to_where_pass(graph: torch.fx.Graph) -> None:
             continue
 
         cast_src = cast_node.args[0] if cast_node.args else None
-        if not (isinstance(cast_src, torch.fx.Node)
-                and get_node_dtype(cast_src) == torch.bool):
+        if not (
+            isinstance(cast_src, torch.fx.Node)
+            and get_node_dtype(cast_src) == torch.bool
+        ):
             continue
 
         cast_target_dtype = normalize_dtype(get_cast_dtype(cast_node))
@@ -1630,32 +1748,38 @@ def bool_cast_mul_to_where_pass(graph: torch.fx.Graph) -> None:
         if cast_target_dtype != other_dtype:
             continue
 
-        other_fake = other.meta.get('val')
+        other_fake = other.meta.get("val")
         if other_fake is None:
             continue
-        fake_mode = getattr(other_fake, 'fake_mode', None)
+        fake_mode = getattr(other_fake, "fake_mode", None)
         if fake_mode is None:
             continue
-        device = getattr(other_fake, 'device', None)
+        device = getattr(other_fake, "device", None)
 
         try:
             with fake_mode:
                 zero_fake = torch.ops.aten.full.default(
-                    [], 0, dtype=other_dtype, device=device,
+                    [],
+                    0,
+                    dtype=other_dtype,
+                    device=device,
                 )
         except Exception:
             continue
 
         with graph.inserting_before(mul):
             new_cond = _replay_view_chain(
-                graph, fake_mode, cast_src, chain,
+                graph,
+                fake_mode,
+                cast_src,
+                chain,
             )
             zero_node = graph.call_function(
                 torch.ops.aten.full.default,
                 args=([], 0),
-                kwargs={'dtype': other_dtype, 'device': device},
+                kwargs={"dtype": other_dtype, "device": device},
             )
-            zero_node.meta['val'] = zero_fake
+            zero_node.meta["val"] = zero_fake
             new_where = graph.call_function(
                 torch.ops.aten.where.self,
                 args=(new_cond, other, zero_node),
@@ -1663,26 +1787,28 @@ def bool_cast_mul_to_where_pass(graph: torch.fx.Graph) -> None:
 
         try:
             with fake_mode:
-                nc_fake = new_cond.meta.get('val')
+                nc_fake = new_cond.meta.get("val")
                 if nc_fake is not None:
-                    new_where.meta['val'] = torch.ops.aten.where.self(
-                        nc_fake, other_fake, zero_fake,
+                    new_where.meta["val"] = torch.ops.aten.where.self(
+                        nc_fake,
+                        other_fake,
+                        zero_fake,
                     )
         except Exception:
             pass
-        if 'val' not in new_where.meta and 'val' in mul.meta:
-            new_where.meta['val'] = mul.meta['val']
+        if "val" not in new_where.meta and "val" in mul.meta:
+            new_where.meta["val"] = mul.meta["val"]
 
         mul.replace_all_uses_with(new_where)
         changed = True
-        chain_desc = (
-            ' → '.join(v.target.__name__ for v in chain) if chain else 'direct'
-        )
+        chain_desc = " → ".join(v.target.__name__ for v in chain) if chain else "direct"
         log.info(
             "bool_cast_mul_to_where_pass: folded "
             "cast[%s](bool_mask) * x → where(bool_mask, x, 0) "
             "(mask=%s, view-chain=[%s], shape=%s)",
-            cast_target_dtype, cast_src.name, chain_desc,
+            cast_target_dtype,
+            cast_src.name,
+            chain_desc,
             get_node_shape(other),
         )
 
@@ -1690,18 +1816,22 @@ def bool_cast_mul_to_where_pass(graph: torch.fx.Graph) -> None:
 
 
 def _peel_single_user_relu_sign(node):
-    if not (isinstance(node, torch.fx.Node)
-            and node.op == 'call_function'
-            and node.target is torch.ops.aten.relu.default
-            and len(node.users) == 1
-            and node.args):
+    if not (
+        isinstance(node, torch.fx.Node)
+        and node.op == "call_function"
+        and node.target is torch.ops.aten.relu.default
+        and len(node.users) == 1
+        and node.args
+    ):
         return None
     sign = node.args[0]
-    if not (isinstance(sign, torch.fx.Node)
-            and sign.op == 'call_function'
-            and sign.target is torch.ops.aten.sign.default
-            and len(sign.users) == 1
-            and sign.args):
+    if not (
+        isinstance(sign, torch.fx.Node)
+        and sign.op == "call_function"
+        and sign.target is torch.ops.aten.sign.default
+        and len(sign.users) == 1
+        and sign.args
+    ):
         return None
     return sign.args[0]
 
@@ -1710,25 +1840,31 @@ def _peel_single_user_relu_sign(node):
 def sign_diff_hamming_fuse_pass(graph: torch.fx.Graph) -> None:
     changed = False
     for sum_node in list(graph.nodes):
-        if (sum_node.op != 'call_function'
-                or sum_node.target is not torch.ops.aten.sum.dim_IntList):
+        if (
+            sum_node.op != "call_function"
+            or sum_node.target is not torch.ops.aten.sum.dim_IntList
+        ):
             continue
         if len(sum_node.args) < 2:
             continue
         abs_node = sum_node.args[0]
-        if not (isinstance(abs_node, torch.fx.Node)
-                and abs_node.op == 'call_function'
-                and abs_node.target is torch.ops.aten.abs.default
-                and len(abs_node.users) == 1
-                and abs_node.args):
+        if not (
+            isinstance(abs_node, torch.fx.Node)
+            and abs_node.op == "call_function"
+            and abs_node.target is torch.ops.aten.abs.default
+            and len(abs_node.users) == 1
+            and abs_node.args
+        ):
             continue
         sub_node = abs_node.args[0]
-        if not (isinstance(sub_node, torch.fx.Node)
-                and sub_node.op == 'call_function'
-                and sub_node.target is torch.ops.aten.sub.Tensor
-                and len(sub_node.users) == 1
-                and len(sub_node.args) == 2
-                and sub_node.kwargs.get('alpha', 1) == 1):
+        if not (
+            isinstance(sub_node, torch.fx.Node)
+            and sub_node.op == "call_function"
+            and sub_node.target is torch.ops.aten.sub.Tensor
+            and len(sub_node.users) == 1
+            and len(sub_node.args) == 2
+            and sub_node.kwargs.get("alpha", 1) == 1
+        ):
             continue
 
         a, b = sub_node.args
@@ -1743,35 +1879,32 @@ def sign_diff_hamming_fuse_pass(graph: torch.fx.Graph) -> None:
 
         dim_arg = sum_node.args[1]
         keepdim_arg = (
-            sum_node.args[2] if len(sum_node.args) > 2
-            else sum_node.kwargs.get('keepdim', False)
+            sum_node.args[2]
+            if len(sum_node.args) > 2
+            else sum_node.kwargs.get("keepdim", False)
         )
 
         # Resolve fake_mode for meta refresh from any incoming tensor.
-        src_fake = x_src.meta.get('val') if isinstance(x_src, torch.fx.Node) else None
-        fake_mode = getattr(src_fake, 'fake_mode', None) if src_fake is not None else None
+        src_fake = x_src.meta.get("val") if isinstance(x_src, torch.fx.Node) else None
+        fake_mode = (
+            getattr(src_fake, "fake_mode", None) if src_fake is not None else None
+        )
 
         with graph.inserting_before(sum_node):
-            gt_x = graph.call_function(
-                torch.ops.aten.gt.Scalar, args=(x_src, 0)
-            )
-            gt_y = graph.call_function(
-                torch.ops.aten.gt.Scalar, args=(y_src, 0)
-            )
-            ne_node = graph.call_function(
-                torch.ops.aten.ne.Tensor, args=(gt_x, gt_y)
-            )
+            gt_x = graph.call_function(torch.ops.aten.gt.Scalar, args=(x_src, 0))
+            gt_y = graph.call_function(torch.ops.aten.gt.Scalar, args=(y_src, 0))
+            ne_node = graph.call_function(torch.ops.aten.ne.Tensor, args=(gt_x, gt_y))
             new_sum = graph.call_function(
                 torch.ops.aten.sum.dim_IntList,
                 args=(ne_node, dim_arg, keepdim_arg),
-                kwargs={'dtype': out_dtype},
+                kwargs={"dtype": out_dtype},
             )
 
         if fake_mode is not None:
             for n in (gt_x, gt_y, ne_node, new_sum):
                 _refresh_fake_meta(n, fake_mode)
-        if 'val' not in new_sum.meta and 'val' in sum_node.meta:
-            new_sum.meta['val'] = sum_node.meta['val']
+        if "val" not in new_sum.meta and "val" in sum_node.meta:
+            new_sum.meta["val"] = sum_node.meta["val"]
 
         sum_node.replace_all_uses_with(new_sum)
         changed = True
@@ -1782,7 +1915,9 @@ def sign_diff_hamming_fuse_pass(graph: torch.fx.Graph) -> None:
             "(dim=%s, keepdim=%s)",
             x_src.name if isinstance(x_src, torch.fx.Node) else x_src,
             y_src.name if isinstance(y_src, torch.fx.Node) else y_src,
-            out_dtype, dim_arg, keepdim_arg,
+            out_dtype,
+            dim_arg,
+            keepdim_arg,
         )
 
     eliminate_dead_code(graph, changed, sign_diff_hamming_fuse_pass.__name__)
@@ -1796,34 +1931,32 @@ def _has_default_embedding_args(node):
     if len(node.args) > 4 and node.args[4]:
         return False
     for k, v in node.kwargs.items():
-        if k == 'padding_idx' and v != -1:
+        if k == "padding_idx" and v != -1:
             return False
-        if k in ('scale_grad_by_freq', 'sparse') and v:
+        if k in ("scale_grad_by_freq", "sparse") and v:
             return False
     return True
 
 
 def _symbolic_shape_key(shape):
-    return tuple(
-        str(d) if isinstance(d, torch.SymInt) else int(d) for d in shape
-    )
+    return tuple(str(d) if isinstance(d, torch.SymInt) else int(d) for d in shape)
 
 
 def _weight_node_key(w):
-    if w.op in ('get_attr', 'placeholder'):
+    if w.op in ("get_attr", "placeholder"):
         return (w.op, w.target)
     return id(w)
 
 
 _REDUCE_OPS_DIM_LIST = {
-    torch.ops.aten.sum.dim_IntList: 'sum',
-    torch.ops.aten.mean.dim: 'mean',
-    torch.ops.aten.amax.default: 'amax',
-    torch.ops.aten.amin.default: 'amin',
+    torch.ops.aten.sum.dim_IntList: "sum",
+    torch.ops.aten.mean.dim: "mean",
+    torch.ops.aten.amax.default: "amax",
+    torch.ops.aten.amin.default: "amin",
 }
 
 _REDUCE_OPS_DIM_INT = {
-    torch.ops.aten.prod.dim_int: 'prod',
+    torch.ops.aten.prod.dim_int: "prod",
 }
 
 
@@ -1837,11 +1970,11 @@ def _detect_reduce_pattern(nodes, cat_dim):
     reduce_target = None
     reduce_nodes = []
     for node in nodes:
-        users = [u for u in node.users if u.op != 'output']
+        users = [u for u in node.users if u.op != "output"]
         if len(users) != 1:
             return None
         user = users[0]
-        if user.op != 'call_function':
+        if user.op != "call_function":
             return None
 
         target = user.target
@@ -1849,14 +1982,20 @@ def _detect_reduce_pattern(nodes, cat_dim):
             dims = user.args[1] if len(user.args) > 1 else None
             if dims != [cat_dim]:
                 return None
-            keepdim = (user.args[2] if len(user.args) > 2
-                       else user.kwargs.get('keepdim', False))
+            keepdim = (
+                user.args[2]
+                if len(user.args) > 2
+                else user.kwargs.get("keepdim", False)
+            )
         elif target in _REDUCE_OPS_DIM_INT:
             dim_arg = user.args[1] if len(user.args) > 1 else None
             if dim_arg != cat_dim:
                 return None
-            keepdim = (user.args[2] if len(user.args) > 2
-                       else user.kwargs.get('keepdim', False))
+            keepdim = (
+                user.args[2]
+                if len(user.args) > 2
+                else user.kwargs.get("keepdim", False)
+            )
         else:
             return None
 
@@ -1880,9 +2019,11 @@ def _detect_indices_parent(nodes):
 
     for node in nodes:
         idx = node.args[1]
-        if not (isinstance(idx, torch.fx.Node)
-                and idx.op == 'call_function'
-                and idx.target == torch.ops.aten.slice.Tensor):
+        if not (
+            isinstance(idx, torch.fx.Node)
+            and idx.op == "call_function"
+            and idx.target == torch.ops.aten.slice.Tensor
+        ):
             return None, None
 
         src = idx.args[0]
@@ -1912,8 +2053,7 @@ def _detect_indices_parent(nodes):
         return None, None
     dim_size = int(dim_size)
 
-    resolved = [(s, int(e) if e is not None else dim_size)
-                for s, e in slices_info]
+    resolved = [(s, int(e) if e is not None else dim_size) for s, e in slices_info]
     resolved_sorted = sorted(resolved, key=lambda x: x[0])
     expected = 0
     for s, e in resolved_sorted:
@@ -1931,19 +2071,19 @@ def _fuse_embedding_subgroup(graph, nodes, node_order, D):
         return False
 
     weight_node = nodes[0].args[0]
-    w_fake = weight_node.meta.get('val')
+    w_fake = weight_node.meta.get("val")
     if w_fake is None:
         return False
     V = int(get_node_shape(weight_node)[0])
 
-    fake_mode = getattr(w_fake, 'fake_mode', None)
+    fake_mode = getattr(w_fake, "fake_mode", None)
     if fake_mode is None:
         return False
 
     parent_node, slice_dim = _detect_indices_parent(nodes)
     if parent_node is None:
         return False
-    parent_fake = parent_node.meta.get('val')
+    parent_fake = parent_node.meta.get("val")
     if parent_fake is None:
         return False
 
@@ -1953,14 +2093,28 @@ def _fuse_embedding_subgroup(graph, nodes, node_order, D):
     reduce_target, reduce_nodes = reduce_info
 
     return _apply_pattern_c_reshape_first(
-        graph, nodes, reduce_nodes, weight_node, parent_node,
-        reduce_target, slice_dim, fake_mode, w_fake, parent_fake, V, D,
+        graph,
+        nodes,
+        reduce_nodes,
+        weight_node,
+        parent_node,
+        reduce_target,
+        slice_dim,
+        fake_mode,
+        w_fake,
+        parent_fake,
+        V,
+        D,
     )
 
 
 def _try_collapse_select_chain_into_cat_reshape(
-    graph, source_node, source_fake, ordered_chain_nodes,
-    source_axis, fake_mode,
+    graph,
+    source_node,
+    source_fake,
+    ordered_chain_nodes,
+    source_axis,
+    fake_mode,
 ):
     src_shape = get_node_shape(source_node)
     if src_shape is None:
@@ -1974,7 +2128,7 @@ def _try_collapse_select_chain_into_cat_reshape(
         if len(cn.users) != 1:
             return False
         user = next(iter(cn.users.keys()))
-        if user.op != 'call_function' or user.target != torch.ops.aten.cat.default:
+        if user.op != "call_function" or user.target != torch.ops.aten.cat.default:
             return False
         if cat_node is None:
             cat_node = user
@@ -2010,7 +2164,8 @@ def _try_collapse_select_chain_into_cat_reshape(
     try:
         with fake_mode:
             flat_fake = torch.ops.aten.reshape.default(
-                source_fake, list(new_shape),
+                source_fake,
+                list(new_shape),
             )
     except Exception:
         return False
@@ -2020,16 +2175,26 @@ def _try_collapse_select_chain_into_cat_reshape(
             torch.ops.aten.reshape.default,
             args=(source_node, list(new_shape)),
         )
-        flat.meta['val'] = flat_fake
+        flat.meta["val"] = flat_fake
 
-    new_cat_inputs = cat_inputs[:start] + [flat] + cat_inputs[start + N:]
+    new_cat_inputs = cat_inputs[:start] + [flat] + cat_inputs[start + N :]
     cat_node.args = (new_cat_inputs,) + tuple(cat_args_in[1:])
     return True
 
 
 def _apply_pattern_c_reshape_first(
-    graph, nodes, reduce_nodes, weight_node, parent_node,
-    reduce_target, slice_dim, fake_mode, w_fake, parent_fake, V, D,
+    graph,
+    nodes,
+    reduce_nodes,
+    weight_node,
+    parent_node,
+    reduce_target,
+    slice_dim,
+    fake_mode,
+    w_fake,
+    parent_fake,
+    V,
+    D,
 ):
     N = len(nodes)
 
@@ -2073,10 +2238,12 @@ def _apply_pattern_c_reshape_first(
     try:
         with fake_mode:
             new_idx_fake = torch.ops.aten.reshape.default(
-                parent_fake, list(new_idx_shape),
+                parent_fake,
+                list(new_idx_shape),
             )
             new_emb_fake = torch.ops.aten.embedding.default(
-                w_fake, new_idx_fake,
+                w_fake,
+                new_idx_fake,
             )
             new_reduce_fake = reduce_target(
                 *_reduce_call_args(reduce_target, new_emb_fake, new_reduce_dim),
@@ -2089,23 +2256,27 @@ def _apply_pattern_c_reshape_first(
             torch.ops.aten.reshape.default,
             args=(parent_node, list(new_idx_shape)),
         )
-        reshaped_parent.meta['val'] = new_idx_fake
+        reshaped_parent.meta["val"] = new_idx_fake
 
         new_emb = graph.call_function(
             torch.ops.aten.embedding.default,
             args=(weight_node, reshaped_parent),
         )
-        new_emb.meta['val'] = new_emb_fake
+        new_emb.meta["val"] = new_emb_fake
 
         new_reduce = graph.call_function(
             reduce_target,
             args=_reduce_call_args(reduce_target, new_emb, new_reduce_dim),
         )
-        new_reduce.meta['val'] = new_reduce_fake
+        new_reduce.meta["val"] = new_reduce_fake
 
     collapsed = _try_collapse_select_chain_into_cat_reshape(
-        graph, new_reduce, new_reduce_fake, ordered_reduce_nodes,
-        slice_dim, fake_mode,
+        graph,
+        new_reduce,
+        new_reduce_fake,
+        ordered_reduce_nodes,
+        slice_dim,
+        fake_mode,
     )
 
     if not collapsed:
@@ -2113,7 +2284,9 @@ def _apply_pattern_c_reshape_first(
             try:
                 with fake_mode:
                     sel_fake = torch.ops.aten.select.int(
-                        new_reduce_fake, slice_dim, i,
+                        new_reduce_fake,
+                        slice_dim,
+                        i,
                     )
             except Exception:
                 return False
@@ -2123,7 +2296,7 @@ def _apply_pattern_c_reshape_first(
                     torch.ops.aten.select.int,
                     args=(new_reduce, slice_dim, i),
                 )
-                sel.meta['val'] = sel_fake
+                sel.meta["val"] = sel_fake
 
             rn.replace_all_uses_with(sel)
 
@@ -2141,7 +2314,12 @@ def _apply_pattern_c_reshape_first(
             "(slice+emb+reduce) + %d downstream selects with "
             "1 reshape + 1 emb + 1 reduce + 1 reshape "
             "(N=%d, L=%d, V=%d, D=%d)",
-            N, N, N, L, V, D,
+            N,
+            N,
+            N,
+            L,
+            V,
+            D,
         )
     else:
         log.info(
@@ -2149,7 +2327,12 @@ def _apply_pattern_c_reshape_first(
             "— replaced %d (slice+emb+reduce) with "
             "1 reshape + 1 emb + 1 reduce + %d select "
             "(N=%d, L=%d, V=%d, D=%d)",
-            N, N, N, L, V, D,
+            N,
+            N,
+            N,
+            L,
+            V,
+            D,
         )
     return True
 
@@ -2159,9 +2342,9 @@ def batch_embedding_fusion_pass(graph: torch.fx.Graph) -> None:
     changed = False
 
     emb_nodes = [
-        n for n in graph.nodes
-        if n.op == 'call_function'
-        and n.target == torch.ops.aten.embedding.default
+        n
+        for n in graph.nodes
+        if n.op == "call_function" and n.target == torch.ops.aten.embedding.default
     ]
     if len(emb_nodes) < 2:
         return
