@@ -10,7 +10,7 @@
 
 ### PyTorch与Python版本配套表
 
-| PyTorch版本     | Python版本                                                             |
+| PyTorch版本     | Python版本                                                            |
 |----------------|:-----------------------------------------------------------------------|
 | PyTorch 1.11.0 | Python3.7.x(>=3.7.5), Python3.8.x, Python3.9.x, Python3.10.x           |
 | PyTorch 2.1.0  | Python3.8.x, Python3.9.x, Python3.10.x, Python 3.11.x                  |
