@@ -5,7 +5,7 @@ from .codegen.common import register_device_op_overrides_npu
 
 register_device_op_overrides_npu()
 
-if os.getenv('TORCHINDUCTOR_ENABLE_MFUSION', '0') == '1':
+if os.getenv("TORCHINDUCTOR_ENABLE_MFUSION", "0") == "1":
     from .mfusion import graph_fusion as _mfusion_graph_fusion
 
 if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
@@ -78,7 +78,7 @@ else:
 
     _inductor_register_backend_for_device()
 
-    device = get_interface_for_device("npu")
+    get_interface_for_device("npu")
 
     inductor_lowering.make_reduction = make_reduction
     inductor_lowering.make_fallback = npu_make_fallback
