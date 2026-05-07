@@ -13,3 +13,4 @@ This directory records staged validation for the internal FlexAttention -> CATLA
 - `../artifacts/`: selected generated files used to prove which backend path ran.
 
 Each stage should be committed and pushed independently after its container run is captured.
+- `20260507_fai_u1_01_semantic_usability_report.md`: U1 semantic envelope implementation and verification notes.

@@ -22,6 +22,11 @@ CATLASS_FAI_TEMPLATE = r"""
 
 namespace {
 constexpr size_t kFaiAlignBytes = 64;
+constexpr size_t kFaiMaskRows = 1024;
+constexpr size_t kFaiMaskCols = 1024;
+constexpr size_t kFaiMaskElements = kFaiMaskRows * kFaiMaskCols;
+constexpr size_t kFaiMaskBytes = kFaiMaskElements * sizeof(half);
+constexpr uint16_t kFp16OneBits = 0x3c00;
 
 size_t AlignUpHost(size_t value, size_t align) {
     return (value + align - 1) / align * align;
@@ -61,12 +66,15 @@ uint8_t* MaybePackBhsdToShd(
     return packed;
 }
 
-size_t GetFaiMvpWorkspaceSize(uint32_t block_dim, int32_t numHeads, int32_t kvHeads) {
+size_t GetFaiMvpWorkspaceSize(uint32_t block_dim, int32_t numHeads, int32_t kvHeads, int32_t maskType) {
     size_t offset = 0;
     ReserveWorkspace(offset, sizeof(int64_t));   // q seq len
     ReserveWorkspace(offset, sizeof(int64_t));   // kv seq len
     ReserveWorkspace(offset, sizeof(int32_t));   // block table
     ReserveWorkspace(offset, sizeof(FATilingData));
+    if (maskType != 0) {
+        ReserveWorkspace(offset, kFaiMaskBytes);
+    }
 
     ReserveWorkspace(offset, static_cast<size_t>(numHeads) * 128 * 128 * sizeof(half));
     ReserveWorkspace(offset, static_cast<size_t>(kvHeads) * 128 * 128 * sizeof(half));
@@ -91,13 +99,14 @@ PT_EXPORT {{kernel_call_signature}} {
         constexpr int32_t kvSeqlen = 128;
         constexpr int32_t embeddingSize = 128;
         constexpr int32_t blockSize = 128;
-        constexpr int32_t maskType = 0;
+        constexpr int32_t maskType = {{op.mask_type}};
+        constexpr float scoreScaleMultiplier = {{op.score_scale_multiplier}}f;
         int32_t numHeads = {{kernel.size(Q, 1)}};
         int32_t kvHeads = {{kernel.size(K, 1)}};
         int32_t numBlocks = 1;
 
         if (workspace_size) {
-            *workspace_size = GetFaiMvpWorkspaceSize(blockDim, numHeads, kvHeads);
+            *workspace_size = GetFaiMvpWorkspaceSize(blockDim, numHeads, kvHeads, maskType);
             return 0;
         }
         if (workspace == nullptr) {
@@ -115,6 +124,10 @@ PT_EXPORT {{kernel_call_signature}} {
         uint8_t* kvSeqDevice = workspace + ReserveWorkspace(offset, sizeof(int64_t));
         uint8_t* blockTableDevice = workspace + ReserveWorkspace(offset, sizeof(int32_t));
         uint8_t* tilingDevice = workspace + ReserveWorkspace(offset, sizeof(FATilingData));
+        uint8_t* maskDevice = nullptr;
+        if (maskType != 0) {
+            maskDevice = workspace + ReserveWorkspace(offset, kFaiMaskBytes);
+        }
 
         uint64_t qPackedSize = static_cast<uint64_t>(numHeads) * qSeqlen * embeddingSize * sizeof(half);
         uint64_t kPackedSize = static_cast<uint64_t>(kvHeads) * kvSeqlen * embeddingSize * sizeof(half);
@@ -154,6 +167,17 @@ PT_EXPORT {{kernel_call_signature}} {
             std::cerr << "CATLASS FAI MVP tiling failed." << std::endl;
             return -1;
         }
+        faTilingData.scaleValue *= scoreScaleMultiplier;
+
+        if (maskDevice != nullptr) {
+            std::vector<uint16_t> maskHost(kFaiMaskElements, 0);
+            for (size_t row = 0; row < kFaiMaskRows; ++row) {
+                for (size_t col = row + 1; col < kFaiMaskCols; ++col) {
+                    maskHost[row * kFaiMaskCols + col] = kFp16OneBits;
+                }
+            }
+            ACL_CHECK(aclrtMemcpy(maskDevice, kFaiMaskBytes, maskHost.data(), kFaiMaskBytes, ACL_MEMCPY_HOST_TO_DEVICE));
+        }
 
         ACL_CHECK(aclrtMemcpy(qSeqDevice, sizeof(qSeqHost), qSeqHost, sizeof(qSeqHost), ACL_MEMCPY_HOST_TO_DEVICE));
         ACL_CHECK(aclrtMemcpy(kvSeqDevice, sizeof(kvSeqHost), kvSeqHost, sizeof(kvSeqHost), ACL_MEMCPY_HOST_TO_DEVICE));
@@ -176,7 +200,7 @@ PT_EXPORT {{kernel_call_signature}} {
             faiQ,
             faiK,
             faiV,
-            nullptr,
+            maskDevice,
             blockTableDevice,
             deviceO,
             qSeqDevice,
@@ -204,6 +228,8 @@ PT_EXPORT {{kernel_call_signature}} {
 @dataclass(frozen=True)
 class _FAIOp:
     is_mix: bool = True
+    mask_type: int = 0
+    score_scale_multiplier: float = 1.0
 
     def get_kernel_name(self) -> str:
         return "catlass_fai_fp16_mvp"
@@ -230,6 +256,7 @@ class CATLASSFAITemplate(CATLASSTemplate):
             """
                 #include <cstddef>
                 #include <cstdint>
+                #include <vector>
 
                 #include "catlass/catlass.hpp"
                 #include "tla/tensor.hpp"
@@ -262,8 +289,17 @@ def add_catlass_fai_choice(
     choices: List[ChoiceCaller],
     input_nodes: List[Buffer],
     layout: Layout,
+    *,
+    mask_type: int = 0,
+    score_scale_multiplier: float = 1.0,
 ) -> None:
     template = CATLASSFAITemplate(input_nodes, layout)
     choices.append(
-        template.generate("catlass_fai_fp16_mvp", op=_FAIOp())
+        template.generate(
+            "catlass_fai_fp16_mvp",
+            op=_FAIOp(
+                mask_type=mask_type,
+                score_scale_multiplier=score_scale_multiplier,
+            ),
+        )
     )

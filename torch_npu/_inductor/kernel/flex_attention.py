@@ -64,7 +64,7 @@ from torch._inductor.kernel.flex_attention import (
 from torch_npu._inductor.select_algorithm import NPUTritonTemplate
 from torch_npu._inductor.kernel.flex_attention_fai import (
     create_catlass_fai_kernel,
-    should_use_catlass_fai,
+    select_catlass_fai,
 )
 aten = torch.ops.aten
 Expr = sympy.Expr
@@ -1343,7 +1343,7 @@ def _register_npu_inductor_flex_attention():
             for k, v in kernel_options.items()
         }
 
-        if should_use_catlass_fai(
+        catlass_fai_match = select_catlass_fai(
             query,
             key,
             value,
@@ -1353,8 +1353,9 @@ def _register_npu_inductor_flex_attention():
             kernel_options,
             score_mod_other_buffers,
             mask_mod_other_buffers,
-        ):
-            return create_catlass_fai_kernel(query, key, value)
+        )
+        if catlass_fai_match is not None:
+            return create_catlass_fai_kernel(query, key, value, catlass_fai_match)
 
         if _use_flex_decoding(query, kernel_options):
             return create_flex_decoding_kernel(

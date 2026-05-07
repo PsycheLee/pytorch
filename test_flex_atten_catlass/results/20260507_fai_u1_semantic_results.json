@@ -1,0 +1,139 @@
+{
+  "benchmark": [
+    {
+      "mean_ms": 0.19044987857341766,
+      "median_ms": 0.1390203833580017,
+      "message": "",
+      "min_ms": 0.12855976819992065,
+      "name": "eager_sdpa_no_mask",
+      "status": "PASS"
+    },
+    {
+      "mean_ms": 44.74893398582935,
+      "median_ms": 44.28899008780718,
+      "message": "",
+      "min_ms": 44.026659801602364,
+      "name": "catlass_no_mask_identity",
+      "status": "PASS"
+    },
+    {
+      "mean_ms": 48.67181573063135,
+      "median_ms": 44.89495977759361,
+      "message": "",
+      "min_ms": 44.08827982842922,
+      "name": "catlass_causal_identity",
+      "status": "PASS"
+    }
+  ],
+  "correctness": [
+    {
+      "backend_requested": "CATLASS",
+      "backend_selected": "CATLASS_FAI",
+      "expected_mask_type": 0,
+      "expected_score_scale_multiplier": 1.0,
+      "generated_wrapper_count": 2,
+      "mask_kind": "no_mask",
+      "matching_wrapper_paths": [
+        "test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/cnmf56dpboyworpzatxdizocwnxmarfnsxfqppax4muhqan7dso5.cpp",
+        "test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/cpgyxw6vb4qa3wo2wuakwff66idaool224vepqzazazsd25jloz6.cpp"
+      ],
+      "max_abs_diff": 0.00048828125,
+      "mean_abs_diff": 1.9550323486328125e-05,
+      "message": "",
+      "name": "no_mask_identity",
+      "score_kind": "identity",
+      "status": "PASS"
+    },
+    {
+      "backend_requested": "CATLASS",
+      "backend_selected": "CATLASS_FAI",
+      "expected_mask_type": 2,
+      "expected_score_scale_multiplier": 1.0,
+      "generated_wrapper_count": 4,
+      "mask_kind": "causal",
+      "matching_wrapper_paths": [
+        "test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/cg5mqrmbptw6itu6cjrtea7nekfeyxvxpt2q6hhl5wr76otbidwe.cpp",
+        "test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/cxwvvwt2czqbdphzislmswq4po2cuwylt6vt7aixb4zoimkyx2jm.cpp"
+      ],
+      "max_abs_diff": 0.0009765625,
+      "mean_abs_diff": 2.753734588623047e-05,
+      "message": "",
+      "name": "causal_identity",
+      "score_kind": "identity",
+      "status": "PASS"
+    },
+    {
+      "backend_requested": "CATLASS",
+      "backend_selected": "CATLASS_FAI",
+      "expected_mask_type": 0,
+      "expected_score_scale_multiplier": 0.5,
+      "generated_wrapper_count": 6,
+      "mask_kind": "no_mask",
+      "matching_wrapper_paths": [
+        "test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/cduvc3yqxquay2yvnpjbqskit7tscrxqg5qt2yry2giaal75uhmm.cpp",
+        "test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/cmh6fgbdhzztmbkn5wgvhlivsctmgouyzaphob3rbuzw5j6nzo7g.cpp"
+      ],
+      "max_abs_diff": 0.000244140625,
+      "mean_abs_diff": 1.5795230865478516e-05,
+      "message": "",
+      "name": "no_mask_score_half",
+      "score_kind": "constant_scale",
+      "status": "PASS"
+    },
+    {
+      "backend_requested": "CATLASS",
+      "backend_selected": "CATLASS_FAI",
+      "expected_mask_type": 2,
+      "expected_score_scale_multiplier": 0.5,
+      "generated_wrapper_count": 8,
+      "mask_kind": "causal",
+      "matching_wrapper_paths": [
+        "test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/clfhsja77inffhzlil4kbcn3n5wv6sbhoa3fodplyvhcg47mho7w.cpp",
+        "test_flex_atten_catlass/artifacts/20260507_fai_u1_semantic_usability/generated_catlass/czpoghoh6cyl5ymcrcgje66v736do5wwlkktysfvupcaqvjvshuj.cpp"
+      ],
+      "max_abs_diff": 0.001953125,
+      "mean_abs_diff": 2.5033950805664062e-05,
+      "message": "",
+      "name": "causal_score_half",
+      "score_kind": "constant_scale",
+      "status": "PASS"
+    },
+    {
+      "backend_requested": "CATLASS",
+      "backend_selected": null,
+      "expected_mask_type": null,
+      "expected_score_scale_multiplier": null,
+      "generated_wrapper_count": null,
+      "mask_kind": "no_mask",
+      "matching_wrapper_paths": null,
+      "max_abs_diff": null,
+      "mean_abs_diff": null,
+      "message": "BackendCompilerFailed('backend=\\'inductor\\' raised:\\nLoweringException: RuntimeError: BACKEND=\\'CATLASS\\' requested but CATLASS FAI cannot be used: score_mod must be identity or score multiplied/divided by a numeric constant; got placeholder:arg0_1; placeholder:arg1_1; placeholder:arg2_1; placeholder:arg3_1; placeholder:arg4_1; call_function:aten.add.Tensor; output:output\\n  target: flex_attention\\n  args[0]: TensorBox(StorageBox(\\n    InputBuffer(name=\\'arg0_1\\', layout=FixedLayout(\\'npu:0\\', torch.float16, size=[1, 8, 128, 128], stride=[131072, 16384, 128, 1]))\\n  ))\\n  args[1]: TensorBox(StorageBox(\\n    InputBuffer(name=\\'arg1_1\\', layout=FixedLayout(\\'npu:0\\', torch.float16, size=[1, 8, 128, 128], stride=[131072, 16384, 128, 1]))\\n  ))\\n  args[2]: TensorBox(StorageBox(\\n    InputBuffer(name=\\'arg2_1\\', layout=FixedLayout(\\'npu:0\\', torch.float16, size=[1, 8, 128, 128], stride=[131072, 16384, 128, 1]))\\n  ))\\n  args[3]: Subgraph(name=\\'sdpa_score0\\', graph_module=<lambda>(), graph=None)\\n  args[4]: (1, 1, TensorBox(StorageBox(\\n    Pointwise(\\n      \\'npu\\',\\n      torch.int32,\\n      def inner_fn(index):\\n          _, _, _ = index\\n          tmp0 = ops.constant(1, torch.int32)...",
+      "name": "reject_custom_score_add_one",
+      "score_kind": "unsupported",
+      "status": "PASS"
+    },
+    {
+      "backend_requested": "CATLASS",
+      "backend_selected": null,
+      "expected_mask_type": null,
+      "expected_score_scale_multiplier": null,
+      "generated_wrapper_count": null,
+      "mask_kind": "unsupported",
+      "matching_wrapper_paths": null,
+      "max_abs_diff": null,
+      "mean_abs_diff": null,
+      "message": "BackendCompilerFailed('backend=\\'inductor\\' raised:\\nLoweringException: RuntimeError: BACKEND=\\'CATLASS\\' requested but CATLASS FAI cannot be used: mask_mod/block_mask must be no-mask or causal q_idx >= kv_idx; got placeholder:arg0_1; placeholder:arg1_1; placeholder:arg2_1; placeholder:arg3_1; call_function:aten.eq.Tensor; output:output\\n  target: flex_attention\\n  args[0]: TensorBox(StorageBox(\\n    InputBuffer(name=\\'arg0_1\\', layout=FixedLayout(\\'npu:0\\', torch.float16, size=[1, 8, 128, 128], stride=[131072, 16384, 128, 1]))\\n  ))\\n  args[1]: TensorBox(StorageBox(\\n    InputBuffer(name=\\'arg1_1\\', layout=FixedLayout(\\'npu:0\\', torch.float16, size=[1, 8, 128, 128], stride=[131072, 16384, 128, 1]))\\n  ))\\n  args[2]: TensorBox(StorageBox(\\n    InputBuffer(name=\\'arg2_1\\', layout=FixedLayout(\\'npu:0\\', torch.float16, size=[1, 8, 128, 128], stride=[131072, 16384, 128, 1]))\\n  ))\\n  args[3]: Subgraph(name=\\'sdpa_score0\\', graph_module=<lambda>(), graph=None)\\n  args[4]: (128, 128, TensorBox(StorageBox(\\n    InputBuffer(name=\\'arg4_1\\', layout=FixedLayout(\\'npu:0\\', torch.int32, size=[1, 8, 1], stride=[8, 1, 1]))\\n  )), TensorBox(StorageBox(\\n    InputBuffer(name=\\'arg3_1\\', layout=Fix...",
+      "name": "reject_custom_diagonal_mask",
+      "score_kind": "identity",
+      "status": "PASS"
+    }
+  ],
+  "env": {
+    "cache_dir": "/tmp/20260507_fai_u1_semantic_cache_53522",
+    "catlass_dir": "/home/whzhang/catlass-flexatten",
+    "torch": "2.7.1+cpu",
+    "torch_npu": "/home/whzhang/pytorch-flexatten/build/packages/torch_npu/__init__.py"
+  },
+  "stage": "FAI-U1"
+}

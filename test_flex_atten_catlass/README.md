@@ -78,3 +78,25 @@ The detailed smoke-test manual is `test_flex_atten_catlass/CATLASS_FAI_MVP_TEST_
 ## Smoke Artifacts And Call Chain
 
 The curated generated files, logs, source snapshots, and stage-by-stage call-chain analysis are documented in test_flex_atten_catlass/CATLASS_FAI_MVP_CALL_CHAIN_AND_ARTIFACTS.md. The selected smoke artifacts are under test_flex_atten_catlass/smoke_artifacts_20260430/, with a full inventory in smoke_artifacts_20260430/MANIFEST.md.
+
+## FAI-U1 Semantic Usability
+
+Inside the `flexatten-910b:v1` container, run:
+
+```bash
+source /home/miniconda3/Ascend/cann-8.5.0/set_env.sh
+cd /tmp
+PYTHONPATH=/tmp/flexatten_pydeps:/home/whzhang/pytorch-flexatten/build/packages \
+TORCHINDUCTOR_NPU_CATLASS_DIR=/home/whzhang/catlass-flexatten \
+ASCEND_RT_VISIBLE_DEVICES=0 \
+python3.11 /home/whzhang/pytorch-flexatten/test_flex_atten_catlass/scripts/run_u1_semantic_correctness.py
+```
+
+Coverage:
+
+- CATLASS no-mask identity score vs explicit PyTorch reference
+- CATLASS causal identity score vs explicit PyTorch reference
+- CATLASS no-mask `score * 0.5` vs explicit PyTorch reference
+- CATLASS causal `score * 0.5` vs explicit PyTorch reference
+- explicit rejection for unsupported score and mask graphs
+- generated wrapper evidence for `maskType` and `scoreScaleMultiplier`
