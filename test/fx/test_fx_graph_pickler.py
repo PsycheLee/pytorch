@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+# Owner(s): ["module: fx"]
+
+import inspect
+
+import torch
+import torch.fx as fx
+from torch.fx import _graph_pickler
+from torch.testing._internal.common_utils import TestCase, run_tests
+
+
+def _npu_available() -> bool:
+    return hasattr(torch, "npu") and torch.npu.is_available()
+
+
+def _build_test_graph(device: str = "cpu") -> tuple[fx.GraphModule, torch.Tensor]:
+    class SimpleModel(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.conv = torch.nn.Conv2d(3, 8, 3, padding=1)
+            self.bn = torch.nn.BatchNorm2d(8)
+
+        def forward(self, x):
+            return torch.relu(self.bn(self.conv(x)))
+
+    model = SimpleModel().eval().to(device)
+    input_tensor = torch.randn(2, 3, 8, 8, device=device)
+    traced = fx.symbolic_trace(model)
+    return traced, input_tensor
+
+
+def _to_graph_module(
+    loaded_obj: object, root_module: fx.GraphModule
+) -> torch.nn.Module:
+    if isinstance(loaded_obj, fx.GraphModule):
+        return loaded_obj.eval()
+    if isinstance(loaded_obj, fx.Graph):
+        return fx.GraphModule(root_module, loaded_obj).eval()
+    return loaded_obj.eval()  # type: ignore[union-attr]
+
+
+def _build_options():
+    options_cls = getattr(_graph_pickler, "Options", None)
+    if options_cls is None:
+        return None
+
+    signature = inspect.signature(options_cls)
+    has_required_parameter = any(
+        name != "self" and param.default is inspect._empty
+        for name, param in signature.parameters.items()
+    )
+    if has_required_parameter:
+        return None
+    return options_cls()
+
+
+class TestFxGraphPickler(TestCase):
+    def test_graphpickler_dumps_and_loads_cpu(self):
+        self.assertTrue(hasattr(_graph_pickler, "GraphPickler"))
+        self.assertTrue(hasattr(_graph_pickler.GraphPickler, "dumps"))
+        self.assertTrue(hasattr(_graph_pickler.GraphPickler, "loads"))
+
+        traced, input_tensor = _build_test_graph("cpu")
+        payload = _graph_pickler.GraphPickler.dumps(traced.graph)
+        loaded_obj = _graph_pickler.GraphPickler.loads(payload)
+        loaded_module = _to_graph_module(loaded_obj, traced)
+
+        with torch.no_grad():
+            expected = traced(input_tensor)
+            actual = loaded_module(input_tensor)
+        self.assertTrue(torch.allclose(expected, actual, atol=1e-5, rtol=1e-5))
+
+    def test_graphpickler_dumps_and_loads_npu(self):
+        if not _npu_available():
+            self.skipTest("NPU not available")
+
+        traced, input_tensor = _build_test_graph("npu")
+        payload = _graph_pickler.GraphPickler.dumps(traced.graph)
+        loaded_obj = _graph_pickler.GraphPickler.loads(payload)
+        loaded_module = _to_graph_module(loaded_obj, traced).to("npu")
+
+        with torch.no_grad():
+            expected = traced(input_tensor)
+            actual = loaded_module(input_tensor)
+        self.assertTrue(torch.allclose(expected, actual, atol=1e-5, rtol=1e-5))
+
+    def test_graphpickler_options(self):
+        options = _build_options()
+        if options is None:
+            self.skipTest("torch.fx._graph_pickler.Options unavailable or requires args")
+
+        traced, _ = _build_test_graph("cpu")
+        dumps_signature = inspect.signature(_graph_pickler.GraphPickler.dumps)
+        if "options" in dumps_signature.parameters:
+            payload = _graph_pickler.GraphPickler.dumps(traced.graph, options=options)
+        else:
+            payload = _graph_pickler.GraphPickler.dumps(traced.graph, options)
+
+        self.assertIsInstance(payload, (bytes, bytearray))
+        loaded_obj = _graph_pickler.GraphPickler.loads(payload)
+        self.assertTrue(isinstance(loaded_obj, (fx.Graph, fx.GraphModule)))
+
+
+if __name__ == "__main__":
+    run_tests()
