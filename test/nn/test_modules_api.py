@@ -7,7 +7,6 @@ Add validation cases for torch.nn.models APIs on NPU:
 """
 
 import re
-import warnings
 
 import torch_npu
 
