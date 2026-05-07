@@ -54,6 +54,7 @@ else:
     from .utils import (
         patch_is_gpu,
         patch_has_triton,
+        patch_has_triton_tma,
         patch_get_first_incompatible_cudagraph_node
     )
     from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
@@ -171,6 +172,7 @@ else:
     patch_run_node()
     patch_is_gpu()
     patch_has_triton()
+    patch_has_triton_tma()
     patch_get_first_incompatible_cudagraph_node()
     patch_get_optimization_cflags()
     patch_extract_read_writes()
