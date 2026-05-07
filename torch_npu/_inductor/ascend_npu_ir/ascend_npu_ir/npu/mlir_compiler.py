@@ -39,41 +39,32 @@ reinterpret_tensor = torch.ops.inductor._reinterpret_tensor
 global_cache = set()
 _dump_id_iter: Iterator[int] = count()
 
-class NpuMlirCompiler:
+class NpuMlirCompiler(MetaCompiler):
     def __init__(self, 
             kernel_name: str = '', 
             multiprocess_compile=False, 
             no_more_compile=False,
             kernel_meta=None,
             autotune=True):
+        super().__init__(
+            kernel_name=kernel_name,
+            multiprocess_compile=multiprocess_compile,
+            no_more_compile=no_more_compile,
+            kernel_meta=kernel_meta,
+            autotune=autotune,
+        )
         self.function = None
         self.mode = None
         self.launch = None
-        self.dynamic = kernel_meta.get('dynamic')
-        self.mutated_indices = kernel_meta.get('mutated_indices')
-        self.kernel_hash = kernel_meta.get('kernel_hash')
-        self.signature = kernel_meta.get('signature')
-        self.ranks = kernel_meta.get('ranks')
-        self.num_outputs = kernel_meta.get('num_outputs')
-        self.num_call_functions = kernel_meta.get('num_call_functions')
-        self.device_index = kernel_meta.get('device_index', 0)
-        self.traced_graph_hash = kernel_meta.get('traced_graph_hash', 0)
-        self.kernel_meta = kernel_meta
         if self.dynamic:
             self.get_host_func_and_tiling_size = None
-        self.kernel_name = kernel_name
         self.launchers = []
         self.kernel_paths = []
         self.is_fallback_kernels = []
-        self.multiprocess_compile = multiprocess_compile
-        self.no_more_compile = no_more_compile
         self.mlir_processed = False
         self.fx_graph_launcher = None
         self.mlir_text = None
-        self.non_contiguous_inputs = None
-        self.non_contiguous_outputs = None
         self.autotuned = False
-        self.autotune = autotune
 
     def init(self, module, extra_env):
         os.environ.update(extra_env)
@@ -82,33 +73,14 @@ class NpuMlirCompiler:
             os.environ["TRITON_CACHE_DIR"] = triton_cache_dir(
                 self.kernel_meta.get("device_index", 0)
             )
-        self.cache = get_cache_manager(self.kernel_hash)
+        self.cache = get_cache_manager(self.kernel_hash or self.traced_graph_hash)
         self.prepare_launch(need_pickle=self.multiprocess_compile)
         self.get_named_op_path()
 
     def register_fx_fallback(self, kernel_meta):
-        def fx_graph_call(module: torch.nn.Module, num_outputs):
-            def module_call(*args, **kwargs):
-                actual_args = args[:-num_outputs]
-                actual_outputs = module.forward(*actual_args)
-                for out1, out2 in zip(actual_outputs, args[-num_outputs:]):
-                    if isinstance(out1, torch.Tensor) and not out1.is_contiguous():
-                        out1 = out1.contiguous()
-                    out2.data = out1.data
-            return module_call
+        model = self._load_traced_graph_model()
         num_outputs = kernel_meta.get('num_outputs', 0)
-        traced_graph_hash = kernel_meta.get('traced_graph_hash')
-        traced_graph_cache = os.path.join(os.getenv("TORCHINDUCTOR_CACHE_DIR"), kernel_meta.get('traced_graph_cache'))
-        device_index = kernel_meta.get('device_index')
-        dump_path = os.path.join(traced_graph_cache, str(device_index), traced_graph_hash)
-        sys.path.append(dump_path)
-        module = importlib.import_module(traced_graph_hash)
-        sys.path.remove(dump_path)
-        Model = getattr(module, traced_graph_hash)
-        if Model is None:
-            raise RuntimeError('Cannot find valid graph module!')
-        model = Model()
-        module_call = fx_graph_call(model, num_outputs)
+        module_call = self._fx_graph_call_factory(model, num_outputs)
         self.register_launcher(module_call, kernel_path=self.kernel_name + "_fx_fallback", is_fallback_kernel=True)
 
     def bisheng_compile(self,
@@ -629,84 +601,39 @@ class NpuMlirCompiler:
             args[idx] = args[idx].contiguous()
         return tuple(args)
         
-    def run(self, *args, **kwargs):
+    def _run_with_runtime_normalization(self, *args, **kwargs):
         args = list(args)
-        
-        if self.non_contiguous_inputs is None:
-            self.non_contiguous_inputs = []
-            if self.num_call_functions > 0:
-                for idx, arg in enumerate(args[:-self.num_outputs]):
-                    if isinstance(arg, torch.Tensor) and not arg.is_contiguous():
-                        args[idx] = args[idx].contiguous()
-                        self.non_contiguous_inputs.append(idx)
-        else:
-            for idx in self.non_contiguous_inputs:
-                args[idx] = args[idx].contiguous()
+        args, original_outputs = self._normalize_contiguous_args(args)
 
-        contiguous_outputs = []
-        
-        if self.non_contiguous_outputs is None:
-            self.non_contiguous_outputs = []
-            original_outputs = []
-            num_inputs = len(args) - self.num_outputs
-            for idx, arg in enumerate(args[num_inputs:]):
-                if isinstance(arg, torch.Tensor) and not arg.is_contiguous():
-                    contiguous_output = torch.empty(
-                        arg.shape, 
-                        dtype=arg.dtype, 
-                        device=arg.device)
-                    arg_idx = idx - self.num_outputs
-                    original_outputs.append(arg)
-                    args[arg_idx] = contiguous_output
-                    self.non_contiguous_outputs.append(arg_idx)
-                    contiguous_outputs.append(contiguous_output)
-        else:
-            original_outputs = []
-            for idx in self.non_contiguous_outputs:
-                contiguous_output = torch.empty(
-                    args[idx].shape, 
-                    dtype=args[idx].dtype, 
-                    device=args[idx].device)
-                original_outputs.append(args[idx])
-                args[idx] = contiguous_output
-                contiguous_outputs.append(contiguous_output)
-    
         if not self.autotuned:
             if self.autotune:
                 self.register_fx_fallback(self.kernel_meta)
                 self.autotune_to_one_config(*args, **kwargs)
-            else:
-                pass
             self.autotuned = True
 
         (launcher,) = self.launchers
-        (is_fallback_kernel, ) = self.is_fallback_kernels
+        (is_fallback_kernel,) = self.is_fallback_kernels
 
-        if anir_config.online_acc_comp and \
-            not is_fallback_kernel:
+        if anir_config.online_acc_comp and not is_fallback_kernel:
             output = self.acc_compare_and_dump(*args, **kwargs)
-            if self.non_contiguous_outputs:
-                for i, idx in enumerate(self.non_contiguous_outputs):
-                    original_outputs[i].copy_(args[idx])
+            self._copy_back_non_contiguous_outputs(args, original_outputs)
             return output
 
         if self.dynamic and not is_fallback_kernel:
             args_new = ()
             for arg in args:
                 if not torch.is_tensor(arg):
-                    args_new = args_new + (arg, )
+                    args_new = args_new + (arg,)
                     continue
                 args_new = args_new + (arg, arg, 0) + arg.size() + arg.stride()
             args = args_new
 
         output = launcher(*args, **kwargs)
-
-        if self.non_contiguous_outputs:
-            for i, idx in enumerate(self.non_contiguous_outputs):
-                original_outputs[i].copy_(args[idx])
-
-        del contiguous_outputs
+        self._copy_back_non_contiguous_outputs(args, original_outputs)
         return output
+
+    def run(self, *args, **kwargs):
+        return self._run_with_runtime_normalization(*args, **kwargs)
 
 class AkgCompiler(MetaCompiler):
     def __init__(

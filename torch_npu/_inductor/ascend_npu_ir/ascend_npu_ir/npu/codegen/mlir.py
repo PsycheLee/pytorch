@@ -4,6 +4,9 @@ from typing import Dict, Optional
 import torch
 from torch._inductor.scheduler import Scheduler
 from torch._inductor.utils import get_kernel_metadata
+from torch._inductor.codecache import get_path
+from torch._inductor.codegen.simd import code_hash
+from torch._inductor import config
 
 from ... import config as anir_config
 from ...npu.inductor_patch.lowering import map_strings_to_operators
@@ -17,7 +20,7 @@ from ...npu.utils import (
     scalarize_tensor_ops_on_scalars,
     to_folder,
 )
-from ...npu.codegen.meta_kernel import NpuMetaKernel, NpuMetaScheduling, create_fx_from_snodes_by_traced_graph
+from ...npu.codegen.meta_kernel import NpuMetaKernel, NpuMetaScheduling
 
 
 class NpuMlirKernel(NpuMetaKernel):
