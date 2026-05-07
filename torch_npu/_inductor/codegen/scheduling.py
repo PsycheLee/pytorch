@@ -1,41 +1,43 @@
-import collections
 import contextlib
-import itertools
 import functools
+import itertools
 import os
-from typing import Dict, Sequence, List, Iterable, Any, Union
+from typing import Dict, Iterable, List, Sequence, Union
+
 import sympy
-import torch
 from torch._dynamo.utils import counters
-from torch._inductor import scheduler, metrics
+from torch._inductor import metrics, scheduler
 from torch._inductor.codecache import code_hash
 from torch._inductor.codegen.multi_kernel import MultiKernel
-from torch._inductor.codegen.simd import DisableReduction, EnableReduction, SIMDKernelFeatures, SIMDKernel
-from torch._inductor.codegen.simd import schedule_log, scheduler, WhyNoFuse
-from torch._inductor.codegen.triton import (TritonScheduling, log, config)
+from torch._inductor.codegen.simd import (
+    CandidateTiling,
+    DisableReduction,
+    EnableReduction,
+    SIMDKernel,
+    SIMDKernelFeatures,
+    WhyNoFuse,
+    schedule_log,
+)
 from torch._inductor.codegen.triton import (
+    IndentedBuffer,
+    Placeholder,
     TritonScheduling,
     config,
-    schedule_log,
     get_fused_kernel_name,
     get_kernel_category_by_source_code,
-    Placeholder,
     get_kernel_metadata,
     get_path,
-    IndentedBuffer
 )
-from torch._inductor.utils import sympy_index_symbol, ModularIndexing, FloorDiv, sympy_product
+from torch._inductor.dependencies import MemoryDep, StarDep
+from torch._inductor.utils import sympy_index_symbol, sympy_product
 from torch._inductor.virtualized import V
 from torch.fx.immutable_collections import immutable_dict
-from torch._inductor.dependencies import MemoryDep, StarDep, WeakDep
 from torch.utils._ordered_set import OrderedSet
-from torch._inductor.codegen.simd import CandidateTiling
 
-from .triton import NPUIndexTritonKernel, flatten
 from .kernel_analysis import ReductionAnalysis
 from .npu_kernel_features import NumelList, NPUKernelFeatures
 from .split_tiling import SplitTiling
-from .triton import NPUIndexTritonKernel
+from .triton import NPUIndexTritonKernel, flatten
 from .. import config as npu_config
 from ..lowering import (
     create_fx_from_snodes_by_traced_graph,
@@ -107,7 +109,7 @@ class NPUTritonScheduling(TritonScheduling):
             kernel_features, [tiling], {"features": kernel_features}
         )
         kernel = kernels[0]
-        setattr(kernel, "node_schedule", node_schedule)
+        kernel.node_schedule = node_schedule
         self.decide_codegen_dims_in_kernel(node_schedule, kernel)
 
         for kernel in kernels:
@@ -129,7 +131,9 @@ class NPUTritonScheduling(TritonScheduling):
                 os.makedirs(npu_config.traced_fx_graph_cache, exist_ok=True)
                 traced_graph, fx_call_args, fx_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(nodes)
                 if traced_graph is None:
-                    log.warning(f"For nodes {nodes}, could not gen fx graph while dump-graph.")
+                    log.warning(
+                        "For nodes %s, could not gen fx graph while dump-graph.", nodes
+                    )
                 else:
                     traced_graph_hash = code_hash(src_code)
 
@@ -430,7 +434,7 @@ class NPUTritonScheduling(TritonScheduling):
                 else:
                     index_vars = kernel.split_and_set_ranges(node.get_ranges())
                     node._body.transform_dims_in_indexing(index_vars)
-            # 2. go through range_tree_nodes to findout, to find one axis could be substituted by others
+            # 2. go through range_tree_nodes to find out one axis that could be substituted by others
             self.additional_nodes_to_be_subs(kernel, kernel.range_tree_nodes_substituted)
             # 3.do the substitution on all indexing
             for node in node_schedule:
@@ -448,7 +452,7 @@ class NPUTritonScheduling(TritonScheduling):
             split_tiling = SplitTiling(kernel)
             split_tiling.select_split_tiling_axis()
             kernel.load_store_indexing = split_tiling.indexing
-            # ReductionAnalysis depends on kernel.load_store_indexing 
+            # ReductionAnalysis depends on kernel.load_store_indexing
             if kernel.inside_reduction:
                 kernel.reduce_analysis = ReductionAnalysis(kernel)
 
@@ -593,3 +597,7 @@ class NPUTritonScheduling(TritonScheduling):
         ]
 
         return full_tilings
+
+
+class NPUCombinedScheduling(NPUTritonScheduling):
+    """Scheduling class for the second Inductor ``npu`` backend registration."""
