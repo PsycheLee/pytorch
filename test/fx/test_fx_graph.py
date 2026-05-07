@@ -1,7 +1,6 @@
 import contextlib
 import io
 import unittest
-
 import torch
 import torch_npu
 from torch.fx import Graph, GraphModule
