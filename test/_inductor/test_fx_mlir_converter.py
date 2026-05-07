@@ -1,3 +1,4 @@
+# Owner(s): ["module: inductor"]
 # Copyright 2025 Huawei Technologies Co., Ltd
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -12,18 +13,22 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import unittest
+from unittest import skipUnless
+
 import torch
 import torch.nn as nn
-from torch.fx.experimental.proxy_tensor import make_fx
 from torch.func import functionalize
+from torch.fx.experimental.proxy_tensor import make_fx
+from torch.testing._internal.common_utils import run_tests, TestCase
+
 
 try:
     from torch_mlir import ir
-    from torch_mlir.dialects import torch as torch_d
-    from torch_mlir.dialects import func
-    from torch_npu._inductor.mfusion.fx_mlir_converter import export_mlir_module_to_fx
-    from torch_npu._inductor.mfusion.fx_mlir_converter import import_mlir_module_from_fx
+    from torch_mlir.dialects import func, torch as torch_d
+    from torch_npu._inductor.mfusion.fx_mlir_converter import (
+        export_mlir_module_to_fx,
+        import_mlir_module_from_fx,
+    )
 
     HAS_TORCH_MLIR = True
 except ImportError:
@@ -59,12 +64,14 @@ class WrapperModule(torch.nn.Module):
 
     def forward(self, *args):
         res = self.gm(*args)
-        if not isinstance(res, tuple):
-            return (res,)
+        # Match eager nn.Module: single output is a Tensor, not a 1-tuple (for allclose etc.).
+        if isinstance(res, tuple) and len(res) == 1:
+            return res[0]
         return res
 
 
 if HAS_TORCH_MLIR:
+
     def fuse_mul_add_pass(module: ir.Module):
         """
         MLIR pass to fuse mul and add operations into a torch.fused.mul_add op.
@@ -178,11 +185,11 @@ if HAS_TORCH_MLIR:
         gm.graph = new_gm.graph
 
 
-@unittest.skipUnless(
+@skipUnless(
     HAS_TORCH_MLIR,
     "torch_mlir is not installed (optional dependency; gate CI omits it)",
 )
-class TestFxRoundtrip(unittest.TestCase):
+class TestFxRoundtrip(TestCase):
     def test_import_mlir_module_from_fx_smoke(self):
         model = TestImportSmokeModule().eval()
         example = torch.randn(4, 4)
@@ -254,4 +261,4 @@ class TestFxRoundtrip(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    run_tests()

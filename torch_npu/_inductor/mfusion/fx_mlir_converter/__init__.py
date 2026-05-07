@@ -9,6 +9,7 @@ Heavy symbols load on first access via ``__getattr__``.
 
 from typing import Any
 
+
 __all__ = [
     "import_mlir_module_from_fx",
     "export_mlir_module_to_fx",
