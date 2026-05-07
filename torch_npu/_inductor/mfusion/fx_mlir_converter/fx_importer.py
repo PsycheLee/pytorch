@@ -17,24 +17,25 @@ FX Importer that converts a torch.fx.GraphModule into a torch-mlir Module (torch
 """
 
 from collections import namedtuple
-from typing import List, Dict
+
+from torch_mlir import ir
+from torch_mlir.dialects import torch as torch_d
+from torch_mlir.extras.fx_importer import FxImporter
 
 import torch
 import torch.fx
+from torch.export.graph_signature import (
+    ConstantArgument,
+    InputKind,
+    InputSpec,
+    OutputKind,
+    OutputSpec,
+    SymIntArgument,
+    TensorArgument,
+)
 from torch.utils._sympy.numbers import int_oo
 from torch.utils._sympy.value_ranges import ValueRanges
-from torch_mlir import ir
-from torch_mlir.extras.fx_importer import FxImporter
-from torch_mlir.dialects import torch as torch_d
-from torch.export.graph_signature import (
-    InputKind,
-    OutputKind,
-    TensorArgument,
-    SymIntArgument,
-    ConstantArgument,
-    InputSpec,
-    OutputSpec,
-)
+
 
 __all__ = ["import_mlir_module_from_fx"]
 
@@ -73,7 +74,7 @@ def import_mlir_module_from_fx(gm: torch.fx.GraphModule) -> ir.Module:
     fx_importer = FxImporter(context=torch_mlir_context)
 
     # 1. Analyze inputs and initialize mutation tracking
-    input_specs: List[InputSpec] = []
+    input_specs: list[InputSpec] = []
     # Map: placeholder_node -> placeholder_node (identity)
     tracked_placeholders = {}
 
@@ -117,7 +118,7 @@ def import_mlir_module_from_fx(gm: torch.fx.GraphModule) -> ir.Module:
                     node_to_origin[node] = origin
 
     # Populate user_inputs_to_mutate: producer_name -> input_name
-    user_inputs_to_mutate: Dict[str, str] = {}
+    user_inputs_to_mutate: dict[str, str] = {}
     for origin, producer in final_producers.items():
         user_inputs_to_mutate[producer.name] = origin.name
 
@@ -134,7 +135,7 @@ def import_mlir_module_from_fx(gm: torch.fx.GraphModule) -> ir.Module:
                     node.target = torch.ops.aten.copy.default
 
     # 3. Construct OutputSpecs
-    output_specs: List[OutputSpec] = []
+    output_specs: list[OutputSpec] = []
     output_node = next((n for n in gm.graph.nodes if n.op == "output"), None)
     if output_node:
         args = output_node.args[0]

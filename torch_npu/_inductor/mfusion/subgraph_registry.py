@@ -1,9 +1,9 @@
 import logging
 import threading
 from dataclasses import dataclass
-from typing import Optional
 
 import torch.fx
+
 
 logger = logging.getLogger(__name__)
 
@@ -13,8 +13,8 @@ class Payload:
     fx_gm: torch.fx.GraphModule
     mlir: str
     is_dynamic: bool
-    torch_name: Optional[str] = None
-    full_op_name: Optional[str] = None
+    torch_name: str | None = None
+    full_op_name: str | None = None
 
 
 _registry: dict[str, Payload] = {}
@@ -64,4 +64,4 @@ def pop(name: str) -> Payload:
 def print_registry() -> None:
     with _lock:
         for name, payload in _registry.items():
-            logger.debug('subgraph_name: %s, payload: %s', name, payload)
+            logger.debug("subgraph_name: %s, payload: %s", name, payload)
