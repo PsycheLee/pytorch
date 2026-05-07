@@ -2530,10 +2530,7 @@ class NPUIndexTritonKernel(TritonKernel):
                             continue
 
                         dims.append(str(sym))
-                        if isinstance(size, (int, sympy.Integer)):
-                            numels.append(int(size))
-                        else:
-                            numels.append(size)
+                        numels.append(int(size))
 
                     if len(dims) == len(sorted_strides):
                         result[prefix] = {'dims': dims, 'numels': numels}
