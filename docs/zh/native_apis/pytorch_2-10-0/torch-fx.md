@@ -1,6 +1,6 @@
 # torch.fx
 
-> [!NOTE]  
+> [!NOTE]
 > 若API“是否支持”为“是”，“限制与说明”为“-”，说明此API和原生API支持度保持一致。
 
 |API名称|是否支持|限制与说明|
@@ -91,3 +91,6 @@
 |torch.fx.Transformer.transform|是|-|
 |torch.fx.replace_pattern|是|-|
 |torch.fx.passes.regional_inductor.regional_inductor|是|-|
+|torch.fx._graph_pickler.GraphPickler.dumps|是|-|
+|torch.fx._graph_pickler.Options|是|-|
+|torch.fx._graph_pickler.GraphPickler.loads|是|-|
