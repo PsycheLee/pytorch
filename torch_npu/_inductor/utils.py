@@ -1,5 +1,4 @@
 import functools
-from typing import Optional
 
 import torch
 import torch_npu
@@ -17,13 +16,13 @@ def patch_is_same_tensor():
         if isinstance(data, FakeTensor) or isinstance(value, FakeTensor):
             return False
         return (
-                not data.is_mkldnn
-                and data.size() == value.size()
-                and data.stride() == value.stride()
-                and data.dtype == value.dtype
-                and data.device == value.device
-                and data.untyped_storage().data_ptr() == value.untyped_storage().data_ptr()
-                and data.storage_offset() == value.storage_offset()
+            not data.is_mkldnn
+            and data.size() == value.size()
+            and data.stride() == value.stride()
+            and data.dtype == value.dtype
+            and data.device == value.device
+            and data.untyped_storage().data_ptr() == value.untyped_storage().data_ptr()
+            and data.storage_offset() == value.storage_offset()
         )
 
     from torch._inductor import utils, graph
@@ -82,6 +81,30 @@ def patch_has_triton():
 
     torch.utils._triton.has_triton = has_triton
     torch._inductor.scheduler.has_triton = has_triton
+
+
+def patch_has_triton_tma():
+    from torch.utils._triton import has_triton_package
+
+    @functools.lru_cache(None)
+    def has_triton_tma():
+        if has_triton_package():
+            if (
+                torch_npu.npu.is_available()
+                and not torch.version.hip
+            ):
+                try:
+                    from triton.tools.experimental_descriptor import (  # noqa: F401
+                        create_1d_tma_descriptor,
+                        create_2d_tma_descriptor,
+                    )
+
+                    return True
+                except ImportError:
+                    pass
+
+        return False
+
 
 def patch_is_cudagraph_unsafe_op():
     def is_cudagraph_unsafe_op(node: Operation) -> bool:
@@ -177,7 +200,7 @@ def patch_get_first_incompatible_cudagraph_node():
 
     def get_first_incompatible_cudagraph_node(
             gm: torch.fx.GraphModule,
-    ) -> Optional[torch.fx.Node]:
+    ) -> torch.fx.Node | None:
         forbidden_set = OrderedSet(
             [
                 "aten._fused_moving_avg_obs_fq_helper.default",
