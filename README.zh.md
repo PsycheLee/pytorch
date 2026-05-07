@@ -10,24 +10,30 @@
 
 ### PyTorch与Python版本配套表
 
-| PyTorch版本     | Python版本                                                     |
-|---------------|:-------------------------------------------------------------|
-| PyTorch1.11.0 | Python3.7.x(>=3.7.5), Python3.8.x, Python3.9.x, Python3.10.x |
-| PyTorch2.1.0  | Python3.8.x, Python3.9.x, Python3.10.x, Python 3.11.x        |
-| PyTorch2.2.0  | Python3.8.x, Python3.9.x, Python3.10.x                       |
-| PyTorch2.3.1  | Python3.8.x, Python3.9.x, Python3.10.x, Python 3.11.x        |
-| PyTorch2.4.0  | Python3.8.x, Python3.9.x, Python3.10.x, Python 3.11.x        |
-| PyTorch2.5.1  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
-| PyTorch2.6.0  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
-| PyTorch2.7.1  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
-| PyTorch2.8.0  | Python3.9.x, Python3.10.x, Python 3.11.x                     |
+| PyTorch版本     | Python版本                                                             |
+|----------------|:-----------------------------------------------------------------------|
+| PyTorch 1.11.0 | Python3.7.x(>=3.7.5), Python3.8.x, Python3.9.x, Python3.10.x           |
+| PyTorch 2.1.0  | Python3.8.x, Python3.9.x, Python3.10.x, Python 3.11.x                  |
+| PyTorch 2.2.0  | Python3.8.x, Python3.9.x, Python3.10.x                                 |
+| PyTorch 2.3.1  | Python3.8.x, Python3.9.x, Python3.10.x, Python 3.11.x                  |
+| PyTorch 2.4.0  | Python3.8.x, Python3.9.x, Python3.10.x, Python 3.11.x                  |
+| PyTorch 2.5.1  | Python3.9.x, Python3.10.x, Python 3.11.x                               |
+| PyTorch 2.6.0  | Python3.9.x, Python3.10.x, Python 3.11.x                               |
+| PyTorch 2.7.1  | Python3.9.x, Python3.10.x, Python 3.11.x, Python 3.12.x, Python 3.13.x |
+| PyTorch 2.8.0  | Python3.9.x, Python3.10.x, Python 3.11.x, Python 3.12.x, Python 3.13.x |
+| PyTorch 2.9.0  | Python3.10.x, Python3.11.x, Python 3.12.x, Python 3.13.x               |
+| PyTorch 2.10.0 | Python3.10.x, Python3.11.x, Python 3.12.x, Python 3.13.x               |
 
 ### 昇腾辅助软件
 
 **Ascend Extension for PyTorch**的分支名称采用`{PyTorch版本}-{昇腾版本}`命名规则，前者为**Ascend Extension for PyTorch**匹配的PyTorch版本，后者为**Ascend Extension for PyTorch**版本号，详细匹配如下：
 
-| CANN版本                | 支持的PyTorch版本 | 支持的Extension版本   | GitCode分支         | 
+| CANN版本              | 支持的PyTorch版本 | 支持的Extension版本   | GitCode分支         | 
 |-----------------------|--------------|------------------|-------------------|
+| CANN 9.0.0            | 2.10.0       | 2.10.0           | v2.10.0-26.0.0    |
+|                       | 2.9.0        | 2.9.0.post2      | v2.9.0-26.0.0     |
+|                       | 2.8.0        | 2.8.0.post4      | v2.8.0-26.0.0     |
+|                       | 2.7.1        | 2.7.1.post4      | v2.7.1-26.0.0     |
 | CANN 8.5.0            | 2.9.0        | 2.9.0            | v2.9.0-7.3.0      |
 |                       | 2.8.0        | 2.8.0.post2      | v2.8.0-7.3.0      |
 |                       | 2.7.1        | 2.7.1.post2      | v2.7.1-7.3.0      |
@@ -109,7 +115,6 @@ Ascend Extension for PyTorch插件从内存资源优化、通信性能优化、�
 
 Ascend Extension for PyTorch版本分支的维护阶段如下：
 
-
 | **状态**            | **时间** | **说明**                                         |
 | ------------------- | -------- | ------------------------------------------------ |
 | 计划                | 1—3 个月 | 计划特性                                         |
@@ -121,6 +126,7 @@ Ascend Extension for PyTorch版本分支的维护阶段如下：
 
 | **PyTorch版本** | **维护策略** | **当前状态** | **发布时间**   | **后续状态**             | **EOL日期** |
 |---------------|----------|----------|------------|----------------------|-----------|
+| 2.10.0        | 长期分支     | 开发       | 2026/04/15| 预计2027/04/15起进入维护状态        | -          |
 | 2.9.0         | 常规分支     | 开发       | 2026/01/15| 预计2026/07/15起进入维护状态        | -          | 
 | 2.8.0         | 常规分支     | 开发       | 2025/10/15| 预计2026/03/15起进入维护状态        | -          | 
 | 2.7.1         | 长期分支     | 开发       |  2025/10/15| 预计2026/10/15起进入维护状态       | -          | 
