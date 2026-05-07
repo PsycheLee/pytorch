@@ -24,7 +24,7 @@ from ..utils.check_op_util import (
     is_zero_like,
     match,
     normalize_dtype,
-    try_match,   
+    try_match,
 )
 from ..utils.fx_pass_level import PassType
 from ..utils.get_binary_fold_result import (
