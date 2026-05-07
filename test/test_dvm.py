@@ -673,6 +673,102 @@ result = {
         self._assert_match(r_off, r_on, atol=5e-7)
 
 
+class TestDvmSwiGLUOps(_DvmTestBase):
+    """SwiGLU ops: npu_swiglu (forward).
+
+    npu_swiglu(x, dim) splits x into two halves a, b along dim and computes
+    silu(a) * b. Implemented via DVM's ViewInput (strided Load) so the two
+    halves are read from x's storage without an explicit chunk + .contiguous().
+    Backward (npu_swiglu_backward) is not in DVM because it requires strided
+    Store to write [grad_a, grad_b] into one [..., 2N] tensor.
+    """
+
+    def test_swiglu_basic(self):
+        r_off, r_on = compare_dvm_on_off("""
+x_fp32 = torch.randn(4, 256).npu()
+x_fp16 = torch.randn(2, 8, 256).half().npu()
+x_bf16 = torch.randn(2, 8, 256).bfloat16().npu()
+
+result = {
+    "fp32": torch_npu.npu_swiglu(x_fp32, dim=-1).cpu(),
+    "fp16": torch_npu.npu_swiglu(x_fp16, dim=-1).cpu(),
+    "bf16": torch_npu.npu_swiglu(x_bf16, dim=-1).float().cpu(),
+}
+""")
+        # fp32 path differs by ~1 ULP (2.4e-7) due to op ordering inside silu math
+        self._assert_match(r_off, r_on, atol=5e-7)
+
+    def test_swiglu_default_dim(self):
+        """Default dim=-1 should match explicit dim=-1."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(2, 4, 128).half().npu()
+result = {
+    "default": torch_npu.npu_swiglu(x).cpu(),
+    "explicit": torch_npu.npu_swiglu(x, dim=-1).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_swiglu_inner_dim(self):
+        """SwiGLU along inner dim (not last) — strided ViewLoad pattern is non-trivial."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 256, 8).npu()      # split along dim=1 (size 256 → 128 + 128)
+result = torch_npu.npu_swiglu(x, dim=1).cpu()
+""")
+        self._assert_match(r_off, r_on, atol=1e-6)
+
+    def test_swiglu_shapes(self):
+        """Cover 2D / 3D / 4D inputs."""
+        r_off, r_on = compare_dvm_on_off("""
+x_2d = torch.randn(8, 64).npu()
+x_3d = torch.randn(2, 8, 64).npu()
+x_4d = torch.randn(2, 4, 8, 64).npu()
+result = {
+    "2d": torch_npu.npu_swiglu(x_2d, dim=-1).cpu(),
+    "3d": torch_npu.npu_swiglu(x_3d, dim=-1).cpu(),
+    "4d": torch_npu.npu_swiglu(x_4d, dim=-1).cpu(),
+}
+""")
+        self._assert_match(r_off, r_on, atol=5e-7)
+
+    def test_swiglu_after_matmul(self):
+        """LLaMA / Qwen FFN pattern: gate_up Linear → SwiGLU → down Linear.
+        Verifies SwiGLU works correctly with matmul outputs as input."""
+        r_off, r_on = compare_dvm_on_off("""
+B, S, D = 2, 8, 64
+x = torch.randn(B, S, D).half().npu()
+w_gate_up = torch.randn(D, 2 * D).half().npu() * 0.02
+h = x @ w_gate_up                           # [B, S, 2*D] from matmul
+result = torch_npu.npu_swiglu(h, dim=-1).cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+    def test_swiglu_chained_elementwise(self):
+        """SwiGLU output feeding into elementwise ops — checks DVM fusion across boundary."""
+        r_off, r_on = compare_dvm_on_off("""
+x = torch.randn(4, 8, 128).npu()
+y = torch_npu.npu_swiglu(x, dim=-1)
+result = {
+    "scaled":   (y * 2.0).cpu(),
+    "with_bias":(y + torch.randn(64).npu()).cpu(),
+    "abs":      torch.abs(y).cpu(),
+}
+""")
+        # Downstream * 2.0 amplifies the upstream 1-ULP swiglu drift to ~2 ULP
+        self._assert_match(r_off, r_on, atol=2e-6)
+
+    def test_swiglu_non_contig_input(self):
+        """Non-contiguous self should fall back to op_api gracefully (InputCheck rejects).
+        DVM-on and DVM-off must still produce identical results."""
+        r_off, r_on = compare_dvm_on_off("""
+x_full = torch.randn(8, 4, 128).npu()
+x = x_full.transpose(0, 1)                 # non-contig view, shape [4, 8, 128]
+assert not x.is_contiguous()
+result = torch_npu.npu_swiglu(x, dim=-1).cpu()
+""")
+        self._assert_match(r_off, r_on)
+
+
 class TestDvmReduceOps(_DvmTestBase):
     """Reduce ops: sum (all, dim, multi-dim)."""
 
