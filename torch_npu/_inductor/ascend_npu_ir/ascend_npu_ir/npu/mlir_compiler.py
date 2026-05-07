@@ -50,7 +50,7 @@ class NpuMlirCompiler:
         self.launch = None
         self.dynamic = kernel_meta.get('dynamic')
         self.mutated_indices = kernel_meta.get('mutated_indices')
-        self.kernel_hash = kernel_meta.get('kernel_hash')
+        self.kernel_hash = kernel_meta.get('kernel_hash') or kernel_meta.get('traced_graph_hash')
         self.signature = kernel_meta.get('signature')
         self.ranks = kernel_meta.get('ranks')
         self.num_outputs = kernel_meta.get('num_outputs')

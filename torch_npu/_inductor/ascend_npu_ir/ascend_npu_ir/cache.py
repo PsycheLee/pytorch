@@ -257,8 +257,14 @@ __cache_cls_nme = "DEFAULT"
 
 
 def _base64(key):
-    # Assume key is a hex string.
-    return base64.urlsafe_b64encode(bytes.fromhex(key)).decode("utf-8").rstrip("=")
+    # Prefer hex strings, but tolerate already-encoded identifiers from callers.
+    if key is None:
+        raise ValueError("cache key must not be None")
+    try:
+        raw = bytes.fromhex(key)
+    except (TypeError, ValueError):
+        raw = str(key).encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("utf-8").rstrip("=")
 
 
 def get_cache_manager(key) -> CacheManager:
