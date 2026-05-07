@@ -73,8 +73,10 @@ anir_config.GENERATE_LIST = [
     aten.where,
     aten.scalar_tensor,
     aten.unsqueeze,
-    # aten.clone,
-    # aten.reshape,
+    aten.squeeze,
+    aten.clone,
+    aten.reshape,
+    aten._unsafe_view,
     # aten.copy_,
     # aten.copy,
 ]
