@@ -56,10 +56,42 @@ from ...npu.utils import (
 )
 from ... import config as anir_config
 from ...npu.inductor_patch.lowering import merge_fx_graphs
-from ...npu.codegen.mlir import NpuTritonKernel
 
 
 id_iter = count()
+
+
+class NpuTritonKernel(TritonKernel):
+    def __init__(self, 
+            tiling: Dict[str, sympy.Expr],
+            min_elem_per_thread=0,
+            optimize_mask=True,
+            fixed_config: Optional[FixedTritonConfig] = None,
+            **kwargs,
+            ):
+        super().__init__(
+            tiling,
+            min_elem_per_thread=min_elem_per_thread,
+            optimize_mask=optimize_mask,
+            fixed_config = fixed_config,
+            **kwargs,
+        )
+
+    @staticmethod
+    def inductor_meta_common():
+        return {}
+    
+    def call_kernel(self, call_args, name: str):
+        wrapper = V.graph.wrapper_code
+        for call_arg in call_args:
+            if call_arg.startswith('_uwu_'):
+                expression = map_strings_to_operators(call_arg)
+                wrapper.writeline(f'{call_arg} = {expression}')
+        if len(call_args) > 0:
+            wrapper.generate_kernel_call(
+                name,
+                call_args,
+            )
 
 
 def _nc_key(nc):
@@ -148,7 +180,7 @@ class NpuMetaKernel(Kernel):
         self.mutated_indices = mutated_indices
 
     def get_mlir_output_type(self):
-        return None
+        return OutputType.RAW
 
     def imports_for_benchmark_kernel(self):
         return textwrap.dedent(
@@ -230,6 +262,9 @@ class NpuMetaScheduling(SIMDScheduling):
         super().__init__(sched)
         self.orig_fnode_name_to_fnode = {}
 
+     def _postprocess_src_code(self, src_code, mlir_kernel, kernel_name):
+ 	         return src_code, {}
+
     def define_kernel(self, src_code, mlir_kernel, traced_graph, mode=None):
         if mode is None:
             mode = anir_config._get_compile_mode()
@@ -260,6 +295,7 @@ class NpuMetaScheduling(SIMDScheduling):
             kernel_suffix = wrapper.next_kernel_suffix()
             prefix = self._get_kernel_prefix()
             kernel_name = "_".join([prefix, fused_name, kernel_suffix])
+        src_code, extra_kernel_meta = self._postprocess_src_code(src_code, mlir_kernel, kernel_name)
 
         current_device = V.graph.get_current_device_or_throw()
         traced_graph_hash = code_hash(traced_graph.print_readable(print_output=False) + kernel_name)
@@ -271,6 +307,7 @@ class NpuMetaScheduling(SIMDScheduling):
         kernel_meta = self._prepare_kernel_meta(
             mlir_kernel, current_device, kernel_name, traced_graph_hash, num_call_functions
         )
+        kernel_meta.update(extra_kernel_meta)
 
         wrapper.src_to_kernel[kernel_key] = kernel_name
         

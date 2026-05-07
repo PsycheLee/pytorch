@@ -44,9 +44,6 @@ id_iter = count()
 
 class AkgKernel(NpuMetaKernel):
 
-    def get_mlir_output_type(self):
-        return OutputType.RAW
-
     def call_kernel(self, name: str, node=None):
         wrapper = V.graph.wrapper_code
         call_args = self.get_call_args()
