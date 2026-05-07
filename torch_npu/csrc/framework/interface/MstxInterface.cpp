@@ -8,27 +8,36 @@
 namespace at_npu {
 namespace native {
 
+#undef TORCH_NPU_LOAD_FUNCTION
+#define TORCH_NPU_LOAD_FUNCTION(funcName) \
+  REGISTER_FUNCTION(libms_tools_ext, funcName)
 #undef LOAD_FUNCTION
 #define LOAD_FUNCTION(funcName) \
-  REGISTER_FUNCTION(libms_tools_ext, funcName)
-#undef GET_FUNC
-#define GET_FUNC(funcName)              \
+  _Pragma("GCC warning \"'LOAD_FUNCTION' is deprecated, use 'TORCH_NPU_LOAD_FUNCTION' instead\"") \
+  TORCH_NPU_LOAD_FUNCTION(funcName)
+
+#undef TORCH_NPU_GET_FUNC
+#define TORCH_NPU_GET_FUNC(funcName)              \
   GET_FUNCTION(libms_tools_ext, funcName)
+#undef GET_FUNC
+#define GET_FUNC(funcName) \
+  _Pragma("GCC warning \"'GET_FUNC' is deprecated, use 'TORCH_NPU_GET_FUNC' instead\"") \
+  TORCH_NPU_GET_FUNC(funcName)
 
 
 REGISTER_LIBRARY(libms_tools_ext)
-LOAD_FUNCTION(mstxMarkA)
-LOAD_FUNCTION(mstxRangeStartA)
-LOAD_FUNCTION(mstxRangeEnd)
-LOAD_FUNCTION(mstxDomainCreateA)
-LOAD_FUNCTION(mstxDomainDestroy)
-LOAD_FUNCTION(mstxDomainMarkA)
-LOAD_FUNCTION(mstxDomainRangeStartA)
-LOAD_FUNCTION(mstxDomainRangeEnd)
-LOAD_FUNCTION(mstxMemHeapRegister)
-LOAD_FUNCTION(mstxMemHeapUnregister)
-LOAD_FUNCTION(mstxMemRegionsRegister)
-LOAD_FUNCTION(mstxMemRegionsUnregister)
+TORCH_NPU_LOAD_FUNCTION(mstxMarkA)
+TORCH_NPU_LOAD_FUNCTION(mstxRangeStartA)
+TORCH_NPU_LOAD_FUNCTION(mstxRangeEnd)
+TORCH_NPU_LOAD_FUNCTION(mstxDomainCreateA)
+TORCH_NPU_LOAD_FUNCTION(mstxDomainDestroy)
+TORCH_NPU_LOAD_FUNCTION(mstxDomainMarkA)
+TORCH_NPU_LOAD_FUNCTION(mstxDomainRangeStartA)
+TORCH_NPU_LOAD_FUNCTION(mstxDomainRangeEnd)
+TORCH_NPU_LOAD_FUNCTION(mstxMemHeapRegister)
+TORCH_NPU_LOAD_FUNCTION(mstxMemHeapUnregister)
+TORCH_NPU_LOAD_FUNCTION(mstxMemRegionsRegister)
+TORCH_NPU_LOAD_FUNCTION(mstxMemRegionsUnregister)
 
 // save python range id with cann mstx range id.
 // when mstx.range_end(id) is called, we can check if this id is invalid
@@ -80,7 +89,7 @@ void MstxMarkA(const char* message, aclrtStream stream)
         return;
     }
     if (func == nullptr) {
-        func = (MstxMarkAFunc)GET_FUNC(mstxMarkA);
+        func = (MstxMarkAFunc)TORCH_NPU_GET_FUNC(mstxMarkA);
         if (func == nullptr) {
             ASCEND_LOGW("Failed to get func mstxMarkA");
             noFuncFlag = true;
@@ -99,7 +108,7 @@ int MstxRangeStartA(const char* message, aclrtStream stream, int ptRangeId)
         return 0;
     }
     if (func == nullptr) {
-        func = (MstxRangeStartAFunc)GET_FUNC(mstxRangeStartA);
+        func = (MstxRangeStartAFunc)TORCH_NPU_GET_FUNC(mstxRangeStartA);
         if (func == nullptr) {
             ASCEND_LOGW("Failed to get func mstxRangeStartA");
             noFuncFlag = true;
@@ -121,7 +130,7 @@ void MstxRangeEnd(int ptRangeId)
         return;
     }
     if (func == nullptr) {
-        func = (MstxRangeEndFunc)GET_FUNC(mstxRangeEnd);
+        func = (MstxRangeEndFunc)TORCH_NPU_GET_FUNC(mstxRangeEnd);
         if (func == nullptr) {
             ASCEND_LOGW("Failed to get func mstxRangeEnd");
             noFuncFlag = true;
@@ -147,7 +156,7 @@ mstxDomainHandle_t MstxDomainCreateA(const char* name)
         return nullptr;
     }
     if (func == nullptr) {
-        func = (MstxDomainCreateAFunc)GET_FUNC(mstxDomainCreateA);
+        func = (MstxDomainCreateAFunc)TORCH_NPU_GET_FUNC(mstxDomainCreateA);
         if (func == nullptr) {
             ASCEND_LOGW("Failed to get func mstxDomainCreateA");
             noFuncFlag = true;
@@ -166,7 +175,7 @@ void MstxDomainDestroy(mstxDomainHandle_t handle)
         return;
     }
     if (func == nullptr) {
-        func = (MstxDomainDestroyFunc)GET_FUNC(mstxDomainDestroy);
+        func = (MstxDomainDestroyFunc)TORCH_NPU_GET_FUNC(mstxDomainDestroy);
         if (func == nullptr) {
             ASCEND_LOGW("Failed to get func mstxDomainDestroy");
             noFuncFlag = true;
@@ -185,7 +194,7 @@ void MstxDomainMarkA(mstxDomainHandle_t handle, const char* message, aclrtStream
         return;
     }
     if (func == nullptr) {
-        func = (MstxDomainMarkAFunc)GET_FUNC(mstxDomainMarkA);
+        func = (MstxDomainMarkAFunc)TORCH_NPU_GET_FUNC(mstxDomainMarkA);
         if (func == nullptr) {
             ASCEND_LOGW("Failed to get func mstxDomainMarkA");
             noFuncFlag = true;
@@ -204,7 +213,7 @@ int MstxDomainRangeStartA(mstxDomainHandle_t handle, const char* message, aclrtS
         return 0;
     }
     if (func == nullptr) {
-        func = (MstxDomainRangeStartAFunc)GET_FUNC(mstxDomainRangeStartA);
+        func = (MstxDomainRangeStartAFunc)TORCH_NPU_GET_FUNC(mstxDomainRangeStartA);
         if (func == nullptr) {
             ASCEND_LOGW("Failed to get func mstxDomainRangeStartA");
             noFuncFlag = true;
@@ -226,7 +235,7 @@ void MstxDomainRangeEnd(mstxDomainHandle_t handle, int ptRangeId)
         return;
     }
     if (func == nullptr) {
-        func = (MstxDomainRangeEndFunc)GET_FUNC(mstxDomainRangeEnd);
+        func = (MstxDomainRangeEndFunc)TORCH_NPU_GET_FUNC(mstxDomainRangeEnd);
         if (func == nullptr) {
             ASCEND_LOGW("Failed to get func mstxDomainRangeEnd");
             noFuncFlag = true;
@@ -252,7 +261,7 @@ mstxMemHeapHandle_t MstxMemHeapRegister(mstxDomainHandle_t domain, mstxMemHeapDe
         return nullptr;
     }
     if (func == nullptr) {
-        func = (MstxMemHeapRegisterFunc)GET_FUNC(mstxMemHeapRegister);
+        func = (MstxMemHeapRegisterFunc)TORCH_NPU_GET_FUNC(mstxMemHeapRegister);
         if (func == nullptr) {
             ASCEND_LOGW("Failed to get func mstxMemHeapRegister");
             noFuncFlag = true;
@@ -271,7 +280,7 @@ void MstxMemHeapUnregister(mstxDomainHandle_t domain, mstxMemHeapHandle_t heap)
         return;
     }
     if (func == nullptr) {
-        func = (MstxMemHeapUnregisterFunc)GET_FUNC(mstxMemHeapUnregister);
+        func = (MstxMemHeapUnregisterFunc)TORCH_NPU_GET_FUNC(mstxMemHeapUnregister);
         if (func == nullptr) {
             ASCEND_LOGW("Failed to get func mstxMemHeapUnregister");
             noFuncFlag = true;
@@ -290,7 +299,7 @@ void MstxMemRegionsRegister(mstxDomainHandle_t domain, mstxMemRegionsRegisterBat
         return;
     }
     if (func == nullptr) {
-        func = (MstxMemRegionsRegisterFunc)GET_FUNC(mstxMemRegionsRegister);
+        func = (MstxMemRegionsRegisterFunc)TORCH_NPU_GET_FUNC(mstxMemRegionsRegister);
         if (func == nullptr) {
             ASCEND_LOGW("Failed to get func mstxMemRegionsRegister");
             noFuncFlag = true;
@@ -309,7 +318,7 @@ void MstxMemRegionsUnregister(mstxDomainHandle_t domain, mstxMemRegionsUnregiste
         return;
     }
     if (func == nullptr) {
-        func = (MstxMemRegionsUnregisterFunc)GET_FUNC(mstxMemRegionsUnregister);
+        func = (MstxMemRegionsUnregisterFunc)TORCH_NPU_GET_FUNC(mstxMemRegionsUnregister);
         if (func == nullptr) {
             ASCEND_LOGW("Failed to get func mstxMemRegionsUnregister");
             noFuncFlag = true;
