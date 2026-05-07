@@ -1,5 +1,6 @@
 import logging
 import os  # noqa: C101
+import re
 from typing import Any, Callable, Dict, Optional, TYPE_CHECKING
 import torch
 from torch._inductor import config
@@ -23,14 +24,14 @@ prop = driver.active.utils.get_device_properties(device)
 num_cube_core = prop["num_aicore"]
 num_vector_core = prop["num_aicore"]
 
-# unit byte 
+# unit byte
 npu_block = 32
 
 
 # For debug
 class aot_inductor:
     # If debug_kernel is set, codegen in python wrapper (output_code.py) and cpp wrapper (model.pt2)
-    # will be modified to dump fx graph and weights. Meanwhile, generate repro func in output_code.py. 
+    # will be modified to dump fx graph and weights. Meanwhile, generate repro func in output_code.py.
     # Then, run aoti and output_code.py will dump tensor args before and after each triton kernel,
     # which can be used to detect which kernel is incorrect.
     debug_kernel = os.environ.get("AOTI_ASCEND_DEBUG_KERNEL", False)
@@ -63,7 +64,7 @@ class _npugraph_trees:
     @disable_cpu_input_check.setter
     def disable_cpu_input_check(self, value):
         self._disable_cpu_input_check = bool(value)
-        # When disable_cpu_input_check is True, set slow_path_cudagraph_asserts to True to skip the CPU check. 
+        # When disable_cpu_input_check is True, set slow_path_cudagraph_asserts to True to skip the CPU check.
         if value:
             torch._inductor.config.triton.slow_path_cudagraph_asserts = False
 
@@ -103,7 +104,7 @@ def parse_rtol_atol(env_str: str):
     rtol, atol = None, None
     if not env_str.strip():
         return rtol, atol
-    
+
     parts = [p.strip() for p in env_str.split(",") if p.strip()]
     for part in parts:
         match = re.match(r"^(rtol|atol)\s*=\s*([0-9.eE+-]+)$", part, re.IGNORECASE)
@@ -111,7 +112,7 @@ def parse_rtol_atol(env_str: str):
             logging.warning(f"INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL environment variable has invalid format: {part}. "
                             f"It should be like 'rtol=1e-6,atol=1e-5'.")
             continue
-        
+
         key, value_str = match.groups()
         try:
             value = float(value_str)
@@ -123,14 +124,14 @@ def parse_rtol_atol(env_str: str):
             logging.warning(f"INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL environment variable has invalid value for {key}: {value_str}. "
                             f"It should be a float number.")
             continue
-    
+
     return rtol, atol
 
 # Default threshold
 rtol_f32 = 1.3e-6
 rtol_f16 = 1e-3
 rtol_bf16 = 1.6e-2
-rtol_default = 1.3e-6 
+rtol_default = 1.3e-6
 atol_default = 1e-5
 
 if dump_fx_graph:
@@ -139,9 +140,9 @@ if dump_fx_graph:
     rtol_custom, atol_custom = parse_rtol_atol(ENV_TOL_STR)
 
     if rtol_custom is not None:
-        rtol_f32 = rtol_f16 = rtol_bf16 = rtol_default = rtol_custom 
+        rtol_f32 = rtol_f16 = rtol_bf16 = rtol_default = rtol_custom
     if atol_custom is not None:
-        atol_default = atol_custom 
+        atol_default = atol_custom
 
 acc_comp_tol = {
     torch.float32: {"rtol": rtol_f32, "atol": atol_default},
