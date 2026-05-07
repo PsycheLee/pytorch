@@ -81,7 +81,7 @@ aclError AclprofGetSupportedFeatures(size_t* featuresSize, void** featuresData)
             func = (AclprofGetSupportedFeaturesFunc)TORCH_NPU_GET_FUNC(aclprofGetSupportedFeatures);
         }
     }
-    
+
     if (func != nullptr) {
         return func(featuresSize, featuresData);
     }
