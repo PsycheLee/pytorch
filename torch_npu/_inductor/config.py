@@ -1,9 +1,11 @@
 import logging
 import os  # noqa: C101
+
 from triton.runtime.driver import driver
 
 import torch
 from torch._inductor import config
+
 
 enable_npu_indexing = True
 

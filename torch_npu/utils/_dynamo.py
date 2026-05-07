@@ -1,7 +1,7 @@
 import inspect
 import os
 import sys
-from typing import TYPE_CHECKING, Any, Optional
+from typing import Any, Optional, TYPE_CHECKING
 
 import torch
 import torch_npu
@@ -21,6 +21,7 @@ from torch._dynamo.variables.torch import (
 )
 from torch._dynamo.variables.user_defined import UserDefinedClassVariable
 from torch_npu.dynamo import _get_global_npu_backend
+
 
 if TYPE_CHECKING:
     from torch._dynamo.symbolic_convert import InstructionTranslator
@@ -120,6 +121,7 @@ class _InductorNpuRegistry:
         if cls.has_initialized() or cls._disabled_register:
             return
         from torch_npu import _inductor  # noqa: F401
+
         cls._has_inited = True
 
     @classmethod
@@ -161,6 +163,7 @@ def patch_inductor_wrapper():
 
     from torch import _TorchCompileInductorWrapper
     from torch.utils._config_module import _ConfigEntry, Config, ConfigModule
+
     src_call = _TorchCompileInductorWrapper.__call__
     src_init = _TorchCompileInductorWrapper.__init__
     src_get_config_copy = ConfigModule.get_config_copy
@@ -192,12 +195,14 @@ def patch_inductor_wrapper():
                 import torch_mlir  # noqa: F401
                 from torch_mlir import ir  # noqa: F401
             except ImportError as e:
-                raise ImportError("torch_mlir is not installed, install it first.") from e
+                raise ImportError(
+                    "torch_mlir is not installed, install it first."
+                ) from e
             from torch._inductor.lowering import make_fallback as ori_make_fallback
 
             torch._inductor.lowering.make_fallback = ori_make_fallback
-            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (
-                npu_inductor_plugin,  # noqa: F401
+            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (  # noqa: F401
+                npu_inductor_plugin,
             )
 
         elif (
@@ -277,6 +282,7 @@ def patch_event_variable_python_type():
     """
     Add the 'python_type' method to the EventVariable class.
     """
+
     def python_type(self):
         return type(self.value)
 
