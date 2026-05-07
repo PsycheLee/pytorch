@@ -1,7 +1,7 @@
-diff --git a/test/nn/test_modules_api.py b/test/nn/test_modules_api.py
+diff --git test/nn/test_modules_api.py test/nn/test_modules_api.py
 index 5d832f1..12bf545 100644
---- a/test/nn/test_modules_api.py
-+++ b/test/nn/test_modules_api.py
+--- test/nn/test_modules_api.py
++++ test/nn/test_modules_api.py
 @@ -1,41 +1,47 @@
 +# Owner(s): ["module: nn"]
 +
