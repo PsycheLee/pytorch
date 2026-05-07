@@ -3,10 +3,14 @@ import os
 from .codegen.common import register_device_op_overrides_npu
 register_device_op_overrides_npu()
 
-if os.getenv('TORCHINDUCTOR_ENABLE_MFUSION', '0') == '1':
+from .codegen.common import register_device_op_overrides_npu
+
+
+register_device_op_overrides_npu()
+if os.getenv("TORCHINDUCTOR_ENABLE_MFUSION", "0") == "1":
     from .mfusion import graph_fusion as _mfusion_graph_fusion
 
-if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
+if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
     try:
         import torch_mlir
         from torch_mlir import ir
@@ -54,13 +58,15 @@ else:
     set_compile_threads()
     disable_comprehensive_padding()
 
-
     def _inductor_register_backend_for_device():
         from .codegen.scheduling import NPUTritonScheduling
         from .codegen.wrapper import NPUWrapperCodeGen
         from .codegen.cpp_wrapper import CppWrapperNpu
         register_backend_for_device('npu', NPUTritonScheduling, NPUWrapperCodeGen, CppWrapperNpu)
 
+        register_backend_for_device(
+            "npu", NPUCombinedScheduling, NPUWrapperCodeGen, CppWrapperNpu
+        )
 
     _inductor_register_backend_for_device()
 
@@ -99,17 +105,19 @@ else:
     if os.environ.get("DISABLE_AOTI_PATCH", "0") != "1":
         patch_torch_for_aoti()
 
-
     if npu_config.dump_fx_graph:
         from .codegen.ir_fx import _patch_npu_inductor_ir
 
         _patch_npu_inductor_ir()
 
-    from .lowering import _register_npu_inductor_fallbacks, _enable_full_lowering_fallback
+    from .lowering import (
+        _enable_full_lowering_fallback,
+        _register_npu_inductor_fallbacks,
+    )
 
     _register_npu_inductor_decompositons()
 
-    if npu_config.enable_full_lowering_fallback.strip()=='allfallback':
+    if npu_config.enable_full_lowering_fallback.strip() == "allfallback":
         _enable_full_lowering_fallback()
     else:
         _register_npu_inductor_fallbacks()
