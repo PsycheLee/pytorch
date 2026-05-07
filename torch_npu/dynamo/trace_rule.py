@@ -1,9 +1,9 @@
 import torch
+import torch_npu
 from torch._dynamo.variables import TorchInGraphFunctionVariable
 from torch._dynamo.trace_rules import manual_torch_name_rule_map, SkipFunctionVariable
 import torch._dynamo.variables.torch as torch_module
 from torch._dynamo.utils import common_constant_types
-import torch_npu
 
 __all__ = []
 
@@ -49,6 +49,7 @@ torch_non_c_binding_in_graph_functions_npu = dict.fromkeys(
         "torch.npu._get_current_allocator",
         "torch.npu.is_bf16_supported",
         "torch.npu.memory._get_current_allocator",
+        "torch_npu.npu.set_op_timeout_ms",
     ],
     TorchInGraphFunctionVariable,
 )
@@ -98,4 +99,3 @@ def _patch_npu_trace_rules():
     torch_module.constant_fold_functions_need_guards[torch.npu.current_device] = True
     torch_module.constant_fold_functions[torch.npu.is_available] = True
     common_constant_types.add(torch_npu._C._NPUDeviceProperties)
-
