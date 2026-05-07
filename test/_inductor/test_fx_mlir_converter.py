@@ -13,13 +13,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import unittest
+from unittest import skipUnless
 
 import torch
 import torch.nn as nn
 from torch.func import functionalize
 from torch.fx.experimental.proxy_tensor import make_fx
-from torch.testing._internal.common_utils import run_tests
+from torch.testing._internal.common_utils import TestCase, run_tests
 
 
 try:
@@ -184,11 +184,11 @@ if HAS_TORCH_MLIR:
         gm.graph = new_gm.graph
 
 
-@unittest.skipUnless(
+@skipUnless(
     HAS_TORCH_MLIR,
     "torch_mlir is not installed (optional dependency; gate CI omits it)",
 )
-class TestFxRoundtrip(unittest.TestCase):
+class TestFxRoundtrip(TestCase):
     def test_import_mlir_module_from_fx_smoke(self):
         model = TestImportSmokeModule().eval()
         example = torch.randn(4, 4)
