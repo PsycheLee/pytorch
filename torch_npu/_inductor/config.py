@@ -2,10 +2,13 @@ import logging
 import os  # noqa: C101
 import re
 
-import torch
-from torch._inductor import config
 from triton.runtime.driver import driver
 
+import torch
+from torch._inductor import config
+
+
+log = logging.getLogger(__name__)
 
 enable_npu_indexing = True
 
@@ -115,7 +118,7 @@ def parse_rtol_atol(env_str: str):
     for part in parts:
         match = re.match(r"^(rtol|atol)\s*=\s*([0-9.eE+-]+)$", part, re.IGNORECASE)
         if not match:
-            logging.warning(
+            log.warning(
                 "INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL environment variable has invalid format: %s. "
                 "It should be like 'rtol=1e-6,atol=1e-5'.",
                 part,
@@ -130,7 +133,7 @@ def parse_rtol_atol(env_str: str):
             elif key.lower() == "atol":
                 atol = value
         except ValueError:
-            logging.warning(
+            log.warning(
                 "INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL environment variable has invalid value for %s: %s. "
                 "It should be a float number.",
                 key,

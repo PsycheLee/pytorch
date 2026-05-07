@@ -1,7 +1,6 @@
 import inspect
 import os
 import sys
-from typing import Dict
 
 import torch
 import torch_npu
@@ -120,7 +119,7 @@ class _InductorNpuRegistry:
     def register_inductor_npu(cls):
         if cls.has_initialized() or cls._disabled_register:
             return
-        from torch_npu import _inductor
+        from torch_npu import _inductor  # noqa: F401
 
         cls._has_inited = True
 
@@ -159,7 +158,7 @@ def register_inductor_npu():
 
 
 def patch_inductor_wrapper():
-    from typing import Any, Literal, Optional
+    from typing import Any, Literal
 
     from torch import _TorchCompileInductorWrapper
     from torch.utils._config_module import _ConfigEntry, Config, ConfigModule
@@ -172,7 +171,7 @@ def patch_inductor_wrapper():
         register_inductor_npu()
         return src_call(self, model_, inputs_)
 
-    def new_get_config_copy(self) -> Dict[str, Any]:
+    def new_get_config_copy(self) -> dict[str, Any]:
         ori_dict = src_get_config_copy(self)
         NpuBackendType = Literal["default", "mlir", "dvm"]
         if "npu_backend" not in ori_dict:
@@ -192,8 +191,8 @@ def patch_inductor_wrapper():
             device_id = torch_npu.npu.current_device()
             torch_npu._C._recovery_all_npu_stream(device_id)
             try:
-                import torch_mlir
-                from torch_mlir import ir
+                import torch_mlir  # noqa: F401
+                from torch_mlir import ir  # noqa: F401
             except ImportError as e:
                 raise ImportError(
                     "torch_mlir is not installed, install it first."
@@ -201,10 +200,8 @@ def patch_inductor_wrapper():
             from torch_npu._inductor import ori_make_fallback
 
             torch._inductor.lowering.make_fallback = ori_make_fallback
-            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (
+            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (  # noqa: F401
                 npu_inductor_plugin,
-            )
-            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (
                 torch_mlir_patch,
             )
 
@@ -234,7 +231,7 @@ def patch_dynamo_optimize():
 
     def npu_optimize(*args, **kwargs):
         backend = None
-        if "backend" in kwargs.keys():
+        if "backend" in kwargs:
             backend = kwargs["backend"]
         elif len(args) == 1:
             backend = args[0]
@@ -292,7 +289,7 @@ def patch_user_defined_class_variable():
 
 def fake_record_stream(self, s):
     """
-    let dynamo trace Tensor.record_stream as this emtpy function,
+    let dynamo trace Tensor.record_stream as this empty function,
     and you can replace it later in your compile backend to an actual function
     """
     if isinstance(self, torch._subclasses.fake_tensor.FakeTensor):

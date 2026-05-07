@@ -9,10 +9,9 @@ if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
     try:
         import torch_mlir
         from torch_mlir import ir
-    except:
-        raise ImportError("torch_mlir is not installed, install it first.")
-    from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
-    from .ascend_npu_ir.ascend_npu_ir.npu import torch_mlir_patch
+    except ImportError as e:
+        raise ImportError("torch_mlir is not installed, install it first.") from e
+    from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin, torch_mlir_patch
     from .utils import patch_has_triton, patch_is_gpu
 
     patch_is_gpu()
@@ -40,13 +39,12 @@ else:
     from torch._inductor.lowering import make_fallback as ori_make_fallback
     from torch._inductor.runtime import autotune_cache
     from torch_npu.npu import device_count
-    from torch_npu.utils._dynamo_device import NpuInterface, current_device, set_device
+    from torch_npu.utils._dynamo_device import current_device, NpuInterface, set_device
     from torch_npu.utils._inductor import NPUDeviceOpOverrides
 
     from . import codegen, config as npu_config
     from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
-    from .config import aggresive_autotune, num_vector_core
-    from .config import log as npulog
+    from .config import aggresive_autotune, log as npulog, num_vector_core
     from .cpp_builder import patch_get_optimization_cflags
     from .decomposition import _register_npu_inductor_decompositons
     from .lowering import make_reduction, npu_make_fallback
