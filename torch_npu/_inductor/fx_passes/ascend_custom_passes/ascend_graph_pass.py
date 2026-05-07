@@ -805,56 +805,6 @@ def fusion_attention_v3_pass(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def cat_to_view_pass(graph: torch.fx.Graph) -> None:
-    """POST pass — collapse ``cat([slice(p, d, k_i, k_{i+1}) for i],
-    dim=d)`` when the slices tile ``p`` along ``d`` with a
-    contiguous, non-overlapping full cover.
-
-    Two rewrite paths, picked by cat-order:
-
-    * **Identity order** — slices appear in the cat in the same order
-      as their ``start`` offsets, reconstructing ``p`` verbatim.  The
-      ``cat`` is replaced by ``p`` directly (a zero-op view
-      elimination).  This is the post-hoisting DLRM path, where
-      :func:`batch_embedding_fusion_pass` surfaces ``N`` slices of a
-      single ``embedding(W, parent)`` that a downstream layer
-      unintentionally recat-reconstructs.
-
-    * **Cyclic rotation** — slices appear in a cyclic permutation of
-      the sorted order (the first ``k`` elements are rolled off the
-      front to the back, for some ``k``).  The ``cat`` is replaced
-      by ``aten.roll.default(p, [-k], [d])`` — single op, single
-      kernel, no strided reads; this removes ``N`` slice buffers and
-      the ``N``-ary cat.  Typical triggers: rotary position
-      embedding's half-swap ``cat([x[..., half:], x[..., :half]], -1)``,
-      sequence-shift augmentation in recommendation encoders, and
-      feature-shard round-robin rebalancers.
-
-    Non-cyclic permutations (e.g. arbitrary reshuffles) are *not*
-    rewritten — ``roll`` cannot express them and a generic
-    ``index_select`` would trade the ``N`` slice reads for one
-    gather whose profitability is unclear.  The pass falls through
-    for those cases.
-
-    Distinct from :func:`cat_slice_cat_fold_pass`, which requires
-    the parent to itself be an ``aten.cat`` and matches by exact
-    tensor identity of the original inputs; here the parent is **any**
-    node and the rewrite is grounded purely in shape-and-range
-    reasoning.
-
-    Four guards (all paths):
-
-    1. Every cat input is ``aten.slice.Tensor`` of the **same**
-       parent ``p`` along the **same** integer-stepped dim.
-    2. ``cat_dim == slice_dim`` (after normalising negative indices
-       against the rank).
-    3. Intervals, when sorted by ``start``, exactly cover
-       ``[0, p.shape[slice_dim])`` — no gap, no overlap.
-    4. ``cat.shape == parent.shape`` (no implicit broadcasting shift).
-
-    Identity-path guard additionally requires the cat order to equal
-    the sorted order; rotation-path additionally requires it to be
-    a cyclic permutation.
-    """
     target_cat = torch.ops.aten.cat.default
     target_slice = torch.ops.aten.slice.Tensor
     changed = False
@@ -1042,51 +992,6 @@ _REPEAT_BROADCAST_FRIENDLY_OPS = frozenset({
 
 @register_custom_pass(PassType.POST)
 def repeat_to_expand_pass(graph: torch.fx.Graph) -> None:
-    """POST pass — rewrite ``aten.repeat.default`` into
-    ``aten.expand.default`` whenever the repeat is purely a broadcast
-    (only size-1 input dims are repeated) and every consumer can
-    handle a stride-0 (broadcast) input directly.
-
-    ``aten.repeat`` always materialises a new contiguous tensor —
-    ``[B, 1, 1, K] → repeat([1, H, 1, 1]) → [B, H, 1, K]`` is an
-    explicit copy of the same data ``H`` times even though every
-    consumer that reads it (``mul``, ``where``, comparisons, …)
-    natively broadcasts a stride-0 dim for free.  ``aten.expand``
-    produces an equivalent logical shape as a zero-copy view, so the
-    rewrite drops one pointwise kernel and one ``H``-fold buffer per
-    matched site.
-
-    Surfaces densely in attention-style layouts (multi-head padding
-    masks, score-bias tiling) and in any recommendation tower that
-    aligns a per-batch mask to a per-head / per-feature broadcast
-    target.  ETA's ``view([-1, 1, 1, K]) → repeat([1, H, 1, 1])``
-    pattern in target-attention masking fires this pass on every
-    retrieval branch.
-
-    Fires iff:
-
-    1. ``rpt`` is ``aten.repeat.default(input, repeats)``.
-    2. ``input`` has a fully-static (no ``SymInt``) shape and
-       ``len(repeats) == input.rank`` (we don't handle the
-       rank-extending form where ``repeats`` is longer than
-       ``input.rank`` — those are rare and require leading
-       ``unsqueeze`` insertion).
-    3. For every dim where ``repeats[i] != 1``, ``input.shape[i] == 1``
-       — i.e. the repeat is broadcast-equivalent, never a true
-       per-element duplication of distinct values.
-    4. Every consumer of ``rpt`` is a call_function in
-       :data:`_REPEAT_BROADCAST_FRIENDLY_OPS` (broadcast-aware
-       elementwise / comparison / logical / where / masked_fill).
-       A non-broadcasting consumer (``cat``, ``stack``, BLAS, etc.)
-       aborts because its semantics may genuinely depend on the
-       materialised contiguous form.
-
-    Replacement: ``aten.expand.default(input, [r₀·s₀, r₁·s₁, …])``
-    inserted before ``rpt``; original repeat node is replaced and
-    DCE'd.  The expand output has stride 0 along the formerly
-    size-1 dims that were repeated, which is exactly the broadcast
-    semantics consumers expect.
-    """
     target_repeat = torch.ops.aten.repeat.default
     changed = False
 
@@ -1199,10 +1104,6 @@ _IOTA_DTYPE_CLOSING_OPS = frozenset({
 
 
 def _prims_iota_value_range(node):
-    """Return ``(lo, hi_exclusive)`` — the closed-open value range of
-    the tensor produced by a ``prims.iota.default`` node, or ``None``
-    if any of length/start/step isn't a concrete Python int.
-    """
     if not (node.op == 'call_function'
             and node.target is torch.ops.prims.iota.default
             and node.args):
@@ -1222,13 +1123,6 @@ def _prims_iota_value_range(node):
 
 
 def _collect_iota_downcast_closure(iota_node):
-    """Forward-BFS from ``iota_node`` to verify every transitive user
-    is either a dtype-transparent pointwise / view-like op or a
-    dtype-closing op (comparison / cast).  Returns the list of
-    transparent "middle" nodes whose ``meta['val']`` must be
-    refreshed after the downcast, or ``None`` if any user falls
-    outside the whitelists (which aborts the downcast).
-    """
     middle_ids = set()
     queue = [iota_node]
     while queue:
@@ -1250,10 +1144,6 @@ def _collect_iota_downcast_closure(iota_node):
 
 
 def _refresh_fake_meta(node, fake_mode):
-    """Recompute ``node.meta['val']`` by re-running ``node.target``
-    under ``fake_mode`` with the current meta of its inputs.  Silent
-    no-op on failure (leaves stale meta in place).
-    """
     def resolve(arg):
         if isinstance(arg, torch.fx.Node):
             return arg.meta.get('val', arg)
@@ -1277,15 +1167,6 @@ _INT32_MAX = (1 << 31) - 1
 
 
 def _hashable_const_key(value):
-    """Canonicalise an FX-call argument value into a hashable key for
-    constant-call CSE.  Lists become ``('__list__', …)`` tuples, dicts
-    become sorted ``('__dict__', …)`` tuples, and any other unhashable
-    object surfaces as ``TypeError`` (the caller treats this as an
-    abort signal and skips that node).  Plain scalars, strings,
-    ``torch.dtype`` / ``torch.device`` / ``torch.layout`` / ``torch.memory_format``,
-    and ``None`` all pass through unchanged because they're already
-    hashable.
-    """
     if isinstance(value, list):
         return ('__list__',) + tuple(_hashable_const_key(v) for v in value)
     if isinstance(value, tuple):
@@ -1299,19 +1180,6 @@ def _hashable_const_key(value):
 
 
 def _cse_constant_call(graph, target):
-    """Common-subexpression-eliminate every ``call_function`` node
-    targeting ``target`` whose ``(args, kwargs)`` are byte-identical
-    after :func:`_hashable_const_key` normalisation.  Returns ``True``
-    iff at least one duplicate was merged.
-
-    Used for purely-constant producers (``prims.iota.default``,
-    ``aten.arange.default``, ``aten.full.default``) that surface as
-    repeated nodes when the model code constructs the same constant
-    in multiple Python sites — extremely common in recommendation
-    feature-tower / mask-padding paths where the same scalar
-    fill (e.g. ``-2³² + 1``) or zero buffer is built once per
-    feature column.
-    """
     seen = {}
     changed = False
     for n in list(graph.nodes):
@@ -1336,87 +1204,6 @@ def _cse_constant_call(graph, target):
 
 @register_custom_pass(PassType.POST)
 def fold_iota_arithmetic_pass(graph: torch.fx.Graph) -> None:
-    """POST pass — three micro-folds for iota-derived arithmetic chains
-    that surface in the DLRM upper-triangular mask construction.
-
-    **(1) constant-call CSE** — duplicate ``prims.iota.default``,
-    ``aten.arange.default`` and ``aten.full.default`` nodes whose
-    args (and kwargs) are byte-identical (after hashable
-    normalisation of list/dict/tuple containers) are merged into one.
-    Tracing routinely emits
-
-    * two iotas of the same length when the model code writes
-      ``iota[None, :] - iota[:, None]`` because the two unsqueeze
-      indexings desugar through independent ``__getitem__`` calls;
-    * one ``aten.full([...], 0, dtype=int64)`` per
-      ``where(feature == -1, zeros_like, feature)`` sentinel-replace
-      site — recommendation models with N sparse columns emit N
-      identical zero fills;
-    * one ``aten.full([...], -inf-ish)`` per masked-topk / masked-
-      softmax site — ETA's LSH retrieval head emits up to seven
-      identical ``-2³²`` paddings per behaviour column, plus another
-      seven identical ``[B, H, 1, K]`` shapes for the attention
-      score padding.
-
-    Keeping these duplicates alive costs a const-init kernel and a
-    full-sized buffer per copy; CSE reduces this to one shared node
-    that all consumers fan out from.
-
-    **(2) int64 → int32 downcast** — a ``prims.iota.default`` node
-    whose full value range ``[start, start + length*step)`` fits in
-    signed int32 and whose transitive users are all
-    dtype-transparent (view-like + arithmetic ``add/sub/mul/neg/abs``)
-    or dtype-closing (comparison / ``_to_copy`` / ``convert_element_type``)
-    is rewritten to produce ``int32`` values instead of ``int64``.
-    ``meta['val']`` is refreshed along the closure so downstream
-    passes observe the correct reduced dtype.
-
-    Indexing users (``aten.embedding``, ``gather``, ``index``,
-    ``index_select``, ``scatter``, ``index_put``) abort the downcast
-    because they semantically require ``int64`` indices on most NPU
-    backends.  A conservative whitelist is used rather than a
-    blacklist so any unknown consumer aborts safely.
-
-    For the DLRM ``triu`` mask with ``L ≤ 2³¹-1`` (here ``L=408``)
-    the iota values fit comfortably in int32; the downcast halves
-    the memory footprint of the iota and its intermediate ``sub``
-    buffer and feeds an int32→bool comparison into
-    ``broadcast_const_mask_compress`` downstream.
-
-    **(3) sub-then-cmp fold** — comparison-against-zero of a
-    subtraction is rewritten through the algebraic identity
-    ``cmp(a - b, 0) ≡ cmp(a, b)``.  The ``Scalar`` overload (rhs
-    literal 0) is folded into the corresponding ``Tensor`` overload
-    on ``a, b`` directly::
-
-        sub.Tensor(a, b) ≥  0  →  ge.Tensor(a, b)
-        sub.Tensor(a, b) >  0  →  gt.Tensor(a, b)
-        sub.Tensor(a, b) ≤  0  →  le.Tensor(a, b)
-        sub.Tensor(a, b) <  0  →  lt.Tensor(a, b)
-        sub.Tensor(a, b) == 0  →  eq.Tensor(a, b)
-        sub.Tensor(a, b) != 0  →  ne.Tensor(a, b)
-
-    Only the ``alpha=1`` form of ``sub.Tensor`` is folded; with a
-    non-unit ``alpha`` the identity above no longer holds.  Only the
-    rhs-literal-0 case is folded; folding ``cmp(sub(a, k), k)`` would
-    introduce overflow risks under signed-integer wrap-around so it
-    is intentionally left alone.
-
-    Pass ordering — (1) runs first so two originally-duplicate
-    iotas coalesce into one before (2) computes their closure;
-    (2) then runs before (3) so the ``sub → cmp.Scalar`` chain is
-    still intact and its intermediate ``sub`` buffer shrinks with
-    the downcast; (3) finally erases the ``sub`` entirely.
-
-    Net effect on the DLRM mask:
-    ``2× iota[i64] → unsqueeze ×2 → sub.Tensor[i64] → ge.Scalar[b8]``
-    becomes
-    ``1× iota[i32] → unsqueeze ×2 → ge.Tensor[b8]`` — one less
-    iota, one less kernel, and every surviving int64 intermediate
-    halved to int32.  Paired with the ``broadcast_const_mask_compress``
-    POST pass, the full mask construction drops from seven ops to
-    three.
-    """
     changed = False
 
     iota_target = torch.ops.prims.iota.default
@@ -1524,9 +1311,6 @@ def fold_iota_arithmetic_pass(graph: torch.fx.Graph) -> None:
 
 
 def _extract_const_full_scalar(node):
-    """Return the scalar fill of ``aten.full.default`` when it is a
-    compile-time numeric literal, else ``None``.
-    """
     if not (isinstance(node, torch.fx.Node)
             and node.op == 'call_function'
             and node.target == torch.ops.aten.full.default):
@@ -1539,63 +1323,6 @@ def _extract_const_full_scalar(node):
 
 @register_custom_pass(PassType.POST)
 def broadcast_const_mask_compress(graph: torch.fx.Graph) -> None:
-    """POST pass — collapse the redundant
-    ``cast_to_dtype(where(bool_mask, full(c_true), full(c_false)))``
-    idiom where a compact constant ``bool`` mask is *explicitly*
-    materialised into a batched dtype (``bool`` or numeric) purely
-    to match a downstream consumer's dtype.
-
-    The canonical DLRM trigger (``dtype = torch.bool``) is the
-    dot-interaction upper-triangular mask::
-
-        ge      : b8[L, L]                            (iota - iota >= 0)
-        full_T  : f32[B, L, L] = aten.full(1.0)
-        full_F  : f32[]        = aten.full(0.0)
-        w       : f32[B, L, L] = where(ge, full_T, full_F)
-        cvt     : b8[B, L, L]  = w.to(bool)            # double-encode
-                              └─► where.self(cvt, zero, bmm)
-
-    The inner ``where`` is a branch-free 1/0 encoding of ``ge``
-    broadcast to ``[B, L, L]``; casting it yields a tensor that
-    elementwise equals ``ge`` (or ``logical_not(ge)`` if the two
-    scalars swap) up to the target dtype's 0/1 representation.  All
-    downstream consumers (``where.self``, ``masked_fill``, pointwise
-    ops, ``mul`` by the float mask, …) natively broadcast, so the
-    explicitly materialised ``B*L*L`` intermediate can be dropped
-    entirely — the consumer reads the compact ``L*L`` mask directly.
-
-    Two recovery forms are emitted depending on target dtype:
-
-    * ``dtype == torch.bool``
-      — the cast is a no-op (a bool-view of 0/1); it is erased and
-      ``cvt ↦ cond`` (or ``cvt ↦ logical_not(cond)``).
-    * ``dtype ≠ torch.bool`` with ``(c_true, c_false) ∈ {(1,0),(0,1)}``
-      — the cast is kept (it actually changes element width) but its
-      input is rewired straight to ``cond`` (or to
-      ``logical_not(cond)``), dropping the f32-encoded full/where
-      intermediates.
-
-    Fires iff:
-
-    1. ``cvt`` is a cast (``prims.convert_element_type`` /
-       ``aten.to.dtype`` / ``aten._to_copy`` /
-       ``npu._npu_dtype_cast``).
-    2. ``cvt``'s input is ``aten.where.self(cond, full_T, full_F)``
-       with ``cond`` already ``torch.bool``.
-    3. ``full_T`` / ``full_F`` are ``aten.full.default`` with
-       compile-time numeric scalars; for the bool target any pair
-       whose truthiness differs, for numeric targets strictly
-       ``(1, 0)`` or ``(0, 1)``.
-    4. The intermediate ``where`` has exactly one user (``cvt``) so
-       erasing the broadcast chain is side-effect free.
-
-    Savings for DLRM (B=128, L=408): two 21M-element f32 buffers and
-    two pointwise kernels eliminated per step.  For recommendation
-    attention variants (DIN/DIEN) this also fires on sequence masks
-    lifted to f32 through ``mask.float()``/``mask.to(x.dtype)`` —
-    any model whose mask construction routes through a
-    ``where(mask, full, full)`` idiom benefits.
-    """
     changed = False
 
     for node in list(graph.nodes):
@@ -1680,13 +1407,6 @@ def broadcast_const_mask_compress(graph: torch.fx.Graph) -> None:
 
 
 def _is_zero_tensor_source(node):
-    """True iff ``node`` is a graph node that materialises an all-zero
-    tensor — covers ``aten.full.default([...], 0)``, ``aten.zeros``,
-    ``aten.zeros_like``, and the Python literal ``0`` / ``0.0``.
-    Post-grad graphs typically lift scalar zeros into ``aten.full``
-    or ``aten.zeros``, so the local check here complements
-    :func:`is_zero_like` (which only covers ``zeros`` variants).
-    """
     if isinstance(node, (int, float)) and node == 0:
         return True
     if not isinstance(node, torch.fx.Node):
@@ -1705,11 +1425,6 @@ def _is_zero_tensor_source(node):
 
 
 def _strip_logical_not(node):
-    """If ``node`` is ``aten.logical_not.default(x)`` (or the bool
-    variant ``aten.bitwise_not.default(x)`` on a bool tensor), return
-    ``(x, True)``; otherwise ``(node, False)``.  Used to detect the
-    ``mask`` / ``~mask`` pairing across add-compose.
-    """
     if not isinstance(node, torch.fx.Node) or node.op != 'call_function':
         return node, False
     if node.target is torch.ops.aten.logical_not.default:
@@ -1721,9 +1436,6 @@ def _strip_logical_not(node):
 
 
 def _are_logically_negated_masks(m1, m2):
-    """True iff ``m1`` and ``m2`` are each-other's ``logical_not``
-    (walking through at most one negation layer on either side).
-    """
     if m1 is m2:
         return False
     s1, neg1 = _strip_logical_not(m1)
@@ -1732,11 +1444,6 @@ def _are_logically_negated_masks(m1, m2):
 
 
 def _match_masked_zero_where(node):
-    """If ``node`` is ``aten.where.self(cond, val, zero)``, return
-    ``(cond, val)`` — else ``None``.  Both the ``cond`` slot and the
-    ``val`` slot must be regular graph nodes (not scalars); the
-    ``other`` slot must be a zero-tensor source.
-    """
     if not (isinstance(node, torch.fx.Node)
             and node.op == 'call_function'
             and node.target is torch.ops.aten.where.self
@@ -1754,48 +1461,6 @@ def _match_masked_zero_where(node):
 
 @register_custom_pass(PassType.POST)
 def masked_add_compose_pass(graph: torch.fx.Graph) -> None:
-    """POST pass — collapse the dual-``where`` masked-add composition
-    ``where(m, a, 0) + where(~m, b, 0)`` into a single
-    ``where(m, a, b)``.
-
-    Pattern surfaces whenever a model encodes a two-branch selection
-    via masked arithmetic instead of a direct branch — common in
-    recommendation towers:
-
-    * MMOE / PLE gate fan-out where one branch masks *in*-domain
-      experts and the other masks *out*-of-domain ones.
-    * DIN / DIEN sequence encoders that zero out padded positions on
-      both the ``query·key`` path and the ``value`` path.
-    * Any feature interaction that is routed through
-      ``mask.float() * a + (1-mask).float() * b`` after the
-      companion :func:`bool_cast_mul_to_where_pass` rewrites each
-      ``cast(mask) * x`` into ``where(mask, x, 0)``.
-
-    Rewrite: given an ``aten.add.Tensor`` whose two operands are
-    ``where(m1, a, 0)`` and ``where(m2, b, 0)`` with ``m2`` the
-    (direct) ``logical_not`` / ``bitwise_not`` of ``m1`` (or vice
-    versa), the add is replaced by ``where(m_pos, val_pos, val_neg)``
-    where ``m_pos`` is whichever of ``m1``, ``m2`` is the positive
-    (non-negated) mask.
-
-    Correctness: elementwise, exactly one of the two input wheres
-    contributes a non-zero value (because ``m`` and ``~m`` are
-    disjoint and exhaustive on a bool mask), so their sum equals the
-    active branch — which is precisely what a direct ``where`` of
-    the two values selects.  Saves one ``where`` and one ``add``
-    kernel plus one intermediate buffer of the output shape.
-
-    Guards:
-
-    1. ``add`` is exactly binary ``aten.add.Tensor`` (``alpha=1``;
-       non-unit ``alpha`` would introduce a scale we cannot absorb).
-    2. Both operands are *zero-other* ``where.self`` nodes (matched
-       by :func:`_match_masked_zero_where`).
-    3. Each ``where`` has exactly one user (the ``add``); otherwise
-       we may not erase them.
-    4. Masks are each other's exact logical negation
-       (:func:`_are_logically_negated_masks`).
-    """
     changed = False
 
     for add in list(graph.nodes):
@@ -1875,17 +1540,6 @@ _BCM_VIEW_CHAIN_OPS = frozenset({
 
 
 def _walk_back_view_chain_to_cast(node):
-    """Walk back from ``node`` through purely view-like ops collecting
-    the chain in *outer→inner* order, returning ``(chain, cast_node)``
-    when the chain terminates at a cast node, else ``(None, None)``.
-
-    Each intermediate view node is required to have exactly one user
-    along the chain so the original f32-side buffers can be DCE'd
-    after the rewrite (multi-user view nodes would force us to keep
-    the f32 path alive, defeating the purpose).  The terminal cast
-    node is also required to be single-user (sole consumer is the
-    next link in the view chain, or the caller's ``mul`` directly).
-    """
     chain = []
     cur = node
     visited = set()
@@ -1908,14 +1562,6 @@ def _walk_back_view_chain_to_cast(node):
 
 
 def _replay_view_chain(graph, fake_mode, base_node, chain):
-    """Re-emit the view chain captured by :func:`_walk_back_view_chain_to_cast`
-    on top of ``base_node``, preserving each node's ``args[1:]`` /
-    ``kwargs`` verbatim (only the data input is rewired).  Returns the
-    outermost rebuilt node, or ``base_node`` if ``chain`` is empty.
-
-    Fake-meta is recomputed per layer when ``fake_mode`` is available
-    so downstream passes see the correct shape on the bool side.
-    """
     cur = base_node
     for view in reversed(chain):
         new_args = (cur,) + tuple(view.args[1:])
@@ -1945,52 +1591,6 @@ def _replay_view_chain(graph, fake_mode, base_node, chain):
 
 @register_custom_pass(PassType.POST)
 def bool_cast_mul_to_where_pass(graph: torch.fx.Graph) -> None:
-    """POST pass — rewrite ``view_chain(cast_to_dtype(bool_mask)) * x``
-    into ``where(view_chain(bool_mask), x, 0)``.
-
-    Common across recommendation models whenever a ``bool`` mask is
-    multiplicatively applied via the idiom
-    ``mask.to(x.dtype) * x`` — frequently with a layout-shaping view
-    chain (``unsqueeze`` / ``view`` / ``reshape`` / ``expand`` /
-    ``squeeze`` / ``broadcast_to`` / ``flatten``) inserted between
-    the cast and the multiply to align the mask for broadcasting.
-    On NPU codegen the cast materialises a dtype-sized intermediate
-    of the mask (e.g. ``f32[B, L, 1]``) that the ``mul`` then streams
-    through memory; rewriting to a single ``where`` collapses both
-    kernels and drops the intermediate buffer.
-
-    The bool mask itself is rewired through the same view chain — it
-    is dtype-transparent under view-like ops, so the post-rewrite
-    ``where`` sees exactly the same broadcast shape that the
-    materialised f32 mask had.
-
-    The DLRM-only direct-cast form (``cast(bool) * x`` with no view
-    in between) is the empty-chain special case and continues to fire.
-
-    Fires iff:
-
-    1. ``mul`` is exactly ``aten.mul.Tensor``.
-    2. Exactly one operand is reachable through a (possibly empty)
-       chain of view-like ops to a cast node whose **source** has
-       ``torch.bool`` dtype; the other operand is an ordinary graph
-       node of the target dtype.
-    3. Every node in the view chain (including the cast) has a single
-       user along the chain so DCE can erase the materialised mask
-       path after the rewrite.
-    4. ``mul``'s output dtype agrees with the non-cast operand's
-       dtype (no surprise promotion left for the caller to unpick).
-
-    Correctness: for ``bool`` source, ``cast(mask) ∈ {0, 1}``
-    elementwise; view-like ops are dtype-transparent and shape-only
-    rearrangements, so ``view_chain(cast(mask)) * x ==
-    where(view_chain(mask), x, 0)`` — bit-identical for any finite
-    ``x`` and integer types alike.
-
-    Zero is materialised via ``aten.full.default([], 0, dtype=x.dtype,
-    device=x.device)`` — a scalar tensor which ``where.self``
-    broadcasts to the full output shape exactly as the ``0`` branch
-    of the original multiply.
-    """
     changed = False
 
     for mul in list(graph.nodes):
@@ -2090,12 +1690,6 @@ def bool_cast_mul_to_where_pass(graph: torch.fx.Graph) -> None:
 
 
 def _peel_single_user_relu_sign(node):
-    """Match a ``relu(sign(src))`` chain where each intermediate has
-    exactly one user (the next op in the chain).  Returns ``src`` or
-    ``None`` if the pattern does not hold.  The single-user constraint
-    guarantees that rewriting the consumer allows DCE to erase the
-    whole ``sign → relu`` chain, so the rewrite is a strict win.
-    """
     if not (isinstance(node, torch.fx.Node)
             and node.op == 'call_function'
             and node.target is torch.ops.aten.relu.default
@@ -2114,35 +1708,6 @@ def _peel_single_user_relu_sign(node):
 
 @register_custom_pass(PassType.POST)
 def sign_diff_hamming_fuse_pass(graph: torch.fx.Graph) -> None:
-    """POST-grad pass — fuse the float-encoded LSH Hamming-distance
-    chain ``sum(abs(sub(relu(sign(x)), relu(sign(y)))), dim)`` into the
-    bool-domain equivalent
-    ``sum(ne(gt(x, 0), gt(y, 0)), dim, dtype=out_dtype)``.
-
-    **Why this is safe.** For any finite ``x`` one has
-    ``relu(sign(x)) = 1 if x > 0 else 0``.  Thus ``relu(sign(x)) -
-    relu(sign(y)) ∈ {-1, 0, +1}`` and ``|·|`` collapses that to a
-    0/1 indicator equal to ``(x > 0) ≠ (y > 0)``.  Summing the
-    indicator along ``dim`` is the Hamming distance between the two
-    sign-bit codes.  The only value that diverges is ``NaN``
-    (``sign(NaN) = NaN`` → ``relu(NaN) = NaN`` but ``(NaN > 0) =
-    False``); LSH hash buckets are fed by finite ``mm`` outputs in
-    practice, so this is acceptable for recommendation workloads.
-
-    **Why it pays.** On ETA each of 14 pairs materialises four
-    ``[B, L, D] f32`` intermediates (``sign, relu, sub, abs``); in
-    bool form the corresponding ``gt, gt, ne`` buffers are 4× smaller,
-    and the trailing ``aten.sum`` carries an explicit ``dtype`` kwarg
-    so the accumulator emits the original float dtype in one fused
-    step.  The chain collapses from seven ops to four, with the three
-    surviving pointwise tensors elementwise-bool.
-
-    The match enforces *single-user* on every link of the
-    ``sign → relu → sub → abs → sum`` spine so the rewrite is strictly
-    additive-free; multi-fanout ``relu(sign(·))`` outputs are left
-    alone to avoid keeping both the f32 chain and the new bool chain
-    live simultaneously.
-    """
     changed = False
     for sum_node in list(graph.nodes):
         if (sum_node.op != 'call_function'
@@ -2224,11 +1789,6 @@ def sign_diff_hamming_fuse_pass(graph: torch.fx.Graph) -> None:
 
 
 def _has_default_embedding_args(node):
-    """True iff ``aten.embedding.default`` uses only default optional
-    args (``padding_idx=-1``, ``scale_grad_by_freq=False``,
-    ``sparse=False``).  Non-default values would require per-table
-    handling that the batched op cannot preserve.
-    """
     if len(node.args) > 2 and node.args[2] != -1:
         return False
     if len(node.args) > 3 and node.args[3]:
@@ -2244,20 +1804,12 @@ def _has_default_embedding_args(node):
 
 
 def _symbolic_shape_key(shape):
-    """Hashable grouping key for a shape that may contain SymInt."""
     return tuple(
         str(d) if isinstance(d, torch.SymInt) else int(d) for d in shape
     )
 
 
 def _weight_node_key(w):
-    """Stable identity key for a weight FX node.
-
-    ``get_attr`` / ``placeholder`` share ``(op, target)`` — the
-    ``target`` string uniquely identifies the underlying parameter
-    even across duplicate node objects.  Other node kinds fall back to
-    Python object identity.
-    """
     if w.op in ('get_attr', 'placeholder'):
         return (w.op, w.target)
     return id(w)
@@ -2282,10 +1834,6 @@ def _reduce_call_args(target, input_node, reduce_dim):
 
 
 def _detect_reduce_pattern(nodes, cat_dim):
-    """Condition 3: every embedding is consumed by exactly one reduce
-    op that reduces the ``cat_dim`` axis (``keepdim=False``).  Returns
-    ``(aten_target, reduce_nodes)`` on success, ``None`` otherwise.
-    """
     reduce_target = None
     reduce_nodes = []
     for node in nodes:
@@ -2323,13 +1871,6 @@ def _detect_reduce_pattern(nodes, cat_dim):
 
 
 def _detect_indices_parent(nodes):
-    """Condition 1: all embedding indices are contiguous slices of
-    the same parent tensor along the same dimension, covering the
-    full range.
-
-    Returns ``(parent_node, slice_dim)`` on success,
-    ``(None, None)`` otherwise.
-    """
     if not nodes:
         return None, None
 
@@ -2386,13 +1927,6 @@ def _detect_indices_parent(nodes):
 
 
 def _fuse_embedding_subgroup(graph, nodes, node_order, D):
-    """Fuse N (>=2) ``aten.embedding`` nodes sharing the same weight
-    into a single embedding via the reshape-first + cat-collapse path.
-    See :func:`batch_embedding_fusion_pass` for the four profitability
-    conditions enforced here.
-
-    Returns ``True`` if the fusion was performed.
-    """
     if len(nodes) < 2:
         return False
 
@@ -2428,42 +1962,6 @@ def _try_collapse_select_chain_into_cat_reshape(
     graph, source_node, source_fake, ordered_chain_nodes,
     source_axis, fake_mode,
 ):
-    """Collapse ``N`` graph nodes that all feed exclusively into one
-    common ``cat(..., dim=-1)`` at **contiguous, ordered** positions
-    into a single ``reshape(source_node, [..., N*D])`` inlined into
-    that cat's input list.
-
-    Caller contract — ``ordered_chain_nodes[i]`` is semantically
-    equivalent to ``select(source_node, source_axis, i)`` (so that
-    replacing them with ``reshape(source_node, [..., N*D])`` preserves
-    the cat's elementwise value).  In the in-
-    ``_apply_pattern_c_reshape_first`` fast path, the chain nodes are
-    the original **reduce** nodes that *would have been* replaced by
-    freshly-inserted selects pointing at ``source_node`` — collapsing
-    them skips the select-materializing step entirely.
-
-    Semantics::
-
-        # Precondition: source_node.shape == [..., N, D] (N at ndim-2)
-        cat([select(source_node, source_axis, i) for i in 0..N-1], dim=-1)
-          ≡ reshape(source_node, [..., N*D])
-
-    Both materialize the row-major traversal of the last two dims;
-    hence the single ``reshape`` is byte-identical to the original
-    chain of ``N`` selects followed by the ``cat`` concatenation, but
-    emits **zero** ``select`` nodes and **collapses** the ``N + m``-ary
-    cat into ``1 + m``-ary (``m`` being the unrelated cat inputs, if
-    any).  Downstream kernels observe a linearly-indexed contiguous
-    buffer instead of ``N`` strided views.
-
-    Returns ``True`` on success and leaves the graph in a state where
-    every ``ordered_chain_nodes[i]`` has its ``users`` count decreased
-    by one (the cat's reference is gone); the caller is expected to
-    erase the now-dead nodes (``len(n.users) == 0``).  Returns
-    ``False`` (without mutating the graph) whenever any precondition
-    fails, so the caller falls back to its own path with zero
-    regression.
-    """
     src_shape = get_node_shape(source_node)
     if src_shape is None:
         return False
@@ -2533,50 +2031,6 @@ def _apply_pattern_c_reshape_first(
     graph, nodes, reduce_nodes, weight_node, parent_node,
     reduce_target, slice_dim, fake_mode, w_fake, parent_fake, V, D,
 ):
-    """Pattern C (reshape-first) — applicable when every index slice
-    has the **same** length ``L`` (i.e. ``parent`` packs ``N``
-    equal-sized feature lookups along ``slice_dim``).
-
-    Rewrites the per-feature chain::
-
-        parent [..., N*L, ...]
-          ├─ slice_i [..., L, ...]           (N zero-copy views)
-          │    └─ emb(W)                     (N kernels)
-          │         └─ reduce(dim=slice_dim) (N kernels on stride-
-          │                                   tricky slice views →
-          │                                   ModularIndexing)
-
-    into a single contiguous chain::
-
-        parent [..., N*L, ...]
-          └─ reshape [..., N, L, ...]        (int64 metadata, ~free)
-               └─ emb(W)                     (1 kernel)
-                   └─ reduce(dim=slice_dim+1)   (1 kernel on
-                                                 contiguous L axis)
-                       └─ select_i(dim=slice_dim, i=0..N-1)
-
-    With **cat-collapse fast path** (see
-    :func:`_try_collapse_select_chain_into_cat_reshape`): if all
-    ``N`` reduce outputs feed a single downstream ``cat(..., dim=-1)``
-    at contiguous positions, the ``N`` selects collapse into one
-    ``reshape(new_reduce, [..., N*D])`` inlined into the cat input
-    list.  Typical DLRM trigger:
-    ``emb → sum → 50× select → cat([relu, s0, ..., s49], -1)`` becomes
-    ``emb → sum → reshape → cat([relu, flat], -1)`` — dropping 50
-    select ops and a 51-ary cat to a 2-ary cat.
-
-    Equivalence rests on two facts already guaranteed by
-    :func:`_detect_indices_parent`:
-
-    * slices are contiguous and cover the full ``slice_dim`` range —
-      so ``parent.reshape(...)`` is row-major and
-      ``reshape(parent)[i, l] == parent[i*L + l]``.
-    * each embedding's reduce target / dim / keepdim are consistent
-      — verified up-stream by :func:`_detect_reduce_pattern`.
-
-    Returns ``False`` (without mutating the graph) when slice lengths
-    are unequal so the caller may abort the fusion attempt.
-    """
     N = len(nodes)
 
     parent_shape = get_node_shape(parent_node)
@@ -2702,49 +2156,6 @@ def _apply_pattern_c_reshape_first(
 
 @register_custom_pass(PassType.POST)
 def batch_embedding_fusion_pass(graph: torch.fx.Graph) -> None:
-    """POST pass: fuse N (>=2) ``aten.embedding`` lookups that share
-    the same weight into a single embedding, when doing so introduces
-    **no new operators**.
-
-    **Pre-condition**: ``inductor_indirect_memory_mode`` must be falsy
-    (embedding is aclNN-lowered).  With Triton-lowered embedding the
-    Inductor scheduler inlines indirect weight-table lookups through
-    slice views, producing catastrophically slow fused kernels.
-
-    Four profitability conditions must **all** be satisfied:
-
-    1. **Indices from parent** — every index is a contiguous
-       ``aten.slice.Tensor`` of the same parent tensor, with the
-       slices covering the full range.  No new ``cat`` is needed.
-    2. **Same weight** — all embeddings use the identical weight.
-       No weight ``cat`` is needed.
-    3. **No slice-then-reduce mismatch** — every embedding is consumed
-       by the *same* reduce op (``sum`` / ``mean`` / …) along the
-       slice dim, with ``keepdim=False``.
-    4. **Equal slice lengths** — enforced inside the reshape-first
-       rewrite; required so ``parent`` reshapes row-major into
-       ``[..., N, L, ...]``.
-
-    The single rewrite path is **reshape-first + cat-collapse**::
-
-        parent  ──► reshape ──► emb ──► reduce(contig L axis)
-                                          │
-                                          ├─► (default)  N × select_i
-                                          │
-                                          └─► (fast path) reshape [..., N*D]
-                                                inlined into the
-                                                downstream cat(dim=-1)
-
-    The reduce now operates on the contiguous ``L`` axis, eliminating
-    the stride-induced ``ModularIndexing`` that the slice-view path
-    produced.  When all N reduce outputs feed one downstream
-    ``cat(..., dim=-1)`` at contiguous positions (the DLRM pattern),
-    the cat-collapse fast path skips materialising ``N`` selects
-    entirely.
-
-    **Grouping rule**: embeddings are keyed by
-    ``(weight_identity, D, idx_shape)``.
-    """
     changed = False
 
     emb_nodes = [
