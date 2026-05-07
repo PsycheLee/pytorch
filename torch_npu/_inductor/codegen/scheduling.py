@@ -593,3 +593,7 @@ class NPUTritonScheduling(TritonScheduling):
         ]
 
         return full_tilings
+
+
+class NPUCombinedScheduling(NPUTritonScheduling):
+    """Scheduling class for the second Inductor ``npu`` backend registration."""

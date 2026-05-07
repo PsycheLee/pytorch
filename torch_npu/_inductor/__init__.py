@@ -1,29 +1,33 @@
 import os
 
 from .codegen.common import register_device_op_overrides_npu
-register_device_op_overrides_npu()
 
-if os.getenv('TORCHINDUCTOR_ENABLE_MFUSION', '0') == '1':
+
+register_device_op_overrides_npu()
+if os.getenv("TORCHINDUCTOR_ENABLE_MFUSION", "0") == "1":
     from .mfusion import graph_fusion as _mfusion_graph_fusion
 
-if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
+if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
     try:
-        import torch_mlir
-        from torch_mlir import ir
-    except:
-        raise ImportError("torch_mlir is not installed, install it first.")
-    from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
-    from .ascend_npu_ir.ascend_npu_ir.npu import torch_mlir_patch
-    from .utils import patch_is_gpu,patch_has_triton
+        import importlib
+
+        importlib.import_module("torch_mlir")
+    except ImportError as e:
+        raise ImportError("torch_mlir is not installed, install it first.") from e
+    from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin, torch_mlir_patch
+    from .utils import patch_has_triton, patch_is_gpu
+
     patch_is_gpu()
     patch_has_triton()
-    
-elif os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'dvm':
+
+elif os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "dvm":
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
     from .dvm import mlir_fusion
-    from .utils import patch_is_gpu,patch_has_triton
+    from .utils import patch_has_triton, patch_is_gpu
+
     patch_is_gpu()
     patch_has_triton()
+
 else:
     import torch
     from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
@@ -47,20 +51,32 @@ else:
     from .npu_device import NewNPUDeviceOpOverrides
     from .runtime import _load_cached_autotuning
 
-    from .utils import get_current_raw_stream, patch_is_gpu, patch_has_triton, disable_foreach, patch_get_first_incompatible_cudagraph_node, patch_is_cudagraph_unsafe_op
+    from .utils import (
+        disable_foreach,
+        get_current_raw_stream,
+        patch_get_first_incompatible_cudagraph_node,
+        patch_has_triton,
+        patch_is_cudagraph_unsafe_op,
+        patch_is_gpu,
+    )
     from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
     from .cpp_builder import patch_get_optimization_cflags
 
     set_compile_threads()
     disable_comprehensive_padding()
 
-
     def _inductor_register_backend_for_device():
-        from .codegen.scheduling import NPUTritonScheduling
-        from .codegen.wrapper import NPUWrapperCodeGen
         from .codegen.cpp_wrapper import CppWrapperNpu
-        register_backend_for_device('npu', NPUTritonScheduling, NPUWrapperCodeGen, CppWrapperNpu)
+        from .codegen.scheduling import NPUCombinedScheduling, NPUTritonScheduling
+        from .codegen.wrapper import NPUWrapperCodeGen
 
+        register_backend_for_device(
+            "npu", NPUTritonScheduling, NPUWrapperCodeGen, CppWrapperNpu
+        )
+
+        register_backend_for_device(
+            "npu", NPUCombinedScheduling, NPUWrapperCodeGen, CppWrapperNpu
+        )
 
     _inductor_register_backend_for_device()
 
@@ -68,7 +84,6 @@ else:
 
     inductor_lowering.make_reduction = make_reduction
     inductor_lowering.make_fallback = npu_make_fallback
-
 
     def patch_torch_for_aoti():
         from .graph import patch_codegen_with_cpp_wrapper
@@ -92,24 +107,25 @@ else:
             pre_grad_custom_pass_fuc()
         if os.environ.get("POST_GRAD_GRAPH_OPTIMIZER") == "1":
             from .fx_passes.graph_match_pass import post_grad_custom_pass_fuc
+
             post_grad_custom_pass_fuc()
-
-
 
     if os.environ.get("DISABLE_AOTI_PATCH", "0") != "1":
         patch_torch_for_aoti()
-
 
     if npu_config.dump_fx_graph:
         from .codegen.ir_fx import _patch_npu_inductor_ir
 
         _patch_npu_inductor_ir()
 
-    from .lowering import _register_npu_inductor_fallbacks, _enable_full_lowering_fallback
+    from .lowering import (
+        _enable_full_lowering_fallback,
+        _register_npu_inductor_fallbacks,
+    )
 
     _register_npu_inductor_decompositons()
 
-    if npu_config.enable_full_lowering_fallback.strip()=='allfallback':
+    if npu_config.enable_full_lowering_fallback.strip() == "allfallback":
         _enable_full_lowering_fallback()
     else:
         _register_npu_inductor_fallbacks()
@@ -117,14 +133,13 @@ else:
     # register fx_pass should be put behind of _register_npu_inductor_decompositons
     def _replace_benchmark_all_configs():
         from torch._inductor.runtime.triton_heuristics import CachingAutotuner
+
         from .npu_triton_heuristics import benchmark_all_configs
+
         CachingAutotuner.benchmark_all_configs = benchmark_all_configs
 
-
-    if (aggresive_autotune):
+    if aggresive_autotune:
         _replace_benchmark_all_configs()
-        import os
-
         os.environ["TRITON_BENCH_METHOD"] = "npu"
 
     InductorChoices.should_use_persistent_reduction = should_use_persistent_reduction
