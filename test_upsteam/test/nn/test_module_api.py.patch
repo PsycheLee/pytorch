@@ -1,5 +1,5 @@
 diff --git a/test/nn/test_modules_api.py b/test/nn/test_modules_api.py
-index 5d832f1..f19abbf 100644
+index 5d832f1..12bf545 100644
 --- a/test/nn/test_modules_api.py
 +++ b/test/nn/test_modules_api.py
 @@ -1,41 +1,47 @@
@@ -8,7 +8,8 @@ index 5d832f1..f19abbf 100644
  """
  Add validation cases for torch.nn.models APIs on NPU:
  1. test/test_modules.py from PyTorch community lacks sufficient API validations, so this file is added.
- 2. This file validates torch.nn.Module, torch.nn.Module.state_dict, torch.nn.ModuleDict, torch.nn.ModuleList (extendable).
+-2. This file validates torch.nn.Module, torch.nn.Module.state_dict, torch.nn.ModuleDict, torch.nn.ModuleList (extendable).
++2. This file validates torch.nn.Module, torch.nn.Module.state_dict, torch.nn.ModuleDict, torch.nn.ModuleList (extendable), torch.nn.Module.to, torch.nn.Module.to_empty, torch.nn.Module.train, torch.nn.Module.type, and torch.nn.Module.zero_grad APIs on NPU.
  """
  
 +import re
