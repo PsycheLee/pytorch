@@ -1,9 +1,9 @@
 import logging
 import os  # noqa: C101
-from typing import Any, Callable, Dict, Optional, TYPE_CHECKING
+from triton.runtime.driver import driver
+
 import torch
 from torch._inductor import config
-from triton.runtime.driver import driver
 
 enable_npu_indexing = True
 
@@ -40,7 +40,9 @@ class aot_inductor:
     debug_kernel_in_run = False
 
     # Path that to be used for dump weights in aoti to reproduce when debug_kernel is set.
-    repro_tensor_path = os.environ.get("AOTI_ASCEND_REPRO_TENSOR_PATH", "aoti_repro_tensors")
+    repro_tensor_path = os.environ.get(
+        "AOTI_ASCEND_REPRO_TENSOR_PATH", "aoti_repro_tensors"
+    )
 
     # Path that to be used for dump tensor args before and after triton kernel in aoti execute
     # when debug_kernel is set.
@@ -81,9 +83,11 @@ auto_fallback = os.environ.get("INDUCTOR_ASCEND_AUTO_FALLBACK", True)
 fallback_warning = os.environ.get("INDUCTOR_ASCEND_FALLBACK_WARNING", False)
 
 # Trace fx graph when lowering and dump.
-dump_fx_graph = os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False) \
-                or check_accuracy \
-                or aot_inductor.debug_kernel
+dump_fx_graph = (
+    os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False)
+    or check_accuracy
+    or aot_inductor.debug_kernel
+)
 # Specify kernel ids that to be force fallback to fx graph call.
 # Usage: `torch_npu._inductor.config.force_fallback_kernel_id = 'all' `
 #    or  `torch_npu._inductor.config.force_fallback_kernel_id = [1, 2, 10] `
@@ -100,30 +104,34 @@ force_fallback_kernel_id = []
 skip_specific_stride_asserts = []
 
 acc_comp_tol = {
-    torch.float32: {'rtol': 1.3e-6, 'atol': 1e-5},
-    torch.float16: {'rtol': 1e-3, 'atol': 1e-5},
-    torch.bfloat16: {'rtol': 1.6e-2, 'atol': 1e-5},
-    "default": {'rtol': 1.3e-6, 'atol': 1e-5},
+    torch.float32: {"rtol": 1.3e-6, "atol": 1e-5},
+    torch.float16: {"rtol": 1e-3, "atol": 1e-5},
+    torch.bfloat16: {"rtol": 1.6e-2, "atol": 1e-5},
+    "default": {"rtol": 1.3e-6, "atol": 1e-5},
 }
 
-if ("Ascend910B" in target.arch):
+if "Ascend910B" in target.arch:
     num_vector_core = num_cube_core * 2
 
-log_level_env = os.getenv('INDUCTOR_ASCEND_LOG_LEVEL', 'WARNING').upper()
+log_level_env = os.getenv("INDUCTOR_ASCEND_LOG_LEVEL", "WARNING").upper()
 log_level_mapping = {
-    'DEBUG': logging.DEBUG,
-    'INFO': logging.INFO,
-    'WARNING': logging.WARNING,
-    'ERROR': logging.ERROR,
-    'CRITICAL': logging.CRITICAL
+    "DEBUG": logging.DEBUG,
+    "INFO": logging.INFO,
+    "WARNING": logging.WARNING,
+    "ERROR": logging.ERROR,
+    "CRITICAL": logging.CRITICAL,
 }
 log_level = log_level_mapping.get(log_level_env.upper(), logging.INFO)
-logging.basicConfig(
-    level=log_level,
-    format='%(asctime)s - %(levelname)s - %(message)s'
-)
+logging.basicConfig(level=log_level, format="%(asctime)s - %(levelname)s - %(message)s")
 log = logging.getLogger(__name__)
 
-aggresive_autotune = os.getenv("INDUCTOR_ASCEND_AGGRESSIVE_AUTOTUNE", '0').lower() in ('1', 'true')
-inductor_static_mode = os.environ.get('INDUCTOR_STATIC_MODE', '0').lower() in ('1', 'yes', 'true')
+aggresive_autotune = os.getenv("INDUCTOR_ASCEND_AGGRESSIVE_AUTOTUNE", "0").lower() in (
+    "1",
+    "true",
+)
+inductor_static_mode = os.environ.get("INDUCTOR_STATIC_MODE", "0").lower() in (
+    "1",
+    "yes",
+    "true",
+)
 profile_path = "./profile_result/"
