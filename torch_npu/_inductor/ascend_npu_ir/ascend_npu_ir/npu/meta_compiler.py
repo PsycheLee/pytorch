@@ -40,13 +40,11 @@ class MetaCompiler:
 
         self.compile_success: bool = False
 
-
     def compile(self, *args, **kwargs):
         raise NotImplementedError
 
     def _run_compiled(self, *args, **kwargs):
         raise NotImplementedError
-
 
     def _normalize_contiguous_args(
         self, args: List[Any]
