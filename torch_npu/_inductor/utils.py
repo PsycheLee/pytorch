@@ -62,6 +62,29 @@ def patch_has_triton():
     torch._inductor.scheduler.has_triton = has_triton
 
 
+def patch_has_triton_tma():
+    from torch.utils._triton import has_triton_package
+
+    @functools.lru_cache(None)
+    def has_triton_tma():
+        if has_triton_package():
+            if (
+                torch_npu.npu.is_available()
+                and not torch.version.hip
+            ):
+                try:
+                    from triton.tools.experimental_descriptor import (  # noqa: F401
+                        create_1d_tma_descriptor,
+                        create_2d_tma_descriptor,
+                    )
+
+                    return True
+                except ImportError:
+                    pass
+
+        return False
+
+
 def _fx_node_is_input_dependent_cudagraph_unsafe(fx_node: torch.fx.Node) -> bool:
     """
     Check if an FX node is cudagraph-unsafe based on its input arguments.
@@ -174,7 +197,9 @@ def _use_template_for_npu(layout, allowed_layout_dtypes: List[torch.dtype]) -> b
 
 
 def use_triton_template(
-    layout: Layout, *, enable_int32: bool = False, enable_float8: bool = False
+    layout: Layout, # noqa: F821
+    *, enable_int32: bool = False, 
+    enable_float8: bool = False
 ) -> bool:
     from torch._inductor.utils import is_gpu, _use_autotune_backend, use_max_autotune
     from torch._inductor.codegen.common import BackendFeature, has_backend_feature
