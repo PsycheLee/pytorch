@@ -1,7 +1,10 @@
 import inspect
 import os
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from torch._dynamo.symbolic_convert import InstructionTranslator
 
 import torch
 import torch_npu
@@ -13,10 +16,7 @@ from torch._dynamo.variables.constant import ConstantVariable
 from torch._dynamo.variables.ctx_manager import AutocastModeVariable
 from torch._dynamo.variables.functions import SkipFunctionVariable
 from torch._dynamo.variables.lists import TupleVariable
-from torch._dynamo.variables.streams import (
-    StreamContextVariable,
-    StreamVariable,
-)
+from torch._dynamo.variables.streams import StreamContextVariable, StreamVariable
 from torch._dynamo.variables.tensor import TensorVariable
 from torch._dynamo.variables.torch import (
     TorchCtxManagerClassVariable,
@@ -325,7 +325,7 @@ class NpuStreamContextVariable(StreamContextVariable):
         self,
         stream: Optional["StreamVariable"],
         current_stream: Optional["StreamVariable"] = None,
-        device_interface: Optional[Any] = None,
+        device_interface: Any | None = None,
         **kwargs: Any,
     ) -> None:
         self.current_stream = current_stream
