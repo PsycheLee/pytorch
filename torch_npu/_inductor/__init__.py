@@ -299,4 +299,4 @@ else:
 if os.getenv("TORCHINDUCTOR_ENABLE_MFUSION", "0") == "1":
     from .mfusion.graph_fusion import MFusionPatch
 
-    MFusionPatch.enable()git a
+    MFusionPatch.enable()
