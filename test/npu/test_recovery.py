@@ -1,7 +1,7 @@
 import torch
 import torch_npu
 
-from torch_npu.npu._recovery import check_npu_tensor_is_safe, mark_all_npu_tensor_unsafe, set_npu_tensor_unsafe_check_flag
+from torch_npu.npu._recovery import check_npu_tensor_is_safe, get_npu_tensor_unsafe_check_flag, mark_all_npu_tensor_unsafe, set_npu_tensor_unsafe_check_flag
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.npu._recovery import restart_device
 
@@ -41,6 +41,24 @@ class TestNpu(TestCase):
         torch.npu.set_device(0)
         restart_device(0, rebuild_all_resources=True)
         self.assertTrue(True)
+
+    def test_restart_device_with_disable_tensor_unsafe_check(self):
+        torch.npu.set_device(0)
+        tensor = torch.randn(2, 3, device="npu:0")
+        self.assertTrue(check_npu_tensor_is_safe(tensor))
+        self.assertFalse(get_npu_tensor_unsafe_check_flag())
+
+        set_npu_tensor_unsafe_check_flag(False)
+        restart_device(0, rebuild_all_resources=True, disable_tensor_unsafe_check=True)
+        self.assertTrue(check_npu_tensor_is_safe(tensor))
+        self.assertFalse(get_npu_tensor_unsafe_check_flag())
+
+        set_npu_tensor_unsafe_check_flag(False)
+        restart_device(0, rebuild_all_resources=True)
+        self.assertFalse(check_npu_tensor_is_safe(tensor))
+        self.assertTrue(get_npu_tensor_unsafe_check_flag())
+
+        set_npu_tensor_unsafe_check_flag(False)
 
     def test_check_npu_tensor_is_safe_invalid_type(self):
         with self.assertRaises(RuntimeError):
