@@ -1,11 +1,11 @@
-from unittest import skipIf, skip
-import torch
+# Owner(s): ["module: inductor"]
+from unittest import skip, skipIf
 
-from torch.testing._internal.common_utils import TestCase
+import torch
 from torch.testing._internal.common_utils import (
-    run_tests,
-    parametrize,
+    TestCase,
     instantiate_parametrized_tests,
+    run_tests,
 )
 
 try:

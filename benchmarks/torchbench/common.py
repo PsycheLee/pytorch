@@ -30,29 +30,22 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 from __future__ import annotations
+
 import argparse
 import collections
 import contextlib
 import copy
 import csv
-import dataclasses
 import functools
-import importlib
-import itertools
+import json
 import logging
 import os
-import pathlib
 import random
-import shutil
-import signal
 import subprocess
 import sys
 import time
 import warnings
-from contextlib import contextmanager
-from typing import Any, Callable, Mapping, NamedTuple, Optional, Tuple, Type
-from unittest.mock import MagicMock
-import json
+
 import numpy as np
 import pandas as pd
 import psutil
@@ -60,21 +53,17 @@ import torch
 import torch._dynamo
 import torch._dynamo.utils
 import torch.distributed
-import torch.fx._pytree as fx_pytree
 import torch.multiprocessing as mp
-from scipy.stats import gmean, ttest_ind
-from torch._dynamo.profiler import fx_insert_profiling, Profiler
-from torch._dynamo.testing import dummy_fx_compile, format_speedup, same, reduce_to_scalar_loss
+from torch._dynamo.testing import reduce_to_scalar_loss, same
 from torch._dynamo.utils import clone_inputs, graph_break_reasons
 from torch._functorch.aot_autograd import set_model_name
 from torch._inductor import config as inductor_config
-from torch._inductor.utils import fresh_inductor_cache
-from torch._subclasses.fake_tensor import FakeTensorMode
-from torch.utils import _pytree as pytree
 from torch.utils._pytree import tree_map, tree_map_only
 from tqdm.auto import tqdm, trange
+
 try:
     import torch_npu
+
     is_npu_available = torch_npu.npu.is_available()
     from npu_support import patch_model
     from profiler import NPUProfiler
@@ -82,10 +71,19 @@ except ImportError:
     # ignore the error if torch_npu is not installed
     is_npu_available = False
     from profiler import CUDAProfiler
+
 from benchmark.userbenchmark.dynamo.dynamobench.common import (
-    load_model_from_path, Stats, randomize_input, speedup_experiment_ds,
-    baselines, null_experiment, DummyGradScaler, cast_to_bf16, cast_to_fp16,
-    cast_to_fp64, cast_to_fp32, maybe_fresh_cache, maybe_init_distributed,
+    DummyGradScaler,
+    Stats,
+    cast_to_bf16,
+    cast_to_fp16,
+    cast_to_fp32,
+    cast_to_fp64,
+    load_model_from_path,
+    maybe_fresh_cache,
+    maybe_init_distributed,
+    null_experiment,
+    randomize_input,
 )
 
 log = logging.getLogger(__name__)
@@ -126,7 +124,7 @@ class PathManager:
             os.close(os.open(path, os.O_WRONLY | os.O_CREAT, cls.DATA_FILE_AUTHORITY))
         except Exception as err:
             raise RuntimeError(msg) from err
-        
+
     @classmethod
     def check_directory_path_readable(cls, path):
         cls.check_path_owner_consistent(path)
@@ -419,7 +417,7 @@ class BenchmarkRunner:
             return
 
         if self.args.amp and self.args.devices == ["cuda"]:
-            # AMP training can lead to small loss values which can undeflow
+            # AMP training can lead to small loss values which can underflow
             # gradient values returning in zero gradients. To solve this
             # problem, PyTorch introduces GradScaler. GradScaler is a stateful
             # structure, that scales the loss values to prevent underflow. Loss
@@ -496,10 +494,10 @@ class BenchmarkRunner:
         return set()
 
     def get_tolerance_and_cosine_flag(self, is_training, curr_device, name):
-        raise NotImplementedError()
-    
+        raise NotImplementedError
+
     def get_learning_rate(self, is_training, curr_device, name):
-        raise NotImplementedError()
+        raise NotImplementedError
 
     @property
     def equal_nan(self):
@@ -605,9 +603,11 @@ class BenchmarkRunner:
         if steps:
             total_ms = sum(steps)
             avg_ms = total_ms / len(steps)
-            print(f"[{run_mode}] summary [{start_step+1}-{end_step+1}] "
+            print(
+                f"[{run_mode}] summary [{start_step + 1}-{end_step + 1}] "
                 f"total steps time: {total_ms:.2f} ms, "
-                f"avg step time: {avg_ms:.2f} ms")
+                f"avg step time: {avg_ms:.2f} ms"
+            )
 
         return output
 
@@ -642,7 +642,7 @@ class BenchmarkRunner:
         start_stats = get_dynamo_stats()
         lr = self.get_learning_rate(self.args.training, current_device, name)
         print(f"learning rate: {lr}")
-        
+
         def record_status(accuracy_status, dynamo_start_stats):
             """
             Records the status in the csv file
@@ -703,7 +703,6 @@ class BenchmarkRunner:
         model, example_inputs = self.maybe_cast(model, example_inputs)
         accuracy_status = "pass_accuracy"
 
-
         with self.pick_grad(name, self.args.training):
             # Get results of native pytorch
             reset_rng_state()
@@ -719,7 +718,7 @@ class BenchmarkRunner:
                     if isinstance(e, torch.cuda.OutOfMemoryError)
                     else "eager_1st_run_fail"
                 )
-                log.exception(e)
+                log.exception("Native PyTorch first run failed")
                 return record_status(accuracy_status, dynamo_start_stats=start_stats)
 
             # Rerun native pytorch
@@ -752,7 +751,7 @@ class BenchmarkRunner:
                     )
                 ):
                     is_same = False
-            except Exception as e:
+            except Exception:
                 # Sometimes torch.allclose may throw RuntimeError
                 is_same = False
 
@@ -771,7 +770,7 @@ class BenchmarkRunner:
                 optimized_model = optimize_ctx(model_copy)
                 new_result = self.run_n_iterations(optimized_model, example_inputs, "compile")
             except Exception as e:
-                log.exception(e)
+                log.exception("TorchDynamo optimized model failed to run")
                 print(
                     "TorchDynamo optimized model failed to run because of following error"
                 )
@@ -792,7 +791,7 @@ class BenchmarkRunner:
                     tol=tolerance,
                 ):
                     is_same = False
-            except Exception as e:
+            except Exception:
                 # Sometimes torch.allclose may throw RuntimeError
                 is_same = False
 
@@ -871,7 +870,6 @@ class BenchmarkRunner:
                 model.name = name
             results.append(experiment(model, example_inputs, **experiment_kwargs))
             return " ".join(map(str, results))
-        
 
     def _get_precision_checker_cast_dtype(self):
         if self.args.precision_checker_cast_dtype is None:
@@ -886,12 +884,12 @@ class BenchmarkRunner:
         }
         return dtype_map[self.args.precision_checker_cast_dtype]
 
-
     def run_precision_checker_test(
         self, name, model, example_inputs, optimize_ctx, experiment, tag=None
     ):
-        import msprobe
-        from msprobe.pytorch.compile_accuracy_checker.precision_checker import PrecisionChecker
+        from msprobe.pytorch.compile_accuracy_checker.precision_checker import (
+            PrecisionChecker,
+        )
 
         start_stats = get_dynamo_stats()
 
@@ -917,9 +915,7 @@ class BenchmarkRunner:
                     )
 
                 failed_modules = sum(
-                    1
-                    for diff in result.diffs
-                    if not diff_passed(diff)
+                    1 for diff in result.diffs if not diff_passed(diff)
                 )
                 headers.extend(
                     ["loss_eager", "loss_compiled", "loss_diff", "failed_modules"]
@@ -956,7 +952,7 @@ class BenchmarkRunner:
             single_pass=self.args.precision_checker_single_pass,
         )
         checker.wrap(model)
-        print(f"precision_checker: backend=aot_eager")
+        print("precision_checker: backend=aot_eager")
 
         def run_step(mod):
             cloned_inputs = clone_inputs(example_inputs)
@@ -974,7 +970,7 @@ class BenchmarkRunner:
             with torch.enable_grad():
                 result = checker.compare(run_step, model)
         except Exception as e:
-            log.exception(e)
+            log.exception("Precision checker compare failed")
             status = (
                 "OOM"
                 if isinstance(e, torch.cuda.OutOfMemoryError)
@@ -1013,10 +1009,14 @@ class BenchmarkRunner:
                 headers, values = torch._dynamo.utils.compile_times("csv")
                 for header, value in zip(headers, values):
                     if header == "async_compile.wait":
-                        numbers = [float(num.strip()) for num in value.split(',') if num.strip()]
+                        numbers = [
+                            float(num.strip())
+                            for num in value.split(",")
+                            if num.strip()
+                        ]
                         op_compile_time = sum(numbers)
-                print(f"op_compile_time:{op_compile_time * 1e3} ms", )
-            
+                        print(f"op_compile_time:{op_compile_time * 1e3} ms")
+
         elif self.args.performance:
             status = self.run_performance_test(
                 name, model, example_inputs, optimize_ctx, experiment, tag
@@ -1064,7 +1064,7 @@ def parse_args(args=None):
     iterations_per_run_help = """
         Run this may iterations for each time measurement. This is mainly used for
         XLA training. We want to run multiple iterations per measurement so the
-        tracing and computation for different iteartions can overlap with each
+        tracing and computation for different iterations can overlap with each
         other. This makes sure we have an accurate xla baseline.
     """
     parser.add_argument(
@@ -1422,9 +1422,11 @@ def run(runner, args, original_dir=None):
             # some of the models do not support use_deterministic_algorithms
             torch.use_deterministic_algorithms(True)
         else:
-            log.warning("Currently, all models keep deterministic open on npu. "
-                        "But on gpu, this model does not support use_deterministic_algorithms. "
-                        "Please check it to prevent bugs.")
+            log.warning(
+                "Currently, all models keep deterministic open on npu. "
+                "But on gpu, this model does not support use_deterministic_algorithms. "
+                "Please check it to prevent bugs."
+            )
             torch.use_deterministic_algorithms(True)
 
         os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
@@ -1433,7 +1435,7 @@ def run(runner, args, original_dir=None):
         torch.backends.cudnn.benchmark = False
         torch.backends.cuda.matmul.allow_tf32 = False
 
-        # Remove randomeness when torch manual seed is called
+        # Remove randomness when torch manual seed is called
         patch_torch_manual_seed()
 
         # Some models e.g. yolov3 assert batch size on n_gpus
@@ -1504,7 +1506,7 @@ def run(runner, args, original_dir=None):
             output_filename = os.path.join(args.output_directory, output_filename)
         else:
             output_filename = os.path.join(
-                # pytorch use torch._dynamo.config.base_dir originally, 
+                # pytorch use torch._dynamo.config.base_dir originally,
                 # but the generated file will be saved under directory where pytorch was installed,
                 # change the default output saved directory.
                 os.path.dirname(os.path.abspath(__file__)), output_filename
@@ -1572,7 +1574,7 @@ def run(runner, args, original_dir=None):
                     import traceback
 
                     print(traceback.format_exc())
-                    logging.warning("%s failed to load", args.only)
+                    log.warning("%s failed to load", args.only)
                     continue  # bad benchmark implementation
 
             current_name = name
@@ -1664,10 +1666,13 @@ def run(runner, args, original_dir=None):
 def get_npu_backend(args):
     if not hasattr(get_npu_backend, "_config_cache"):
         try:
-            with open("./npu_backend_config.json", "r") as f:
+            with open("./npu_backend_config.json") as f:
                 get_npu_backend._config_cache = json.load(f)
         except (FileNotFoundError, json.JSONDecodeError) as e:
-            log.warning(f"Failed to load npu_backend_config.json: {e}, using default backend 'dvm'")
+            log.warning(
+                "Failed to load npu_backend_config.json: %s, using default backend 'dvm'",
+                e,
+            )
             get_npu_backend._config_cache = None
 
     if get_npu_backend._config_cache is None:
@@ -1720,13 +1725,13 @@ def configure_compile_options(args):
             "dynamic": dynamic,
         }
         compile_kwargs["mode"] = mode
-        if backend == "inductor" and hasattr(args, 'npu_backend'):
+        if backend == "inductor" and hasattr(args, "npu_backend"):
             if npu_backend == "default":
                 npu_backend = get_npu_backend(args)
             if npu_backend in ["mlir", "dvm"]:
-                os.environ['TORCHINDUCTOR_NPU_BACKEND'] = npu_backend
+                os.environ["TORCHINDUCTOR_NPU_BACKEND"] = npu_backend
         if backend == "inductor" and args.mfusion:
-            os.environ['TORCHINDUCTOR_ENABLE_MFUSION'] = "1"
+            os.environ["TORCHINDUCTOR_ENABLE_MFUSION"] = "1"
         optimize_ctx = functools.partial(torch.compile, **compile_kwargs)
     else:
         optimize_ctx = contextlib.nullcontext()
