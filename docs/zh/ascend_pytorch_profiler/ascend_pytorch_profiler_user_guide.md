@@ -89,7 +89,7 @@ Ascend PyTorch调优工具（Ascend PyTorch Profiler）是针对PyTorch框架开
                 torch_npu.profiler.ProfilerActivity.CPU,
                 torch_npu.profiler.ProfilerActivity.NPU
                 ],
-            schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),    # 与prof.step()配套使用
+            schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0, skip_first_wait = 1),    # 与prof.step()配套使用
             on_trace_ready=torch_npu.profiler.tensorboard_trace_handler("./result"),
             profile_memory=False,
             with_modules=False,
@@ -121,7 +121,7 @@ Ascend PyTorch调优工具（Ascend PyTorch Profiler）是针对PyTorch框架开
                 torch_npu.profiler.ProfilerActivity.CPU,
                 torch_npu.profiler.ProfilerActivity.NPU
                 ],
-            schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),
+            schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0, skip_first_wait = 1),
             on_trace_ready=torch_npu.profiler.tensorboard_trace_handler("./result"),
             profile_memory=False,
             with_modules=False,
@@ -437,7 +437,7 @@ experimental_config = torch_npu.profiler._ExperimentalConfig(
         torch_npu.profiler.ExportType.Db
         ])
 with torch_npu.profiler.profile(
-    schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),
+    schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0, skip_first_wait = 1),
     on_trace_ready=torch_npu.profiler.tensorboard_trace_handler("./result"),
     experimental_config=experimental_config) as prof:
        
@@ -461,7 +461,7 @@ experimental_config = torch_npu.profiler._ExperimentalConfig(
 )
 with torch_npu.profiler.profile(
     activities=[torch_npu.profiler.ProfilerActivity.CPU, torch_npu.profiler.ProfilerActivity.NPU],
-    schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),
+    schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0, skip_first_wait = 1),
     on_trace_ready=torch_npu.profiler.tensorboard_trace_handler("./result"),
     experimental_config=experimental_config) as prof:
     for i in range(5):
@@ -632,7 +632,7 @@ with torch_npu.profiler.profile(
         torch_npu.profiler.ProfilerActivity.CPU,
         torch_npu.profiler.ProfilerActivity.NPU
     ],
-    schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=4, repeat=1, skip_first=0),
+    schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=4, repeat=1, skip_first=0, skip_first_wait = 1),
     on_trace_ready=trace_handler,
     record_shapes=True,           # 设为True
     profile_memory=True,          # 设为True
@@ -1423,6 +1423,7 @@ PCIe带宽数据。
 |with_modules|可选|modules层级的Python调用栈，即框架层的调用信息，Bool类型。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认关闭。<br/>开启torch_npu.profiler.ProfilerActivity.CPU时生效。<br/>开启该配置后会引入额外的性能膨胀。|
 |with_flops|可选|算子浮点操作，Bool类型（该参数暂不支持解析性能数据）。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认关闭。<br/>开启torch_npu.profiler.ProfilerActivity.CPU时生效。|
 |experimental_config|可选|扩展参数，通过扩展配置性能分析工具常用的采集项。支持采集项和详细介绍请参见[experimental_config参数说明](#experimental_config参数说明)。|
+|custom_trace_id_callback|可选|为每一份Profiler数据生成一个trace_id进行标识。<br>调用示例请参见[torch_npu.profiler.profile](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-profiler/torch_npu-profiler-profile.md)<br>trace_id输出在profiler\_metadata.json文件中。|
 |use_cuda|可选|昇腾环境不支持。开启采集cuda性能数据开关，Bool类型。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认关闭。<br/>torch_npu.profiler._KinetoProfile不支持该参数。|
 
 **表 2**  torch\_npu.profiler.profile和torch\_npu.profiler.\_KinetoProfile方法说明
@@ -1561,7 +1562,7 @@ experimental\_config参数均为可选参数，支持扩展的采集项如下：
 torch\_npu.profiler.schedule类用于在采集进程中设置在不同step时的采集行为。接口原型为：
 
 ```python
-torch_npu.profiler.schedule(wait, active, warmup = 0, repeat = 0, skip_first = 0)
+torch_npu.profiler.schedule(wait, active, warmup = 0, repeat = 0, skip_first = 0, skip_first_wait = 0)
 ```
 
 **表 1**  参数说明
@@ -1571,8 +1572,9 @@ torch_npu.profiler.schedule(wait, active, warmup = 0, repeat = 0, skip_first = 0
 |wait|必选|每次重复执行采集跳过的step轮数，int类型。|
 |active|必选|采集的step轮数，int类型。|
 |warmup|可选|预热的step轮数，int类型。默认值为0。建议设置1轮预热。|
-|repeat|可选|重复执行wait + warmup + active的次数，int类型。取值范围为大于等于0的整数，默认值为0。<br>当使用集群分析工具或MindStudio Insight查看时，建议配置repeat = 1（表示执行1次，仅生成一份性能数据），因为：<br/>&#8226; repeat > 1会在同一目录下生成多份性能数据，则需要手动将采集的性能数据文件夹分为repeat等份，放到不同文件夹下重新解析，分类方式按照文件夹名称中的时间戳先后。<br/>&#8226; repeat = 0表示重复执行的具体次数由总训练步数确定，例如总训练步数为100，wait + active + warmup = 10，skip_first = 10，则repeat = ( 100 - 10 ) / 10 = 9，表示重复执行9次，生成9份性能数据。|
+|repeat|可选|重复执行wait + warmup + active的次数，int类型。取值范围为大于等于0的整数，默认值为0。<br>当使用集群分析工具或MindStudio Insight查看时，建议配置repeat = 1（表示执行1次，仅生成一份性能数据），因为：<br>&#8226; repeat > 1会在同一目录下生成多份性能数据，则需要手动将采集的性能数据文件夹分为repeat等份，放到不同文件夹下重新解析，分类方式按照文件夹名称中的时间戳先后。<br>&#8226; repeat = 0表示重复执行的具体次数由总训练步数确定，例如总训练步数为100，wait + active + warmup = 10，skip_first = 10，则repeat = ( 100 - 10 ) / 10 = 9，表示重复执行9次，生成9份性能数据。|
 |skip_first|可选|采集前先跳过的step轮数，int类型。默认值为0。动态Shape场景建议跳过前10轮保证性能数据稳定；对于其他场景，可以根据实际情况自行配置。|
+|skip_first_wait|可选|采集时跳过第一个wait，int类型。默认值为0，表示关闭该参数功能，配置为非0的int值时，表示开启该参数功能。<br>开启该参数功能时，会取消wait参数的第一次wait，即在第一个repeat中的第一个step直接执行下一步动作，但第二个repeat之后仍正常执行。可用于节省采集的时间。|
 
 > [!NOTE]
 >
@@ -1592,11 +1594,12 @@ with torch_npu.profiler.profile(
         torch_npu.profiler.ProfilerActivity.NPU,
     ],
     schedule=torch_npu.profiler.schedule(
-        wait=1,                        # 等待阶段，跳过1个step
+        wait=2,                        # 等待阶段，跳过2个step
         warmup=1,                      # 预热阶段，跳过1个step
         active=2,                      # 记录2个step的活动数据，并在之后调用on_trace_ready
         repeat=2,                      # 循环wait+warmup+active过程2遍
-        skip_first=1                   # 跳过1个step
+        skip_first=1,                  # 跳过1个step
+        skip_first_wait = 1            # 跳过第一个wait
     ),
     on_trace_ready=torch_npu.profiler.tensorboard_trace_handler('./result')
     ) as prof:
