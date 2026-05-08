@@ -10,9 +10,6 @@ import torch.fx
 from torch._functorch.aot_autograd import set_model_name, get_aot_compilation_context
 from torch._inductor.codegen.simd import (
     log,
-    OrderedSet,
-    EnableReduction,
-    DisableReduction,
     SIMDKernel,
     SIMDKernelFeatures,
     MultiKernel,
@@ -37,7 +34,7 @@ from torch._inductor.utils import (
     get_fused_kernel_name,
     get_kernel_metadata,
 )
-from torch._inductor.scheduler import BaseSchedulerNode, Scheduler, WhyNoFuse
+from torch._inductor.scheduler import Scheduler
 from torch_mlir.compiler_utils import OutputType
 
 from torch.fx.experimental.proxy_tensor import make_fx
@@ -45,9 +42,7 @@ from torch._dynamo.device_interface import get_interface_for_device
 from ..torch_mlir_patch import stateless_fx_import
 from ...npu.inductor_patch.lowering import map_strings_to_operators
 from ...npu.utils import (
-    MLIRProcessor,
     parse_fx_example_inputs,
-    fx_graph_op_types,
     npu_cast_to_prim_cast,
     get_fx_graph_code,
     scalarize_tensor_ops_on_scalars,

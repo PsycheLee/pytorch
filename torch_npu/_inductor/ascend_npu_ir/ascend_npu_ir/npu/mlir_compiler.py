@@ -1,7 +1,7 @@
 import os
 import sys
 import functools
-from typing import Callable, Dict, Any, Union, List, Tuple, Iterator, Optional
+from typing import Callable, Dict, Any, List, Tuple, Iterator, Optional
 from itertools import count
 from pathlib import Path
 import re

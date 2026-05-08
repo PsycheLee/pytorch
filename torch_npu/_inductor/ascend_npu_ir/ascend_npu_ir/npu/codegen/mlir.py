@@ -1,5 +1,5 @@
 import os
-from typing import Dict, Optional
+from typing import Optional
 
 import torch
 from torch._inductor.scheduler import Scheduler
