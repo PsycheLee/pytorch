@@ -1,17 +1,16 @@
 import numpy as np
-import torch
-
 import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
+from torch_npu.testing.testcase import run_tests, TestCase
+
+import torch
 
 
 class TestSoftmaxCrossEntropyWithLogits(TestCase):
-
     def supported_op_exec(self, input1, label):
         softmax = torch.nn.functional.softmax(input1)
         log_softmax = torch.log(softmax)
-        loss = torch.sum(- label * log_softmax, dim=1)
+        loss = torch.sum(-label * log_softmax, dim=1)
         return loss.cpu().detach()
 
     def custom_op_exec(self, input1, label):

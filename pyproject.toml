@@ -254,6 +254,8 @@ select = [
 "tools/linter/**" = [
     "LOG015" # please fix
 ]
+# assert usage is standard in test code (pytest idiom)
+"test/**" = ["S101"]
 
 # torch/ folders still needing S101 migration
 "torch/_dynamo/**" = ["S101"]

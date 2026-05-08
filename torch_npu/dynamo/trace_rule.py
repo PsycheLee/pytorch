@@ -1,9 +1,10 @@
 import torch
-from torch._dynamo.variables import TorchInGraphFunctionVariable
-from torch._dynamo.trace_rules import manual_torch_name_rule_map, SkipFunctionVariable
 import torch._dynamo.variables.torch as torch_module
-from torch._dynamo.utils import common_constant_types
 import torch_npu
+from torch._dynamo.trace_rules import SkipFunctionVariable
+from torch._dynamo.utils import common_constant_types
+from torch._dynamo.variables import TorchInGraphFunctionVariable
+
 
 __all__ = []
 
@@ -84,18 +85,21 @@ skip_functions_npu = dict.fromkeys(
     [
         "torch.npu.set_device",
     ],
-    SkipFunctionVariable
+    SkipFunctionVariable,
 )
 
 
 def _patch_npu_trace_rules():
     torch._dynamo.trace_rules.clear_lru_cache()
-    torch._dynamo.trace_rules.torch_name_rule_map.append(torch_non_c_binding_in_graph_functions_npu)
-    torch._dynamo.trace_rules.torch_name_rule_map.append(torch_c_binding_in_graph_functions_npu)
+    torch._dynamo.trace_rules.torch_name_rule_map.append(
+        torch_non_c_binding_in_graph_functions_npu
+    )
+    torch._dynamo.trace_rules.torch_name_rule_map.append(
+        torch_c_binding_in_graph_functions_npu
+    )
     torch._dynamo.trace_rules.torch_name_rule_map.append(skip_functions_npu)
     torch_module.constant_fold_functions[torch.npu.current_device] = True
     torch_module.constant_fold_functions[torch.npu.get_device_properties] = True
     torch_module.constant_fold_functions_need_guards[torch.npu.current_device] = True
     torch_module.constant_fold_functions[torch.npu.is_available] = True
     common_constant_types.add(torch_npu._C._NPUDeviceProperties)
-

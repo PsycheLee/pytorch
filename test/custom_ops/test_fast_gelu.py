@@ -1,19 +1,18 @@
 import numpy as np
-import torch
-
 import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
+from torch_npu.testing.testcase import run_tests, TestCase
+
+import torch
 
 
 class TestFastGelu(TestCase):
-
     def supported_op_exec(self, input1):
         attr = 1.702
         attr_half = attr / 2
         abs_input1 = torch.abs(input1)
         numerator = input1 * torch.exp((attr_half * input1) * (input1 - abs_input1))
-        denominator = 1.0 + torch.exp(- attr * abs_input1)
+        denominator = 1.0 + torch.exp(-attr * abs_input1)
         output = numerator / denominator
         return output.cpu().detach()
 

@@ -1,16 +1,20 @@
 # Copyright (c) Meta Platforms, Inc. and affiliates
 # Owner(s): ["oncall: distributed"]
 import os
-import unittest
-from datetime import timedelta
 from functools import wraps
-from typing import Tuple, Dict, Any
+from typing import Any
+
+from torch_npu.testing.common_distributed import (
+    init_pg,
+    skipIfUnsupportMultiNPU,
+    TEST_SKIPS,
+    with_comms,
+)
+from torch_npu.testing.testcase import run_tests
 
 import torch
 import torch.distributed as dist
 import torch.distributed._functional_collectives as funcol
-from torch._subclasses.fake_tensor import FakeTensorMode
-from torch.distributed._mesh_layout import _MeshLayout as _Layout
 from torch.distributed.device_mesh import _mesh_resources, DeviceMesh, init_device_mesh
 from torch.distributed.distributed_c10d import (
     _get_default_group,
@@ -30,12 +34,8 @@ from torch.distributed.tensor._collective_utils import (
 )
 from torch.distributed.tensor.placement_types import _Partial, Shard
 from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
-from torch.testing._internal.distributed.fake_pg import FakeProcessGroup, FakeStore
+from torch.testing._internal.distributed.fake_pg import FakeStore
 from torch.utils._typing_utils import not_none
-
-import torch_npu
-from torch_npu.testing.common_distributed import with_comms, init_pg, skipIfUnsupportMultiNPU, TEST_SKIPS
-from torch_npu.testing.testcase import run_tests
 
 
 def _get_device_type(world_size):
@@ -57,7 +57,7 @@ def _set_env_var(addr="localhost", port="29500", world_size=1, rank=0):
     os.environ["RANK"] = f"{rank}"
 
 
-def with_comms(func):
+def with_comms(func):  # noqa: F811
     if func is None:
         raise RuntimeError("Test function is None.")
 
@@ -68,16 +68,20 @@ def with_comms(func):
 
     @wraps(func)  # pyre-ignore[6]
     def wrapper(
-        self, *args: Tuple[object], **kwargs: Dict[str, Any]  # type: ignore[misc]
+        self,
+        *args: tuple[object],
+        **kwargs: dict[str, Any],  # type: ignore[misc]
     ) -> None:
-
-        pg_backend = (
-            "hccl" if get_device_type(self) == "npu" else "gloo"
-        )
+        pg_backend = "hccl" if get_device_type(self) == "npu" else "gloo"
         if pg_backend == "hccl" and torch.npu.device_count() < self.world_size:
             raise RuntimeError(TEST_SKIPS[f"multi-npu-{self.world_size}"].message)
 
-        init_pg(backend=pg_backend, world_size=self.world_size, rank=self.rank, file_name=self.file_name)
+        init_pg(
+            backend=pg_backend,
+            world_size=self.world_size,
+            rank=self.rank,
+            file_name=self.file_name,
+        )
 
         torch.npu.manual_seed(0)
         torch.npu.initial_seed()
@@ -212,12 +216,12 @@ class DeviceMeshTest(NPUDTensorTestBase):
         ):
             # test init_device_mesh with an invalid device type that contains a NPU index
             mesh_shape = (2, self.world_size // 2)
-            mesh_2d = init_device_mesh(
+            mesh_2d = init_device_mesh(  # noqa: F841
                 "npu:0", mesh_shape=mesh_shape, mesh_dim_names=("dp", "tp")
             )
 
 
-#DeviceMeshTest with resetting world_size to 4.
+# DeviceMeshTest with resetting world_size to 4.
 class DeviceMeshTestF(NPUDTensorTestBase):
     @property
     def world_size(self):
@@ -228,8 +232,8 @@ class DeviceMeshTestF(NPUDTensorTestBase):
     def test_assert_invalid_mesh_tensor(self):
         mesh = torch.arange(self.world_size).to(self.rank)
         with self.assertRaises(ValueError):
-            device_mesh = DeviceMesh(self.device_type, mesh)
-    
+            device_mesh = DeviceMesh(self.device_type, mesh)  # noqa: F841
+
     @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_get_local_rank(self):
@@ -341,7 +345,7 @@ class DeviceMeshTestNDim(NPUDTensorTestBase):
         self.assertEqual(ep_mesh, another_mesh)
 
 
-#DeviceMeshTestNDim with resetting world_size to 8.
+# DeviceMeshTestNDim with resetting world_size to 8.
 class DeviceMeshTestNDimE(NPUDTensorTestBase):
     @property
     def world_size(self):
@@ -473,8 +477,9 @@ class DeviceMeshTestNDimE(NPUDTensorTestBase):
 
         # Create shard groups (e.g. (0, 1, 2, 3), (4, 5, 6, 7))
         # and assign the correct shard group to each rank
-        shard_rank_lists = list(range(0, self.world_size // 2)), list(
-            range(self.world_size // 2, self.world_size)
+        shard_rank_lists = (
+            list(range(self.world_size // 2)),
+            list(range(self.world_size // 2, self.world_size)),
         )
         shard_groups = (
             new_group(shard_rank_lists[0]),
@@ -544,7 +549,7 @@ class InitDeviceMeshTest(NPUDTensorTestBase):
             RuntimeError,
             "Each mesh_dim_name must be unique.",
         ):
-            mesh = init_device_mesh(
+            mesh = init_device_mesh(  # noqa: F841
                 self.device_type,
                 (1, 2),
                 mesh_dim_names=["dp", "dp"],
@@ -557,7 +562,7 @@ class InitDeviceMeshTest(NPUDTensorTestBase):
             RuntimeError,
             "mesh_shape and mesh_dim_names should have same length!",
         ):
-            mesh = init_device_mesh(
+            mesh = init_device_mesh(  # noqa: F841
                 self.device_type,
                 (2,),
                 mesh_dim_names=["dp", "tp"],
@@ -576,7 +581,7 @@ class TestDeviceMeshGetItem(NPUDTensorTestBase):
             RuntimeError, "Cannot slice a DeviceMesh without mesh_dim_names!"
         ):
             mesh = init_device_mesh(self.device_type, (1, 2))
-            child_mesh = mesh["DP"]
+            child_mesh = mesh["DP"]  # noqa: F841
 
     @skipIfUnsupportMultiNPU(2)
     @with_comms
@@ -587,7 +592,7 @@ class TestDeviceMeshGetItem(NPUDTensorTestBase):
             mesh = init_device_mesh(
                 self.device_type, (1, 2), mesh_dim_names=mesh_dim_names
             )
-            child_mesh = mesh[child_mesh_dim_name]
+            child_mesh = mesh[child_mesh_dim_name]  # noqa: F841
 
     @skipIfUnsupportMultiNPU(2)
     @with_comms
@@ -605,17 +610,17 @@ class TestDeviceMeshGetItem(NPUDTensorTestBase):
     def test_cache_and_reuse_submesh_slice_result(self):
         mesh = init_device_mesh(self.device_type, (1, 2), mesh_dim_names=("dp", "tp"))
 
-        dp_mesh = mesh["dp"]
+        dp_mesh = mesh["dp"]  # noqa: F841
         ref_pg_count = _world.group_count
 
         # When we access the "dp" slice again it should not create any new pg.
         # As we are just using the cached result so the pg count should be the same.
-        dp_mesh_2 = mesh["dp"]
+        dp_mesh_2 = mesh["dp"]  # noqa: F841
         self.assertEqual(ref_pg_count, _world.group_count)
 
         # When we access the "tp" slice, it should not create a new pg, as the "tp" slice would
         # just reuse the parent mesh pg.
-        tp_mesh = mesh["tp"]
+        tp_mesh = mesh["tp"]  # noqa: F841
         self.assertEqual(_world.group_count, ref_pg_count)
 
     @skipIfUnsupportMultiNPU(2)
@@ -654,7 +659,7 @@ class TestDeviceMeshGetItem(NPUDTensorTestBase):
             self.assertEqual(_mesh_resources.get_root_mesh(dp_cp_mesh), mesh_4d)
 
 
-#TestDeviceMeshGetItem with resetting world_size to 8.
+# TestDeviceMeshGetItem with resetting world_size to 8.
 class TestDeviceMeshGetItemE(NPUDTensorTestBase):
     @property
     def world_size(self):
@@ -680,7 +685,7 @@ class TestDeviceMeshGetItemE(NPUDTensorTestBase):
         tp_group_idx = self.rank // 4
         self.assertEqual(tp_mesh.mesh, pg_ranks_by_dim_name["TP"][tp_group_idx])
 
-        dp_mesh = mesh_2d["DP"]
+        dp_mesh = mesh_2d["DP"]  # noqa: F841
         dp_group_idx = self.rank % 4
         self.assertEqual(mesh_2d["DP"].mesh, pg_ranks_by_dim_name["DP"][dp_group_idx])
 
@@ -744,7 +749,7 @@ class TestDeviceMeshGetItemE(NPUDTensorTestBase):
             KeyError,
             "Invalid mesh_dim_names",
         ):
-            cp_dp_mesh = mesh_3d["cp", "dp"]
+            cp_dp_mesh = mesh_3d["cp", "dp"]  # noqa: F841
 
     @skipIfUnsupportMultiNPU(8)
     @with_comms

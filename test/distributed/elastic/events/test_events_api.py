@@ -12,13 +12,12 @@ Add validation cases for torch.distributed.elastic.events.record API:
 
 import json
 import time
-from typing import Union, Optional, get_args, get_origin
-from unittest.mock import patch, MagicMock
+from typing import get_args, get_origin, Union
+from unittest.mock import MagicMock, patch
 
-import torch
-from torch.distributed.elastic.events import record, get_logging_handler
-from torch.distributed.elastic.events.api import Event, EventSource, EventMetadataValue
-from torch.testing._internal.common_utils import TestCase, run_tests
+from torch.distributed.elastic.events import get_logging_handler, record
+from torch.distributed.elastic.events.api import Event, EventMetadataValue, EventSource
+from torch.testing._internal.common_utils import run_tests, TestCase
 
 
 class TestEventsRecord(TestCase):
@@ -31,6 +30,7 @@ class TestEventsRecord(TestCase):
     def tearDown(self):
         """Clean up resources after each test case to ensure test isolation."""
         from torch.distributed.elastic.events import _events_loggers
+
         _events_loggers.clear()
 
         if hasattr(get_logging_handler, "cache_clear"):
@@ -44,7 +44,7 @@ class TestEventsRecord(TestCase):
         event = Event(
             name=f"{self.TEST_EVENT_PREFIX}null",
             source=EventSource.WORKER,
-            metadata={"key": "value"}
+            metadata={"key": "value"},
         )
         record(event)
 
@@ -53,7 +53,7 @@ class TestEventsRecord(TestCase):
         event = Event(
             name=f"{self.TEST_EVENT_PREFIX}console",
             source=EventSource.AGENT,
-            metadata={"stage": "init"}
+            metadata={"stage": "init"},
         )
         record(event, destination=self.DESTINATION_CONSOLE)
 
@@ -64,7 +64,7 @@ class TestEventsRecord(TestCase):
             name=f"{self.TEST_EVENT_PREFIX}timestamp_custom",
             source=EventSource.WORKER,
             timestamp=custom_timestamp,
-            metadata={"ts": custom_timestamp}
+            metadata={"ts": custom_timestamp},
         )
         record(event, destination=self.DESTINATION_NULL)
         self.assertEqual(event.timestamp, custom_timestamp)
@@ -72,8 +72,7 @@ class TestEventsRecord(TestCase):
         self.assertGreaterEqual(event.timestamp, 0)
 
         event_with_auto_timestamp = Event(
-            name=f"{self.TEST_EVENT_PREFIX}timestamp_auto",
-            source=EventSource.WORKER
+            name=f"{self.TEST_EVENT_PREFIX}timestamp_auto", source=EventSource.WORKER
         )
         record(event_with_auto_timestamp)
         self.assertIsNotNone(event_with_auto_timestamp.timestamp)
@@ -93,12 +92,12 @@ class TestEventsRecord(TestCase):
             "bool_val": True,
             "none_val": None,
             "list_val": [1, 2, 3],
-            "nested_dict": {"sub_key": "sub_val"}
+            "nested_dict": {"sub_key": "sub_val"},
         }
         event = Event(
             name=f"{self.TEST_EVENT_PREFIX}metadata_types",
             source=EventSource.AGENT,
-            metadata=metadata
+            metadata=metadata,
         )
         record(event, destination=self.DESTINATION_CONSOLE)
 
@@ -116,12 +115,12 @@ class TestEventsRecord(TestCase):
         event1 = Event(
             name=f"{self.TEST_EVENT_PREFIX}multiple_1",
             source=EventSource.WORKER,
-            metadata={"seq": 1}
+            metadata={"seq": 1},
         )
         event2 = Event(
             name=f"{self.TEST_EVENT_PREFIX}multiple_2",
             source=EventSource.WORKER,
-            metadata={"seq": 2}
+            metadata={"seq": 2},
         )
 
         record(event1)
@@ -141,10 +140,7 @@ class TestEventsRecord(TestCase):
         mock_logger = MagicMock()
         mock_get_logger.return_value = mock_logger
 
-        event = Event(
-            name=f"{self.TEST_EVENT_PREFIX}mock",
-            source=EventSource.WORKER
-        )
+        event = Event(name=f"{self.TEST_EVENT_PREFIX}mock", source=EventSource.WORKER)
         record(event, destination=self.DESTINATION_CONSOLE)
 
         mock_get_logger.assert_called_once_with(self.DESTINATION_CONSOLE)
@@ -170,7 +166,7 @@ class TestEventsRecord(TestCase):
                 event = Event(
                     name=f"{self.TEST_EVENT_PREFIX}source_{source.name.lower()}",
                     source=source,
-                    metadata={"source_type": source.name}
+                    metadata={"source_type": source.name},
                 )
                 record(event)
                 self.assertEqual(event.source, source)
@@ -220,7 +216,7 @@ class TestEventMetadataValue(TestCase):
                 event = Event(
                     name=f"test_metadata_{key}",
                     source=EventSource.WORKER,
-                    metadata={key: value}
+                    metadata={key: value},
                 )
                 self.assertIn(key, event.metadata)
                 self.assertEqual(event.metadata[key], value)
@@ -231,7 +227,7 @@ class TestEventMetadataValue(TestCase):
         event = Event(
             name="test_metadata_none",
             source=EventSource.AGENT,
-            metadata={"explicit_none": None}
+            metadata={"explicit_none": None},
         )
         self.assertIsNone(event.metadata["explicit_none"])
         record(event, destination=TestEventsRecord.DESTINATION_NULL)
@@ -246,9 +242,7 @@ class TestEventMetadataValue(TestCase):
             "checkpoint_path": None,
         }
         event = Event(
-            name="test_metadata_mixed",
-            source=EventSource.WORKER,
-            metadata=metadata
+            name="test_metadata_mixed", source=EventSource.WORKER, metadata=metadata
         )
         self.assertEqual(len(event.metadata), 5)
         record(event, destination=TestEventsRecord.DESTINATION_NULL)
@@ -266,9 +260,7 @@ class TestEventMetadataValue(TestCase):
             "optional": None,
         }
         event = Event(
-            name="test_serialization",
-            source=EventSource.AGENT,
-            metadata=metadata
+            name="test_serialization", source=EventSource.AGENT, metadata=metadata
         )
         serialized = event.serialize()
 
@@ -286,9 +278,7 @@ class TestEventMetadataValue(TestCase):
     def test_event_serialize_empty_metadata(self):
         """Verify that empty metadata serializes correctly without data loss."""
         event = Event(
-            name="test_empty_metadata",
-            source=EventSource.WORKER,
-            metadata={}
+            name="test_empty_metadata", source=EventSource.WORKER, metadata={}
         )
         data = json.loads(event.serialize())
         self.assertEqual(data["metadata"], {})
@@ -309,7 +299,7 @@ class TestEventMetadataValue(TestCase):
                 event = Event(
                     name=f"test_invalid_{key}",
                     source=EventSource.WORKER,
-                    metadata={key: value}
+                    metadata={key: value},
                 )
                 # Event construction succeeds, but serialize/record should fail
                 with self.assertRaises(TypeError):

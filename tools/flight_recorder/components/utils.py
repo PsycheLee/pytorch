@@ -9,11 +9,11 @@ __all__ = []
 
 import argparse
 import math
-from typing import Any
 import os
 import re
-import sys
 import stat
+import sys
+from typing import Any
 
 from tools.flight_recorder.components.fr_logger import FlightRecorderLogger
 from tools.flight_recorder.components.types import (
@@ -24,6 +24,7 @@ from tools.flight_recorder.components.types import (
     Membership,
     Op,
 )
+
 
 logger: FlightRecorderLogger = FlightRecorderLogger()
 
@@ -38,18 +39,26 @@ MAX_READ_FILE_SIZE_32G = 34359738368  # 32G, 32 * 1024 * 1024 * 1024
 MAX_READ_FILE_SIZE_512G = 549755813888  # 512G, 512 * 1024 * 1024 * 1024
 
 # group not writable, others no permission, max stat is 750
-WRITE_FILE_NOT_PERMITTED_STAT = stat.S_IWGRP | stat.S_IWOTH | stat.S_IROTH | stat.S_IXOTH
+WRITE_FILE_NOT_PERMITTED_STAT = (
+    stat.S_IWGRP | stat.S_IWOTH | stat.S_IROTH | stat.S_IXOTH
+)
 # group not writable, others not writable, max stat is 755
 READ_FILE_NOT_PERMITTED_STAT = stat.S_IWGRP | stat.S_IWOTH
 
 
 def type_to_str(value_type):
-    return " or ".join(ii.__name__ for ii in value_type) if isinstance(value_type, tuple) else value_type.__name__
+    return (
+        " or ".join(ii.__name__ for ii in value_type)
+        if isinstance(value_type, tuple)
+        else value_type.__name__
+    )
 
 
 def check_type(value, value_type, param_name="value"):
     if not isinstance(value, value_type):
-        raise TypeError("{} must be {}, not {}.".format(param_name, type_to_str(value_type), type(value).__name__))
+        raise TypeError(
+            f"{param_name} must be {type_to_str(value_type)}, not {type(value).__name__}."
+        )
 
 
 def get_valid_path(path):
@@ -57,18 +66,26 @@ def get_valid_path(path):
     if not path or len(path) == 0:
         raise ValueError("The value of the path cannot be empty.")
     if PATH_WHITE_LIST_REGEX.search(path):  # Check special char
-        raise ValueError("Input path contains invalid characters.")  # Not printing out the path value for invalid char
+        raise ValueError(
+            "Input path contains invalid characters."
+        )  # Not printing out the path value for invalid char
     path = os.path.expanduser(path)
-    if os.path.islink(os.path.abspath(path)):  # when checking link, get rid of the "/" at the path tail if any
-        raise ValueError("The value of the path cannot be a symbolic link: {}.".format(path))
+    if os.path.islink(
+        os.path.abspath(path)
+    ):  # when checking link, get rid of the "/" at the path tail if any
+        raise ValueError(f"The value of the path cannot be a symbolic link: {path}.")
 
     real_path = os.path.realpath(path)
 
     if len(real_path) > 4096:
         raise ValueError("The length of file path should be less than 4096.")
 
-    if real_path != path and PATH_WHITE_LIST_REGEX.search(real_path):  # Check special char again
-        raise ValueError("Input path contains invalid characters.")  # Not printing out the path value for invalid char
+    if real_path != path and PATH_WHITE_LIST_REGEX.search(
+        real_path
+    ):  # Check special char again
+        raise ValueError(
+            "Input path contains invalid characters."
+        )  # Not printing out the path value for invalid char
 
     return real_path
 
@@ -77,35 +94,55 @@ def is_belong_to_user_or_group(file_stat):
     return file_stat.st_uid == os.getuid() or file_stat.st_gid in os.getgroups()
 
 
-def get_valid_read_path(path, size_max=MAX_READ_FILE_SIZE_4G, check_user_stat=True, is_dir=False):
+def get_valid_read_path(
+    path, size_max=MAX_READ_FILE_SIZE_4G, check_user_stat=True, is_dir=False
+):
     real_path = get_valid_path(path)
     if not is_dir and not os.path.isfile(real_path):
-        raise ValueError("The path {} doesn't exists or not a file.".format(path))
+        raise ValueError(f"The path {path} doesn't exists or not a file.")
     if is_dir and not os.path.isdir(real_path):
-        raise ValueError("The path {} doesn't exists or not a directory.".format(path))
+        raise ValueError(f"The path {path} doesn't exists or not a directory.")
 
     file_stat = os.stat(real_path)
-    if check_user_stat and not sys.platform.startswith("win") and not is_belong_to_user_or_group(file_stat):
-        raise ValueError("The file {} doesn't belong to the current user or group.".format(path))
+    if (
+        check_user_stat
+        and not sys.platform.startswith("win")
+        and not is_belong_to_user_or_group(file_stat)
+    ):
+        raise ValueError(
+            f"The file {path} doesn't belong to the current user or group."
+        )
     if check_user_stat and os.stat(path).st_mode & READ_FILE_NOT_PERMITTED_STAT > 0:
-        raise ValueError("The file {} is group writable, or is others writable.".format(path))
-    if not os.access(real_path, os.R_OK) or file_stat.st_mode & stat.S_IRUSR == 0:  # At least been 400
-        raise ValueError("Current user doesn't have read permission to the file {}.".format(path))
+        raise ValueError(f"The file {path} is group writable, or is others writable.")
+    if (
+        not os.access(real_path, os.R_OK) or file_stat.st_mode & stat.S_IRUSR == 0
+    ):  # At least been 400
+        raise ValueError(
+            f"Current user doesn't have read permission to the file {path}."
+        )
     if not is_dir and size_max > 0 and file_stat.st_size > size_max:
-        raise ValueError("The file {} exceeds size limitation of {}.".format(path, size_max))
+        raise ValueError(f"The file {path} exceeds size limitation of {size_max}.")
     return real_path
 
 
 def check_write_directory(dir_name, check_user_stat=True):
     real_dir_name = get_valid_path(dir_name)
     if not os.path.isdir(real_dir_name):
-        raise ValueError("The file writen directory {} doesn't exists.".format(dir_name))
+        raise ValueError(f"The file written directory {dir_name} doesn't exists.")
 
     file_stat = os.stat(real_dir_name)
-    if check_user_stat and not sys.platform.startswith("win") and not is_belong_to_user_or_group(file_stat):
-        raise ValueError("The file writen directory {} doesn't belong to the current user or group.".format(dir_name))
+    if (
+        check_user_stat
+        and not sys.platform.startswith("win")
+        and not is_belong_to_user_or_group(file_stat)
+    ):
+        raise ValueError(
+            f"The file written directory {dir_name} doesn't belong to the current user or group."
+        )
     if not os.access(real_dir_name, os.W_OK):
-        raise ValueError("Current user doesn't have writen permission to file writen directory {}.".format(dir_name))
+        raise ValueError(
+            f"Current user doesn't have written permission to file written directory {dir_name}."
+        )
 
 
 def get_valid_write_path(path, check_user_stat=True, is_dir=False, warn_exists=True):
@@ -115,15 +152,24 @@ def get_valid_write_path(path, check_user_stat=True, is_dir=False, warn_exists=T
 
     if not is_dir and os.path.exists(real_path):
         if os.path.isdir(real_path):
-            raise ValueError("The file {} exist and is a directory.".format(path))
-        if check_user_stat and os.stat(real_path).st_uid != os.getuid():  # Has to be exactly belonging to current user
-            raise ValueError("The file {} doesn't belong to the current user.".format(path))
-        if check_user_stat and os.stat(real_path).st_mode & WRITE_FILE_NOT_PERMITTED_STAT > 0:
-            raise ValueError("The file {} permission for others is not 0, or is group writable.".format(path))
+            raise ValueError(f"The file {path} exist and is a directory.")
+        if (
+            check_user_stat and os.stat(real_path).st_uid != os.getuid()
+        ):  # Has to be exactly belonging to current user
+            raise ValueError(f"The file {path} doesn't belong to the current user.")
+        if (
+            check_user_stat
+            and os.stat(real_path).st_mode & WRITE_FILE_NOT_PERMITTED_STAT > 0
+        ):
+            raise ValueError(
+                f"The file {path} permission for others is not 0, or is group writable."
+            )
         if not os.access(real_path, os.W_OK):
-            raise ValueError("The file {} exist and not writable.".format(path))
+            raise ValueError(f"The file {path} exist and not writable.")
         if warn_exists:
-            logger.warning("%s already exist. The original file will be overwritten.", path)
+            logger.warning(
+                "%s already exist. The original file will be overwritten.", path
+            )
     return real_path
 
 
@@ -158,18 +204,29 @@ def check_size_alltoall(alltoall_cases: list[dict[str, Any]]) -> tuple[bool, int
     for e in alltoall_cases:
         input_sizes = e.get("input_sizes", [])
         output_sizes = e.get("output_sizes", [])
-        
+
         if input_sizes and len(input_sizes) > 0:
             input_numel += math.prod(input_sizes[0])
-        
+
         if output_sizes and len(output_sizes) > 0:
             output_numel += math.prod(output_sizes[0])
     return input_numel != output_numel, input_numel, output_numel
 
 
 class ProcessGroupData:
-    def __init__(self, pg_guids: dict[tuple[str, int], str], pg_name: str, desc: str, mismatch: dict[str, int]):
-        self.pg_guids, self.pg_name, self.desc, self.mismatch = pg_guids, pg_name, desc, mismatch
+    def __init__(
+        self,
+        pg_guids: dict[tuple[str, int], str],
+        pg_name: str,
+        desc: str,
+        mismatch: dict[str, int],
+    ):
+        self.pg_guids, self.pg_name, self.desc, self.mismatch = (
+            pg_guids,
+            pg_name,
+            desc,
+            mismatch,
+        )
 
 
 def check_current_entry_match(
@@ -179,20 +236,33 @@ def check_current_entry_match(
     pg_data: ProcessGroupData,
     match_record: MatchStateRecord,
 ) -> None:
-    pg_guids, pg_name, mismatch, desc = pg_data.pg_guids, pg_data.pg_name, pg_data.mismatch, pg_data.desc
+    pg_guids, pg_name, mismatch, desc = (  # noqa: F841
+        pg_data.pg_guids,
+        pg_data.pg_name,
+        pg_data.mismatch,
+        pg_data.desc,
+    )
     for rank in match_record.expected_ranks.intersection(set(match_record.other_ranks)):
         for entry_idx, entry in enumerate(all_entries[rank]):
             # step over ops from other PGs
             # only check match state when seq_id matches
             if (
-            pg_guids.get((entry.get("process_group", [None])[0], rank)) == pg_name
-            and entry.get("collective_seq_id") == match_record.entry_state.collective_seq_id
+                pg_guids.get((entry.get("process_group", [None])[0], rank)) == pg_name
+                and entry.get("collective_seq_id")
+                == match_record.entry_state.collective_seq_id
             ):
-                match_info = match_one_event(current_entry, entry, _memberships, pg_name)
-                if match_info.state in [MatchState.FULLY_MATCHED, MatchState.UNDECIDED] and mismatch[pg_name] == 0:
+                match_info = match_one_event(
+                    current_entry, entry, _memberships, pg_name
+                )
+                if (
+                    match_info.state in [MatchState.FULLY_MATCHED, MatchState.UNDECIDED]
+                    and mismatch[pg_name] == 0
+                ):
                     match_record.found_ranks.add(rank)
                     match_record.found_idx[rank] = entry_idx
-                    match_record.has_undecided_case = match_info.state == MatchState.UNDECIDED
+                    match_record.has_undecided_case = (
+                        match_info.state == MatchState.UNDECIDED
+                    )
                 else:
                     match_record.candidate_ranks.add(rank)
                     match_record.candidate_idx[rank] = entry_idx
@@ -214,7 +284,7 @@ class EntryContext:
 
 def error_analysis(
     entry_context: EntryContext,
-    match_record: MatchStateRecord, # all
+    match_record: MatchStateRecord,  # all
     mismatch: dict[str, int],  # all
     version: tuple[int, int],  # 2
     pg_name: str,  # all, mismatch
@@ -232,21 +302,32 @@ def error_analysis(
     ) <= dumps_ranks:
         mismatch[pg_name] += 1
         logger_msg = "Not all ranks joining collective, sequence number: %s"
-        missing_ranks = match_record.expected_ranks - (match_record.candidate_ranks | match_record.found_ranks)
+        missing_ranks = match_record.expected_ranks - (
+            match_record.candidate_ranks | match_record.found_ranks
+        )
         match_record.entry_state.log(
-            logger, logger_msg, format_frames, additional_info={"missing_ranks": missing_ranks}
+            logger,
+            logger_msg,
+            format_frames,
+            additional_info={"missing_ranks": missing_ranks},
         )
         match_record.candidate_ranks.update(match_record.found_ranks)
         match_record.candidate_idx.update(match_record.found_idx)
         match_record.found_idx.clear()
         match_record.found_ranks.clear()
-    elif len(match_record.candidate_ranks) == 1 and dumps_ranks == match_record.expected_ranks:
+    elif (
+        len(match_record.candidate_ranks) == 1
+        and dumps_ranks == match_record.expected_ranks
+    ):
         # case two: alltoall or alltoall_base case.
         if match_record.has_undecided_case:
             alltoall_cases = [current_entry] + [
-                all_entries[rank][match_record.found_idx[rank]] for rank in match_record.found_ranks
+                all_entries[rank][match_record.found_idx[rank]]
+                for rank in match_record.found_ranks
             ]
-            fail_check, total_input_numel, total_output_numel = check_size_alltoall(alltoall_cases)
+            fail_check, total_input_numel, total_output_numel = check_size_alltoall(
+                alltoall_cases
+            )
             if major_v <= 2 and minor_v <= 3:
                 # We don't log the input/output sizes for alltoall before v2.4,
                 # so we don't consider the size mismatch as an error for now.
@@ -254,18 +335,24 @@ def error_analysis(
             if fail_check:
                 # When we see errors in all_to_all, it's hard to tell which rank is the source of the error.
                 mismatch[pg_name] += 1
-                logger_msg = "Input/output mismatch in the collective sequence number: %s"
+                logger_msg = (
+                    "Input/output mismatch in the collective sequence number: %s"
+                )
                 match_record.entry_state.log(
                     logger,
                     logger_msg,
                     format_frames,
-                    additional_info={"total_numel": (total_input_numel, total_output_numel)},
+                    additional_info={
+                        "total_numel": (total_input_numel, total_output_numel)
+                    },
                 )
                 match_record.candidate_ranks.update(match_record.found_ranks)
                 match_record.candidate_idx.update(match_record.found_idx)
                 match_record.found_idx.clear()
                 match_record.found_ranks.clear()
-                match_record.errors.add((first_rank, MatchInfo(MatchState.SIZE_OR_SYNTAX_MISMATCH)))
+                match_record.errors.add(
+                    (first_rank, MatchInfo(MatchState.SIZE_OR_SYNTAX_MISMATCH))
+                )
             else:
                 match_record.found_ranks.update(match_record.candidate_ranks)
                 match_record.found_idx.update(match_record.candidate_idx)
@@ -281,7 +368,9 @@ def error_analysis(
     elif len(match_record.errors) > 0:
         mismatch[pg_name] += 1
         logger_msg = "Collective sequence number: %s has errors"
-        match_record.entry_state.log(logger, logger_msg, format_frames, errors=match_record.errors)
+        match_record.entry_state.log(
+            logger, logger_msg, format_frames, errors=match_record.errors
+        )
         match_record.candidate_ranks.update(match_record.found_ranks)
         match_record.candidate_idx.update(match_record.found_idx)
         match_record.found_idx.clear()
@@ -316,7 +405,11 @@ def just_print_entries(
 ) -> None:
     rows = []
     ranks = sorted(all_entries.keys())
-    headers = [f"Rank {rank}" for rank in ranks if args.selected_ranks is None or rank in args.selected_ranks]
+    headers = [
+        f"Rank {rank}"
+        for rank in ranks
+        if args.selected_ranks is None or rank in args.selected_ranks
+    ]
     progress = True
     while progress:
         progress = False
@@ -330,7 +423,7 @@ def just_print_entries(
                 entry = all_entries[rank].pop(0)
                 process_group = entry.get("process_group", [None, None])
                 pg_name = _pg_guids.get((process_group[0], rank))
-                
+
                 if (
                     args.pg_filters is None
                     or process_group[1] in args.pg_filters
@@ -346,17 +439,23 @@ def just_print_entries(
     logger.info(tabulate(rows, headers=headers))
 
 
-def check_no_missing_dump_files(entries: dict[int, Any], memberships: list[Membership]) -> None:
+def check_no_missing_dump_files(
+    entries: dict[int, Any], memberships: list[Membership]
+) -> None:
     try:
         all_ranks = {int(m.global_rank) for m in memberships}
     except (ValueError, TypeError) as e:
-        raise ValueError(f"Cannot extract rank from memberships. Invalid global_rank value encountered: {e}") from e
+        raise ValueError(
+            f"Cannot extract rank from memberships. Invalid global_rank value encountered: {e}"
+        ) from e
 
     try:
-        dumps_ranks = {int(key) for key in entries.keys()}
+        dumps_ranks = {int(key) for key in entries}
     except (ValueError, TypeError) as e:
-        raise ValueError(f"Cannot extract rank from entries keys. Invalid key value encountered: {e}") from e
-    
+        raise ValueError(
+            f"Cannot extract rank from entries keys. Invalid key value encountered: {e}"
+        ) from e
+
     missing_ranks = all_ranks - dumps_ranks
     if missing_ranks:
         raise ValueError(
@@ -369,7 +468,10 @@ def check_no_missing_dump_files(entries: dict[int, Any], memberships: list[Membe
 def check_version(version_by_ranks: dict[str, str], expected_version: str) -> None:
     for rank, actual_version in version_by_ranks.items():
         if actual_version != expected_version:
-            raise ValueError(f"Version mismatch at rank {rank}: " f"expected {expected_version}, got {actual_version}")
+            raise ValueError(
+                f"Version mismatch at rank {rank}: "
+                f"expected {expected_version}, got {actual_version}"
+            )
 
 
 def get_version_detail(version_str: str) -> tuple[int, int]:
@@ -419,6 +521,10 @@ def align_trace_from_beginning(
         maximum_starting_record_id = max(maximum_starting_record_id, first_record_id)
 
     for rank in entries:
-        entries[rank] = [entry for entry in entries[rank] if entry.get("record_id", -1) >= maximum_starting_record_id]
+        entries[rank] = [
+            entry
+            for entry in entries[rank]
+            if entry.get("record_id", -1) >= maximum_starting_record_id
+        ]
 
     return entries

@@ -1,9 +1,5 @@
-from functools import wraps
-
 import torch
-
 import torch_npu
-from torch_npu.utils._error_code import ErrCode, pta_error
 
 
 __all__ = []
@@ -18,7 +14,7 @@ def _is_npu(self):
     return torch_npu._C.is_npu(self)
 
 
-class _NPUTensortypeCache(object):
+class _NPUTensortypeCache:
     init = False
     tensortype_list = []
     tensortype_dict = {}
@@ -52,9 +48,13 @@ class _NPUTensortypeCache(object):
                 "torch_npu.npu.BFloat16Tensor",
             ]
 
-            for tensortype, tensortype_str in zip(cls.tensortype_list, cls.tensortype_str_list):
+            for tensortype, tensortype_str in zip(
+                cls.tensortype_list, cls.tensortype_str_list
+            ):
                 cls.tensortype_dict[tensortype_str] = tensortype
-                cls.tensortype_dict[tensortype_str.replace('torch_npu.', 'torch.')] = tensortype
+                cls.tensortype_dict[tensortype_str.replace("torch_npu.", "torch.")] = (
+                    tensortype
+                )
 
             cls.init = True
 
@@ -70,13 +70,15 @@ class _NPUTensortypeCache(object):
 def _npu_type(self, dtype=None, non_blocking=False, **kwargs):
     if dtype is None:
         return self.type_raw(dtype, non_blocking, **kwargs)
-    
+
     _NPUTensortypeCache.tensortype_list_dict_init()
     if isinstance(dtype, str) and dtype in _NPUTensortypeCache.get_tensortype_dict():
         tensortype_class = _NPUTensortypeCache.get_tensortype_dict()[dtype]
-        return self.to(dtype=tensortype_class.dtype, device='npu', non_blocking=non_blocking)
+        return self.to(
+            dtype=tensortype_class.dtype, device="npu", non_blocking=non_blocking
+        )
     elif dtype in _NPUTensortypeCache.get_tensortype_list():
-        return self.to(dtype=dtype.dtype, device='npu', non_blocking=non_blocking)
+        return self.to(dtype=dtype.dtype, device="npu", non_blocking=non_blocking)
     else:
         return self.type_raw(dtype, non_blocking, **kwargs)
 

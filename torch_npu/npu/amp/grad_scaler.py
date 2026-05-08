@@ -1,14 +1,18 @@
+import collections.abc as container_abcs
 import warnings
 from collections import defaultdict
-import collections.abc as container_abcs
-from typing import List
 
 import torch
 import torch.distributed as dist
-from torch.amp.grad_scaler import _MultiDeviceReplicator, OptState, _refresh_per_optimizer_state
-from torch.amp.grad_scaler import GradScaler as BaseGradScaler
 import torch_npu
+from torch.amp.grad_scaler import (
+    _MultiDeviceReplicator,
+    _refresh_per_optimizer_state,
+    GradScaler as BaseGradScaler,
+    OptState,
+)
 from torch_npu.utils._error_code import ErrCode, pta_error
+
 from .common import amp_definitely_not_available
 
 
@@ -19,7 +23,9 @@ class _NpuMultiDeviceReplicator(_MultiDeviceReplicator):
 
     def __init__(self, master_tensor: torch.Tensor) -> None:
         if not master_tensor.is_npu:
-            raise ValueError("Device type of master_tensor should be npu." + pta_error(ErrCode.VALUE))
+            raise ValueError(
+                "Device type of master_tensor should be npu." + pta_error(ErrCode.VALUE)
+            )
         self.master = master_tensor
         self._per_device_tensors = {}
 
@@ -90,24 +96,32 @@ class GradScaler(BaseGradScaler):
             invokes the underlying ``optimizer.step()``, and other methods become no-ops.
     """
 
-    def __init__(self,
-                 init_scale=2. ** 16,
-                 growth_factor=2.0,
-                 backoff_factor=0.5,
-                 growth_interval=2000,
-                 dynamic=True,
-                 enabled=True):
+    def __init__(
+        self,
+        init_scale=2.0**16,
+        growth_factor=2.0,
+        backoff_factor=0.5,
+        growth_interval=2000,
+        dynamic=True,
+        enabled=True,
+    ):
         if enabled and amp_definitely_not_available():
-            warnings.warn("torch_npu.amp.GradScaler is enabled, but NPU is not available.  Disabling.")
+            warnings.warn(
+                "torch_npu.amp.GradScaler is enabled, but NPU is not available.  Disabling."
+            )
             self._enabled = False
         else:
             self._enabled = enabled
 
         if self._enabled:
             if growth_factor <= 1.0:
-                raise ValueError("The growth factor must be > 1.0." + pta_error(ErrCode.VALUE))
+                raise ValueError(
+                    "The growth factor must be > 1.0." + pta_error(ErrCode.VALUE)
+                )
             if backoff_factor >= 1.0:
-                raise ValueError("The backoff factor must be < 1.0." + pta_error(ErrCode.VALUE))
+                raise ValueError(
+                    "The backoff factor must be < 1.0." + pta_error(ErrCode.VALUE)
+                )
 
             self._init_scale = init_scale
             # self._scale will be lazily initialized during the first call to scale()
@@ -127,22 +141,35 @@ class GradScaler(BaseGradScaler):
 
     def _lazy_init_scale_growth_tracker(self, dev):
         if self._growth_tracker is not None:
-            raise RuntimeError("_growth_tracker initialized before _scale" + pta_error(ErrCode.VALUE))
+            raise RuntimeError(
+                "_growth_tracker initialized before _scale" + pta_error(ErrCode.VALUE)
+            )
 
-        self._scale = torch.full((), self._init_scale, dtype=torch.float32).pin_memory().to(dev, non_blocking=True)
-        self._growth_tracker = torch.full((), self._init_growth_tracker, dtype=torch.int32)
-        self._growth_tracker = self._growth_tracker.pin_memory().to(dev, non_blocking=True)
+        self._scale = (
+            torch.full((), self._init_scale, dtype=torch.float32)
+            .pin_memory()
+            .to(dev, non_blocking=True)
+        )
+        self._growth_tracker = torch.full(
+            (), self._init_growth_tracker, dtype=torch.int32
+        )
+        self._growth_tracker = self._growth_tracker.pin_memory().to(
+            dev, non_blocking=True
+        )
 
     def _lazy_init_dist_flag_and_dist_overflow_count(self):
         if self._dist_overflow_count is not None:
-            raise RuntimeError("_dist_overflow_count initialized before _scale" + pta_error(ErrCode.VALUE))
+            raise RuntimeError(
+                "_dist_overflow_count initialized before _scale"
+                + pta_error(ErrCode.VALUE)
+            )
         try:
             if dist.is_initialized():
                 self._dist_initialized = True
-        except AttributeError as err:
+        except AttributeError:
             print("torch.distributed has no attribute is_initialized")
 
-        self._dist_overflow_count = torch.Tensor([0.]).to('npu')
+        self._dist_overflow_count = torch.Tensor([0.0]).to("npu")
 
     def scale(self, outputs):
         """
@@ -160,7 +187,9 @@ class GradScaler(BaseGradScaler):
         if self._dist_overflow_count is None:
             self._lazy_init_dist_flag_and_dist_overflow_count()
             if self._dist_overflow_count is None:
-                raise RuntimeError("_dist_overflow_count is None." + pta_error(ErrCode.VALUE))
+                raise RuntimeError(
+                    "_dist_overflow_count is None." + pta_error(ErrCode.VALUE)
+                )
 
         if self._dynamic and not self._clear_overflow_flag:
             if not torch_npu.npu.utils.is_support_inf_nan():
@@ -170,7 +199,9 @@ class GradScaler(BaseGradScaler):
         # Short-circuit for the common case.
         if isinstance(outputs, torch.Tensor):
             if not outputs.is_npu:
-                raise ValueError("Device type of outputs should be npu." + pta_error(ErrCode.VALUE))
+                raise ValueError(
+                    "Device type of outputs should be npu." + pta_error(ErrCode.VALUE)
+                )
             if self._scale is None:
                 self._lazy_init_scale_growth_tracker(outputs.device)
             if self._scale is None:
@@ -178,12 +209,16 @@ class GradScaler(BaseGradScaler):
             return outputs * self._scale.to(device=outputs.device, non_blocking=True)
 
         # Invoke the more complex machinery only if we're treating multiple outputs.
-        stash: List[_NpuMultiDeviceReplicator] = []  # holds a reference that can be overwritten by apply_scale
+        stash: list[
+            _NpuMultiDeviceReplicator
+        ] = []  # holds a reference that can be overwritten by apply_scale
 
         def apply_scale(val):
             if isinstance(val, torch.Tensor):
                 if not val.is_npu:
-                    raise ValueError("Device type of val should be npu." + pta_error(ErrCode.VALUE))
+                    raise ValueError(
+                        "Device type of val should be npu." + pta_error(ErrCode.VALUE)
+                    )
                 if len(stash) == 0:
                     if self._scale is None:
                         self._lazy_init_scale_growth_tracker(val.device)
@@ -193,12 +228,15 @@ class GradScaler(BaseGradScaler):
                 return val * stash[0].get(val.device)
             elif isinstance(val, container_abcs.Iterable):
                 iterable = map(apply_scale, val)
-                if isinstance(val, list) or isinstance(val, tuple):
+                if isinstance(val, list) or isinstance(val, tuple):  # noqa: SIM101
                     return type(val)(iterable)
                 else:
                     return iterable
             else:
-                raise TypeError("outputs must be a Tensor or an iterable of Tensors" + pta_error(ErrCode.TYPE))
+                raise TypeError(
+                    "outputs must be a Tensor or an iterable of Tensors"
+                    + pta_error(ErrCode.TYPE)
+                )
 
         return apply_scale(outputs)
 
@@ -213,7 +251,7 @@ class GradScaler(BaseGradScaler):
         # Google says mypy struggles with defaultdicts type annotations.
         per_device_and_dtype_grads = defaultdict(lambda: defaultdict(list))
         with torch.no_grad():
-            if hasattr(optimizer, 'is_fused_optimizer'):
+            if hasattr(optimizer, "is_fused_optimizer"):
                 if not optimizer.is_params_grads_combined:
                     optimizer._maybe_init_combined_params_and_grads()
 
@@ -225,19 +263,22 @@ class GradScaler(BaseGradScaler):
                         torch._amp_foreach_non_finite_check_and_unscale_(
                             [grads_combined_one_dtype],
                             per_device_found_inf.get(device),
-                            per_device_inv_scale.get(device))
+                            per_device_inv_scale.get(device),
+                        )
                         if per_device_found_inf.get(device).item() > 0:
                             self._has_overflow = True
                     else:
-                        grads_combined_one_dtype.mul_(
-                            per_device_inv_scale.get(device))
+                        grads_combined_one_dtype.mul_(per_device_inv_scale.get(device))
             else:
                 for group in optimizer.param_groups:
                     for param in group["params"]:
                         if param.grad is None:
                             continue
                         if (not allow_fp16) and param.grad.dtype == torch.float16:
-                            raise TypeError("Attempting to unscale FP16 gradients." + pta_error(ErrCode.TYPE))
+                            raise TypeError(
+                                "Attempting to unscale FP16 gradients."
+                                + pta_error(ErrCode.TYPE)
+                            )
                         if param.grad.is_sparse:
                             # is_coalesced() == False means the sparse grad has values with duplicate indices.
                             # coalesce() deduplicates indices and adds all values that have the same index.
@@ -249,14 +290,18 @@ class GradScaler(BaseGradScaler):
                         else:
                             to_unscale = param.grad
 
-                        per_device_and_dtype_grads[to_unscale.device][to_unscale.dtype].append(to_unscale)
+                        per_device_and_dtype_grads[to_unscale.device][
+                            to_unscale.dtype
+                        ].append(to_unscale)
 
                 for device, per_dtype_grads in per_device_and_dtype_grads.items():
                     for grads in per_dtype_grads.values():
                         if self._dynamic:
-                            torch._amp_foreach_non_finite_check_and_unscale_(grads,
-                                                                             per_device_found_inf.get(device),
-                                                                             per_device_inv_scale.get(device))
+                            torch._amp_foreach_non_finite_check_and_unscale_(
+                                grads,
+                                per_device_found_inf.get(device),
+                                per_device_inv_scale.get(device),
+                            )
                             if per_device_found_inf.get(device).item() > 0:
                                 self._has_overflow = True
                         else:
@@ -311,24 +356,36 @@ class GradScaler(BaseGradScaler):
         optimizer_state = self._per_optimizer_states[id(optimizer)]
 
         if optimizer_state["stage"] is OptState.UNSCALED:
-            raise RuntimeError("unscale_() has already been called on this optimizer since the last update()." +
-                               pta_error(ErrCode.INTERNAL))
+            raise RuntimeError(
+                "unscale_() has already been called on this optimizer since the last update()."
+                + pta_error(ErrCode.INTERNAL)
+            )
         elif optimizer_state["stage"] is OptState.STEPPED:
-            raise RuntimeError("unscale_() is being called after step()." +
-                               pta_error(ErrCode.INTERNAL))
+            raise RuntimeError(
+                "unscale_() is being called after step()." + pta_error(ErrCode.INTERNAL)
+            )
 
         # FP32 division can be imprecise for certain compile options, so we carry out the reciprocal in FP64.
         if self._scale is None:
             raise RuntimeError("_scale is None." + pta_error(ErrCode.VALUE))
         inv_scale = self._scale.float().reciprocal()
-        found_inf = torch.full((), 0.0, dtype=torch.float32).pin_memory().to(self._scale.device, non_blocking=True)
+        found_inf = (
+            torch.full((), 0.0, dtype=torch.float32)
+            .pin_memory()
+            .to(self._scale.device, non_blocking=True)
+        )
 
-        optimizer_state["found_inf_per_device"] = self._unscale_grads_(optimizer, inv_scale, found_inf, False)
+        optimizer_state["found_inf_per_device"] = self._unscale_grads_(
+            optimizer, inv_scale, found_inf, False
+        )
         optimizer_state["stage"] = OptState.UNSCALED
 
     def _maybe_opt_step(self, optimizer, optimizer_state, *args, **kwargs):
         retval = None
-        if not sum(v.item() for v in optimizer_state["found_inf_per_device"].values()) and not self._has_overflow:
+        if (
+            not sum(v.item() for v in optimizer_state["found_inf_per_device"].values())
+            and not self._has_overflow
+        ):
             retval = optimizer.step(*args, **kwargs)
         else:
             print("Gradient overflow. Skipping step")
@@ -355,24 +412,31 @@ class GradScaler(BaseGradScaler):
         .. warning::
             Closure use is not currently supported.
         """
-        if (not self._enabled):
+        if not self._enabled:
             return optimizer.step(*args, **kwargs)
 
         if "closure" in kwargs:
-            raise RuntimeError("Closure use is not currently supported if GradScaler is enabled." +
-                               pta_error(ErrCode.NOT_SUPPORT))
+            raise RuntimeError(
+                "Closure use is not currently supported if GradScaler is enabled."
+                + pta_error(ErrCode.NOT_SUPPORT)
+            )
 
         self._check_scale_growth_tracker("step")
 
         optimizer_state = self._per_optimizer_states[id(optimizer)]
 
         if optimizer_state["stage"] is OptState.STEPPED:
-            raise RuntimeError("step() has already been called since the last update()." +
-                               pta_error(ErrCode.INTERNAL))
+            raise RuntimeError(
+                "step() has already been called since the last update()."
+                + pta_error(ErrCode.INTERNAL)
+            )
 
         retval = None
 
-        if (hasattr(optimizer, "_step_supports_amp_scaling") and optimizer._step_supports_amp_scaling):
+        if (
+            hasattr(optimizer, "_step_supports_amp_scaling")
+            and optimizer._step_supports_amp_scaling
+        ):
             # This optimizer has customized scale-handling logic, so we can call optimizer.step() directly.
             # The contract with custom optimizers is that their step() should accept an additional,
             # optional grad_scaler kwarg.  We append self to the kwargs so the custom optimizer has full information:
@@ -385,7 +449,10 @@ class GradScaler(BaseGradScaler):
             self.unscale_(optimizer)
 
         if len(optimizer_state["found_inf_per_device"]) <= 0:
-            raise RuntimeError("No inf checks were recorded for this optimizer." + pta_error(ErrCode.INTERNAL))
+            raise RuntimeError(
+                "No inf checks were recorded for this optimizer."
+                + pta_error(ErrCode.INTERNAL)
+            )
 
         if self._dynamic:
             retval = self._maybe_opt_step(optimizer, optimizer_state, *args, **kwargs)
@@ -423,7 +490,9 @@ class GradScaler(BaseGradScaler):
             # Accept a new user-defined scale.
             if isinstance(new_scale, float):
                 self._scale = torch.full((), new_scale, dtype=torch.float32)
-                self._scale = self._scale.pin_memory().to(_scale.device, non_blocking=True)
+                self._scale = self._scale.pin_memory().to(
+                    _scale.device, non_blocking=True
+                )
             else:
                 reason = "new_scale should be a float or a 1-element torch.npu.FloatTensor with requires_grad=False."
                 if not isinstance(new_scale, torch.npu.FloatTensor):  # type: ignore[attr-defined]
@@ -442,7 +511,7 @@ class GradScaler(BaseGradScaler):
         self._clear_overflow_flag = False
 
     def state_dict(self):
-        state = super(GradScaler, self).state_dict()
+        state = super(GradScaler, self).state_dict()  # noqa: UP008
         if self._enabled:
             state["dynamic"] = self._dynamic
         return state
@@ -452,25 +521,27 @@ class GradScaler(BaseGradScaler):
             return
 
         if len(state_dict) == 0:
-            raise RuntimeError("The source state dict is empty, possibly because it was saved "
-                               "from a disabled instance of GradScaler." + pta_error(ErrCode.VALUE))
+            raise RuntimeError(
+                "The source state dict is empty, possibly because it was saved "
+                "from a disabled instance of GradScaler." + pta_error(ErrCode.VALUE)
+            )
 
-        super(GradScaler, self).load_state_dict(state_dict)
+        super(GradScaler, self).load_state_dict(state_dict)  # noqa: UP008
         self._dynamic = state_dict["dynamic"]
 
     @staticmethod
     def get_npu_overflow_flag():
-        float_status = torch.zeros(8).pin_memory().to('npu', non_blocking=True)
+        float_status = torch.zeros(8).pin_memory().to("npu", non_blocking=True)
         result = torch_npu.npu_get_float_status(float_status)
-        if (result.cpu()[0] != 0):
+        if result.cpu()[0] != 0:
             return True
         else:
             return False
 
     @staticmethod
     def clear_npu_overflow_flag():
-        float_status = torch.zeros(8).pin_memory().to('npu', non_blocking=True)
-        result = torch_npu.npu_clear_float_status(float_status)
+        float_status = torch.zeros(8).pin_memory().to("npu", non_blocking=True)
+        result = torch_npu.npu_clear_float_status(float_status)  # noqa: F841
 
     def _sync_dist_overflow_count(self):
         if torch_npu.npu.utils.is_support_inf_nan():
@@ -490,8 +561,7 @@ class GradScaler(BaseGradScaler):
         if self._has_overflow:
             self._scale.mul_(self._backoff_factor)
             self._growth_tracker.zero_()
-            print(("Loss scaler reducing loss scale "
-                   "to {}").format(self._scale.item()))
+            print(f"Loss scaler reducing loss scale to {self._scale.item()}")
         else:
             # Entering this branch means we just carried out a successful step,
             # so growth_tracker is incremented before comparing to growth_interval.
@@ -501,5 +571,4 @@ class GradScaler(BaseGradScaler):
                 if not torch.isinf(new_scale):
                     self._scale = new_scale
                 self._growth_tracker.zero_()
-                print(("Loss scaler increasing loss scale "
-                       "to {}").format(self._scale.item()))
+                print(f"Loss scaler increasing loss scale to {self._scale.item()}")

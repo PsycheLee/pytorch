@@ -1,13 +1,10 @@
 import numpy as np
-import torch
-
 import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
+from torch_npu.testing.testcase import run_tests, TestCase
 
 
 class TestConfusionTranspose(TestCase):
-
     def supported_op_exec(self, input1, perm, shape, transpose_first):
         if transpose_first:
             output = input1.permute(*perm).contiguous().view(shape)
@@ -26,7 +23,9 @@ class TestConfusionTranspose(TestCase):
         shape = [1, 576, 32, 80]
         transpose_first = False
 
-        supported_output = self.supported_op_exec(npu_input, perm, shape, transpose_first)
+        supported_output = self.supported_op_exec(
+            npu_input, perm, shape, transpose_first
+        )
         custom_output = self.custom_op_exec(npu_input, perm, shape, transpose_first)
         self.assertRtolEqual(supported_output, custom_output)
 

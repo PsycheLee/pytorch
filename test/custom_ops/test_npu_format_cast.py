@@ -1,13 +1,12 @@
 import numpy as np
-import torch
-
 import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
+from torch_npu.testing.testcase import run_tests, TestCase
+
+import torch
 
 
 class TestFormatCast(TestCase):
-
     def supported_op_exec(self, input1):
         m = torch.nn.Identity(54, unused_argument1=0.1, unused_argument2=False)
         output = m(input1)
