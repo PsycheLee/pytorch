@@ -1,5 +1,6 @@
 #include "torch_npu/csrc/core/npu/NPUGraph.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
@@ -343,10 +344,23 @@ void NPUGraph::reset()
     // If the user catches the failure exception in a script, or is running in REPL or (god forbid)
     // a Jupyter notebook, I don't see an easy way for reset() to gracefully fix all such possible error states.
     if (has_graph_exec_) {
+        // Pin ACL/current device to the graph's capture device: npuSynchronizeDevice and
+        // AclmdlRIDestroy are keyed off current device; releasePool routes by index but
+        // subsequent aclrtFree paths also expect consistent device context on multi-card.
+        
         // notifyCaptureDestroy may throw. How should we handle this?
-        c10_npu::NPUCachingAllocator::releasePool(capture_dev_, mempool_id_);
-        if (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
-            NPU_CHECK_WARN(c10_npu::acl::AclmdlRIDestroy(model_ri_));
+        if (c10_npu::option::OptionsManager::CheckForceUncached()) {
+            const NPUGuard device_guard(capture_dev_);
+            if (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+                c10_npu::npuSynchronizeDevice(true);
+                NPU_CHECK_WARN(c10_npu::acl::AclmdlRIDestroy(model_ri_));
+            }
+            c10_npu::NPUCachingAllocator::releasePool(capture_dev_, mempool_id_);
+        } else {
+            c10_npu::NPUCachingAllocator::releasePool(capture_dev_, mempool_id_);
+            if (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+                NPU_CHECK_WARN(c10_npu::acl::AclmdlRIDestroy(model_ri_));
+            }
         }
         has_graph_exec_ = false;
     }
