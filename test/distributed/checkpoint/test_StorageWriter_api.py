@@ -1,3 +1,5 @@
+# Owner(s): ["oncall: distributed"]
+
 """
 PyTorch community lacks some torch.distributed.checkpoint.StorageWriter APIs validation, so this file is added.
 
