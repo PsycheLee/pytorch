@@ -176,9 +176,12 @@ def patch_inductor_wrapper():
         ori_dict = src_get_config_copy(self)
         if "npu_backend" not in ori_dict:
             ori_dict["npu_backend"] = "default"
-            self._config["npu_backend"] = _ConfigEntry(
-                Config(default="default", value_type=str),
-            )
+            cfg = Config(default="default", value_type=str)
+            # PyTorch >=2.12 added a required `name` arg to _ConfigEntry.
+            if "name" in inspect.signature(_ConfigEntry.__init__).parameters:
+                self._config["npu_backend"] = _ConfigEntry(cfg, "npu_backend")
+            else:
+                self._config["npu_backend"] = _ConfigEntry(cfg)
         return ori_dict
 
     def new_init(self, mode, options, dynamic):
