@@ -441,7 +441,7 @@ exclude_patterns = [
     '**/*.diff',
     '**/*.patch',
     'test/npu/test_fault_mode.py',
-    'test/npu/test_public_bindings.py'
+    'test/npu/test_public_bindings.py',
     'third_party/**',
     'aten/src/ATen/native/vulkan/api/vk_mem_alloc.h',
     'fb/**',
@@ -1203,7 +1203,7 @@ exclude_patterns = [
     'fb/**',
     '**/fb/**',
     'test/npu/test_fault_mode.py',
-    'test/npu/test_public_bindings.py'
+    'test/npu/test_public_bindings.py',
     'third_party/**',
     'test/dynamo/cpython/**',
     'torch_npu/_vendor/**',
@@ -1361,7 +1361,7 @@ exclude_patterns = [
     'test/test_unary_ufuncs.py',
     'test/test_vulkan.py',
     'test/npu/test_fault_mode.py',
-    'test/npu/test_public_bindings.py'
+    'test/npu/test_public_bindings.py',
     'torch_npu/_awaits/__init__.py',
     'torch_npu/_export/__init__.py',
     'torch_npu/_export/constraints.py',
@@ -1616,7 +1616,7 @@ exclude_patterns = [
     'test/dynamo/cpython/**',
     'test/test_torchfuzz_repros.py',
     'test/npu/test_fault_mode.py',
-    'test/npu/test_public_bindings.py'
+    'test/npu/test_public_bindings.py',
     'scripts/**',
     'third_party/**',
     'fb/**',
