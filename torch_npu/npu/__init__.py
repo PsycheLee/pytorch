@@ -140,6 +140,8 @@ __all__ = [
     "register_npu_graph_handler",
     "super_kernel_scope_begin",
     "super_kernel_scope_end",
+    "dynamic_capture",
+    "DynamicCaptureTrace",
 ]
 
 from typing import Tuple, Union, List, cast, Optional
@@ -170,6 +172,7 @@ from .backends import *  # noqa: F403
 from ._backends import *  # noqa: F403
 from .deterministic import enable_deterministic_with_backward, disable_deterministic_with_backward # noqa: F403
 from . import npugraph_ex
+from .dynamic_capture import dynamic_capture, DynamicCaptureTrace
 
 from .graphs import (
     NPUGraph,
