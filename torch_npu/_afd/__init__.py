@@ -2,6 +2,7 @@ __all__ = ["create_schedule_context_holder", "ScheduleContextHolder"]
 
 
 import torch_npu._C as _C
+
 from ._schedule_context import _create_schedule_context_holder, ScheduleContextHolder
 
 
@@ -9,18 +10,18 @@ _AFD_BINDINGS_INITIALIZED = False
 
 
 def create_schedule_context_holder(
-        schedule_mode: int,
-        session_num: int,
-        micro_batch_num: int,
-        micro_batch_size: int,
-        selected_expert_num: int,
-        expert_num: int,
-        attn_to_ffn_token_size: int,
-        ffn_to_attn_token_size: int,
-        ffn_window: int = 0,
-        ffn_window_size: int = 0,
-        attention_window: int = 0,
-        attention_window_size: int = 0,
+    schedule_mode: int,
+    session_num: int,
+    micro_batch_num: int,
+    micro_batch_size: int,
+    selected_expert_num: int,
+    expert_num: int,
+    attn_to_ffn_token_size: int,
+    ffn_to_attn_token_size: int,
+    ffn_window: int = 0,
+    ffn_window_size: int = 0,
+    attention_window: int = 0,
+    attention_window_size: int = 0,
 ) -> ScheduleContextHolder:
     """
     A holder class for managing scheduling context in distributed inference.
