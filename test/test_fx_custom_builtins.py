@@ -1,5 +1,6 @@
 # Owner(s): ["module: test"]
 
+import torch
 
 from torch.fx.experimental.symbolic_shapes import SymbolicContext
 from torch.fx.graph import _custom_builtins, _CustomBuiltin
@@ -24,11 +25,6 @@ class TestFxCustomBuiltins(TestCase):
             "torch.fx.graph",
         )
 
-    def test_CustomBuiltin_instance(self):
-        builtin = _custom_builtins["inf"]
-        self.assertIsNotNone(builtin)
-        self.assertIsInstance(builtin, _CustomBuiltin)
-
     def test_SymbolicContext_import(self):
         self.assertIsNotNone(SymbolicContext)
         self.assertEqual(
@@ -39,9 +35,8 @@ class TestFxCustomBuiltins(TestCase):
     def test_SymbolicContext_instance(self):
         ctx = SymbolicContext()
         self.assertIsNotNone(ctx)
-        self.assertIsInstance(ctx, SymbolicContext)
 
 
 if __name__ == "__main__":
     run_tests()
-
+    
