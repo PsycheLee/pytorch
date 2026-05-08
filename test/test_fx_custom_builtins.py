@@ -1,6 +1,5 @@
 # Owner(s): ["module: test"]
 
-import torch
 
 from torch.fx.experimental.symbolic_shapes import SymbolicContext
 from torch.fx.graph import _custom_builtins, _CustomBuiltin
@@ -39,4 +38,4 @@ class TestFxCustomBuiltins(TestCase):
 
 if __name__ == "__main__":
     run_tests()
-    
+
