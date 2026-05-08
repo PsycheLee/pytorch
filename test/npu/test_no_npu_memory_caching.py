@@ -7,6 +7,7 @@ os.environ["PYTORCH_NO_NPU_MEMORY_CACHING"] = "1"
 import torch  # noqa: E402
 import torch_npu  # noqa: E402
 
+
 class TestNoNpuMemoryCaching(TestCase):
     def test_aclgraph_capture_reset_releases_reserved(self):
         # With PYTORCH_NO_NPU_MEMORY_CACHING=1, capture-time allocations must still go through
