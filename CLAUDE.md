@@ -40,8 +40,10 @@ bash ci/build.sh --python=3.11
 **Build triton-ascend from Source:**
 triton-ascend is a dependency of torch-npu Inductor, pip binary installation by default, source build and installation on demand given the triton-ascend home location.
 Build and install from source command:
+Uninstall triton and triton-ascend pip packages from the designated python venv before build.
+Set VENV_NAME to the python venv folder before running the following command.
 ```bash
-VENV_NAME=/root/inductor/torch-npu-test-venv bash <triton-ascend home folder>/scripts/build-triton-ascend.sh
+bash <triton-ascend home folder>/scripts/build-triton-ascend.sh
 ```
 
 ## 🧪 TESTING PROTOCOLS
