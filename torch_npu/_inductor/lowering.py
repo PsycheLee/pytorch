@@ -6,6 +6,7 @@ import torch._ops
 from torch._inductor import ir
 from torch._inductor import lowering
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
+from torch._inductor.fx_passes.control_dependencies import ControlDeps
 from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper
 from torch._inductor.ir import Reduction
 from torch._inductor.lowering import sum_ as sum__pt, clone
@@ -398,7 +399,8 @@ def _enable_full_lowering_fallback():
         lambda op: op not in decompositions and
             isinstance(op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload, torch._ops.HigherOrderOperator)) and
             op not in (torch._higher_order_ops.triton_kernel_wrap.TritonKernelWrapperMutation,
-                       torch._higher_order_ops.triton_kernel_wrap.TritonKernelWrapperFunctional),
+                       torch._higher_order_ops.triton_kernel_wrap.TritonKernelWrapperFunctional) 
+            and not isinstance(op, ControlDeps),
         lowerings
     ))
     for op in ops_to_fallback:

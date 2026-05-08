@@ -5,6 +5,7 @@ from functools import reduce
 
 from torch._inductor import lowering
 from torch._inductor.lowering import lowerings, make_fallback
+from torch._inductor.fx_passes.control_dependencies import ControlDeps
 from torch._inductor import decomposition
 import torch._ops
 from .. import config
@@ -29,7 +30,7 @@ def _register_npu_inductor_fallbacks():
                 obj = getattr(obj, part)
             return obj
         except AttributeError:
-            log.warning(f"[npu|inductor|lowering|fallback] invalid identifier name: {op_name}")
+            logger.warning(f"[npu|inductor|lowering|fallback] invalid identifier name: {op_name}")
             return None
     
     if env_fallback_list:
@@ -74,7 +75,8 @@ def _register_npu_inductor_fallbacks():
     def enable_full_lowering_fallback():
         ops_to_fallback = list(filter(
             lambda op: op not in decomposition.decompositions and
-                isinstance(op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload, torch._ops.HigherOrderOperator)),
+                isinstance(op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload, torch._ops.HigherOrderOperator))
+                and not isinstance(op, ControlDeps),
             lowerings
         ))
         for op in ops_to_fallback:
@@ -82,7 +84,7 @@ def _register_npu_inductor_fallbacks():
 
         _fallback_ops_with_meta()
     
-    if config.fallback_to_aten_mode not in {"off", "include", "exclude"}:
+    if config.fallback_to_aten_mode not in {"off", "include", "exclude", "all"}:
         raise AssertionError(f"Error! Unsupported fallback_to_aten_mode: {config.fallback_to_aten_mode} was set!")
     
     if get_anir_mode() == 'O0':
