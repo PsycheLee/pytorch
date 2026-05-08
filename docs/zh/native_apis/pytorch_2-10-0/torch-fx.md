@@ -7,6 +7,10 @@
 |--|--|--|
 |torch.fx.symbolic_trace|是|支持fp32|
 |torch.fx.wrap|是|支持fp32|
+|torch.fx._compatibility.compatibility|是|-|
+|torch.fx._pytree._dict_flatten_spec|是|-|
+|torch.fx._pytree.register_pytree_flatten_spec|是|-|
+|torch.fx._utils.lazy_format_graph_code|是|-|
 |torch.fx.GraphModule|是|支持fp32|
 |torch.fx.GraphModule.__init__|是|支持fp32|
 |torch.fx.GraphModule.add_submodule|是|支持fp32|
