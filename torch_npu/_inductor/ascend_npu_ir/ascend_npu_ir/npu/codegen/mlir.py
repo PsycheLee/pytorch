@@ -7,6 +7,7 @@ from torch._inductor.utils import get_kernel_metadata
 from torch._inductor.codecache import get_path
 from torch._inductor.codegen.simd import code_hash
 from torch._inductor import config
+from torch._inductor.virtualized import V
 
 from ... import config as anir_config
 from ...npu.inductor_patch.lowering import map_strings_to_operators
