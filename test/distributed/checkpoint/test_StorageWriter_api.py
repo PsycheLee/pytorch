@@ -15,7 +15,7 @@ import tempfile
 import uuid
 
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU, with_comms
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.testcase import run_tests, TestCase
 
 import torch
 import torch.distributed as dist
