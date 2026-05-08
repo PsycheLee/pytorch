@@ -90,7 +90,6 @@ size_t CachingAllocatorConfig::parseMaxSplitSize(const std::vector<std::string> 
         TORCH_CHECK(val1 >= min_allowed_split_size_mb,
             "CachingAllocator option max_split_size_mb too small, must be >= ", min_allowed_split_size_mb,
             PTA_ERROR(ErrCode::VALUE));
-        val1 = std::max(val1, min_allowed_split_size_mb);
         val1 = std::min(val1, (std::numeric_limits<size_t>::max() / (1024 * 1024)));
         m_max_split_size = val1 * 1024 * 1024;
     } else {
