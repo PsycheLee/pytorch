@@ -25,6 +25,7 @@ exclude_patterns = [
     'test/dynamo/cpython/**',
     # Tests from the NumPy test suite
     'test/torch_np/numpy_test/**/*.py',
+    'test/npu/test_fault_mode.py',
     # Skip all tests for NPUGraph
     'third_party/**',
     'torch_npu/include/**',
@@ -397,6 +398,7 @@ code = 'NEWLINE'
 include_patterns=['**']
 exclude_patterns=[
     '**/contrib/**',
+    'test/npu/test_fault_mode.py',
     'third_party/**',
     '**/*.bat',
     '**/*.expect',
@@ -436,6 +438,7 @@ exclude_patterns = [
     '**/contrib/**',
     '**/*.diff',
     '**/*.patch',
+    'test/npu/test_fault_mode.py',
     'third_party/**',
     'aten/src/ATen/native/vulkan/api/vk_mem_alloc.h',
     'fb/**',
@@ -1196,6 +1199,7 @@ exclude_patterns = [
     'caffe2/**',
     'fb/**',
     '**/fb/**',
+    'test/npu/test_fault_mode.py',
     'third_party/**',
     'test/dynamo/cpython/**',
     'torch_npu/_vendor/**',
@@ -1352,6 +1356,7 @@ exclude_patterns = [
     'test/test_type_promotion.py',
     'test/test_unary_ufuncs.py',
     'test/test_vulkan.py',
+    'test/npu/test_fault_mode.py',
     'torch_npu/_awaits/__init__.py',
     'torch_npu/_export/__init__.py',
     'torch_npu/_export/constraints.py',
@@ -1605,6 +1610,7 @@ exclude_patterns = [
     'torch_npu/_inductor/kernel/vendored_templates/cutedsl/dense_blockscaled_gemm_persistent.py',
     'test/dynamo/cpython/**',
     'test/test_torchfuzz_repros.py',
+    'test/npu/test_fault_mode.py',
     'scripts/**',
     'third_party/**',
     'fb/**',
