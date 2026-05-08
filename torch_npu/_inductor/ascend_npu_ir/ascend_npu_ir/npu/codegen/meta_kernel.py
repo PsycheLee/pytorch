@@ -41,6 +41,7 @@ from torch._inductor.scheduler import BaseSchedulerNode, Scheduler, WhyNoFuse
 from torch.fx.experimental.proxy_tensor import make_fx
 from torch._dynamo.device_interface import get_interface_for_device
 from ..torch_mlir_patch import stateless_fx_import
+from ...npu.inductor_patch.lowering import map_strings_to_operators
 from ...npu.utils import (
     MLIRProcessor,
     parse_fx_example_inputs,
@@ -262,8 +263,8 @@ class NpuMetaScheduling(SIMDScheduling):
         super().__init__(sched)
         self.orig_fnode_name_to_fnode = {}
 
-     def _postprocess_src_code(self, src_code, mlir_kernel, kernel_name):
- 	         return src_code, {}
+    def _postprocess_src_code(self, src_code, mlir_kernel, kernel_name):
+        return src_code, {}
 
     def define_kernel(self, src_code, mlir_kernel, traced_graph, mode=None):
         if mode is None:

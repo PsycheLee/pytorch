@@ -651,7 +651,8 @@ class AkgCompiler(MetaCompiler):
             kernel_meta=kernel_meta,
             autotune=autotune,
         )
-        self.kernel = MlirKernel(self.kernel_name, self.kernel_meta)
+        torch_root_dir = Path(torch_npu.__file__).resolve().parent
+        self.kernel = MlirKernel(self.kernel_name, torch_path=str(torch_root_dir), kernel_meta=self.kernel_meta)
 
     def force_fallback(self, kernel_name: str) -> bool:
         k = self.kernel_name
