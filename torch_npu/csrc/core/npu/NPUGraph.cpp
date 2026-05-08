@@ -1,6 +1,7 @@
 #include "torch_npu/csrc/core/npu/NPUGraph.h"
 #include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
@@ -371,6 +372,17 @@ void NPUGraph::reset()
     // a Jupyter notebook, I don't see an easy way for reset() to gracefully fix all such possible error states.
     if (has_graph_exec_) {
         // notifyCaptureDestroy may throw. How should we handle this?
+        if (c10_npu::option::OptionsManager::CheckForceUncached()) {
+            const NPUGuard device_guard(capture_dev_);
+            if (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+                c10_npu::npuSynchronizeDevice(true);
+                NPU_CHECK_WARN(c10_npu::acl::AclmdlRIDestroy(model_ri_));
+            }
+            c10_npu::NPUCachingAllocator::releasePool(capture_dev_, mempool_id_);
+            at::getHostAllocator(at::kPrivateUse1)->release_pool(mempool_id_);
+            has_graph_exec_ = false;
+            return;
+        }
         c10_npu::NPUCachingAllocator::releasePool(capture_dev_, mempool_id_);
         at::getHostAllocator(at::kPrivateUse1)->release_pool(mempool_id_);
         if (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
