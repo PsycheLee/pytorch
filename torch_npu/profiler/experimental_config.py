@@ -1,6 +1,6 @@
-# ruff: noqa: UP045
+# ruff: noqa: UP045, UP007
 import warnings
-from typing import Optional
+from typing import Optional, Union
 
 import torch_npu._C
 
@@ -94,9 +94,9 @@ class _ExperimentalConfig:
         data_simplification: bool = True,
         record_op_args: bool = False,
         op_attr: bool = False,
-        gc_detect_threshold: float | None = None,
-        export_type: str | None = ExportType.Text,
-        host_sys: list | None = None,
+        gc_detect_threshold: Optional[float] = None,
+        export_type: Union[str, list] = ExportType.Text,
+        host_sys: Optional[list] = None,
         mstx_domain_include: Optional[list] = None,
         mstx_domain_exclude: Optional[list] = None,
         sys_io: bool = False,
@@ -148,7 +148,7 @@ class _ExperimentalConfig:
     def gc_detect_threshold(self):
         return self._gc_detect_threshold
 
-    def _conver_export_type_to_list(self, export_type: str | list) -> list:
+    def _conver_export_type_to_list(self, export_type: Union[str, list]) -> list:
         if not export_type:
             print_warn_msg(
                 f"Invalid parameter export_type: {export_type}, reset it to text."
