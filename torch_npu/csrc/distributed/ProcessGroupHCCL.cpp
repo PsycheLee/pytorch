@@ -96,7 +96,6 @@ bool force_stop_error_flag = false;
 const char* nslb_path = c10_npu::option::OptionsManager::GetNslbPath();
 bool status_save_enable = c10_npu::option::OptionsManager::CheckStatusSaveEnable();
 std::string status_save_path = c10_npu::option::OptionsManager::GetStatusSavePath();
-std::shared_ptr<npu_logging::Logger> loggerEnv = npu_logging::logging().getLogger("torch_npu.env");
 
 inline c10_npu::NPUStream getNPUStreamByCurrentType(c10::DeviceIndex device = -1)
 {
@@ -134,9 +133,18 @@ uint64_t getNumelForHCCL(const at::Tensor& self)
 
 HcclReduceOp getHcclReduceOp(const c10d::ReduceOp reduceOp, at::Tensor& input)
 {
-    if (reduceOp == c10d::ReduceOp::AVG || reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+    if (reduceOp == c10d::ReduceOp::AVG) {
         // HCCL does not support ReduceOp::AVG yet
         // PTA supports it by summing first, then dividing
+        return HCCL_REDUCE_SUM;
+    }
+
+    if (reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+        TORCH_CHECK(
+            input.scalar_type() == at::kHalf || input.scalar_type() == at::kFloat ||
+            input.scalar_type() == at::kBFloat16 || input.scalar_type() == at::kDouble,
+            "PreMulSum Data type must be half, float, bfloat16 or double",
+            DIST_ERROR(ErrCode::TYPE));
         return HCCL_REDUCE_SUM;
     }
 
@@ -276,7 +284,7 @@ bool getDeterministicState()
         // The env variable has a higher priority.
         const char* envValue = std::getenv("HCCL_DETERMINISTIC");
         if (envValue != nullptr) {
-            loggerEnv->info("get env HCCL_DETERMINISTIC = %s", envValue);
+            TORCH_NPU_ENV_LOGI("get env HCCL_DETERMINISTIC = %s", envValue);
             std::string valueStr(envValue);
             std::transform(valueStr.begin(), valueStr.end(), valueStr.begin(), ::tolower);
             if (valueStr == "true") {
@@ -945,7 +953,8 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
                     rank_,
                     "] Work ",
                     (*this),
-                    " timed out in blocking wait (HCCL_BLOCKING_WAIT=1).");
+                    " timed out in blocking wait "
+                    "(TORCH_HCCL_BLOCKING_WAIT=1 or HCCL_BLOCKING_WAIT=1).");
                 LOG(ERROR) << exceptionMsg;
                 break;
             }
@@ -1054,7 +1063,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     }
     TORCH_NPU_HCCL_LOGI("Set op wait timeout to %u.", kOpWaitTimeout);
     NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpWaitTimeout(kOpWaitTimeout));
-    const char* blockingWait = getenv(HCCL_BLOCKING_WAIT);
+    blockingWait_ = c10d::getCvarBool(TORCH_HCCL_BLOCKING_WAIT, false);
 
     logPrefix_ = createLogPrefix();
     if (options_->global_ranks_in_group.empty()) {
@@ -1094,34 +1103,19 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         }
     }
 
-    try {
-        if (blockingWait != nullptr) {
-            auto val = std::stoi(blockingWait);
-            if (val == 1) {
-                // Make wait() and synchronize() a blocking call.
-                blockingWait_ = true;
-            } else if (val != 0) {
-                throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT)
-                + DIST_ERROR(ErrCode::VALUE));
-            }
-        }
-    } catch (std::exception& e) {
-        throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT)
-        + DIST_ERROR(ErrCode::VALUE));
-    }
     asyncErrorHandling_ =
         static_cast<ErrorHandlingMode>(c10_npu::option::OptionsManager::CheckUseHcclAsyncErrorHandleEnable());
     desyncDebug_ = static_cast<bool>(c10_npu::option::OptionsManager::CheckUseDesyncDebugEnable());
     if (blockingWait_) {
         if (asyncErrorHandling_ != NoHandling || desyncDebug_) {
-        LOG(INFO) << "[Rank " << rank_ << "] HCCL_BLOCKING_WAIT and "
+        LOG(INFO) << "[Rank " << rank_ << "] TORCH_HCCL_BLOCKING_WAIT and "
                     << "HCCL_ASYNC_ERROR_HANDLING|HCCL_DESYNC_DEBUG"
                     << "should not both be enabled. "
-                    << "Only HCCL_BLOCKING_WAIT is being used in this process.";
+                    << "Only TORCH_HCCL_BLOCKING_WAIT is being used in this process.";
         asyncErrorHandling_ = NoHandling;
         desyncDebug_ = false;
         LOG(INFO) << logPrefix()
-        << "HCCL_BLOCKING_WAIT is enabled, NO watchdog thread is created.";
+        << "TORCH_HCCL_BLOCKING_WAIT is enabled, NO watchdog thread is created.";
         }
     } else {
         if (desyncDebug_ && asyncErrorHandling_ == NoHandling) {
@@ -4715,7 +4709,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv_inner(
             at_npu::native::OpCommand::RunOpApiV3("HcclBatchSendRecv", hccl_call, false, &stream);
             return HCCL_SUCCESS;
         },
-        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {
             // No need to detect recv.
             if (c10_npu::model_state().get_model_mode() == c10_npu::ModelMode::L_TRAIN
                 && c10_npu::option::OptionsManager::GetSilenceCheckFlag() != c10_npu::option::CHECK_CLOSE) {
@@ -4723,6 +4717,30 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv_inner(
                     if (op_type[i] != "irecv") {
                         c10_npu::NPUStreamGuard guard(hcclStreams[0]);
                         silenceCheck(tensors[i], c10d::OpType::SEND);
+                    }
+                }
+            }
+            // collective() only records tensors_tmp={tensors[0]} via its input loop.
+            // tensors[1..n] also participate in HCCL DMA but are invisible to the
+            // allocator — record them here to prevent use-after-free across streams.
+            auto mode = c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse();
+            for (size_t i = 1; i < tensors.size(); ++i) {
+                if (mode == c10_npu::option::AVOID_RECORD_STREAM) {
+                    work->stashed_for_allocator_safety_->stash(tensors[i]);
+                } else {
+                    c10_npu::NPUCachingAllocator::recordStream(
+                        tensors[i].storage().data_ptr(), hcclStreams[0]);
+                    if (mode == c10_npu::option::ERASE_RECORD_STREAM ||
+                        mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
+                        work->recorded_inputs_.push_back(
+                            std::make_pair(tensors[i].storage().getWeakStorageImpl(), hcclStreams[0]));
+                        if (mode == c10_npu::option::ERASE_RECORD_STREAM_WITH_OPTIMIZE) {
+                            auto block_ptr = c10_npu::NPUCachingAllocator::getBlockPtr(
+                                tensors[i].storage().data_ptr());
+                            work->recorded_block_ptr_for_inputs_.push_back(block_ptr);
+                            c10_npu::NPUCachingAllocator::recordHcclWorkForBlock(
+                                block_ptr, static_cast<void*>(work.get()));
+                        }
                     }
                 }
             }
