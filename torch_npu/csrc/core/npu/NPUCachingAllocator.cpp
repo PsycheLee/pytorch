@@ -105,9 +105,12 @@ constexpr size_t kRoundUpPowerOfTwoEnd = 1ULL << 36;   // 64 GB
 constexpr size_t kRoundUpPowerOfTwoIntervals = 16;
 const std::string kMinCannVersion = "8.1.RC1";        // minimum cann version which supports 1g mem 8.1.RC1
 const std::string kMinDriverVersion = "25.0.RC1";     // minimum driver version which supports 1g mem 25.0.RC1
+const std::string kMinDel32PaddingSizeCannVersion = "9.1.0";// minimum cann version which supports del 32 paddingsize
 const std::string kCannModule = "CANN";               // cann module name
 constexpr int kPrecision = 4;                         // precision of the memory usage information
 constexpr size_t kLazyQuerySize = 512;                // lazy query event size
+// need check error for emptyCache, default is true, set false when check_uce_in_memory()
+thread_local bool need_check_error = true;
 
 static char SHAREABLE_HANDLE_VERSION = 1;
 enum ShareableHandleType : char {
@@ -183,6 +186,23 @@ bool IsMallocPage1GMem(bool is_small_pool)
     }();
 
     return !is_small_pool && is_support_page_size_1g;
+}
+
+size_t AddPadSize()
+{
+    static size_t add_size = -1;
+    if (add_size == -1) {
+        // 新增cann版本兼容
+        if (GetSocVersion() >= SocVersion::Ascend950 &&
+            IsGteCANNVersion(kMinDel32PaddingSizeCannVersion, kCannModule)) {
+            add_size = 0;
+        } else {
+            TORCH_NPU_WARN_ONCE(
+                    "The current CANN and Soc versions require processing for 32 padding size, with memory allocation.");
+            add_size = 32;
+        }
+    }
+    return add_size;
 }
 
 struct Block;
@@ -580,7 +600,7 @@ private:
         // Locking order must be GIL -> Allocator Lock
         {
             c10_npu::NPUGuard device_guard(device_);
-            c10_npu::npuSynchronizeDevice(true);
+            c10_npu::npuSynchronizeDevice(need_check_error);
         }
 #ifndef BUILD_LIBTORCH
         const c10_npu::impl::PyCallbackTrigger *trigger = c10_npu::impl::NPUTrace::getTrace();
@@ -1610,12 +1630,18 @@ public:
     /* * returns cached blocks to the system allocator * */
     void emptyCache(int device, bool check_error, bool free_physical)
     {
+        TORCH_NPU_MEMORY_LOGI("emptyCache: device=%d, check_error=%d, free_physical=%d", device, check_error, free_physical);
+        // when exec emptyCache in torch_npu.npu.check_uce_in_memory(), check_error is false
+        bool prev_need_check_error = need_check_error;
+        need_check_error = check_error;
         std::shared_ptr<c10::GatheredContext> context = maybeGatherContext(RecordContext::ALL);
         // Make sure event deque from taskqueue, then synchronize Event
-        c10_npu::npuSynchronizeDevice(check_error);
+        c10_npu::npuSynchronizeDevice(need_check_error);
         std::lock_guard<std::recursive_mutex> lock(mutex);
-        c10_npu::NPUWorkspaceAllocator::emptyCache(device, check_error);
+        c10_npu::NPUWorkspaceAllocator::emptyCache(device, need_check_error);
         release_cached_blocks(check_error, context, free_physical);
+        need_check_error = prev_need_check_error;
+        TORCH_NPU_MEMORY_LOGI("emptyCache success, device=%d.", device);
     }
 
     void buildServerMemMapForHccl(std::shared_ptr<c10d_npu::HCCLComm> hcclComm)
@@ -2066,9 +2092,7 @@ public:
 
     static size_t round_size(size_t size)
     {
-        constexpr size_t kPadSize = 32;
-        size += kPadSize;
-
+        size += AddPadSize();
         if (size < kMinBlockSize) {
             return kMinBlockSize;
         } else {
@@ -2122,6 +2146,12 @@ public:
             }
         }
         TORCH_CHECK(false, "endAllocatePool: not currently recording to mempool_id");
+    }
+
+    bool hasCapturesUnderway()
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex);
+        return !captures_underway.empty();
     }
 
     // Called by NPUGraph::reset
@@ -3531,6 +3561,12 @@ public:
         device_allocator[device]->releasePool(std::move(mempool_id));
     }
 
+    bool hasCapturesUnderway(c10::DeviceIndex device) override
+    {
+        assertValidDevice(device);
+        return device_allocator[device]->hasCapturesUnderway();
+    }
+
     c10::DataPtr allocate(size_t size) override
     {
         constexpr size_t one_exa_bytes = 1152921504606846976ULL;
@@ -3554,7 +3590,7 @@ public:
             // enabled, capture allocations should go through the caching allocator (private pool).
             if (force_uncached && !is_capturing) {
                 deleteFunc = &uncached_delete;
-                size_t alloc_size = size + 32;
+                size_t alloc_size = size + AddPadSize();
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&devPtr, alloc_size,
                     aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
                 TORCH_NPU_MEMORY_LOGD("Without NPUCachingAllocator, malloc by "
@@ -3589,7 +3625,7 @@ public:
             // enabled, capture allocations should go through the caching allocator (private pool).
             if (force_uncached && !is_capturing) {
                 deleteFunc = &uncached_delete;
-                size_t alloc_size = size + 32 + aligned;
+                size_t alloc_size = size + AddPadSize() + aligned;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&realPtr, alloc_size,
                                                                  aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
                 TORCH_NPU_MEMORY_LOGD("Without NPUCachingAllocator, malloc by AclrtMallocAlign32: size=%zu", alloc_size);

@@ -191,6 +191,30 @@ def _define_dvm_kernel(self, src_code, mlir_kernel, traced_graph, mode=None):
                 mlir_kernel.dvm_codegen.KERNEL_NAME_PLACEHOLDER, func_name
             )
             compile_wrapper.writeline(func_name)
+
+            if anir_config.online_acc_comp:
+                dump_path = os.path.join(
+                    os.getenv("TORCHINDUCTOR_CACHE_DIR"),
+                    anir_config.traced_graph_cache,
+                    str(current_device.index),
+                    traced_graph_hash,
+                )
+                if not os.path.exists(dump_path):
+                    os.makedirs(dump_path, exist_ok=True)
+                    to_folder(
+                        mlir_kernel._gm,
+                        dump_path,
+                        graph_hash=traced_graph_hash,
+                        module_name=traced_graph_hash,
+                    )
+                compile_wrapper.writeline(
+                    f"{kernel_name}._acc_meta = {{"
+                    f"'traced_graph_hash': {traced_graph_hash!r}, "
+                    f"'traced_graph_cache': {anir_config.traced_graph_cache!r}, "
+                    f"'device_index': {current_device.index}, "
+                    f"'num_outputs': {mlir_kernel.num_outputs}}}"
+                )
+            
             wrapper.define_kernel(kernel_name, compile_wrapper.getvalue(), func_code)
 
     return kernel_name
@@ -226,10 +250,21 @@ def _dvm_can_fuse_horizontal(self, node1, node2):
 
 
 def _patch_lowering_type_checks():
+    import torch._inductor.graph as inductor_graph
+    import torch._inductor.lowering as inductor_lowering
+    import torch._inductor.pattern_matcher as pattern_matcher
+    import torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.inductor_patch.lowering as npu_lowering_mod
+
+    fallback_node_due_to_unsupported_type = (
+        inductor_lowering.fallback_node_due_to_unsupported_type
+    )
 
     def _fallback_node_due_to_unsupported_type(
         node: torch.fx.Node, allow_cpu_inputs=True
     ):
+        if fallback_node_due_to_unsupported_type(node, allow_cpu_inputs):
+            return True
+
         if "val" in node.meta:
             for meta in pytree.tree_leaves(node.meta["val"]):
                 if not isinstance(meta, torch._subclasses.FakeTensor):
@@ -242,11 +277,6 @@ def _patch_lowering_type_checks():
             _, rule = DVM_OP_REGISTRY.get(node.target)
             return not rule(node)
         return not common_rule(node)
-
-    import torch._inductor.graph as inductor_graph
-    import torch._inductor.lowering as inductor_lowering
-    import torch._inductor.pattern_matcher as pattern_matcher
-    import torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.inductor_patch.lowering as npu_lowering_mod
 
     inductor_lowering.fallback_node_due_to_unsupported_type = (
         _fallback_node_due_to_unsupported_type

@@ -1,3 +1,4 @@
+#include <deque>
 #include <thread>
 #include <vector>
 
@@ -13,8 +14,13 @@ template <typename T>
 using shared_ptr_class_ = py::class_<T, std::shared_ptr<T>>;
 static std::map<c10_npu::NPUStream, std::vector<PyFuncStruct *>> callbacks = {};
 constexpr int processReportTimeout = 100;
+constexpr int pendingCallRetryCount = 16;
+constexpr auto pendingCallRetryInterval = std::chrono::milliseconds(1);
 static ThreadArgs* threadArgs = nullptr;
 static uint64_t threadId = -1;
+static std::mutex pendingCallbacksMutex;
+static std::deque<PyFuncStruct*> pendingCallbacksQueue;
+static std::atomic<bool> pendingCallScheduled{false};
 
 void *process_callback(void *arg)
 {
@@ -52,11 +58,95 @@ void LaunchCallFunc(void *userData)
     PyGILState_Release(state);
 }
 
+namespace {
+
+int PendingCallHandler(void *arg);
+
+bool TrySchedulePendingCall()
+{
+    for (int retry = 0; retry < pendingCallRetryCount; ++retry) {
+        if (Py_AddPendingCall(PendingCallHandler, nullptr) == 0) {
+            return true;
+        }
+        std::this_thread::sleep_for(pendingCallRetryInterval);
+    }
+    return false;
+}
+
+void StartPendingCallRetryThread()
+{
+    std::thread([]() {
+        while (!TrySchedulePendingCall()) {
+            std::this_thread::sleep_for(pendingCallRetryInterval);
+        }
+    }).detach();
+}
+
+int PendingCallHandler(void *arg)
+{
+    std::deque<PyFuncStruct*> readyCallbacks;
+    {
+        std::lock_guard<std::mutex> lock(pendingCallbacksMutex);
+        pendingCallScheduled.store(false, std::memory_order_release);
+        readyCallbacks.swap(pendingCallbacksQueue);
+    }
+
+    for (auto* data : readyCallbacks) {
+        if (data == nullptr) {
+            continue;
+        }
+        PyObject* result = PyObject_CallObject(data->pyFunc, data->pyFuncArgs);
+        if (result != nullptr) {
+            Py_XDECREF(result);
+        } else {
+            PyErr_WriteUnraisable(data->pyFunc);
+        }
+    }
+
+    bool shouldScheduleAgain = false;
+    {
+        std::lock_guard<std::mutex> lock(pendingCallbacksMutex);
+        if (!pendingCallbacksQueue.empty() &&
+            !pendingCallScheduled.exchange(true, std::memory_order_acq_rel)) {
+            shouldScheduleAgain = true;
+        }
+    }
+
+    if (shouldScheduleAgain && !TrySchedulePendingCall()) {
+        StartPendingCallRetryThread();
+    }
+
+    return 0;
+}
+
+void LaunchCallbackViaPendingCall(void *userData)
+{
+    auto* data = static_cast<PyFuncStruct*>(userData);
+    if (data == nullptr) {
+        return;
+    }
+
+    bool shouldSchedule = false;
+    {
+        std::lock_guard<std::mutex> lock(pendingCallbacksMutex);
+        pendingCallbacksQueue.emplace_back(data);
+        if (!pendingCallScheduled.exchange(true, std::memory_order_acq_rel)) {
+            shouldSchedule = true;
+        }
+    }
+
+    if (shouldSchedule && !TrySchedulePendingCall()) {
+        StartPendingCallRetryThread();
+    }
+}
+
+} // namespace
+
 class AclSkOptionHelper {
 public:
     std::vector<aclskOption> optionsVec;
-    std::vector<std::string> stringPool;
-    std::vector<std::vector<char*>> ptrArrayPool;
+    std::deque<std::string> stringPool;
+    std::deque<std::vector<char*>> ptrArrayPool;
     void processInitOption(const std::string& key, int value)
     {
         static const std::unordered_map<std::string, std::function<void(aclskOption&, int)>> optionHandlers = {
@@ -75,6 +165,22 @@ public:
             {"debug_sync_all", [](aclskOption& opt, int val) {
                 opt.optionType = aclskOptionType::DEBUG_SYNC_ALL;
                 opt.debugSync.debugSyncAll = static_cast<uint32_t>(val);
+            }},
+            {"constant_codegen", [](aclskOption& opt, int val) {
+                opt.optionType = aclskOptionType::CONSTANT_CODEGEN;
+                opt.constantCodegen.enableConstant = static_cast<uint32_t>(val);
+            }},
+            {"auto_op_parallel", [](aclskOption& opt, int val) {
+                opt.optionType = aclskOptionType::AUTO_OP_PARALLEL;
+                opt.autoOpParallel.enableAutoOpParallel = static_cast<uint32_t>(val);
+            }},
+            {"debug_op_exec_trace", [](aclskOption& opt, int val) {
+                opt.optionType = aclskOptionType::DEBUG_OP_EXEC_TRACE;
+                opt.debugOpExecTrace.enableOpExecTrace = static_cast<uint32_t>(val);
+            }},
+            {"debug_cross_core_sync_check", [](aclskOption& opt, int val) {
+                opt.optionType = aclskOptionType::DEBUG_CROSS_CORE_SYNC_CHECK;
+                opt.debugCrossCoreSyncCheck.enableCrossCoreSyncCheck = static_cast<uint32_t>(val);
             }}
         };
 
@@ -88,9 +194,53 @@ public:
 
     void processStringArrayOption(const std::string& key, const std::vector<std::string>& values)
     {
-        if (key == "debug_dcci_disable_on_kernel") {
+        if (key == "dcci_disable_on_kernel") {
             processDcciDisableOnKernel(values);
+        } else if (key == "dcci_before_kernel_start") {
+            processDcciBeforeKernelStart(values);
+        } else if (key == "dcci_after_kernel_end") {
+            processDcciAfterKernelEnd(values);
         }
+    }
+
+    uint32_t getDictIntDefault(const py::dict& d, const std::string& key, uint32_t default_val)
+    {
+        if (d.contains(key)) {
+            py::object item = d.attr("__getitem__")(key);
+            if (py::isinstance<py::int_>(item)) {
+                return item.cast<uint32_t>();
+            }
+        }
+        return default_val;
+    }
+
+    void processDictOption(const std::string& key, const py::dict& dict_value)
+    {
+        if (key == "aggressive_opt_strategies") {
+            aclskOption opt = {};
+            opt.optionType = aclskOptionType::AGGRESSIVE_OPT_STRATEGIES;
+            opt.aggressiveOpts.eventBreakerBypass = getDictIntDefault(dict_value, "event_breaker_bypass", 0);
+            opt.aggressiveOpts.valueBreakerBypass = getDictIntDefault(dict_value, "value_breaker_bypass", 0);
+            opt.aggressiveOpts.taskBreakerBypass = getDictIntDefault(dict_value, "task_breaker_bypass", 0);
+            optionsVec.push_back(opt);
+        }
+    }
+
+    void processStringOption(const std::string& key, const std::string& value)
+    {
+        aclskOption opt = {};
+        if (key == "opt_extend") {
+            opt.optionType = aclskOptionType::OPT_EXTEND_OPTION;
+            stringPool.push_back(value);
+            opt.optExtend.value = const_cast<char*>(stringPool.back().c_str());
+        } else if (key == "debug_extend") {
+            opt.optionType = aclskOptionType::DEBUG_EXTEND_OPTION;
+            stringPool.push_back(value);
+            opt.debugExtend.value = const_cast<char*>(stringPool.back().c_str());
+        } else {
+            return;
+        }
+        optionsVec.push_back(opt);
     }
 
     aclskOptions getStruct()
@@ -105,9 +255,27 @@ private:
     void processDcciDisableOnKernel(const std::vector<std::string>& values)
     {
         aclskOption opt = {};
-        opt.optionType = aclskOptionType::DEBUG_DCCI_DISABLE_ON_KERNEL;
+        opt.optionType = aclskOptionType::DCCI_DISABLE_ON_KERNEL;
         opt.disableKernelDcci.kernelCnt = static_cast<int>(values.size());
         opt.disableKernelDcci.kernelNames = convertStringArray(values);
+        optionsVec.push_back(opt);
+    }
+
+    void processDcciBeforeKernelStart(const std::vector<std::string>& values)
+    {
+        aclskOption opt = {};
+        opt.optionType = aclskOptionType::DCCI_BEFORE_KERNEL_START;
+        opt.dcciBeforeKernelStart.kernelCnt = static_cast<int>(values.size());
+        opt.dcciBeforeKernelStart.kernelNames = convertStringArray(values);
+        optionsVec.push_back(opt);
+    }
+
+    void processDcciAfterKernelEnd(const std::vector<std::string>& values)
+    {
+        aclskOption opt = {};
+        opt.optionType = aclskOptionType::DCCI_AFTER_KERNEL_END;
+        opt.dcciAfterKernelEnd.kernelCnt = static_cast<int>(values.size());
+        opt.dcciAfterKernelEnd.kernelNames = convertStringArray(values);
         optionsVec.push_back(opt);
     }
 
@@ -136,18 +304,23 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
         .def("_graph_task_group_begin", [](py::object py_stream) {
             auto stream = (*py_stream).ptr();
             c10_npu::graph_task_group_begin(THNPUtils_PyObject_to_NPUStream(stream));
+            NPUGRAPH_LOGD("[NPUGRAPH][TaskGroup] begin, stream=%p", static_cast<void*>(stream));
         })
         .def("_graph_task_group_end", [](py::object py_stream) {
             auto stream = (*py_stream).ptr();
-            return c10_npu::graph_task_group_end(THNPUtils_PyObject_to_NPUStream(stream));
+            auto handle = c10_npu::graph_task_group_end(THNPUtils_PyObject_to_NPUStream(stream));
+            NPUGRAPH_LOGD("[NPUGRAPH][TaskGroup] end, handle=%p", static_cast<void*>(handle.task_group));
+            return handle;
         })
         .def("_graph_task_update_begin", [](py::object py_stream, c10_npu::NPUTaskGroupHandle handle) {
             auto stream = (*py_stream).ptr();
             c10_npu::graph_task_update_begin(THNPUtils_PyObject_to_NPUStream(stream), handle);
+            NPUGRAPH_LOGD("[NPUGRAPH][TaskGroup] update begin, handle=%p", static_cast<void*>(handle.task_group));
         })
         .def("_graph_task_update_end", [](py::object py_stream) {
             auto stream = (*py_stream).ptr();
             c10_npu::graph_task_update_end(THNPUtils_PyObject_to_NPUStream(stream));
+            NPUGRAPH_LOGD("[NPUGRAPH][TaskGroup] update end");
         })
         .def("_super_kernel_scope_begin", [](const char* scope_name) {
             c10_npu::super_kernel_scope_begin(scope_name);
@@ -162,6 +335,14 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
             PyFuncStruct *data = new(std::nothrow) PyFuncStruct(func, userDataList);
             c10_npu::launch_callback(stream, LaunchCallFunc, data);
             callbacks[stream].emplace_back(data);
+        })
+        .def("_launch_host_func_pending", [](py::object py_stream, py::object py_func, py::object py_data) {
+            auto func = (*py_func).ptr();
+            auto userDataList = (*py_data).ptr();
+            auto stream = THNPUtils_PyObject_to_NPUStream((*py_stream).ptr());
+            auto data = std::make_unique<PyFuncStruct>(func, userDataList);
+            c10_npu::launch_host_func(stream, LaunchCallbackViaPendingCall, data.get());
+            (void)data.release();
         })
         .def("_subscribe_report", [](py::object py_stream) {
             auto stream = (*py_stream).ptr();
@@ -395,9 +576,15 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                     auto opts = optimize_options.cast<py::dict>();
                     for (auto item : opts) {
                         std::string key = py::str(item.first);
-                        if (py::isinstance<py::int_>(item.second)) {
+                        if (py::isinstance<py::dict>(item.second)) {
+                            helper.processDictOption(key, item.second.cast<py::dict>());
+                        } else if (py::isinstance<py::str>(item.second)) {
+                            helper.processStringOption(key, item.second.cast<std::string>());
+                        } else if (py::isinstance<py::list>(item.second)) {
+                            helper.processStringArrayOption(key, item.second.cast<std::vector<std::string>>());
+                        } else if (py::isinstance<py::int_>(item.second)) {
                             helper.processInitOption(key, item.second.cast<int>());
-                        }
+                        } 
                     }
                 }
 
@@ -407,8 +594,8 @@ void TORCH_NPU_API THNPGraph_init(PyObject* module) {
                         std::string key = py::str(item.first);
                         if (py::isinstance<py::int_>(item.second)) {
                             helper.processInitOption(key, item.second.cast<int>());
-                        } else if (py::isinstance<py::list>(item.second)) {
-                            helper.processStringArrayOption(key, item.second.cast<std::vector<std::string>>());
+                        } else if (py::isinstance<py::str>(item.second)) {
+                            helper.processStringOption(key, item.second.cast<std::string>());
                         }
                     }
                 }

@@ -627,6 +627,7 @@ class NPUIndexTritonKernel(TritonKernel):
             "store_cubin": config.triton.store_cubin,
             "force_disable_caches": config.force_disable_caches,
             "profile_bandwidth_with_do_bench_using_profiling": config.profile_bandwidth_with_do_bench_using_profiling,
+            "are_deterministic_algorithms_enabled": torch.are_deterministic_algorithms_enabled(),
         }
         return inductor_meta
 
@@ -1401,6 +1402,13 @@ class NPUIndexTritonKernel(TritonKernel):
                 index_str = indexing.index_str
                 mask_str = indexing.mask_str
                 line = f"tl.load({var} + ({index_str}), {mask_str}{ep}{other})"
+        
+        if (
+            dtype in (torch.float16, torch.bfloat16)
+            and config.triton.codegen_upcast_to_fp32
+        ):
+            line += ".to(tl.float32)"
+            dtype = torch.float32
 
             dtype = V.graph.get_dtype(name)
             if dtype in (torch.bfloat16,):

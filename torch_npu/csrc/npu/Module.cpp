@@ -38,6 +38,7 @@
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/core/OverflowUtils.h"
 #include "torch_npu/csrc/npu/Module.h"
+#include "torch_npu/csrc/npu/NPURecovery.h"
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
 #include "torch_npu/csrc/npu/DataParallelComm.h"
 #include "torch_npu/csrc/npu/NPUPluggableAllocator.h"
@@ -58,9 +59,8 @@
 #include "torch_npu/csrc/profiler/combined_traceback.h"
 #include "torch_npu/csrc/profiler/python/combined_traceback.h"
 #include "torch_npu/csrc/framework/interface/AclInterface.h"
+#include "third_party/dvm/dvm/include/dvm.h"
 #include "third_party/fmt/include/fmt/format.h"
-
-std::shared_ptr<npu_logging::Logger> loggerRecovery = npu_logging::logging().getLogger("torch_npu.recovery");
 
 struct NPUDeviceProp {
     std::string name;
@@ -89,6 +89,16 @@ namespace {
 c10::DeviceIndex num_npus = -1;
 std::deque<c10::once_flag> device_flags;
 std::vector<NPUDeviceProp> device_properties;
+
+void SetDvmDeterministic(bool enable)
+{
+    auto& conf = dvm::Config::Instance();
+    if (enable) {
+        conf.SetDeterm();
+    } else {
+        conf.UnsetDeterm();
+    }
+}
 
 void initNPUContextVectors()
 {
@@ -203,7 +213,7 @@ void initDeviceProperty(int64_t deviceid)
         device_properties[deviceid].name = std::string(device_name);
     }
     static const bool is_cann_900beta2 = IsGteCANNVersion("9.0.0.beta2", "CANN");
-    if (is_cann_900beta2 && c10_npu::acl::IsExistAclrtGetDeviceInfo()) {
+    if (is_cann_900beta2 && c10_npu::acl::IsExistAclrtGetDeviceInfo() && (c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend950)) {
         int64_t tmp_device_total = 0;
         NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtGetDeviceInfo(static_cast<uint32_t>(deviceid), ACL_DEV_ATTR_TOTAL_GLOBAL_MEM_SIZE, &tmp_device_total));
         device_total = static_cast<size_t>(tmp_device_total);
@@ -555,7 +565,7 @@ void RegisterNpuPluggableAllocator(PyObject* module)
             }
             auto delta = c10_npu::NPUCachingAllocator::setCheckpointPoolState(device, std::move(pps));
             auto& freed_pointers = delta.ptrs_freed;
-    
+
             std::unordered_set<void*> allocd_set;
             for (auto& data_ptr : delta.dataptrs_allocd) {
                 allocd_set.insert(data_ptr.get());
@@ -576,7 +586,7 @@ void RegisterNpuPluggableAllocator(PyObject* module)
                 ptr_set.size() >= definite_freed_count,
                 "Any stale tensors which are being manually freed"
                 " must be passed to set checkpoint", PTA_ERROR(ErrCode::PARAM));
-    
+
             removeStorageDeleterFns(ptrs, freed_pointer_set);
             std::vector<c10::StorageImpl*> storages_to_add_deleters_to;
             storages_to_add_deleters_to.reserve(storages_to_add_deleters_to_ptr.size());
@@ -584,7 +594,7 @@ void RegisterNpuPluggableAllocator(PyObject* module)
                 // NOLINTNEXTLINE(performance-no-int-to-ptr)
                 storages_to_add_deleters_to.push_back((c10::StorageImpl*)ptr_int);
             }
-    
+
             addStorageDeleterFns(storages_to_add_deleters_to, delta);
             });
     m.def(
@@ -677,11 +687,14 @@ void RegisterNpuPluggableAllocator(PyObject* module)
     m.def(
         "_weak_ref_tensor",
         [](const at::Tensor& t) {
-            void* data_ptr = t.data_ptr();
-            std::vector<int64_t> sizes = t.sizes().vec();
-            std::vector<int64_t> strides = t.strides().vec();
+            void* storage_data_ptr = t.storage().mutable_data();
+            int64_t storage_numel = static_cast<int64_t>(t.storage().nbytes()) / t.element_size();
             auto options = t.options();
-            auto new_tensor = at_npu::native::from_blob(data_ptr, sizes, strides, options);
+
+            auto new_tensor = at_npu::native::from_blob(storage_data_ptr, {storage_numel}, options);
+            auto* impl = new_tensor.unsafeGetTensorImpl();
+            impl->set_sizes_and_strides(t.sizes(), t.strides());
+            impl->set_storage_offset(t.storage_offset());
 
             auto dst_desc = torch_npu::NPUBridge::GetNpuStorageImpl(t)->npu_desc_;
             torch_npu::NPUBridge::GetNpuStorageImpl(new_tensor)->npu_desc_ = dst_desc;
@@ -780,9 +793,9 @@ PyObject* THNPModule_stopDevice_wrap(PyObject* self, PyObject* arg)
     HANDLE_TH_ERRORS
     int device = THPUtils_unpackLong(arg);
     setDefaultStreamsStatus(device, c10_npu::RepoStatus::STOP_EXIT);
-    loggerRecovery->info("NPU stop device start, device is %d.", device);
+    TORCH_NPU_RECOVERY_LOGI("NPU stop device start, device is %d.", device);
     int ret = c10_npu::acl::AclrtDeviceTaskAbort(device);
-    loggerRecovery->info("NPU stop device end, device is %d, ret is %d.", device, ret);
+    TORCH_NPU_RECOVERY_LOGI("NPU stop device end, device is %d, ret is %d.", device, ret);
     if (ret == 0) {
         return PyLong_FromLong(0);
     } else {
@@ -795,7 +808,7 @@ PyObject* THNPModule_check_uce_in_memory_wrap(PyObject* self, PyObject* arg)
 {
     HANDLE_TH_ERRORS
     int device = THPUtils_unpackLong(arg);
-    loggerRecovery->info("NPU check_uce_in_memory start, device is %d.", device);
+    TORCH_NPU_RECOVERY_LOGI("NPU check_uce_in_memory start, device is %d.", device);
     auto memUceInfo_ = c10_npu::get_mem_uce_info();
     if (memUceInfo_.is_hbm_ecc_error) {
         // HBM ECC error always return 3.
@@ -804,25 +817,25 @@ PyObject* THNPModule_check_uce_in_memory_wrap(PyObject* self, PyObject* arg)
     if (memUceInfo_.retSize == 0) {
         // UCE error size is 0, return 0.
         memUceInfo_.mem_type = 0;
-        loggerRecovery->info("NPU check_uce_in_memory end, device is %d, mem_type is 0.", device);
+        TORCH_NPU_RECOVERY_LOGI("NPU check_uce_in_memory end, device is %d, mem_type is 0.", device);
         return PyLong_FromLong(0);
     }
     if (!c10_npu::NPUCachingAllocator::checkUceInMemPool(device)) {
         // UCE error memory is not in PTA memory pool, return 1, can not recover from UCE error.
         memUceInfo_.mem_type = 1;
-        loggerRecovery->info("NPU check_uce_in_memory end, device is %d, mem_type is 1.", device);
+        TORCH_NPU_RECOVERY_LOGI("NPU check_uce_in_memory end, device is %d, mem_type is 1.", device);
         return PyLong_FromLong(1);
     } else {
         c10_npu::NPUCachingAllocator::emptyCache(false);
         if (!c10_npu::NPUCachingAllocator::checkUceInMemPool(device)) {
             // UCE error memory is temporary memory in PTA memory pool, return 2, perform step-level re-execution.
             memUceInfo_.mem_type = 2;
-            loggerRecovery->info("NPU check_uce_in_memory end, device is %d, mem_type is 2.", device);
+            TORCH_NPU_RECOVERY_LOGI("NPU check_uce_in_memory end, device is %d, mem_type is 2.", device);
             return PyLong_FromLong(2);
         } else {
             // UCE error memory is persistent memory in PTA memory pool, return 3, load the checkpoint (ckpt) from healthy device.
             memUceInfo_.mem_type = 3;
-            loggerRecovery->info("NPU check_uce_in_memory end, device is %d, mem_type is 3.", device);
+            TORCH_NPU_RECOVERY_LOGI("NPU check_uce_in_memory end, device is %d, mem_type is 3.", device);
             return PyLong_FromLong(3);
         }
     }
@@ -850,12 +863,12 @@ PyObject* THNPModule_restart_device_wrap(PyObject* self, PyObject* arg)
 {
     HANDLE_TH_ERRORS
     int device = THPUtils_unpackLong(arg);
-    loggerRecovery->info("NPU restart device start, device is %d.", device);
+    TORCH_NPU_RECOVERY_LOGI("NPU restart device start, device is %d.", device);
     auto memUceInfo_ = c10_npu::get_mem_uce_info();
     if (memUceInfo_.retSize > 0) {
-        loggerRecovery->info("exec AclrtMemUceRepair start, device is %d, retSize is %d.", memUceInfo_.device, memUceInfo_.retSize);
+        TORCH_NPU_RECOVERY_LOGI("exec AclrtMemUceRepair start, device is %d, retSize is %d.", memUceInfo_.device, memUceInfo_.retSize);
         NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtMemUceRepair(memUceInfo_.device, memUceInfo_.info, memUceInfo_.retSize));
-        loggerRecovery->info("exec AclrtMemUceRepair end, device is %d, retSize is %d.", memUceInfo_.device, memUceInfo_.retSize);
+        TORCH_NPU_RECOVERY_LOGI("exec AclrtMemUceRepair end, device is %d, retSize is %d.", memUceInfo_.device, memUceInfo_.retSize);
     }
 
     c10_npu::clear_mem_uce_info();
@@ -865,7 +878,7 @@ PyObject* THNPModule_restart_device_wrap(PyObject* self, PyObject* arg)
     }
     setDefaultStreamsStatus(device, c10_npu::RepoStatus::INIT);
     c10_npu::NPUCachingAllocator::cleanEvent();
-    loggerRecovery->info("NPU restart device end, device is %d.", device);
+    TORCH_NPU_RECOVERY_LOGI("NPU restart device end, device is %d.", device);
 
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
@@ -2307,6 +2320,7 @@ PyObject* THNPModule_set_deterministic_level(PyObject* self, PyObject* arg)
     HANDLE_TH_ERRORS
     uint32_t level = THPUtils_unpackUInt32(arg);
     c10_npu::SetDeterministicLevel(level);
+    SetDvmDeterministic(level >= 1);
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }

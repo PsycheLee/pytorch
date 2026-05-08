@@ -14,8 +14,8 @@ from torch.nn.parameter import UninitializedTensorMixin
 from torch._utils import _get_device_module
 from torch.utils import cpp_extension
 from torch.autograd.profiler_util import Kernel
-import torch_npu
 from torch_npu.utils import _dynamo
+import torch_npu
 
 try:
     from packaging.version import Version as Version
@@ -53,7 +53,15 @@ cur_path = os.path.dirname(os.path.realpath(__file__))
 config_path = os.path.join(cur_path, 'apis_config.json')
 
 
-class _GeneratorProxy(torch.Generator):
+class _TorchTypeProxyMeta(type(torch.Generator)):
+
+    # Keep isinstance(obj, torch.Generator/Event) working for base C++ objects
+    # when torch.Generator/Event is rebound to a proxy type.
+    def __instancecheck__(cls, instance):
+        return super().__instancecheck__(instance) or isinstance(instance, cls.__mro__[1])
+
+
+class _GeneratorProxy(torch.Generator, metaclass=_TorchTypeProxyMeta):
 
     def __new__(cls, device='cpu'):
         device = _replace_cuda_to_npu_in_list([device], None)[0]
@@ -61,7 +69,7 @@ class _GeneratorProxy(torch.Generator):
         return instance
 
 
-class _EventProxy(torch.Event):
+class _EventProxy(torch.Event, metaclass=_TorchTypeProxyMeta):
 
     def __new__(cls, *args, **kwargs):
         if args:
@@ -281,6 +289,7 @@ def _jit_script(obj, *args, **kwargs):
         return obj
 
 
+
 def _jit_script_method(fn):
     return fn
 
@@ -393,7 +402,7 @@ def _patch_nametuple(nametuple):
         return original__new__(cls, *args, **kwargs)
     nametuple.__new__ = new_nametuple__new__
     
-
+    
 def _compose_wrappers(*wrappers):
 
     def compose(f):
@@ -422,11 +431,18 @@ def _init():
     _patch_cuda()
     _device_wrapper(torch.cuda, torch_cuda_fn_white_list)
     torch.cuda.device.__init__ = _wrapper_cuda(torch.cuda.device.__init__)
+    torch.cuda.amp.autocast_mode = torch_npu.npu.amp.autocast_mode
+    
+    def _update_cuda_default_generators():
+        torch.cuda.default_generators = torch_npu.npu.default_generators
+    
+    torch_npu.npu._lazy_call(_update_cuda_default_generators)
 
     # torch.cuda.memory.*
     _device_wrapper(torch.npu.memory, ['_record_memory_history', '_snapshot'])
     torch.cuda.memory._record_memory_history = torch.npu.memory._record_memory_history
     torch.cuda.memory._snapshot = torch.npu.memory._snapshot
+    torch._C._host_emptyCache = torch_npu._C._npu_hostEmptyCache
 
     # torch.profiler.*
     _device_wrapper(torch_npu.profiler._KinetoProfile, ['export_memory_timeline'])
@@ -466,6 +482,8 @@ def _init():
     torch.distributed.distributed_c10d._new_group_with_tag = _wrapper_hccl(
         torch.distributed.distributed_c10d._new_group_with_tag)
     torch.distributed.device_mesh.DeviceMesh.__init__ = _wrapper_cuda(torch.distributed.device_mesh.DeviceMesh.__init__)
+    torch.distributed.ProcessGroupNCCL = torch_npu._C._distributed_c10d.ProcessGroupHCCL
+    torch.distributed.distributed_c10d.ProcessGroupNCCL = torch_npu._C._distributed_c10d.ProcessGroupHCCL
 
     # torch.distributed.pipelining.*
     if hasattr(torch.distributed, 'pipelining'):
@@ -488,6 +506,8 @@ def _init():
     _do_wrapper_libraries_func(_load_json_file(config_path))
 
     setattr(torch.utils._triton, 'has_triton', _patch_has_triton)
+    setattr(torch._dynamo.utils, 'has_triton', _patch_has_triton)
+    setattr(torch._inductor.runtime.autotune_cache, 'has_triton', _patch_has_triton)
 
     setattr(torch._utils, '_get_available_device_type', _patch_get_available_device_type)
     setattr(torch.distributed.checkpoint.filesystem._OverlappingCpuLoader, '__init__',

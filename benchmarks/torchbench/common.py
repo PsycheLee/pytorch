@@ -64,7 +64,7 @@ import torch.fx._pytree as fx_pytree
 import torch.multiprocessing as mp
 from scipy.stats import gmean, ttest_ind
 from torch._dynamo.profiler import fx_insert_profiling, Profiler
-from torch._dynamo.testing import dummy_fx_compile, format_speedup, same
+from torch._dynamo.testing import dummy_fx_compile, format_speedup, same, reduce_to_scalar_loss
 from torch._dynamo.utils import clone_inputs, graph_break_reasons
 from torch._functorch.aot_autograd import set_model_name
 from torch._inductor import config as inductor_config
@@ -873,6 +873,120 @@ class BenchmarkRunner:
             return " ".join(map(str, results))
         
 
+    def _get_precision_checker_cast_dtype(self):
+        if self.args.precision_checker_cast_dtype is None:
+            return None
+        dtype_map = {
+            "bf16": torch.bfloat16,
+            "bfloat16": torch.bfloat16,
+            "fp16": torch.float16,
+            "float16": torch.float16,
+            "fp32": torch.float32,
+            "float32": torch.float32,
+        }
+        return dtype_map[self.args.precision_checker_cast_dtype]
+
+
+    def run_precision_checker_test(
+        self, name, model, example_inputs, optimize_ctx, experiment, tag=None
+    ):
+        import msprobe
+        from msprobe.pytorch.compile_accuracy_checker.precision_checker import PrecisionChecker
+
+        start_stats = get_dynamo_stats()
+
+        def record_status(status, result=None, error=None):
+            headers = ["dev", "name", "batch_size", "precision_checker"]
+            fields = [current_device, current_name, current_batch_size, status]
+            if tag is not None:
+                headers.insert(3, "tag")
+                fields.insert(3, tag)
+
+            if result is not None:
+                def diff_passed(diff):
+                    if diff.note:
+                        return diff.note.startswith("SKIP") or diff.note == "IGNORED"
+                    return all(
+                        vals is None or all(item.allclose for item in vals)
+                        for vals in (
+                            diff.fwd_input,
+                            diff.fwd_output,
+                            diff.grad_input,
+                            diff.grad_output,
+                        )
+                    )
+
+                failed_modules = sum(
+                    1
+                    for diff in result.diffs
+                    if not diff_passed(diff)
+                )
+                headers.extend(
+                    ["loss_eager", "loss_compiled", "loss_diff", "failed_modules"]
+                )
+                fields.extend(
+                    [
+                        result.loss_eager,
+                        result.loss_compiled,
+                        result.loss_diff,
+                        failed_modules,
+                    ]
+                )
+            if error is not None:
+                headers.append("error")
+                fields.append(type(error).__name__)
+
+            dynamo_stats = get_dynamo_stats()
+            dynamo_stats.subtract(start_stats)
+            for k, v in dynamo_stats.items():
+                headers.append(k)
+                fields.append(v)
+            output_csv(output_filename, headers, fields)
+            return status
+
+        model, example_inputs = self.maybe_cast(model, example_inputs)
+        model = self.deepcopy_and_maybe_ddp(model)
+
+        checker = PrecisionChecker(
+            backend="aot_eager",
+            dump_graphs=self.args.precision_checker_dump_graphs,
+            graph_dir=self.args.precision_checker_graph_dir,
+            cast_dtype=self._get_precision_checker_cast_dtype(),
+            capture_input=self.args.precision_checker_capture_input,
+            single_pass=self.args.precision_checker_single_pass,
+        )
+        checker.wrap(model)
+        print(f"precision_checker: backend=aot_eager")
+
+        def run_step(mod):
+            cloned_inputs = clone_inputs(example_inputs)
+            mod.zero_grad(True)
+            with self.autocast():
+                output = mod(*cloned_inputs)
+                loss = reduce_to_scalar_loss(output)
+            if loss.requires_grad:
+                self.grad_scaler.scale(loss).backward()
+            return loss
+
+        reset_rng_state()
+        torch._dynamo.reset()
+        try:
+            with torch.enable_grad():
+                result = checker.compare(run_step, model)
+        except Exception as e:
+            log.exception(e)
+            status = (
+                "OOM"
+                if isinstance(e, torch.cuda.OutOfMemoryError)
+                else "fail_to_run"
+            )
+            return record_status(status, error=e)
+
+        checker.report(result)
+        status = "pass_precision_checker" if result.all_pass else "fail_precision_checker"
+        return record_status(status, result=result)
+    
+
     def run_one_model(
         self,
         name,
@@ -905,6 +1019,11 @@ class BenchmarkRunner:
             
         elif self.args.performance:
             status = self.run_performance_test(
+                name, model, example_inputs, optimize_ctx, experiment, tag
+            )
+            print(status)
+        elif self.args.precision_checker:
+            status = self.run_precision_checker_test(
                 name, model, example_inputs, optimize_ctx, experiment, tag
             )
             print(status)
@@ -1067,6 +1186,11 @@ def parse_args(args=None):
         help="Use a fresh triton cachedir when running each model, to force cold-start compile.",
     )
     parser.add_argument(
+        "--disable-aclgraph",
+        action="store_true",
+        help="Disables aclgraph for NPU Inductor",
+    )
+    parser.add_argument(
         "--disable-split-reductions",
         action="store_true",
         help="Disables split reductions for Inductor",
@@ -1144,6 +1268,51 @@ def parse_args(args=None):
     mode_group.add_argument(
         "--performance", action="store_true", help="Measures performance speedup"
     )
+    mode_group.add_argument(
+        "--precision-checker",
+        action="store_true",
+        help="Runs torch_npu precision checker for eager vs compiled module diffs",
+    )
+    parser.add_argument(
+        "--precision-checker-capture-input",
+        action="store_true",
+        help="Also compare inputs captured by forward pre-hooks",
+    )
+    parser.add_argument(
+        "--precision-checker-single-pass",
+        action="store_true",
+        help="Run only the compiled pass and compare wrapped module outputs in hooks",
+    )
+    parser.add_argument(
+        "--precision-checker-dump-graphs",
+        action="store_true",
+        help="Dump FX graphs captured during precision checker compilation",
+    )
+    parser.add_argument(
+        "--precision-checker-graph-dir",
+        default="./graph_dump",
+        help="Directory for precision checker graph dumps",
+    )
+    parser.add_argument(
+        "--precision-checker-cast-dtype",
+        choices=["bf16", "bfloat16", "fp16", "float16", "fp32", "float32"],
+        help="Cast compiled-side inputs to this dtype inside precision checker",
+    )
+    parser.add_argument(
+        "--precision-checker-modules",
+        nargs="+",
+        help="Exact module names to wrap. Defaults to all leaf modules.",
+    )
+    parser.add_argument(
+        "--precision-checker-module-types",
+        nargs="+",
+        help="Module class names to wrap, for example Linear Conv2d LayerNorm.",
+    )
+    parser.add_argument(
+        "--precision-checker-ignore-modules",
+        nargs="+",
+        help="Exact module names to ignore in precision checker reports.",
+    )
     run_mode_group = parser.add_mutually_exclusive_group(required=True)
     run_mode_group.add_argument(
         "--training",
@@ -1176,9 +1345,6 @@ def main(runner, original_dir=None):
     if args.baseline:
         args.baseline = os.path.abspath(args.baseline)
 
-    if is_npu_available and args.only:
-        patch_model(args.only)
-
     args.use_distributed = (args.ddp) and args.only
     if args.multiprocess:
         # NB: Do NOT query device count before CUDA initialization; we're
@@ -1200,6 +1366,20 @@ def main(runner, original_dir=None):
 def run(runner, args, original_dir=None):
     # Pass the parsed args object to benchmark runner object
     runner.args = args
+    experiment = null_experiment
+    global current_name, current_device, current_batch_size, output_filename
+    optimize_ctx = contextlib.nullcontext()
+
+    if args.backend:
+        optimize_ctx = configure_compile_options(args)
+        experiment = speedup_experiment
+        if args.accuracy:
+            output_filename = f"accuracy_{args.backend}.csv"
+        elif args.precision_checker:
+            output_filename=f"precision_checker_{args.backend}.csv"
+        else:
+            output_filename = f"speedup_{args.backend}.csv"
+
     if args.ddp:
         # but just to measure impact on singlenode of performing graph-breaks.
         # Left it as a follow up to keep this PR isolated.
@@ -1207,7 +1387,7 @@ def run(runner, args, original_dir=None):
             raise AssertionError("DDP benchmark is currently only hooked up to --accuracy bench")
         if not args.training:
             raise AssertionError("DDP benchmark requires --training mode")
-    if args.accuracy:
+    if args.accuracy or args.precision_checker:
         # Use small batch size. We use >1 batch size to ensure we test
         # batch_norm type of operators that work on batch dims.
         if args.batch_size is None:
@@ -1309,18 +1489,6 @@ def run(runner, args, original_dir=None):
     if args.no_skip:
         runner.skip_models.clear()
 
-    experiment = null_experiment
-    global current_name, current_device, current_batch_size, output_filename
-    optimize_ctx = contextlib.nullcontext()
-
-    if args.backend:
-        optimize_ctx = configure_compile_options(args)
-        experiment = speedup_experiment
-        if args.accuracy:
-            output_filename = f"accuracy_{args.backend}.csv"
-        else:
-            output_filename = f"speedup_{args.backend}.csv"
-
     runner.setup_amp()
 
     if args.output:
@@ -1350,6 +1518,9 @@ def run(runner, args, original_dir=None):
         # use aclnn by default, otherwise compared with aclop
         if os.environ.get("USE_ACLOP", "0").upper() in ["1", "ON"]:
             torch_npu.npu.set_compile_mode(jit_compile=True)
+
+        if is_npu_available:
+            patch_model(args.only)
 
         model_name = args.only
         for device in args.devices:
@@ -1451,6 +1622,12 @@ def run(runner, args, original_dir=None):
                         [device, name, placeholder_batch_size, status]
                         for device in args.devices
                     ]
+                elif args.precision_checker:
+                    headers = ["dev", "name", "batch_size", "precision_checker"]
+                    rows = [
+                        [device, name, placeholder_batch_size, status]
+                        for device in args.devices
+                    ]
                 elif args.performance:
                     headers = ["dev", "name", "batch_size", "speedup", "abs_latency"]
                     rows = [
@@ -1506,12 +1683,15 @@ def configure_compile_options(args):
         NPU_MLIR_NO_ACLGRAPH = set()
     npu_backend = args.npu_backend
     # mode Config
-    mode = None
+    if not args.disable_aclgraph:
+        mode = "max-autotune"
+    else:
+        mode = None
     if args.only is not None:
-        if npu_backend == "dvm" and args.only not in NPU_DVM_NO_ACLGRAPH:
-            mode = "max-autotune"
-        elif npu_backend == "mlir" and args.only not in NPU_MLIR_NO_ACLGRAPH:
-            mode = "max-autotune"
+        if npu_backend == "dvm" and args.only in NPU_DVM_NO_ACLGRAPH:
+            mode = None
+        elif npu_backend == "mlir" and args.only in NPU_MLIR_NO_ACLGRAPH:
+            mode = None
     # Backend Config
     backend = None
     if args.backend:
@@ -1530,8 +1710,7 @@ def configure_compile_options(args):
             "fullgraph": args.nopython,
             "dynamic": dynamic,
         }
-        if mode is not None:
-            compile_kwargs["mode"] = mode
+        compile_kwargs["mode"] = mode
         if backend == "inductor" and hasattr(args, 'npu_backend'):
             if npu_backend == "default":
                 npu_backend = get_npu_backend(args)

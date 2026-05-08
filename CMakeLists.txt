@@ -13,6 +13,14 @@ endif()
 project(TORCHNPU CXX C)
 add_compile_options(-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=)
 
+find_program(MOLD_LINKER mold)
+if(MOLD_LINKER)
+  add_link_options(-fuse-ld=mold)
+  message(STATUS "Using mold linker: ${MOLD_LINKER}")
+else()
+  message(STATUS "mold linker not found, using default linker")
+endif()
+
 set(LINUX TRUE)
 set(CMAKE_INSTALL_MESSAGE NEVER)
 # set(CMAKE_VERBOSE_MAKEFILE ON)
@@ -37,7 +45,10 @@ SET(CMAKE_CXX_FLAGS_DEBUG "-O0 -g")
 # LTO&PGO optimization in compile option
 SET(IF_APPEND FALSE)
 if ("${CMAKE_CXX_COMPILER_ID}" MATCHES "Clang")
-  SET(APPEND_FLAGS "-fGNU-compatibility -fuse-ld=lld -Wno-non-pod-varargs")
+  SET(APPEND_FLAGS "-fGNU-compatibility -Wno-non-pod-varargs")
+  if(NOT MOLD_LINKER)
+    add_link_options(-fuse-ld=lld)
+  endif()
   if (DEFINED ENABLE_LTO)
     SET(IF_APPEND TRUE)
     SET(APPEND_FLAGS "${APPEND_FLAGS} -flto=thin")
@@ -301,7 +312,7 @@ if(${COMPILER_SUPPORTS_HIDDEN_VISIBILITY})
   target_compile_options(${PLUGIN_NAME} PRIVATE "-fvisibility=hidden")
 endif()
 
-target_link_options(${PLUGIN_NAME} PRIVATE "-Wl,-Bsymbolic-functions")
+target_link_options(${PLUGIN_NAME} PRIVATE "-Wl,-Bsymbolic-functions,--no-as-needed")
 
 if (DEFINED BUILD_TORCHAIR)
   add_subdirectory(${TORCHNPU_THIRD_PARTY_ROOT}/torchair)
@@ -316,6 +327,8 @@ target_link_libraries(${PLUGIN_NAME} PRIVATE ${PROJECT_SOURCE_DIR}/third_party/d
 
 link_directories(${PYTORCH_INSTALL_DIR}/lib)
 link_directories(${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs)
+
+target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libhccl.so)
 
 if (NOT DEFINED BUILD_LIBTORCH)
   target_link_libraries(${PLUGIN_NAME} PUBLIC ${PYTORCH_INSTALL_DIR}/lib/libtorch_python.so)

@@ -1,4 +1,5 @@
 import torch
+from torch._inductor.codegen.common import register_device_op_overrides
 from torch_npu.npu import device_count
 from torch_npu.utils._dynamo_device import NpuInterface, current_device, set_device
 from torch_npu.utils._inductor import NPUDeviceOpOverrides
@@ -94,8 +95,14 @@ class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
                     kernel_mode_str = nameFuncMode.substr(spacePos + 1);
                     funcName = nameFuncMode.substr(0, spacePos);
                 } else {
-                    throw std::runtime_error(std::string("Parse kernel name failed, expect "
-                                                        "'kernel_name kernel_mode', bug got: ") + nameFuncMode);
+                    size_t underLinePos = nameFuncMode.find_last_of('_');
+                    if (underLinePos != std::string::npos) {
+                        kernel_mode_str = nameFuncMode.substr(underLinePos + 1);
+                        funcName = nameFuncMode.substr(0, underLinePos);
+                    } else {
+                        throw std::runtime_error(std::string("Parse kernel name failed, expect "
+                                    "'kernel_name kernel_mode' or 'kernel_name_kernel_mode', bug got: ") + nameFuncMode);
+                    }
                 }
 
                 std::ifstream file(std::string(filePath), std::ios::binary | std::ios::ate);
@@ -206,3 +213,5 @@ class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
 
     def cpp_device_ptr(self):
         return "void*"
+
+register_device_op_overrides('npu', NewNPUDeviceOpOverrides())

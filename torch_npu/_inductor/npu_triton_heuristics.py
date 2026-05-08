@@ -676,6 +676,22 @@ class NPUCachingAutotuner(CachingAutotuner):
 
         return benchmarker.benchmark_gpu(kernel_call, rep=1)
 
+    def _should_skip_autotune_for_determinism(self):
+        """
+        When deterministic algorithms are enabled, skip benchmarking for
+        reduction kernels and use the first successfully compiled config.
+        All configs are still compiled so that compilation failures on NPU
+        do not crash the program.
+        Pointwise kernels are unaffected because their tiling does not change
+        floating-point numerics.
+        """
+        return (
+            self.inductor_meta.get('are_deterministic_algorithms_enabled')
+            and self.heuristic_type in (
+                HeuristicType.REDUCTION,
+                HeuristicType.PERSISTENT_REDUCTION,
+            )
+        )
 
     def autotune_to_one_config(self, *args, **kwargs):
         """Do the actual autotuning"""
@@ -853,7 +869,6 @@ class NPUCachingAutotuner(CachingAutotuner):
                     rel_diff.masked_fill_(matches, 0)
                     log.warning(f"CHECK ACCURACY FAILED! Greatest Relative Difference: {rel_diff.max().item()}, "
                                 f"Kernel Name: {kernel_name}, Dump Path: {dump_path}")
-                    actual.copy_(expected)
                 del matches
         for arg in fx_args:
             del arg
@@ -884,6 +899,11 @@ class NPUCachingAutotuner(CachingAutotuner):
         kernel_name = self.get_fn_name()
         log.info(f"Try to run debug mode for kernel {kernel_name}.")
         if npu_config.dump_fx_graph:
+            if config.triton.cudagraphs:
+                raise RuntimeError(
+                    "Accuracy checking tool (INDUCTOR_ASCEND_CHECK_ACCURACY=1) is not compatible with aclgraph.\n"
+ 	                 "Please set torch._inductor.config.triton.cudagraphs = False before using accuracy checking tool."
+                )
             _ = self.data_dump(*args)
 
         if npu_config.check_accuracy:
@@ -930,7 +950,12 @@ class NPUCachingAutotuner(CachingAutotuner):
                 self.precompile()
                 self.precompile_time_taken_ns = time.time_ns() - start_time
             if len(self.launchers) > 1:
-                self.autotune_to_one_config(*args, **kwargs)
+                if self._should_skip_autotune_for_determinism():
+                    self.launchers = [self.launchers[0]]
+                    if self.save_cache_hook:
+                        self.save_cache_hook(self.launchers[0].config, 0)
+                else:
+                    self.autotune_to_one_config(*args, **kwargs)
 
         if not getattr(
                 self.launchers[0].config, "found_by_coordesc", False

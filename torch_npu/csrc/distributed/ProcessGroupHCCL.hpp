@@ -52,8 +52,11 @@ inline std::shared_ptr<npu_logging::Logger>& GetLoggerHccl()
 
 namespace c10d_npu {
 // Environment variable which controls whether or not wait() is blocking or
-// non-blocking.
-constexpr const char* HCCL_BLOCKING_WAIT = "HCCL_BLOCKING_WAIT";
+// non-blocking. Prefer TORCH_HCCL_BLOCKING_WAIT and keep
+// HCCL_BLOCKING_WAIT for backward compatibility.
+static std::vector<std::string> TORCH_HCCL_BLOCKING_WAIT = {
+    "TORCH_HCCL_BLOCKING_WAIT",
+    "HCCL_BLOCKING_WAIT"};
 constexpr const char* HCCL_BACKEND_NAME = "hccl";
 
 constexpr const char* EXCEPTION_DUMP = "exception_dump";
@@ -139,10 +142,9 @@ struct ProcessGroupStatus {
 
 #ifndef BUILD_LIBTORCH
 struct DumpPipe {
-    DumpPipe(int rank)
+    DumpPipe(int rank, const std::string& fileStem, int traceBufferSize)
     {
-        std::string fileStem = c10d::getCvarString({"TORCH_HCCL_DEBUG_INFO_PIPE_FILE"}, "");
-        if (fileStem.empty() || c10d::getCvarInt({"TORCH_HCCL_TRACE_BUFFER_SIZE"}, 0) <= 0) {
+        if (fileStem.empty() || traceBufferSize <= 0) {
             return;
         }
         TORCH_CHECK(!fileStem.empty(), "TORCH_HCCL_DEBUG_INFO_TEMP_FILE is empty");
@@ -372,6 +374,12 @@ public:
 
         // Clone of opTimeout_ from ProcessGroupHCCL.
         std::chrono::milliseconds opTimeout_;
+
+        // Ephemeral timeouts are owned by exactly one work,
+        // and reset after that work completes.
+        // There may be more than one ephemeral timeout active at the same time,
+        // and this variable is used to track the ownership of ephemeral timeout.
+        std::chrono::milliseconds ownedEphermeralTimeout_ = std::chrono::milliseconds(0);
 
         // Time point representing when the work started.
         std::chrono::time_point<std::chrono::steady_clock> workStartTime_;
@@ -801,6 +809,17 @@ public:
 
     const at::Tensor& getWindowMem();
 
+    void setTimeout(std::chrono::milliseconds timeout);
+
+    // This method adds a temporary extension for the timeout period,
+    // applying to all collectives between the calling of this API and
+    // the completion of the first collective on the GPU. While this feature
+    // provides flexibility in specific scenarios, it introduces statefulness
+    // to timeout setting. Therefore, it is advisable to use this API sparingly
+    // and consider alternative approaches, such as directly setting the timeout
+    // or utilizing a barrier collective (one can set any timeout to the barrier),
+    // whenever feasible.
+    void addEphemeralTimeout(const std::chrono::milliseconds& timeout);
 protected:
     // Helper that broadcasts HCCL Master ID to all ranks through the store
     void broadcastMasterID(
@@ -913,6 +932,19 @@ protected:
 
     bool storeError_{false};
 
+    // The lock which protects the write/read of
+    // ephemeralTimeoutActive_/ephemeralTimeoutInflight_.
+    std::mutex mtxTimeoutExtension_;
+
+    // The ephemeral timeout added on top of existing timeout for works issued
+    // before first work finishes.
+    std::chrono::milliseconds ephemeralTimeoutActive_ =
+        std::chrono::milliseconds(0);
+
+    // The ephemeral timeout addition which has been already applied to work.
+    std::chrono::milliseconds ephemeralTimeoutInflight_ =
+        std::chrono::milliseconds(0);
+
     const c10::intrusive_ptr<Options> options_;
 
     // The number of HCCL communicators that have been created during
@@ -973,6 +1005,10 @@ protected:
 
     // Size of ring buffer where we store HCCL Traces for debugging.
     int hcclTraceBufferSize_;
+
+    // Stores TORCH_HCCL_DEBUG_INFO_PIPE_FILE value, cached in constructor
+    // for thread-safe access in heartbeatMonitor thread.
+    std::string debugInfoPipeFile_;
 
     // We gate the heartbeat monitor thread so that we can roll it out gradually.
     static std::atomic<bool> monitorThreadEnabled_;
@@ -1240,6 +1276,15 @@ private:
         std::vector<c10_npu::NPUStream> &streamVal,
         int p2pRank);
 
+    bool createHCCLCommSub(
+        const std::string& devicesKey,
+        const std::vector<at::Device>& devices,
+        HcclCommType commType,
+        HcclCommConfig* commConfig,
+        std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
+        std::vector<c10_npu::NPUStream> &streamVal,
+        int p2pRank);
+
     void createHCCLCommForZeroCopy(
         std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
         std::unordered_map<std::string, std::string> &envMap);
@@ -1305,6 +1350,10 @@ private:
     // return the rank_ of the the very first PG created, aka, default global PG.
     const int &globalRank() const;
 
+    // Util function to assign timeout to each work.
+    void assignTimeoutToWork(const c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work,
+        const c10::intrusive_ptr<Options>& option);
+    
     void silenceCheck(at::Tensor &input, c10d::OpType opType);
 
     HcclCommConfig createHcclCommConfigWithOptions();

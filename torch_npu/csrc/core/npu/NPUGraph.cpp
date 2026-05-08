@@ -89,6 +89,11 @@ void launch_callback(c10_npu::NPUStream stream, NPUCallbackFunc func, void *fnDa
     NPU_CHECK_ERROR(c10_npu::acl::AclrtLaunchCallback(func, fnData, type, stream));
 }
 
+void launch_host_func(c10_npu::NPUStream stream, NPUCallbackFunc func, void *fnData)
+{
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtLaunchHostFunc(stream, func, fnData));
+}
+
 void subscribe_report(uint64_t threadId, c10_npu::NPUStream stream)
 {
     NPU_CHECK_ERROR(c10_npu::acl::AclrtSubscribeReport(threadId, stream));
@@ -161,6 +166,7 @@ void NPUGraph::register_generator_state(const at::Generator& generator)
 
 void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode, bool report_shape)
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][Capture] begin");
     static const auto _task_queue_enable = c10_npu::option::OptionsManager::GetTaskQueueEnable();
     TORCH_CHECK(_task_queue_enable != 2,
         "Do not support TASK_QUEUE_ENABLE = 2 during NPU graph capture, please "
@@ -207,6 +213,7 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
         TORCH_INTERNAL_ASSERT(mempool_id_.first > 0);
     }
 
+    NPUGRAPH_LOGD("[NPUGRAPH][Capture] beginAllocateToPool: mempool_id=(%lu,%lu)", mempool_id_.first, mempool_id_.second);
     // Addendum: beginAllocateStreamToPool is now called before cudaStreamBeginCapture to prevent an
     // autograd thread's free() call triggering an invalid cudaEventRecord in the caching allocator
     // due to the capture status being updated _after_ a capture had already started.
@@ -237,6 +244,7 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
 
 void NPUGraph::capture_end()
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][Capture] end");
     auto stream = c10_npu::getCurrentNPUStream();
 
     TORCH_CHECK(stream == capture_stream_,
@@ -271,6 +279,7 @@ void NPUGraph::capture_end()
 
 void NPUGraph::replay()
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][Replay] model_ri=%p, device=%d", static_cast<void*>(model_ri_), capture_dev_);
     TORCH_CHECK(has_graph_exec_,
                 "Called NPUGraph::replay without a preceding successful capture.");
 
@@ -281,7 +290,13 @@ void NPUGraph::replay()
     }
 
     // model_ri_ may be replayed in any stream.
-    NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIExecuteAsync(model_ri_, c10_npu::getCurrentNPUStream()));
+    auto stream = c10_npu::getCurrentNPUStream();
+    NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIExecuteAsync(model_ri_, stream));
+    // With ASCEND_LAUNCH_BLOCKING enabled, after an aclgraph replay completes,
+    // we need to add an explicit synchronization step.
+    if (c10_npu::option::OptionsManager::CheckBlockingEnable()) {
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
+    }
 }
 
 void NPUGraph::enable_debug_mode()
@@ -291,9 +306,10 @@ void NPUGraph::enable_debug_mode()
 
 void NPUGraph::debug_dump(const std::string& debug_path)
 {
+    NPUGRAPH_LOGD("[NPUGRAPH][Debug] dump to %s", debug_path.c_str());
     if (has_graph_exec_) {
         TORCH_WARN("calling NPUGraph::debug_dump() for model id ", model_ri_);
-        NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIDebugJsonPrint(model_ri_, debug_path.c_str()));
+        NPU_CHECK_ERROR(c10_npu::acl::AclmdlRIDebugJsonPrint(model_ri_, debug_path.c_str(), 1));
     } else {
         TORCH_WARN("Called NPUGraph::debug_dump without a preceding successful capture.");
     }

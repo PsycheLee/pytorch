@@ -83,6 +83,8 @@ class NpuMlirCompiler:
                 actual_args = args[:-num_outputs]
                 actual_outputs = module.forward(*actual_args)
                 for out1, out2 in zip(actual_outputs, args[-num_outputs:]):
+                    if isinstance(out1, torch.Tensor) and not out1.is_contiguous():
+                        out1 = out1.contiguous()
                     out2.data = out1.data
             return module_call
         num_outputs = kernel_meta.get('num_outputs', 0)
@@ -342,12 +344,18 @@ class NpuMlirCompiler:
                     compile_args.append((tiling_size, ops_reorder, auto_db))
         return compile_args
 
+    def _should_disable_autotune_for_determinism(self):
+        return (
+            self.kernel_meta.get('are_deterministic_algorithms_enabled', False)
+            and self.kernel_meta.get('is_reduction', False)
+        )
+
     def precompile(self, 
                     device_info: Tuple[Any],
                     suppress_error=False,
                     logger_level=None):
 
-        if anir_config.autotune:
+        if anir_config.autotune and not self._should_disable_autotune_for_determinism():
             compile_args = self.get_autotune_config()
         else:
             compile_args = [(None, True, True)]
@@ -582,7 +590,7 @@ class NpuMlirCompiler:
                 )
                 print(f"Kernel Name: {self.kernel_name}\n{msg}", flush=True)
                 has_acc_error = True
-                args[idx + num_inputs].copy_(expected)
+
                 del abs_diff
                 del rel_diff
             del matches
@@ -665,8 +673,7 @@ class NpuMlirCompiler:
         (launcher,) = self.launchers
         (is_fallback_kernel, ) = self.is_fallback_kernels
 
-        if anir_config.fx_subgraph_dump_path and \
-            anir_config.online_acc_comp and \
+        if anir_config.online_acc_comp and \
             not is_fallback_kernel:
             output = self.acc_compare_and_dump(*args, **kwargs)
             if self.non_contiguous_outputs:
