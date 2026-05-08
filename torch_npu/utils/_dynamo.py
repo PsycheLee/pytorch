@@ -184,8 +184,11 @@ def patch_inductor_wrapper():
                 self._config["npu_backend"] = _ConfigEntry(cfg)
         return ori_dict
 
-    def new_init(self, mode, options, dynamic):
-        src_init(self, mode, options, dynamic)
+    def new_init(self, mode, options, dynamic, name=None):
+        if name is not None:
+            src_init(self, mode, options, dynamic, name)
+        else:
+            src_init(self, mode, options, dynamic)
         if (
             self.config.get("npu_backend") == "mlir"
             or torch._inductor.config.npu_backend == "mlir"
