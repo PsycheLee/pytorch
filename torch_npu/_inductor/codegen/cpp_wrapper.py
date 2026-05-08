@@ -25,6 +25,7 @@ from torch._inductor.ir import GraphPartitionSignature
 from torch._inductor.runtime.runtime_utils import dynamo_timed
 from torch._inductor.utils import ALIGN_BYTES, IndentedBuffer
 from torch._inductor.virtualized import V
+from torch.utils._ordered_set import OrderedSet
 
 from .. import config as npu_config
 from ..runtime.triton_heuristics import GridExprNpu
@@ -119,7 +120,7 @@ class CppWrapperNpu(CppWrapperGpu):
         self.device_codegen = get_device_op_overrides(self.device)
         super().__init__()
         self.grid_id = count()
-        self.visited_raii_handle = set()
+        self.visited_raii_handle = OrderedSet()
         self.visited_handle_for_kernel_id = dict()
 
     @staticmethod
