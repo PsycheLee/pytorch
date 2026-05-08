@@ -10,6 +10,7 @@ from typing import (
     )
 
 from torch._inductor import config, inductor_prims
+from torch._inductor.fx_passes.control_dependencies import control_deps
 
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
@@ -139,6 +140,7 @@ REDUCTION_OPS = [
 
 # fall back to aten exclude GENERATE_LIST, all aten IR except 
 GENERATE_LIST = [
+    control_deps,
     aten.mul,
     aten.add,
     aten.sub,
