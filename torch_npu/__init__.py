@@ -20,7 +20,7 @@ from torch.utils.checkpoint import DefaultDeviceType
 import torch_npu
 
 acc = torch._C._get_accelerator()
-if acc.type != "cpu":
+if acc.type != ("cpu", "npu"):
     import time
 
     # torch_npu.utils._error_code.ErrCode.NOT_SUPPORT
