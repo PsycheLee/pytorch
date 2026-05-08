@@ -7,7 +7,6 @@ from torch.testing._internal.common_utils import run_tests, TestCase
 
 
 class TestFxCustomBuiltins(TestCase):
-
     def test_custom_builtins_items(self):
         items = _custom_builtins.items()
         self.assertIsNotNone(items)
