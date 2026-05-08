@@ -106,7 +106,29 @@
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only BERT_pytorch --iterations 50
     ```
 
-5. eager与aot\_eager精度对比定位
+5. Aclgraph使能关闭与模式指定
+
+    当前NPU图模式后端在静态shape的条件下默认开启aclgraph，如果需要关闭aclgraph，可添加参数`--disable-aclgraph`。示例如下
+    ```shell
+    python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only BERT_pytorch --iterations 50 --disable-aclgraph
+    ```
+    aclgraph支持两种模式，分别是`max-autotune`和`reduce-overhead`，默认是`max-autotune`模式。用户可通过参数`--aclgraph-mode`指定aclgraph模式。示例如下
+    ```shell
+    python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only BERT_pytorch --iterations 50 --aclgraph-mode reduce-overhead
+    ```
+
+6. 动态shape指定
+
+    当前NPU图模式后端默认执行静态shape，用户可用过参数`--dynamic-shapes`开启动态shape模式，或者可以通过参数`--dynamic-batch-only`仅针对输入数据的batch轴开启动态shape。示例如下
+    ```shell
+    # 开启动态shape模式
+    python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only BERT_pytorch --iterations 50 --dynamic-shapes
+    
+    # 仅针对输入数据的batch轴开启动态shape
+    python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only BERT_pytorch --iterations 50 --dynamic-batch-only
+    ```
+
+7. eager与aot\_eager精度对比定位
 
     ```shell
     # 不使能--only，默认运行torchbench_models_list.txt目录下的所有模型
