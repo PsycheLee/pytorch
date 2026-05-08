@@ -1,10 +1,13 @@
 import gc
 import os
+
+
 os.environ["PYTORCH_NO_NPU_MEMORY_CACHING"] = "1"
 
 import torch_npu  # noqa: E402
-import torch  # noqa: E402
 from torch_npu.testing.testcase import run_tests, TestCase
+
+import torch  # noqa: E402
 
 
 class TestNoNpuMemoryCaching(TestCase):
