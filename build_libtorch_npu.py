@@ -272,7 +272,6 @@ def copy_cmake():
     os.makedirs(dst_path, exist_ok=True)
     copy_file(cmake_file, dst_path)
 
-
 def build_libtorch_npu():
     clean_generated_files()
     generate_bindings_code(BASE_DIR)
