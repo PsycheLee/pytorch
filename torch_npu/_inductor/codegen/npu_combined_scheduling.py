@@ -61,7 +61,7 @@ class NPUCombinedScheduling(CUDACombinedScheduling):
         prologue_nodes: Sequence[BaseSchedulerNode],
     ):
         if self._catlass_scheduling.is_catlass_template(template_node):
-            assert not prologue_nodes # noqa: S101
+            assert not prologue_nodes  # noqa: S101
             return self._catlass_scheduling.codegen_template(
                 template_node, epilogue_nodes, prologue_nodes
             )
@@ -84,8 +84,8 @@ class NPUCombinedScheduling(CUDACombinedScheduling):
         if self.node_can_linear():
             try:
                 return self._triton_scheduling.codegen_node(node)
-            except Exception as e:
-                log.exception(f"linear codegen for node {node} raise error: {e}, fallback to origin codegen")
+            except Exception:
+                log.exception("linear codegen for node %s raise error, fallback to origin codegen", node)
         # regroup snode
         for snode in node.get_nodes():
             group_fn = self._nolinear_triton_scheduling.group_fn

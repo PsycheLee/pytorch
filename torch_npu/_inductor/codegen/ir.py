@@ -970,8 +970,8 @@ def has_dynamic_shape(var_ranges):
 
         return False
 
-    except Exception as e:
-        log.warning(f"Error checking dynamic shape: {e}")
+    except Exception:
+        log.exception("Exception in checking dynamic shape")
         return False
 
 
@@ -1056,34 +1056,31 @@ def transform_dims_in_indexing(self, indices):
 
     # Step 2: Check for dynamic shapes (only skip on A5 platform)
     if should_skip_linearization_on_a5(self.var_ranges, self.indexing):
-        log.info(
-            "Skip memory access linearization due to dynamic shape on A5. "
-            f"var_ranges: {self.var_ranges}"
-        )
+        log.info("Skip memory access linearization due to dynamic shape on A5, var_ranges: %s", self.var_ranges)
         # Set SIMT_ONLY compile option for dynamic shapes on A5
         V.kernel.npu_kernel_type = NPUKernelType.SIMT_ONLY
         return  # Early return, skip linearization on A5 with dynamic shapes
 
     # Step 3: Perform memory access linearization
-    log.debug(f"[Linear] ori indexing:{self.indexing}\nV.kernel.range_tree_nodes:{V.kernel.range_tree_nodes}")
+    log.debug("[Linear] ori indexing:%s\nV.kernel.range_tree_nodes: %s", self.indexing, V.kernel.range_tree_nodes)
 
     for key, index_expr in self.indexing.items():
         analyse_res = analyze_expression(index_expr, V.kernel.range_tree_nodes)
-        log.debug(f"[Linear] linear analyse res:{analyse_res}")
+        log.debug("[Linear] linear analyse res: %s", analyse_res)
 
         if not analyse_res["can_split_all"]:
             if is_ascend950:
                 log.warning(
-                    f"Skip memory access linearization due to can not split expression:{self.indexing}"\
-                    f"\nrange_tree_nodes:{V.kernel.range_tree_nodes}"\
-                    f"\nanalyse_res:{analyse_res}"
-                )
+                    "Skip memory access linearization due to can not split expression: %s"
+                    "\nrange_tree_nodes:%s"
+                    "\nanalyse_res:%s",
+                    self.indexing, V.kernel.range_tree_nodes, analyse_res)
                 # Set SIMT_ONLY compile option for dynamic shapes on A5
                 V.kernel.npu_kernel_type = NPUKernelType.SIMT_ONLY
                 return
             else:
-                raise ValueError(f"Can not split expression:{self.indexing}"\
-                                 f"\nrange_tree_nodes:{V.kernel.range_tree_nodes}"\
+                raise ValueError(f"Can not split expression:{self.indexing}"
+                                 f"\nrange_tree_nodes:{V.kernel.range_tree_nodes}"
                                  f"\nanalyse_res:{analyse_res}")
         self.indexing[key] = split_expression(index_expr)
 
@@ -1170,9 +1167,9 @@ def define_npu_kernel_type(loop_body):
     for node in loop_body.root_block.graph.nodes:
         node_map[node.name] = node
         if 'reduction' == node.name:
-            reduction_type_pos = 3 # 3 is reduction_type_pos
-            reduction_index_pos = 4 # 4 is reduction_index_pos
-            load_index_pos = 2 # 2 is load index position
+            reduction_type_pos = 3  # 3 is reduction_type_pos
+            reduction_index_pos = 4  # 4 is reduction_index_pos
+            load_index_pos = 2  # 2 is load index position
             reduction_type = node.args[reduction_type_pos]
             if reduction_type != 'sum':
                 continue

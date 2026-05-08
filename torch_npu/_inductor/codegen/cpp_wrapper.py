@@ -448,11 +448,12 @@ class CppWrapperNpu(CppWrapperGpu):
                 and arg_signature is not None
                 and arg_signature in signature2dtype
             ):
+                arg_dtype = signature2dtype[arg_signature]
                 code.writeline(
-                    f"{signature2dtype[arg_signature]} {var_name} = {cexpr(arg)};"
+                    f"{arg_dtype} {var_name} = {cexpr(arg)};"
                 )
-                struct_data = f"{signature2dtype[arg_signature]} {var_name} __attribute__((aligned(sizeof({signature2dtype[arg_signature]}))));"
-                arg_data = f"static_cast<{signature2dtype[arg_signature]}>({var_name})"
+                struct_data = f"{arg_dtype} {var_name} __attribute__((aligned(sizeof({arg_dtype}))));"
+                arg_data = f"static_cast<{arg_dtype}>({var_name})"
             else:
                 raise TypeError("Infer arg_type to cpp failed!")
             nonlocal struct_def_body
@@ -502,8 +503,7 @@ class CppWrapperNpu(CppWrapperGpu):
     def generate_launch_preparation(self, kernel_var_name, params, enable_simt):
         if enable_simt:
             shared_mem_dynamic_size = params["shared_mem_dynamic_size"]
-            cpp_kernel_launch = \
-            f"""
+            cpp_kernel_launch = f"""
                 rtArgsEx_t argsInfo = {{}};
                 argsInfo.args = static_cast<void*>(&kernel_args);
                 argsInfo.argsSize = sizeof(kernel_args);
@@ -512,7 +512,9 @@ class CppWrapperNpu(CppWrapperGpu):
                 ret = rtKernelLaunchWithFlagV2({kernel_var_name}, block_num, &argsInfo, NULL, stream_, 0, &cfgInfo);"""
         else:
             cpp_kernel_launch = f"""
-                ret = rtKernelLaunch({kernel_var_name}, block_num, static_cast<void*>(&kernel_args), sizeof(kernel_args), NULL, stream_);"""
+                args = static_cast<void*>(&kernel_args)
+                args_size = sizeof(kernel_args)
+                ret = rtKernelLaunch({kernel_var_name}, block_num, args, args_size, NULL, stream_);"""
 
         launch_str = f"""
             uint32_t block_num = grid_0 * grid_1 * grid_2;
