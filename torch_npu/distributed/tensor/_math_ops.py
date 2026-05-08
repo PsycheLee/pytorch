@@ -777,5 +777,5 @@ def custom_KLDivLoss_backward_strategy(grad_out, x, target, reduction=_Reduction
                 )
             return acceptable_shardings
         acceptable_shardings.append(shard_strategy)
-
+    print(acceptable_shardings)
     return acceptable_shardings
