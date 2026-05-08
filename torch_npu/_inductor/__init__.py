@@ -1,33 +1,36 @@
 import os
 
 from .codegen.common import register_device_op_overrides_npu
-
+from .utils import patch_is_gpu,patch_has_triton,patch_device_supports_tma
 
 register_device_op_overrides_npu()
+patch_is_gpu()
+patch_has_triton()
+patch_device_supports_tma()
+
+def _get_backend() -> str:
+    return os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default")
 
 
-if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
+def _load_mlir_backend():
+    import torch
+    import torch_npu
     try:
         import torch_mlir
         from torch_mlir import ir
     except ImportError as e:
         raise ImportError("torch_mlir is not installed, install it first.") from e
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin, torch_mlir_patch
-    from .utils import patch_device_supports_tma, patch_has_triton, patch_is_gpu
+    device_id = torch_npu.npu.current_device()
+     torch_npu._C._recovery_all_npu_stream(device_id)
 
-    patch_is_gpu()
-    patch_has_triton()
-    patch_device_supports_tma()
 
-elif os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "dvm":
+def _load_dvm_backend():
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
     from .dvm import mlir_fusion
-    from .utils import patch_device_supports_tma, patch_has_triton, patch_is_gpu
 
-    patch_is_gpu()
-    patch_has_triton()
-    patch_device_supports_tma()
-else:
+
+def _load_default_backend():
     import torch
     from torch._dynamo.device_interface import (
         get_interface_for_device,
@@ -60,9 +63,8 @@ else:
         get_current_raw_stream,
         patch_device_supports_tma,
         patch_get_first_incompatible_cudagraph_node,
-        patch_has_triton,
         patch_is_cudagraph_unsafe_op,
-        patch_is_gpu,
+
     )
 
     def _inductor_register_backend_for_device():
@@ -149,10 +151,20 @@ else:
 
     register_fa_pass()
     patch_cache_base_get_system()
-    patch_is_gpu()
-    patch_has_triton()
     patch_device_supports_tma()
     disable_foreach()
     patch_get_first_incompatible_cudagraph_node()
     patch_get_optimization_cflags()
     patch_is_cudagraph_unsafe_op()
+
+_BACKEND_LOADERS = {
+    "mlir": _load_mlir_backend,
+    "dvm": _load_dvm_backend,
+    "default": _load_default_backend,
+}
+
+
+def _load_backend():
+    backend = _get_backend()
+    loader = _BACKEND_LOADERS.get(backend, _load_default_backend)
+    loader()

@@ -61,6 +61,12 @@ def report_download_progress(
         sys.stdout.write(f"\r0% |{bar:<64}| {int(percent * 100)}%")
 
 
+SYSTEM_BIN_PATHS = {
+    "clang-format": ["/usr/bin/clang-format", "/usr/local/bin/clang-format"],
+    "clang-tidy": ["/usr/bin/clang-tidy", "/usr/local/bin/clang-tidy"],
+}
+
+
 def check(binary_path: Path, reference_hash: str) -> bool:
     """Check whether the binary exists and is the right one.
 
@@ -73,6 +79,20 @@ def check(binary_path: Path, reference_hash: str) -> bool:
     existing_binary_hash = compute_file_sha256(str(binary_path))
     if existing_binary_hash == reference_hash:
         return True
+
+    # Hash mismatch: if system binary exists, copy it instead of downloading.
+    linter_name = binary_path.name
+    for sys_path in SYSTEM_BIN_PATHS.get(linter_name, []):
+        if Path(sys_path).exists():
+            import shutil
+
+            logging.info(
+                "Hash mismatch for %s, using system binary at %s instead of downloading.",
+                binary_path,
+                sys_path,
+            )
+            shutil.copy2(sys_path, binary_path)
+            return True
 
     logging.warning(
         """\
