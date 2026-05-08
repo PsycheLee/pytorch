@@ -85,11 +85,11 @@ def patch_has_triton():
     torch._inductor.scheduler.has_triton = has_triton
 
 
-def patch_has_triton_tma():
+def patch_has_triton_experimental_host_tma():
     from torch.utils._triton import has_triton_package
 
     @functools.lru_cache(None)
-    def has_triton_tma():
+    def has_triton_experimental_host_tma():
         if has_triton_package():
             if torch_npu.npu.is_available() and not torch.version.hip:
                 try:
@@ -103,6 +103,8 @@ def patch_has_triton_tma():
                     pass
 
         return False
+
+    torch.utils._triton.has_triton_experimental_host_tma = has_triton_experimental_host_tma
 
 
 def patch_is_cudagraph_unsafe_op():
