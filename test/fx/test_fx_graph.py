@@ -1,15 +1,18 @@
+# Owner(s): ["module: fx"]
+
 import contextlib
+import importlib.util
 import io
 import unittest
 
+import torch_npu  # noqa: F401
+
 import torch
-import torch_npu
 from torch.fx import Graph, GraphModule
-from torch.testing._internal.common_utils import TestCase, run_tests
+from torch.testing._internal.common_utils import run_tests, TestCase
 
 
 class TestFxGraphApi(TestCase):
-
     @unittest.skipUnless(torch.npu.is_available(), "requires npu")
     def test_graph_placeholder_with_npu_tensor(self):
         graph = Graph()
@@ -64,7 +67,8 @@ class TestFxGraphApi(TestCase):
 
     @unittest.skipUnless(torch.npu.is_available(), "requires npu")
     def test_graph_print_tabular_with_npu_meta(self):
-        import tabulate
+        if importlib.util.find_spec("tabulate") is None:
+            self.skipTest("tabulate is not installed")
 
         graph = Graph()
 
@@ -99,8 +103,12 @@ class TestFxGraphApi(TestCase):
         self.assertEqual(len(processed_inputs), 2)
         self.assertTrue(processed_inputs[0].is_npu)
         self.assertTrue(processed_inputs[1].is_npu)
-        self.assertTrue(torch.allclose(processed_inputs[0].cpu(), cpu_x, rtol=1e-3, atol=1e-3))
-        self.assertTrue(torch.allclose(processed_inputs[1].cpu(), cpu_y, rtol=1e-3, atol=1e-3))
+        self.assertTrue(
+            torch.allclose(processed_inputs[0].cpu(), cpu_x, rtol=1e-3, atol=1e-3)
+        )
+        self.assertTrue(
+            torch.allclose(processed_inputs[1].cpu(), cpu_y, rtol=1e-3, atol=1e-3)
+        )
 
     @unittest.skipUnless(torch.npu.is_available(), "requires npu")
     def test_graph_process_outputs_with_npu_tensor(self):
@@ -112,7 +120,9 @@ class TestFxGraphApi(TestCase):
         processed_output = graph.process_outputs(npu_out)
 
         self.assertTrue(processed_output.is_npu)
-        self.assertTrue(torch.allclose(processed_output.cpu(), cpu_out, rtol=1e-3, atol=1e-3))
+        self.assertTrue(
+            torch.allclose(processed_output.cpu(), cpu_out, rtol=1e-3, atol=1e-3)
+        )
 
 
 if __name__ == "__main__":
