@@ -159,7 +159,7 @@ def register_inductor_npu():
 
 
 def patch_inductor_wrapper():
-    from typing import Any, Literal
+    from typing import Any
 
     from torch import _TorchCompileInductorWrapper
     from torch.utils._config_module import _ConfigEntry, Config, ConfigModule
@@ -174,7 +174,6 @@ def patch_inductor_wrapper():
 
     def new_get_config_copy(self) -> dict[str, Any]:
         ori_dict = src_get_config_copy(self)
-        NpuBackendType = Literal["default", "mlir", "dvm"]
         if "npu_backend" not in ori_dict:
             ori_dict["npu_backend"] = "default"
             self._config["npu_backend"] = _ConfigEntry(
