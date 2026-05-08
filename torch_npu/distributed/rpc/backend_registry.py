@@ -1,17 +1,19 @@
 __all__ = []
 
-from typing import Dict, List, Tuple, cast
+from typing import cast
+
 import torch
 import torch.distributed as dist
 import torch.distributed.rpc as rpc
 from torch._C import _get_privateuse1_backend_name
-
-from torch.distributed.rpc import api
-from torch.distributed.rpc import constants as rpc_constants
-from torch.distributed.rpc._utils import _group_membership_management, _update_group_membership
+from torch.distributed.rpc import api, constants as rpc_constants
+from torch.distributed.rpc._utils import (
+    _group_membership_management,
+    _update_group_membership,
+)
 
 import torch_npu._C
-from torch_npu.utils._error_code import ErrCode, dist_error
+from torch_npu.utils._error_code import dist_error, ErrCode
 
 
 def _get_device_count_info():
@@ -21,8 +23,12 @@ def _get_device_count_info():
     # the information of the third-party device is also stored in device_count dictionary
     custom_backend_name = _get_privateuse1_backend_name()
     if hasattr(torch, custom_backend_name):
-        custom_device_count_func = torch.utils.backend_registration._get_custom_mod_func("device_count")
-        custom_device_count = custom_device_count_func() if custom_device_count_func else 0
+        custom_device_count_func = (
+            torch.utils.backend_registration._get_custom_mod_func("device_count")
+        )
+        custom_device_count = (
+            custom_device_count_func() if custom_device_count_func else 0
+        )
         device_count[custom_backend_name] = custom_device_count
     return device_count
 
@@ -35,8 +41,7 @@ def _init_device_state(custom_backend_name):
 
 def _tensorpipe_validate_devices(devices, device_count):
     return all(
-        d.type == "cpu" or (0 <= d.index < device_count.get(d.type, 0))
-        for d in devices
+        d.type == "cpu" or (0 <= d.index < device_count.get(d.type, 0)) for d in devices
     )
 
 
@@ -59,7 +64,9 @@ def _validate_device_maps(
 
     for source_node in all_names:
         # For dynamic group (non-static) do not check the target node name since it may not have joined yet
-        if is_static_group and not set(all_device_maps[source_node].keys()).issubset(all_names):
+        if is_static_group and not set(all_device_maps[source_node].keys()).issubset(
+            all_names
+        ):
             raise ValueError(
                 f"Node {source_node} has invalid target node names in its device maps\n"
                 f"device maps = {all_device_maps[source_node].keys()}\n"
@@ -78,7 +85,8 @@ def _validate_device_maps(
                         f"Node {source_node} has unexpected source devices "
                         f"in its device map for {target_node}\n"
                         f"device map = {map_}\n"
-                        f"devices = {all_devices[source_node]}" + dist_error(ErrCode.VALUE)
+                        f"devices = {all_devices[source_node]}"
+                        + dist_error(ErrCode.VALUE)
                     )
             elif not _tensorpipe_validate_devices(
                 map_.keys(), all_device_counts[source_node]
@@ -87,7 +95,8 @@ def _validate_device_maps(
                     f"Node {source_node} has source devices with invalid indices "
                     f"in its device map for {target_node}\n"
                     f"device map = {map_}\n"
-                    f"device count = {all_device_counts[source_node]}" + dist_error(ErrCode.VALUE)
+                    f"device count = {all_device_counts[source_node]}"
+                    + dist_error(ErrCode.VALUE)
                 )
             if all_devices.get(target_node, []):
                 if not set(map_.values()).issubset(all_devices[target_node]):
@@ -95,7 +104,8 @@ def _validate_device_maps(
                         f"Node {source_node} has unexpected target devices "
                         f"in its device map for {target_node}\n"
                         f"device map = {map_}\n"
-                        f"devices = {all_devices[target_node]}" + dist_error(ErrCode.VALUE)
+                        f"devices = {all_devices[target_node]}"
+                        + dist_error(ErrCode.VALUE)
                     )
             elif target_node in all_device_counts and not _tensorpipe_validate_devices(
                 map_.values(), all_device_counts[target_node]
@@ -104,12 +114,14 @@ def _validate_device_maps(
                     f"Node {source_node} has target devices with invalid indices "
                     f"in its device map for {target_node}\n"
                     f"device map = {map_}\n"
-                    f"device count = {all_device_counts[target_node]}" + dist_error(ErrCode.VALUE)
+                    f"device count = {all_device_counts[target_node]}"
+                    + dist_error(ErrCode.VALUE)
                 )
 
 
 def _get_device_infos():
     from torch_npu._C._distributed_rpc import TensorPipeAgent
+
     agent = cast(TensorPipeAgent, api._get_current_rpc_agent())
     opts = agent._get_backend_options()
     device_count = _get_device_count_info()
@@ -121,9 +133,9 @@ def _get_device_infos():
 def _tensorpipe_exchange_and_check_all_device_maps(
     my_name, my_device_count, my_device_maps, my_devices, group
 ):
-    gathered: List[Tuple[
-        str, int, Dict[str, Dict[torch.device, torch.device]], List[torch.device]
-    ]] = [("", 0, {}, []) for _ in range(group.size())]
+    gathered: list[
+        tuple[str, int, dict[str, dict[torch.device, torch.device]], list[torch.device]]
+    ] = [("", 0, {}, []) for _ in range(group.size())]
     dist.all_gather_object(
         gathered, (my_name, my_device_count, my_device_maps, my_devices), group
     )
@@ -135,13 +147,18 @@ def _tensorpipe_exchange_and_check_all_device_maps(
     _validate_device_maps(all_names, all_device_counts, all_device_maps, all_devices)
 
     # passed all checked, construct reverse mapping and get list of devices handled by this agent
-    reverse_device_maps = rpc.backend_registry._create_reverse_mapping(my_name, all_names, all_device_maps)
-    my_devices = rpc.backend_registry._create_device_list(my_devices, my_device_maps, reverse_device_maps)
+    reverse_device_maps = rpc.backend_registry._create_reverse_mapping(
+        my_name, all_names, all_device_maps
+    )
+    my_devices = rpc.backend_registry._create_device_list(
+        my_devices, my_device_maps, reverse_device_maps
+    )
     return reverse_device_maps, my_devices
 
 
 def _set_devices_and_reverse_device_map(agent):
     from torch_npu._C._distributed_rpc import TensorPipeAgent
+
     agent = cast(TensorPipeAgent, agent)
     # Group state is retrieved from local agent
     # On initialization, tensorpipe agent retrieves information from all existing workers, so group state is valid
@@ -153,7 +170,9 @@ def _set_devices_and_reverse_device_map(agent):
     for worker_info in all_worker_infos:
         worker_name = worker_info.name
         if worker_name != my_name:
-            device_count, device_map, devices = api.rpc_sync(worker_name, _get_device_infos)
+            device_count, device_map, devices = api.rpc_sync(
+                worker_name, _get_device_infos
+            )
         else:
             opts = agent._get_backend_options()
             device_map, devices = opts.device_maps, opts.devices
@@ -163,15 +182,28 @@ def _set_devices_and_reverse_device_map(agent):
         all_devices[worker_name] = devices
         all_names.append(worker_name)
 
-    _validate_device_maps(all_names, all_device_counts, all_device_maps, all_devices, is_static_group=False)
-    reverse_device_maps = rpc.backend_registry._create_reverse_mapping(my_name, all_names, all_device_maps)
+    _validate_device_maps(
+        all_names,
+        all_device_counts,
+        all_device_maps,
+        all_devices,
+        is_static_group=False,
+    )
+    reverse_device_maps = rpc.backend_registry._create_reverse_mapping(
+        my_name, all_names, all_device_maps
+    )
 
     # Perform RPC call to all workers, including itself, to include newly joined worker information and device maps
     for worker_name in all_names:
         # Set device list for each worker
-        all_devices[worker_name] = rpc.backend_registry._create_device_list(all_devices[worker_name], all_device_maps[worker_name], reverse_device_maps)
-        api.rpc_sync(worker_name, _update_group_membership,
-                     args=(my_worker_info, all_devices[worker_name], reverse_device_maps, True))
+        all_devices[worker_name] = rpc.backend_registry._create_device_list(
+            all_devices[worker_name], all_device_maps[worker_name], reverse_device_maps
+        )
+        api.rpc_sync(
+            worker_name,
+            _update_group_membership,
+            args=(my_worker_info, all_devices[worker_name], reverse_device_maps, True),
+        )
 
 
 def _backend_type_repr(self):
@@ -182,9 +214,8 @@ def _construct_rpc_backend_options(
     backend,
     rpc_timeout=rpc_constants.DEFAULT_RPC_TIMEOUT_SEC,
     init_method=rpc_constants.DEFAULT_INIT_METHOD,
-    **kwargs
+    **kwargs,
 ):
-
     return backend.value.construct_rpc_backend_options_handler(
         rpc_timeout, init_method, **kwargs
     )
@@ -201,7 +232,7 @@ def _npu_tensorpipe_construct_rpc_backend_options_handler(
     num_worker_threads=rpc.constants.DEFAULT_NUM_WORKER_THREADS,
     _transports=None,
     _channels=None,
-    **kwargs
+    **kwargs,
 ):
     from .options import NPUTensorPipeRpcBackendOptions
 
@@ -219,22 +250,23 @@ def _npu_tensorpipe_init_backend_handler(
     store, name, rank, world_size, rpc_backend_options
 ):
     from torch_npu._C._distributed_rpc import TensorPipeAgent
+
     from .options import NPUTensorPipeRpcBackendOptions
 
     if not isinstance(store, dist.Store):
-        raise TypeError(f"`store` must be a c10d::Store. {store}" + dist_error(ErrCode.TYPE))
-
-    if not isinstance(
-        rpc_backend_options, NPUTensorPipeRpcBackendOptions
-    ):
         raise TypeError(
-            f"`rpc_backend_options` must be a `NPUTensorPipeRpcBackendOptions`. {rpc_backend_options}" +
-            dist_error(ErrCode.TYPE)
+            f"`store` must be a c10d::Store. {store}" + dist_error(ErrCode.TYPE)
+        )
+
+    if not isinstance(rpc_backend_options, NPUTensorPipeRpcBackendOptions):
+        raise TypeError(
+            f"`rpc_backend_options` must be a `NPUTensorPipeRpcBackendOptions`. {rpc_backend_options}"
+            + dist_error(ErrCode.TYPE)
         )
 
     device_count = _get_device_count_info()
 
-    is_static_group = True if world_size else False
+    is_static_group = bool(world_size)
     if is_static_group:
         group = rpc.backend_registry._init_process_group(store, rank, world_size)
 
@@ -279,7 +311,6 @@ def _npu_tensorpipe_init_backend_handler(
 
             try:
                 _set_devices_and_reverse_device_map(agent)
-                pass
             except Exception as e:
                 api.shutdown()
                 e.msg += dist_error(ErrCode.INTERNAL)
@@ -300,4 +331,5 @@ def _rpc_backend_registry():
     )
 
     import torch.distributed.rpc as _rpc_module
+
     _rpc_module.BackendType = rpc.backend_registry.BackendType
