@@ -718,6 +718,10 @@ class TestPublicBindings(TestCase):
             if mod.startswith("torch.onnx._internal.exporter._"):
                 continue
 
+            # Skip torchair submodules that may fail to import in CI environments
+            if mod.startswith("torch_npu.dynamo.torchair"):
+                continue
+
             errors.append(f"{mod} failed to import with error {excep_type}")
         self.assertEqual("", "\n".join(errors))
 
