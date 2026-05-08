@@ -1,3 +1,5 @@
+# Owner(s): ["oncall: distributed"]
+
 """
 PyTorch community lacks some torch.distributed.checkpoint.StorageWriter APIs validation, so this file is added.
 
@@ -11,7 +13,9 @@ import os
 import shutil
 import tempfile
 import uuid
-from typing import List, Optional, Union
+
+from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU, with_comms
+from torch_npu.testing.testcase import TestCase, run_tests
 
 import torch
 import torch.distributed as dist
@@ -25,17 +29,13 @@ from torch.testing._internal.distributed._shard.sharded_tensor import (
     ShardedTensorTestBase,
 )
 
-import torch_npu
-from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU, with_comms
-from torch_npu.testing.testcase import TestCase, run_tests
-
 
 class _MinimalStorageWriter(StorageWriter):
     """Minimal subclass implementing only abstractmethods to exercise the base
     default storage_meta() which returns None.
     """
 
-    def reset(self, checkpoint_id: Union[str, os.PathLike, None] = None) -> None:
+    def reset(self, checkpoint_id: str | os.PathLike | None = None) -> None:
         return None
 
     def set_up_storage_writer(self, is_coordinator: bool) -> None:
@@ -47,16 +47,16 @@ class _MinimalStorageWriter(StorageWriter):
     def prepare_global_plan(self, plans):
         return plans
 
-    def write_data(self, plan, planner) -> Future[List[WriteResult]]:
-        fut: Future[List[WriteResult]] = Future()
+    def write_data(self, plan, planner) -> Future[list[WriteResult]]:
+        fut: Future[list[WriteResult]] = Future()
         fut.set_result([])
         return fut
 
-    def finish(self, metadata: Metadata, results: List[List[WriteResult]]) -> None:
+    def finish(self, metadata: Metadata, results: list[list[WriteResult]]) -> None:
         return None
 
     @classmethod
-    def validate_checkpoint_id(cls, checkpoint_id: Union[str, os.PathLike]) -> bool:
+    def validate_checkpoint_id(cls, checkpoint_id: str | os.PathLike) -> bool:
         return True
 
 
@@ -130,13 +130,15 @@ class TestStorageMetaSingleProcess(TestCase):
         """
         with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
             writer = FileSystemWriter(d1)
-            dcp.save({"w": torch.randn(4, 4).npu()},
-                     storage_writer=writer, no_dist=True)
+            dcp.save(
+                {"w": torch.randn(4, 4).npu()}, storage_writer=writer, no_dist=True
+            )
             save_id_1 = writer.storage_meta().save_id
 
             writer.reset(checkpoint_id=d2)
-            dcp.save({"w": torch.randn(4, 4).npu()},
-                     storage_writer=writer, no_dist=True)
+            dcp.save(
+                {"w": torch.randn(4, 4).npu()}, storage_writer=writer, no_dist=True
+            )
             save_id_2 = writer.storage_meta().save_id
 
             self.assertNotEqual(save_id_1, save_id_2)
@@ -148,7 +150,9 @@ class TestStorageMetaSingleProcess(TestCase):
         captured = {}
 
         class _CapturingPlanner(DefaultSavePlanner):
-            def set_up_planner(self, state_dict, storage_meta=None, is_coordinator=False):
+            def set_up_planner(
+                self, state_dict, storage_meta=None, is_coordinator=False
+            ):
                 captured["meta"] = storage_meta
                 super().set_up_planner(state_dict, storage_meta, is_coordinator)
 
@@ -230,7 +234,7 @@ class TestStorageMetaDistributed(ShardedTensorTestBase):
             dcp.save({"t": torch.randn(4, 4).npu()}, storage_writer=writer)
 
             local_id = str(writer.storage_meta().checkpoint_id)
-            gathered: List[Optional[str]] = [None] * dist.get_world_size()
+            gathered: list[str | None] = [None] * dist.get_world_size()
             dist.all_gather_object(gathered, local_id)
             for cid in gathered:
                 self.assertEqual(cid, gathered[0])
