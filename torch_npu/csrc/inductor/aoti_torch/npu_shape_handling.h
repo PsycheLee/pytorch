@@ -26,9 +26,13 @@ namespace torch::aot_inductor {
 #define TORCH_NPU_SIZE_MASK 0xFFFFFFFFF
 #define TORCH_NPU_DIM_MASK 0xFF
 
+#pragma GCC warning "OP_MASK is deprecated, use TORCH_NPU_OP_MASK instead"
 #define OP_MASK TORCH_NPU_OP_MASK
+#pragma GCC warning "INDEX_MASK is deprecated, use TORCH_NPU_INDEX_MASK instead"
 #define INDEX_MASK TORCH_NPU_INDEX_MASK
+#pragma GCC warning "SIZE_MASK is deprecated, use TORCH_NPU_SIZE_MASK instead"
 #define SIZE_MASK TORCH_NPU_SIZE_MASK
+#pragma GCC warning "DIM_MASK is deprecated, use TORCH_NPU_DIM_MASK instead"
 #define DIM_MASK TORCH_NPU_DIM_MASK
 
 #define POLICY_TIMES_FACTOR 2
