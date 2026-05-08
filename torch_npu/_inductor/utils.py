@@ -12,25 +12,14 @@ log = logging.getLogger("torch._inductor")
 NPU_ALIGN_BYTES = 32
 
 
-def get_current_raw_stream(device):
-    return torch.npu.current_stream(device).npu_stream
-
-
-def patch_is_gpu():
-    from torch._inductor.utils import GPU_TYPES
-
-    GPU_TYPES.append("npu")
-
-
 def patch_has_triton():
+    from torch._dynamo.device_interface import get_interface_for_device
     from torch.utils._triton import has_triton_package
 
     @functools.lru_cache(None)
     def has_triton() -> bool:
         if not has_triton_package():
             return False
-
-        from torch._dynamo.device_interface import get_interface_for_device
 
         def cuda_extra_check(device_interface):
             return True
@@ -83,6 +72,10 @@ def patch_has_triton_tma():
         return False
 
     torch.utils._triton.has_triton_tma = has_triton_tma
+
+
+def get_current_raw_stream(device):
+    return torch.npu.current_stream(device).npu_stream
 
 
 def _fx_node_is_input_dependent_cudagraph_unsafe(fx_node: torch.fx.Node) -> bool:
