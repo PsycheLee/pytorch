@@ -11,14 +11,15 @@ from torch._inductor.scheduler import (
     SchedulerNode,
 )
 
-from .catlass.catlass_scheduling import CATLASSScheduling
-from .scheduling import NPUTritonScheduling, NPUNoLinearTritonScheduling
 from ..autotune_process import FusedCATLASSBenchmarkRequest
-from ..config import log, is_ascend950
+from ..config import is_ascend950, log
+from .catlass.catlass_scheduling import CATLASSScheduling
+from .scheduling import NPUNoLinearTritonScheduling, NPUTritonScheduling
 
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
 
 class NPUCombinedScheduling(CUDACombinedScheduling):
     """
@@ -73,6 +74,7 @@ class NPUCombinedScheduling(CUDACombinedScheduling):
     def node_can_linear(self):
         # user config use linear scheduling for ascend.
         from ..config import inductor_ascend_linear_mode
+
         if inductor_ascend_linear_mode != "linear":
             return False
         return True
@@ -85,7 +87,10 @@ class NPUCombinedScheduling(CUDACombinedScheduling):
             try:
                 return self._triton_scheduling.codegen_node(node)
             except Exception:
-                log.exception("linear codegen for node %s raise error, fallback to origin codegen", node)
+                log.exception(
+                    "linear codegen for node %s raise error, fallback to origin codegen",
+                    node,
+                )
         # regroup snode
         for snode in node.get_nodes():
             group_fn = self._nolinear_triton_scheduling.group_fn
