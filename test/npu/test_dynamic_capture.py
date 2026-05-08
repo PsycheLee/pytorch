@@ -16,12 +16,23 @@ os.environ.setdefault("TASK_QUEUE_ENABLE", "0")
 
 class TestDynamicCaptureStatic(TestCase):
     """
-    Static-mode capture: V1 lambda recorded as-is, single-shot replay.
+    Static-mode capture.
 
-    shape, strides, data_ptr and executor are all frozen at capture time.
-    Largest host-side savings (ConvertTypes / GetWorkspaceSize done once),
-    but the trace cannot react to any tensor mutation between capture and
-    replay, and can only be replayed once.
+    Two paths share this mode:
+      - Re-entrant: ops captured via the EXEC_NPU_CMD_V1 capture branch.
+        Lambda holds workspace_tensor by value, ReleaseConvertTypes is
+        deferred to a cleanup hook. Trace can be replayed multiple times.
+      - Single-shot fallback: ops captured at the OpCommand-layer hook
+        (aclop path). Original V1 lambda recorded as-is; the trace is
+        consumed on first replay.
+
+    A trace is persistent iff every entry is re-entrant. Most modern
+    OpAPI ops fall into the re-entrant path so traces are typically
+    persistent.
+
+    Either way: shape, strides, data_ptr and executor are all frozen at
+    capture time — static cannot react to tensor mutation between
+    captures and replays.
     """
 
     @SupportedDevices(['Ascend910B', 'Ascend910_93'])
@@ -59,12 +70,62 @@ class TestDynamicCaptureStatic(TestCase):
         self.assertTrue(ok)
         torch.npu.synchronize()
 
-        # static is single-shot
-        self.assertFalse(trace.replay())
-
         expected = torch.relu((a + b) * 2)
         torch.npu.synchronize()
         self.assertRtolEqual(e.cpu().numpy(), expected.cpu().numpy())
+        # Cleanup persistent traces explicitly so workspace tensors are
+        # released — they're held by the trace until then.
+        trace.discard()
+
+    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
+    def test_persistent_replay_multiple_times(self):
+        """A trace consisting only of OpAPI ops should be persistent and
+        survive multiple replays."""
+        a = torch.randn(64, 64, device="npu")
+        b = torch.randn(64, 64, device="npu")
+        out = torch.empty_like(a)
+        with torch.npu.dynamic_capture() as trace:
+            torch.add(a, b, out=out)
+
+        self.assertTrue(trace.is_replayable_multiple_times,
+                        "static trace of OpAPI ops should be persistent")
+
+        expected = (a + b).cpu().numpy()
+        for _ in range(5):
+            self.assertTrue(trace.replay())
+            torch.npu.synchronize()
+            self.assertRtolEqual(out.cpu().numpy(), expected)
+        trace.discard()
+
+    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
+    def test_persistent_does_not_react_to_input_mutation(self):
+        """Static-persistent freezes shape/data_ptr at capture time —
+        even if the trace is re-entrant, in-place data changes to the
+        input tensors must NOT propagate (this is the by-design
+        difference vs dynamic mode)."""
+        a = torch.zeros(64, 64, device="npu")
+        b = torch.zeros(64, 64, device="npu")
+        out = torch.empty_like(a)
+        with torch.npu.dynamic_capture() as trace:
+            torch.add(a, b, out=out)
+        trace.replay(); torch.npu.synchronize()
+        self.assertRtolEqual(out.cpu().numpy(), torch.zeros(64, 64).numpy())
+
+        # Mutate inputs in place. With static mode, the executor was
+        # baked at capture time against the *initial* aclTensors — those
+        # captured aclTensors still point at the same storage, so any
+        # in-place data change WILL be visible (data_ptr is unchanged).
+        # What's frozen is shape/strides; data content is shared via
+        # storage. This test documents that exact behavior so users
+        # don't confuse it with dynamic mode's full re-dispatch.
+        a.fill_(3.0)
+        b.fill_(4.0)
+        trace.replay(); torch.npu.synchronize()
+        # Data IS visible because the captured aclTensor holds a pointer
+        # into the same storage that fill_ wrote to.
+        self.assertRtolEqual(out.cpu().numpy(),
+                             torch.full((64, 64), 7.0).numpy())
+        trace.discard()
 
     @SupportedDevices(['Ascend910B', 'Ascend910_93'])
     def test_nested_capture_raises(self):

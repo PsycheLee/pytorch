@@ -3,6 +3,7 @@
 
 #include <Python.h>
 #include <cstdint>
+#include <functional>
 #include <string>
 
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
@@ -32,9 +33,19 @@ enum class CaptureMode : int {
 
 // One captured op entry. The interpretation of `func` depends on the trace's
 // mode (see CaptureMode).
+//
+// `cleanup` is only used by Static traces recorded through the
+// EXEC_NPU_CMD_V1 capture branch (RecordStaticEntry). It releases the
+// ConvertTypes-allocated aclTensor pack and frees any HugeMem state when
+// the trace is destroyed. When `cleanup` is non-null the entry is
+// re-entrant — the lambda intentionally does NOT call ReleaseConvertTypes
+// at its end. When `cleanup` is null the entry behaves like the original
+// V1 single-shot lambda (release inside func itself); this is the
+// fallback path for ops captured at the OpCommand layer (aclop).
 struct OpTraceEntry {
-    std::string op_name;
-    PROC_FUNC func;
+    std::string           op_name;
+    PROC_FUNC             func;
+    std::function<void()> cleanup;
 };
 
 class TORCH_NPU_API OpDispatchCapture {
@@ -54,8 +65,22 @@ public:
     // is empty. After EndCapture the thread is no longer in capture mode.
     static int64_t EndCapture();
 
-    // Static mode: append the original V1 lambda to the in-progress trace.
+    // Static mode (single-shot fallback): append the original V1 lambda
+    // unchanged. Used by the OpCommand-layer hook for ops that don't go
+    // through EXEC_NPU_CMD (e.g. aclop path). The lambda is one-shot
+    // because it calls ReleaseConvertTypes() at its end.
     static void RecordEntry(const std::string& op_name, const PROC_FUNC& func);
+
+    // Static mode (re-entrant): append a capture-friendly lambda plus a
+    // cleanup hook. The lambda:
+    //   - holds workspace_tensor by value (refcount +1) so the workspace
+    //     storage is never freed for the lifetime of the trace,
+    //   - does NOT call ReleaseConvertTypes — that work is deferred to
+    //     `cleanup`, which runs once when the trace is destroyed.
+    // Used by the EXEC_NPU_CMD_V1 capture branch.
+    static void RecordStaticEntry(const std::string& op_name,
+                                   PROC_FUNC&& exec,
+                                   std::function<void()>&& cleanup);
 
     // Dynamic mode: append a replayer thunk that captures the original op
     // arguments by value and re-executes the full V2 dispatch on each call.
@@ -87,6 +112,15 @@ public:
     // Number of entries currently in the trace. Returns 0 for unknown
     // handles.
     static size_t TraceSize(int64_t handle);
+
+    // Whether the trace identified by `handle` can survive a successful
+    // Replay() and be replayed again. Returns false for unknown handles.
+    //
+    //   Static: true iff every entry has a non-null cleanup (i.e. all ops
+    //           were captured through the EXEC_NPU_CMD_V1 re-entrant
+    //           branch, not the OpCommand-layer fallback).
+    //   Dynamic: always true.
+    static bool IsPersistent(int64_t handle);
 };
 
 // Python binding entry. Returns a nullptr-terminated array compatible with

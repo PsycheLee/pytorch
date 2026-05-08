@@ -17,12 +17,12 @@ demo 提供 **static** 与 **dynamic** 两种模式,通过 Python 上下文管�
 
 | 维度 | `mode="static"`(默认) | `mode="dynamic"` |
 |---|---|---|
-| capture 点 | `OpCommand::RunOpApi*` | `EXEC_NPU_CMD` 宏内,`ConvertTypes` 之前 |
-| 录制对象 | V1 lambda(已 prepared 完毕) | replayer thunk(按值持有原 `at::Tensor`) |
+| capture 点 | 主路径:`EXEC_NPU_CMD_V1` 宏内,workspace 申请之后<br>fallback:`OpCommand::RunOpApi*`(aclop 路径) | `EXEC_NPU_CMD` 宏内,`ConvertTypes` 之前 |
+| 录制对象 | 主路径:可重入 exec lambda + 一次性 cleanup hook;trace 持有 workspace_tensor 强引用<br>fallback:V1 single-shot lambda 原样 | replayer thunk(按值持有原 `at::Tensor`) |
 | shape 是否冻结 | 是(冻结到 `aclTensor` + executor) | 否(`CopyTypeV2` 在每次 replay 时读最新 sizes/strides/data_ptr) |
-| 单 trace 可 replay 次数 | 1 次(lambda 末尾 `ReleaseConvertTypes`) | N 次 |
+| 单 trace 可 replay 次数 | 主路径:N 次(`is_replayable_multiple_times == True`)<br>fallback:1 次(整 trace 退化) | N 次 |
 | host 节省幅度 | 大(ConvertTypes + GetWorkspaceSize 都在 capture 时做完) | 中(每次 replay 都重做 host 准备,但跳过 dispatcher / Python) |
-| 适用场景 | benchmark,验证 dispatcher 开销有多大 | KV cache 滑动、PD-decode 等 in-place mutation 场景 |
+| 适用场景 | OpAPI 推理 loop 重复回放、benchmark | KV cache 滑动、PD-decode 等 in-place mutation 场景 |
 
 ## 不在范围内
 
@@ -209,6 +209,142 @@ capture 模式下都被跳过了。`OpDispatchCapture::Replay` 在两种模式�
 - **NPU sanitizer / `ProfReportMarkDataToNpuProfiler`**:故意不进,避免它们
   的开销污染 benchmark。生产化前需评估。
 
+## Static 模式为什么是 single-shot(根因分析)
+
+> 之前的早期分析把 single-shot 简单归因为"V1 lambda 是 stack 局部变量,
+> 出 EXEC_NPU_CMD 的 do-while 作用域就析构"。这个表述**不准确**——读了
+> `OpParamMaker.cpp:569 CopyFunc` 和 `NPUDefine.cpp:50` 之后,真实情况是
+> enqueue 路径已经通过 `std::move` 把 lambda 整体搬到 ringbuffer,lambda
+> 完全可以脱离原 stack 独立存活。本节给出修正后的精确根因。
+
+### enqueue 路径的实际生命周期保证
+
+异步路径 (`TASK_QUEUE_ENABLE!=0`) 下,`OpCommand::RunOpApiV2` 调用 enqueue,
+最终触发 `ExecuteParasOpApi::Copy(ExecuteParasOpApiV2&)` (`NPUDefine.cpp:50`):
+
+```cpp
+this->customHandler = std::move(*(other.customHandler));   // ← 真正的 std::move
+```
+
+`std::function::operator=(std::function&&)` 把 lambda 的所有 captures
+(`converted_params` 元组、`workspace_addr`、`workspace_size`、`acl_stream`、
+`executor`)整体搬到 ringbuffer 槽位的内存里。原 stack 上的 `acl_call`
+进入 valid-but-empty 状态,析构无副作用。**lambda 跨 stack 边界存活的问题
+已经被 enqueue 机制解决**,我们的 capture trace 用同样的 `std::move` 即可
+拿到独立存活的副本。
+
+异步路径同时依赖第二个机制——**stream-aware caching allocator 的延迟
+free**——为 `workspace_addr` 提供生命期保护。时序为:
+
+| 时刻 | 主线程 | NPUCachingAllocator | worker / device |
+|---|---|---|---|
+| t0 | `unsafe_empty_workspace(size)` 分配 workspace_tensor | 池中减少 | — |
+| t1 | lambda 捕获 `workspace_addr = ws_tensor.storage().data()` | — | — |
+| t2 | enqueue:`std::move` lambda 到 ringbuffer | — | — |
+| t3 | EXEC_NPU_CMD do-while 退出,workspace_tensor 析构 | 接到 free,**延迟回池**——挂当前 stream 的未完成事件 | — |
+| t4 | (跑别的代码) | — | worker 调 customHandler() → 提交 aclnnXxx + ReleaseConvertTypes |
+| t5 | — | stream 上 t2 之前的任务完成,事件触发 | device 完成 op |
+| t6 | — | **此时 workspace 内存才回池** | — |
+
+stream-aware allocator 把 free 推迟到"stream 上 t2 之前提交的任务全部完成"。
+lambda 第一次执行(t4 submit + t5 完成)给 workspace 提供了**单次**生命期保
+护——这是异步路径能正确工作的根本原因。
+
+### Single-shot 的真实两个根因
+
+把 lambda 从 ringbuffer 改成放进 trace、试图多次 replay,会撞到两个仍然存在
+的限制:
+
+| # | 根因 | 现象 | 来源 |
+|---|---|---|---|
+| ① | lambda 末尾的 `ReleaseConvertTypes(converted_params)` | 第一次执行就 release;第二次执行 `opApiFunc(.., executor, ..)` 时 executor 内部仍引用已释放的 aclTensor → use-after-free | EXEC_NPU_CMD_V1 宏的 lambda 设计 |
+| ② | `workspace_tensor` 的生命期保护**只够用一次** | trace 第一次 replay 触发的 stream 完成事件把"保护伞"用掉,allocator 把 workspace 内存回池;第二次 replay 时 `workspace_addr` 可能已经踩到别人的 tensor 数据 | EXEC_NPU_CMD_V1 宏的 lambda 不持有 `workspace_tensor`,只持有裸 `void* workspace_addr` |
+
+注意根因 ② 在**同步路径**和**异步路径**下表现略有不同但本质一致:同步路径下
+lambda 在 do-while 内执行完就析构,workspace_tensor 立刻析构(没有 stream
+完成事件挂着);异步路径下 workspace 受单次 stream 完成事件保护——但都是
+"第二次 replay 不再有保护"。
+
+我们当前 demo 的 static 模式 Replay() 在主线程同步调用 entry.func(),无论
+原本是哪条路径,**都会触发** stream 完成事件→保护伞收回→再 replay 不安全。
+
+## Static 多次 replay(已实现)
+
+按上面的根因分析,让 static 模式支持多次 replay 必须改 op-plugin 的
+`EXEC_NPU_CMD_V1`。**这个扩展已经合入**(实施阶段 6)。两条修复一一对应两
+个根因:
+
+| 修复 | 解决根因 | 实现 |
+|---|---|---|
+| A | ① | capture 模式下,**lambda 不调 `ReleaseConvertTypes`**;trace 多带一个 cleanup hook,trace 析构时统一调 `ReleaseConvertTypes` |
+| B | ② | capture 模式下,**lambda 按值捕获 `workspace_tensor`**(`at::Tensor` 引用计数 +1)。trace 持有 lambda 期间 workspace_tensor 不析构 → allocator 不会接到 free → 既不架"保护伞"也无所谓"撤伞",内存就一直归这个 tensor 所有 |
+
+修复 B 利用的正是 caching allocator 的语义:**只要还有 `at::Tensor` 引用,
+这块 storage 永不进 free 通道**;`workspace_addr` 在 trace 整个生命期内安全。
+
+### 实现骨架
+
+```cpp
+// op-plugin 的 EXEC_NPU_CMD_V1 加 capture 分支:
+if (C10_UNLIKELY(at_npu::native::OpDispatchCapture::IsCapturingStatic())) {
+    // 可重入 exec — 持有 workspace_tensor,不 release converted_params
+    auto exec = [converted_params, workspace_tensor /* ← 关键 */,
+                 workspace_addr, workspace_size, acl_stream, executor]() -> int {
+        OpApiFunc fn = reinterpret_cast<OpApiFunc>(opApiFuncAddr);
+        return fn(workspace_addr, workspace_size, executor, acl_stream);
+    };
+    // 一次性 cleanup,trace 析构时调用
+    auto cleanup = [converted_params, releaseMemAddr, unInitMemFunc]() {
+        ReleaseConvertTypes(converted_params);
+        if (auto f = reinterpret_cast<ReleaseHugeMem>(releaseMemAddr)) f(nullptr, false);
+        if (unInitMemFunc) unInitMemFunc(nullptr, false);
+    };
+    OpDispatchCapture::RecordStaticEntry(#aclnn_api, std::move(exec), std::move(cleanup));
+    UnInitCacheThreadLocal();
+    break;
+}
+// === 现状一次性 lambda,完全不动,eager 路径走这条 ===
+```
+
+`OpDispatchCapture` 侧需要的扩展:
+
+```cpp
+struct OpTraceEntry {
+    std::string           op_name;
+    PROC_FUNC             func;     // 可重入
+    std::function<void()> cleanup;  // trace 析构时调用,可空(aclop fallback)
+};
+
+struct OpTrace {
+    CaptureMode mode;
+    std::vector<OpTraceEntry> entries;
+    ~OpTrace() {                    // 析构时统一 cleanup
+        for (auto& e : entries) if (e.cleanup) e.cleanup();
+    }
+};
+
+class OpDispatchCapture {
+    // 新增 — 同时录 exec 和 cleanup
+    static void RecordStaticEntry(const std::string&, PROC_FUNC&&,
+                                   std::function<void()>&&);
+    // 现有 — single-shot 兜底(OpCommand 层 hook 捕获 aclop 路径)
+    static void RecordEntry(const std::string&, const PROC_FUNC&);
+};
+```
+
+### 限制
+
+1. **trace 持有 workspace 内存的强引用**——多个 trace 同时存在时 workspace
+   不复用,memory pool 压力上升。生产化前需文档明确告知。
+2. **shape 仍完全冻结**——这是 static 的 by-design,要响应变化用 dynamic。
+3. **混合 OpAPI + aclop 时退化**——trace 里若有 op 走 OpCommand 层 hook
+   (没经过 EXEC_NPU_CMD),整个 trace 退化为 single-shot;动态查询接口
+   `is_replayable_multiple_times` 如实返回 False。
+4. **executor 跨 replay 复用的 ACL 内部语义需要真机验证**。`hit_cache_v2`
+   命中时会复用同一个 executor 多次,所以 ACL 语义上**应当**支持;但需要
+   在 ~800 个 op 的实际负载下确认没有 op 内部 mutable state 导致跨调用问题。
+   这条进入"真机验证 checklist"。
+
 ## 验证用例 (`test/npu/test_dynamic_capture.py`)
 
 需要真实 Ascend 硬件;CPU 模拟模式下会 skip(`@SupportedDevices` 装饰器)。
@@ -218,7 +354,14 @@ capture 模式下都被跳过了。`OpDispatchCapture::Replay` 在两种模式�
 - `test_is_capturing_flag` — 进入/退出时状态正确。
 - `test_empty_capture_produces_zero_handle` — 空 capture 返回 handle == 0。
 - `test_capture_records_ops` — add → mul → relu,trace.size ≥ 3,replay 后
-  output 与 eager 数值一致;**第二次 replay 必须返回 False**(single-shot)。
+  output 与 eager 数值一致。
+- `test_persistent_replay_multiple_times` — **OpAPI-only 的 trace 必须
+  `is_replayable_multiple_times == True`,连续 5 次 replay 必须都成功**且每次
+  结果正确。这是 static-persistent 模式的核心验证。
+- `test_persistent_does_not_react_to_input_mutation` — 文档化 static 的 by-design
+  行为:即使 trace 可重入,shape/strides 仍冻结;但 data 通过 storage 共享,
+  in-place `fill_` 等数据写入**会**反映到 replay 结果中(因为 captured
+  aclTensor 持有的是 storage 指针,storage 数据被改了)。
 - `test_nested_capture_raises` — 同线程嵌套 capture 抛 RuntimeError。
 - `test_discard_releases_handle` — discard 后 size==0、replay 返回 False。
 - `test_unknown_mode_raises` — 非法 mode 字符串抛 ValueError。
@@ -278,6 +421,9 @@ TASK_QUEUE_ENABLE=1 python test/run_test.py -i test_dynamic_capture
 5. **静态 trace 的 stream 冻结问题**。V1 lambda 内的 `acl_stream` 是 capture
    时的;capture 后用户 `with torch.npu.stream(other):` 然后 replay,replay
    仍跑原 stream。dynamic 模式无此问题(thunk 内每次重取 stream)。
+   要让 static 模式也能感知 stream 切换,必须随"Static 多次 replay"扩展
+   一起改 op-plugin——见前面的"可选扩展:Static 多次 replay"章节,把
+   `acl_stream` 从 lambda 捕获列表中移出,exec 内现取即可。
 6. **task queue v2 模式下的开销节省较小**。若 `TASK_QUEUE_ENABLE=2`,默认
    走 V2 路径,主线程只入队,host 工作已经在 worker 线程做。dynamic capture
    绕过 task queue,replay 在主线程同步做完——比 V2 异步路径**慢**(主线
@@ -290,27 +436,35 @@ TASK_QUEUE_ENABLE=1 python test/run_test.py -i test_dynamic_capture
 | 方案 | dispatcher 开销 | host 端 op 准备 | per-launch driver | dynamic shape | 多次 replay |
 |---|---|---|---|---|---|
 | eager | 全付 | 全付 | 全付 | ✅ | n/a |
-| **demo static** | 几乎 0 | **几乎 0**(已 prepare 完) | 全付 | ❌ | ❌ |
+| **demo static**(纯 OpAPI,默认) | 几乎 0 | **几乎 0**(已 prepare 完) | 全付 | ❌ | ✅(persistent) |
+| **demo static**(含 aclop 兜底) | 几乎 0 | **几乎 0** | 全付 | ❌ | ❌(整 trace 退化) |
 | **demo dynamic** | 几乎 0 | 全付 | 全付 | ✅(in-place) | ✅ |
 | PTACache(EXEC_NPU_CMD 内) | 全付 | 命中时 ~0 | 全付 | per-shape cache | n/a |
 | NPUGraph (`aclmdlRI`) | 几乎 0 | 几乎 0 | 合并为 1 次 | ❌(按 shape 分桶) | ✅ |
 | AOTInductor / torch.compile | 几乎 0 | 部分 | 全付 | ✅(SymInt) | ✅ |
 
-demo 在表里占两格:
+demo 在表里占两格(已实现)+ 一格(规划):
 - **static**:与 NPUGraph 同档的 host 节省,但 launch 仍是 N 次 → 适合纯
-  benchmark 或 NPUGraph 不可用的"shape 完全静态"场景。
+  benchmark 或一次性回放;single-shot 限制让它不适合做生产化推理 loop。
 - **dynamic**:host 节省比 static 小,但能跟着原 tensor 的 in-place 变化跑
   → 填补"NPUGraph 不能用 + 想跳过 dispatcher" 这个空白格。
+- **static-persistent**(规划中):合并 static 的 host 节省 + dynamic 的多
+  次 replay。real-world 推理 loop 重复跑相同 forward 时,这是 demo 路径的
+  性能上限——比 dynamic 更省 host(免 ConvertTypes/GetWorkspaceSize 重做),
+  比 NPUGraph 更兼容(不需要 `aclmdlRI` 支持的算子集)。需要改 op-plugin
+  让 lambda 持有 `workspace_tensor` + 把 `ReleaseConvertTypes` 移到 cleanup
+  hook,具体方案见前文"可选扩展:Static 多次 replay"。
 
-## 实施分阶段建议(已合并完成)
+## 实施分阶段建议
 
-| 阶段 | 内容 | 触及 op-plugin | 风险 |
-|---|---|---|---|
-| 1 | OpDispatchCapture 升级 + Replay 副作用补齐 | 否 | 低 |
-| 2 | Python `mode` 参数 + Static 模式测试不退化 | 否 | 低 |
-| 3 | op-plugin 加 `invoke_op_api_v2_impl` + `EXEC_NPU_CMD_CAPTURABLE` + 路由 | **是** | 中(影响所有 OpAPI 算子的编译) |
-| 4 | Dynamic 模式测试 + benchmark 三路对比 | 否 | 低 |
-| 5 | 文档(本文) | 否 | 低 |
+| 阶段 | 内容 | 触及 op-plugin | 风险 | 状态 |
+|---|---|---|---|---|
+| 1 | OpDispatchCapture 升级 + Replay 副作用补齐 | 否 | 低 | ✅ 已合并 |
+| 2 | Python `mode` 参数 + Static 模式测试不退化 | 否 | 低 | ✅ 已合并 |
+| 3 | op-plugin 加 `invoke_op_api_v2_impl` + `EXEC_NPU_CMD_CAPTURABLE` + 路由 | **是** | 中(影响所有 OpAPI 算子的编译) | ✅ 已合并 |
+| 4 | Dynamic 模式测试 + benchmark 三路对比 | 否 | 低 | ✅ 已合并 |
+| 5 | 文档(本文) | 否 | 低 | ✅ 已合并 |
+| 6 | **static-persistent**:op-plugin 的 EXEC_NPU_CMD_V1 / EXEC_NPU_NO_FORMAT_CHECK_CMD_V1 加 capture 分支(lambda 持有 workspace_tensor + 不调 ReleaseConvertTypes);EXEC_NPU_CMD / EXEC_NPU_NO_FORMAT_CHECK_CMD 在 static 模式下强制走 V1;OpDispatchCapture 加 cleanup hook + `IsPersistent` API + OpTrace 析构时统一 cleanup;Replay 按 trace 是否 persistent 区分 single-shot / 可重入 | **是** | 中(executor 跨调用复用需真机验证 — 但 PTACache 命中路径已验证过) | ✅ 已合并 |
 
 ## 验证完成的判断标准
 

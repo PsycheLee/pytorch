@@ -22,7 +22,54 @@ namespace {
 struct OpTrace {
     CaptureMode mode = CaptureMode::None;
     std::vector<OpTraceEntry> entries;
-    bool consumed = false;  // only meaningful for Static traces
+    bool consumed = false;  // only meaningful for single-shot static traces
+
+    // True iff this trace can survive a successful replay and be
+    // replayed again.
+    //   Dynamic: always re-entrant by construction (each thunk owns
+    //            at::Tensor copies and rebuilds the aclTensor pack on
+    //            every call).
+    //   Static:  re-entrant iff every entry has a cleanup hook attached
+    //            — i.e. every op went through the EXEC_NPU_CMD_V1
+    //            re-entrant capture branch. Any single-shot entry
+    //            (OpCommand-layer fallback, aclop path) drops the whole
+    //            trace to single-shot.
+    bool IsPersistent() const
+    {
+        if (entries.empty()) {
+            return false;
+        }
+        if (mode == CaptureMode::Dynamic) {
+            return true;
+        }
+        if (mode == CaptureMode::Static) {
+            for (const auto& e : entries) {
+                if (!e.cleanup) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    // Run cleanup hooks at trace destruction. Each hook releases the
+    // ConvertTypes-allocated aclTensor pack and any HugeMem state for one
+    // captured op; entries without a cleanup (single-shot static lambdas)
+    // already released their own state on first replay.
+    ~OpTrace()
+    {
+        for (auto& e : entries) {
+            if (e.cleanup) {
+                try {
+                    e.cleanup();
+                } catch (...) {
+                    // Cleanup hooks must not propagate; swallow to avoid
+                    // killing the process during destructor unwind.
+                }
+            }
+        }
+    }
 };
 
 // Per-thread capture state. Each capture region lives on the thread that
@@ -89,7 +136,18 @@ void OpDispatchCapture::RecordEntry(const std::string& op_name, const PROC_FUNC&
     if (g_capture_mode != CaptureMode::Static || !g_current_trace) {
         return;
     }
-    g_current_trace->entries.push_back({op_name, func});
+    // No cleanup hook — single-shot fallback path.
+    g_current_trace->entries.push_back({op_name, func, /*cleanup=*/{}});
+}
+
+void OpDispatchCapture::RecordStaticEntry(const std::string& op_name,
+                                          PROC_FUNC&& exec,
+                                          std::function<void()>&& cleanup)
+{
+    if (g_capture_mode != CaptureMode::Static || !g_current_trace) {
+        return;
+    }
+    g_current_trace->entries.push_back({op_name, std::move(exec), std::move(cleanup)});
 }
 
 void OpDispatchCapture::RecordReplayer(const std::string& op_name, PROC_FUNC&& thunk)
@@ -97,7 +155,10 @@ void OpDispatchCapture::RecordReplayer(const std::string& op_name, PROC_FUNC&& t
     if (g_capture_mode != CaptureMode::Dynamic || !g_current_trace) {
         return;
     }
-    g_current_trace->entries.push_back({op_name, std::move(thunk)});
+    // Dynamic thunks are re-entrant by construction; they own captured
+    // at::Tensor copies (refcount +1) which are released naturally when
+    // the std::function is destroyed. No separate cleanup hook needed.
+    g_current_trace->entries.push_back({op_name, std::move(thunk), /*cleanup=*/{}});
 }
 
 namespace {
@@ -155,24 +216,24 @@ bool RunTraceEntries(OpTrace& trace)
 
 bool OpDispatchCapture::Replay(int64_t handle)
 {
-    // For Static traces we transfer ownership out of the pool so the trace
-    // is destroyed (and the V1 lambdas' captured aclTensors freed) right
-    // after replay. For Dynamic traces we keep ownership in the pool so
-    // subsequent replays can reuse the thunks.
+    // Persistent traces (dynamic, or static with every entry re-entrant)
+    // stay in the pool — the trace is reusable. Single-shot traces
+    // (static with any non-re-entrant entry) move out of the pool so the
+    // V1 lambdas' captured aclTensors are freed right after replay.
     OpTrace* trace_ptr = nullptr;
-    std::unique_ptr<OpTrace> static_consumed;
+    std::unique_ptr<OpTrace> single_shot_consumed;
     {
         std::lock_guard<std::mutex> lk(g_pool_mutex);
         auto it = g_pool.find(handle);
         if (it == g_pool.end() || !it->second) {
             return false;
         }
-        if (it->second->mode == CaptureMode::Static) {
-            static_consumed = std::move(it->second);
-            g_pool.erase(it);
-            trace_ptr = static_consumed.get();
-        } else {
+        if (it->second->IsPersistent()) {
             trace_ptr = it->second.get();
+        } else {
+            single_shot_consumed = std::move(it->second);
+            g_pool.erase(it);
+            trace_ptr = single_shot_consumed.get();
         }
     }
     if (!trace_ptr || trace_ptr->consumed) {
@@ -181,8 +242,8 @@ bool OpDispatchCapture::Replay(int64_t handle)
 
     bool ok = RunTraceEntries(*trace_ptr);
 
-    if (trace_ptr->mode == CaptureMode::Static) {
-        trace_ptr->consumed = true;  // safety: guard against handle re-use
+    if (single_shot_consumed) {
+        trace_ptr->consumed = true;  // belt-and-suspenders; trace is about to be destroyed
     }
     return ok;
 }
@@ -213,6 +274,16 @@ size_t OpDispatchCapture::TraceSize(int64_t handle)
         return 0;
     }
     return it->second->entries.size();
+}
+
+bool OpDispatchCapture::IsPersistent(int64_t handle)
+{
+    std::lock_guard<std::mutex> lk(g_pool_mutex);
+    auto it = g_pool.find(handle);
+    if (it == g_pool.end() || !it->second) {
+        return false;
+    }
+    return it->second->IsPersistent();
 }
 
 // ---------------------------------------------------------------------------
@@ -297,14 +368,27 @@ PyObject* py_trace_size(PyObject* /*self*/, PyObject* arg)
     return PyLong_FromSize_t(size);
 }
 
+PyObject* py_is_persistent(PyObject* /*self*/, PyObject* arg)
+{
+    int64_t handle = PyLong_AsLongLong(arg);
+    if (PyErr_Occurred()) {
+        return nullptr;
+    }
+    if (OpDispatchCapture::IsPersistent(handle)) {
+        Py_RETURN_TRUE;
+    }
+    Py_RETURN_FALSE;
+}
+
 PyMethodDef g_methods[] = {
-    {"_npu_op_capture_start",     (PyCFunction)py_start_capture, METH_O,      nullptr},
-    {"_npu_op_capture_end",       (PyCFunction)py_end_capture,   METH_NOARGS, nullptr},
-    {"_npu_op_capture_is_active", (PyCFunction)py_is_capturing,  METH_NOARGS, nullptr},
-    {"_npu_op_capture_mode",      (PyCFunction)py_current_mode,  METH_NOARGS, nullptr},
-    {"_npu_op_capture_replay",    (PyCFunction)py_replay,        METH_O,      nullptr},
-    {"_npu_op_capture_discard",   (PyCFunction)py_discard,       METH_O,      nullptr},
-    {"_npu_op_capture_size",      (PyCFunction)py_trace_size,    METH_O,      nullptr},
+    {"_npu_op_capture_start",         (PyCFunction)py_start_capture, METH_O,      nullptr},
+    {"_npu_op_capture_end",           (PyCFunction)py_end_capture,   METH_NOARGS, nullptr},
+    {"_npu_op_capture_is_active",     (PyCFunction)py_is_capturing,  METH_NOARGS, nullptr},
+    {"_npu_op_capture_mode",          (PyCFunction)py_current_mode,  METH_NOARGS, nullptr},
+    {"_npu_op_capture_replay",        (PyCFunction)py_replay,        METH_O,      nullptr},
+    {"_npu_op_capture_discard",       (PyCFunction)py_discard,       METH_O,      nullptr},
+    {"_npu_op_capture_size",          (PyCFunction)py_trace_size,    METH_O,      nullptr},
+    {"_npu_op_capture_is_persistent", (PyCFunction)py_is_persistent, METH_O,      nullptr},
     {nullptr, nullptr, 0, nullptr},
 };
 

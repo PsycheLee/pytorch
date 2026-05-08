@@ -8,10 +8,24 @@ mode) the EXEC_NPU_CMD host-side preparation.
 Two capture modes are supported:
 
 ``static`` (default)
-    Hook in OpCommand::RunOpApi*, capture the V1 lambda directly.
-    shape/strides/data_ptr/executor are frozen at capture time. Single-shot
-    — the V1 lambda calls ReleaseConvertTypes() at the end, so a static
-    trace is consumed on first replay. Largest host-side savings.
+    Two paths share this mode:
+
+    * **Re-entrant** (preferred) — captured by the EXEC_NPU_CMD_V1 capture
+      branch. The lambda holds `workspace_tensor` by value and the
+      ReleaseConvertTypes call is deferred to a cleanup hook that runs
+      when the trace is destroyed. Trace can be replayed multiple times.
+      All captured shape/strides/data_ptr/executor are still frozen.
+
+    * **Single-shot fallback** — captured by the OpCommand-layer hook for
+      ops that don't go through EXEC_NPU_CMD (e.g. aclop path). The V1
+      lambda is recorded as-is; it calls ReleaseConvertTypes at its end,
+      so the entry — and the whole containing trace — is consumed on
+      first replay.
+
+    A trace is persistent iff every entry is re-entrant. Use
+    ``trace.is_replayable_multiple_times`` to query at runtime.
+
+    Largest host-side savings either way.
 
 ``dynamic``
     Hook in EXEC_NPU_CMD (above ConvertTypes), capture a replayer thunk
@@ -94,7 +108,18 @@ class DynamicCaptureTrace:
 
     @property
     def is_replayable_multiple_times(self) -> bool:
-        return self._mode == "dynamic"
+        """Whether this trace can be replayed more than once.
+
+        Always True for dynamic traces. For static traces it depends on
+        whether every captured op went through the EXEC_NPU_CMD_V1
+        re-entrant capture branch (which holds workspace_tensor and
+        defers ReleaseConvertTypes to a cleanup hook). A single op
+        captured at the OpCommand-layer fallback (e.g. aclop path)
+        downgrades the whole trace to single-shot.
+        """
+        if self._handle == 0:
+            return False
+        return bool(torch_npu._C._npu_op_capture_is_persistent(self._handle))
 
     def size(self) -> int:
         if self._handle == 0:
@@ -107,17 +132,22 @@ class DynamicCaptureTrace:
     def replay(self) -> bool:
         """Execute every captured op in order. Returns True on success.
 
-        Static trace: after a successful replay the trace is consumed and
-        subsequent calls return False.
+        Static persistent / dynamic trace: the trace remains valid for
+        subsequent replays.
 
-        Dynamic trace: the trace remains valid; each call re-executes the
-        thunks against the current state of the captured tensors.
+        Static single-shot trace (mixed with aclop ops): the trace is
+        consumed; subsequent calls return False.
         """
         if self._handle == 0:
             return False
+        # Query persistence *before* replay — single-shot traces are
+        # removed from the pool by the C++ side on successful replay,
+        # so a post-replay query would always return False.
+        was_persistent = bool(torch_npu._C._npu_op_capture_is_persistent(self._handle))
         ok = torch_npu._C._npu_op_capture_replay(self._handle)
-        if ok and self._mode == "static":
-            # static is single-shot — mirror the C++ side's pool removal.
+        if ok and not was_persistent:
+            # mirror the C++ side's pool removal so subsequent replay()
+            # calls short-circuit instead of doing a futile lookup.
             self._handle = 0
         return bool(ok)
 
