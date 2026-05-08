@@ -1,12 +1,15 @@
 import torch
 from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
-from torch_npu import npu_dtype_cast, _npu_dtype_cast
+from torch._inductor.fx_passes.control_dependencies import control_deps
+from torch_npu import _npu_dtype_cast, npu_dtype_cast
+
 
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
 
 GENERATE_LIST = [
+    control_deps,
     prims.iota,
     aten.full,
     aten.mul,
@@ -80,12 +83,10 @@ GENERATE_LIST = [
     triton_kernel_wrapper_mutation,
     torch.ops.higher_order.invoke_subgraph,
     torch.ops._inductor_test.realize,
- 	torch.ops._inductor_test.realize.default,
+    torch.ops._inductor_test.realize.default,
 ]
 
-GENERATE_LIST2 = [
-    "foreach"
-]
+GENERATE_LIST2 = ["foreach"]
 
 FALLBACK_LIST = []
 
@@ -100,10 +101,8 @@ LOWERING_OVERLOAD_OP = [
     aten.amax,
     aten.argmax,
     aten.argmin,
-
     aten.var_mean,
     aten.var,
-
     aten.embedding,
     aten.split,
     aten.split_with_sizes,
