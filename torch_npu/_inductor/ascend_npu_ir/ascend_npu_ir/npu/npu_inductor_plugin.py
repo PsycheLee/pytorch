@@ -3,7 +3,6 @@ import collections
 from collections import Counter
 import functools
 import itertools
-import shutil
 import os
 from typing import (
     Set,
@@ -22,7 +21,7 @@ from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
 from torch._dynamo import config as dynamo_config
 from torch._dynamo.utils import dynamo_timed
 from torch._dynamo.device_interface import register_interface_for_device
-from torch._dynamo.backends import common 
+from torch._dynamo.backends import common
 from torch._dynamo.backends.common import AotAutograd
 from torch._inductor import config
 from torch._inductor.async_compile import shutdown_compile_workers
@@ -33,8 +32,8 @@ from torch._inductor import scheduler
 from torch._inductor.scheduler import (
     Dep,
     WeakDep,
-    Scheduler, 
-    SchedulerNode, 
+    Scheduler,
+    SchedulerNode,
     SchedulerBuffer,
     FusedSchedulerNode,
     BaseSchedulerNode,
@@ -65,8 +64,6 @@ from .. import config as anir_config
 from . import npu_patch_deprecated
 from .npu_meta import npu_patch_meta
 
-_triton.has_triton = lambda: False
-_triton.has_triton_package = lambda: False
 
 # Fix Error: Exit earlier than child process.
 atexit.register(shutdown_compile_workers)
@@ -154,7 +151,7 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
 
         try:
             if op == "call_function":
-                # patch start 
+                # patch start
                 if 'npu.npu_fusion_attention' in str(node.target):
                     if 'actual_seq_qlen' in kwargs:
                         kwargs['actual_seq_qlen'] = list(kwargs['actual_seq_qlen'])
@@ -221,7 +218,7 @@ def wrap_aot_autograd(fn):
 
 AotAutograd.__call__ = wrap_aot_autograd(AotAutograd.__call__)
 
-# recompute last usage for inductor scheduler 
+# recompute last usage for inductor scheduler
 
 def used_or_aliased_buffer_names(node) -> Set[str]:
     used_names: OrderedSet[str] = OrderedSet()
@@ -423,7 +420,7 @@ def patch_transfer_to_npu():
             _replace_cuda_to_npu_in_kwargs,
         )
 
-        def new_wrapper_cuda(module, method):    
+        def new_wrapper_cuda(module, method):
             src_method = f"_src_{method}"
             if hasattr(getattr(module, method), '__wrapped__'):
                 src_func = getattr(module, method).__wrapped__
@@ -432,7 +429,7 @@ def patch_transfer_to_npu():
 
             setattr(module, src_method, src_func)
             fn = getattr(module, src_method)
-            
+
             def decorated(*args, **kwargs):
                 replace_int = fn.__name__ in ['to', 'to_empty']
                 if args:
