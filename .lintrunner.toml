@@ -1548,6 +1548,7 @@ exclude_patterns = [
     'torch/_inductor/kernel/vendored_templates/cutedsl/dense_blockscaled_gemm_persistent.py',
     'test/dynamo/cpython/**',
     'test/test_torchfuzz_repros.py',
+    'test/npu/test_fault_mode.py',
     'scripts/**',
     'third_party/**',
     'fb/**',
