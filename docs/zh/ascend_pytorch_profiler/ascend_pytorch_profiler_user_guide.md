@@ -9,7 +9,7 @@ Ascend PyTorch调优工具（Ascend PyTorch Profiler）支持性能数据采集�
 | 数据采集             | 可以根据实际需求任意选择下面其中一种采集方式，注意在同一进程中不可同时选用两种以上方式采集。<br>[采集和自动解析](#采集和自动解析)<br>&#8226; [采集并解析性能数据（torch\_npu.profiler.profile）](#采集并解析性能数据（torch\_npu.profiler.profile）)<br>（推荐）提供完整的采集接口，通过手动在代码中添加接口，可以自由选择采集的内容。<br>&#8226; [采集并解析性能数据（dynamic\_profile）](#采集并解析性能数据（dynamic_profile）)<br>（推荐）支持在训练过程中随时启动采集，支持不修改用户代码直接启动采集，采集方式更灵活。<br>&#8226; [采集并解析性能数据（torch\_npu.profiler.\_KinetoProfile）](#KinetoProfile)<br>基础的性能数据采集方式。 |
 | （可选）扩展采集功能 | 若有其他数据的采集需求，可选用如下功能。<br>[扩展采集功能](#扩展采集功能)<br/>&#8226; [采集并解析mstx数据](#采集并解析mstx数据)<br>&#8226; [采集环境变量信息](#采集环境变量信息)<br>&#8226; [标记性能数据采集过程](#标记性能数据采集过程)<br>&#8226; [显存可视化](#显存可视化)<br>&#8226; [创建Profiler子线程采集](#创建Profiler子线程采集) |
 | （可选）数据解析     | [离线解析](#离线解析)<br>一般情况下数据采集接口在采集时会进行自动解析，因此离线解析适用于对未解析的性能原始数据解析场景。 |
-| 数据分析             | 完成采集和自动解析或离线解析后，可在性能数据目录下查看对应的性能数据文件，具体文件介绍请参见[输出结果文件说明](#输出结果文件说明)，或将性能数据导入到[MindStudio Insight](https://gitcode.com/Ascend/msinsight/blob/26.0.0/docs/zh/user_guide/overview.md)工具中分析。 |
+| 数据分析             | 完成采集和自动解析或离线解析后，可在性能数据目录下查看对应的性能数据文件，具体文件介绍请参见[输出结果文件说明](#输出结果文件说明)，或将性能数据导入到[MindStudio Insight](https://gitcode.com/Ascend/msinsight/blob/master/docs/zh/user_guide/overview.md)工具中分析。 |
 
 ## 简介
 
@@ -89,7 +89,7 @@ Ascend PyTorch调优工具（Ascend PyTorch Profiler）是针对PyTorch框架开
                 torch_npu.profiler.ProfilerActivity.CPU,
                 torch_npu.profiler.ProfilerActivity.NPU
                 ],
-            schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),    # 与prof.step()配套使用
+            schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0, skip_first_wait = 0),    # 与prof.step()配套使用
             on_trace_ready=torch_npu.profiler.tensorboard_trace_handler("./result"),
             profile_memory=False,
             with_modules=False,
@@ -121,7 +121,7 @@ Ascend PyTorch调优工具（Ascend PyTorch Profiler）是针对PyTorch框架开
                 torch_npu.profiler.ProfilerActivity.CPU,
                 torch_npu.profiler.ProfilerActivity.NPU
                 ],
-            schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),
+            schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0, skip_first_wait = 0),
             on_trace_ready=torch_npu.profiler.tensorboard_trace_handler("./result"),
             profile_memory=False,
             with_modules=False,
@@ -158,9 +158,9 @@ Ascend PyTorch调优工具（Ascend PyTorch Profiler）是针对PyTorch框架开
 
     性能数据结果文件详细介绍请参见[输出结果文件说明](#输出结果文件说明)。
 
-    请参见《[MindStudio Insight系统调优](https://gitcode.com/Ascend/msinsight/blob/26.0.0/docs/zh/user_guide/system_tuning.md)》将解析后的性能数据文件进行可视化展示和分析。
+    请参见《[MindStudio Insight系统调优](https://gitcode.com/Ascend/msinsight/blob/master/docs/zh/user_guide/system_tuning.md)》将解析后的性能数据文件进行可视化展示和分析。
 
-    可以使用[性能分析工具（msprof-analyze）](https://gitcode.com/Ascend/msprof-analyze/blob/26.0.0/docs/zh/README.md)辅助分析性能数据。
+    可以使用[性能分析工具（msprof-analyze）](https://gitcode.com/Ascend/msprof-analyze/blob/master/docs/zh/getting_started/quick_start.md)辅助分析性能数据。
 
 ### 采集并解析性能数据（dynamic\_profile）<a id="采集并解析性能数据（dynamic_profile）"></a>
 
@@ -219,9 +219,9 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
 
     性能数据结果文件详细介绍请参见[输出结果文件说明](#输出结果文件说明)。
 
-    请参见《[MindStudio Insight系统调优](https://gitcode.com/Ascend/msinsight/blob/26.0.0/docs/zh/user_guide/system_tuning.md)》将解析后的性能数据文件进行可视化展示和分析。
+    请参见《[MindStudio Insight系统调优](https://gitcode.com/Ascend/msinsight/blob/master/docs/zh/user_guide/system_tuning.md)》将解析后的性能数据文件进行可视化展示和分析。
 
-    可以使用[性能分析工具（msprof-analyze）](https://gitcode.com/Ascend/msprof-analyze/blob/26.0.0/docs/zh/README.md)辅助分析性能数据。
+    可以使用[性能分析工具（msprof-analyze）](https://gitcode.com/Ascend/msprof-analyze/blob/master/docs/zh/getting_started/quick_start.md)辅助分析性能数据。
 
 **使用示例（修改用户训练/在线推理脚本，添加dynamic_profile接口方式）**<a name="添加dynamic_profile接口方式"></a>
 
@@ -262,9 +262,9 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
 
     性能数据结果文件详细介绍请参见[输出结果文件说明](#输出结果文件说明)。
 
-    请参见《[MindStudio Insight系统调优](https://gitcode.com/Ascend/msinsight/blob/26.0.0/docs/zh/user_guide/system_tuning.md)》将解析后的性能数据文件进行可视化展示和分析。
+    请参见《[MindStudio Insight系统调优](https://gitcode.com/Ascend/msinsight/blob/master/docs/zh/user_guide/system_tuning.md)》将解析后的性能数据文件进行可视化展示和分析。
 
-    可以使用[性能分析工具（msprof-analyze）](https://gitcode.com/Ascend/msprof-analyze/blob/26.0.0/docs/zh/README.md)辅助分析性能数据。
+    可以使用[性能分析工具（msprof-analyze）](https://gitcode.com/Ascend/msprof-analyze/blob/master/docs/zh/getting_started/quick_start.md)辅助分析性能数据。
 
 **使用示例（修改用户训练/在线推理脚本，添加dynamic_profile的dp.start()函数方式）**<a name="添加dynamic_profile的dp.start()函数方式"></a>
 
@@ -309,9 +309,9 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
 
     性能数据结果文件详细介绍请参见[输出结果文件说明](#输出结果文件说明)。
 
-    请参见《[MindStudio Insight系统调优](https://gitcode.com/Ascend/msinsight/blob/26.0.0/docs/zh/user_guide/system_tuning.md)》将解析后的性能数据文件进行可视化展示和分析。
+    请参见《[MindStudio Insight系统调优](https://gitcode.com/Ascend/msinsight/blob/master/docs/zh/user_guide/system_tuning.md)》将解析后的性能数据文件进行可视化展示和分析。
 
-    可以使用[性能分析工具（msprof-analyze）](https://gitcode.com/Ascend/msprof-analyze/blob/26.0.0/docs/zh/README.md)辅助分析性能数据。
+    可以使用[性能分析工具（msprof-analyze）](https://gitcode.com/Ascend/msprof-analyze/blob/master/docs/zh/getting_started/quick_start.md)辅助分析性能数据。
 
 ### 采集并解析性能数据（torch_npu.profiler._KinetoProfile）<a id="KinetoProfile"></a>
 
@@ -369,7 +369,7 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
 使用方式及示例代码如下：
 
 1. 使能torch\_npu.profiler，打开mstx开关，搭配profiler\_level开关设置为Level\_none（可根据实际采集需要，配置对应的level）以及mstx\_domain\_include或mstx\_domain\_exclude的domain过滤属性，采集打点数据。
-2. 在PyTorch脚本中对于想采集的事件调用torch\_npu.npu.mstx、torch\_npu.npu.mstx.mark、torch\_npu.npu.mstx.range\_start、torch\_npu.npu.mstx.range\_end、torch\_npu.npu.mstx.mstx\_range的打点mark接口实现打点，采集对应事件的耗时。接口详细介绍请参见《Ascend Extension for PyTorch 自定义API参考》中的“Python接口 \> torch\_npu.npu \>  [profiler](https://gitcode.com/Ascend/op-plugin/blob/26.0.0/docs/zh/custom_APIs/torch_npu-npu/torch_npu-npu-mstx.md)”。
+2. 在PyTorch脚本中对于想采集的事件调用torch\_npu.npu.mstx、torch\_npu.npu.mstx.mark、torch\_npu.npu.mstx.range\_start、torch\_npu.npu.mstx.range\_end、torch\_npu.npu.mstx.mstx\_range的打点mark接口实现打点，采集对应事件的耗时。接口详细介绍请参见《Ascend Extension for PyTorch 自定义API参考》中的“Python接口 \> torch\_npu.npu \>  [profiler](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-npu/torch_npu-npu-mstx.md)”。
 
 只记录Host侧range耗时：
 
@@ -437,7 +437,7 @@ experimental_config = torch_npu.profiler._ExperimentalConfig(
         torch_npu.profiler.ExportType.Db
         ])
 with torch_npu.profiler.profile(
-    schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),
+    schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0, skip_first_wait = 0),
     on_trace_ready=torch_npu.profiler.tensorboard_trace_handler("./result"),
     experimental_config=experimental_config) as prof:
        
@@ -461,7 +461,7 @@ experimental_config = torch_npu.profiler._ExperimentalConfig(
 )
 with torch_npu.profiler.profile(
     activities=[torch_npu.profiler.ProfilerActivity.CPU, torch_npu.profiler.ProfilerActivity.NPU],
-    schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),
+    schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0, skip_first_wait = 0),
     on_trace_ready=torch_npu.profiler.tensorboard_trace_handler("./result"),
     experimental_config=experimental_config) as prof:
     for i in range(5):
@@ -510,11 +510,11 @@ mstx功能默认采集通信算子、dataloader耗时、保存检查点接口耗
 - dataloader
 - save\_checkpoint
 
-此外，mstx功能还可以通过**mstx\_torch\_plugin**获取PyTorch模型中的dataloader、forward、step、save\_checkpoint这四个关键阶段的性能数据，详细介绍请参见《[mstx\_torch\_plugin](https://gitcode.com/Ascend/mstt/blob/26.0.0/profiler/example/mstx_torch_plugin/README.md)》。
+此外，mstx功能还可以通过**mstx\_torch\_plugin**获取PyTorch模型中的dataloader、forward、step、save\_checkpoint这四个关键阶段的性能数据，详细介绍请参见《[mstx\_torch\_plugin](https://gitcode.com/Ascend/mstt/blob/master/profiler/example/mstx_torch_plugin/README.md)》。
 
 可以通过该功能查看用户自定义打点从框架侧到CANN层再到NPU侧的执行调度情况，进而帮助识别用户想观察的关键函数或者事件，定界性能问题。
 
-mstx采集结果数据详细介绍请参见[msproftx数据说明](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#msproftx%E6%95%B0%E6%8D%AE%E8%AF%B4%E6%98%8E)。
+mstx采集结果数据详细介绍请参见[msproftx数据说明](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#msproftx%E6%95%B0%E6%8D%AE%E8%AF%B4%E6%98%8E)。
 
 ### 采集环境变量信息<a id="采集环境变量信息"></a>
 
@@ -632,7 +632,7 @@ with torch_npu.profiler.profile(
         torch_npu.profiler.ProfilerActivity.CPU,
         torch_npu.profiler.ProfilerActivity.NPU
     ],
-    schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=4, repeat=1, skip_first=0),
+    schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=4, repeat=1, skip_first=0, skip_first_wait = 0),
     on_trace_ready=trace_handler,
     record_shapes=True,           # 设为True
     profile_memory=True,          # 设为True
@@ -789,9 +789,9 @@ if __name__ == "__main__":
 
     性能数据结果文件详细介绍请参见[输出结果文件说明](#输出结果文件说明)。
 
-    请参见《[MindStudio Insight系统调优](https://gitcode.com/Ascend/msinsight/blob/26.0.0/docs/zh/user_guide/system_tuning.md)》将解析后的性能数据文件进行可视化展示和分析。
+    请参见《[MindStudio Insight系统调优](https://gitcode.com/Ascend/msinsight/blob/master/docs/zh/user_guide/system_tuning.md)》将解析后的性能数据文件进行可视化展示和分析。
 
-    可以使用[性能分析工具（msprof-analyze）](https://gitcode.com/Ascend/msprof-analyze/blob/26.0.0/docs/zh/README.md)辅助分析性能数据。
+    可以使用[性能分析工具（msprof-analyze）](https://gitcode.com/Ascend/msprof-analyze/blob/master/docs/zh/getting_started/quick_start.md)辅助分析性能数据。
 
 ## 输出结果文件说明<a id="输出结果文件说明"></a>
 
@@ -804,7 +804,7 @@ if __name__ == "__main__":
   >[!NOTE]
   >
   >- PyTorch框架在该场景下输出的性能数据文件基本一致，以下将两种框架数据合并介绍，个别不同会在注释中说明。
-  >- 以下数据文件用户无需打开查看，可使用[MindStudio Insight](https://gitcode.com/Ascend/msinsight/blob/26.0.0/docs/zh/user_guide/overview.md)工具进行性能数据的查看和分析。
+  >- 以下数据文件用户无需打开查看，可使用[MindStudio Insight](https://gitcode.com/Ascend/msinsight/blob/master/docs/zh/user_guide/overview.md)工具进行性能数据的查看和分析。
   >- 若kernel\_details.csv中出现StepID空值，用户可通过trace\_view.json文件查看该算子的Step信息，或重新采集Profiling数据。
   >- 以下数据是基于实际环境采集，若环境中无对应条件，则不会生成对应数据或文件，如模型无AICPU算子，那么即使执行采集也不会生成对应data\_preprocess.csv文件。
 
@@ -814,6 +814,7 @@ if __name__ == "__main__":
       ├── profiler_metadata.json    // 用来保存用户通过add_metadata接口添加的信息和其他Profiler相关的元数据
       ├── ASCEND_PROFILER_OUTPUT    // Ascend PyTorch Profiler接口采集并解析的性能数据目录
       │   ├── analysis.db    // PyTorch多卡或集群等存在通信的场景下默认生成
+      │   ├── task_time.csv    // 开启torch_npu.profiler.ProfilerActivity.NPU开关下，profiler_level配置为Level0、Level1或Level2级别时生成
       │   ├── api_statistic.csv    // profiler_level配置为Level1或Level2级别时生成
       │   ├── ascend_pytorch_profiler_{Rank_ID}.db    // PyTorch场景默认生成，单卡场景时文件名不显示{Rank_ID}
       │   ├── communication.json    // 多卡或集群等存在通信的场景，为性能分析提供可视化数据基础，profiler_level配置为Level1或Level2级别时生成
@@ -831,6 +832,7 @@ if __name__ == "__main__":
       │   ├── pcie.csv    // sys_interconnection配置True开启时生成
       │   ├── roce.csv    // sys_io配置True开启时生成
       │   ├── step_trace_time.csv    // 迭代中计算和通信的时间统计
+      │   ├── soc_pmu.csv    // 开启torch_npu.profiler.ProfilerActivity.NPU和l2_cache开关时生成
       │   └── trace_view.json    // 记录整个AI任务的时间信息
       ├── FRAMEWORK    // 框架侧的原始性能数据，无需关注
       ├── logs    // 解析过程日志
@@ -845,7 +847,7 @@ if __name__ == "__main__":
 
   Ascend PyTorch Profiler接口将框架侧的数据与CANN Profiling的数据关联整合，形成trace、Kernel以及memory等性能数据文件。保存在ASCEND\_PROFILER\_OUTPUT目录下，包括json和csv格式的[timeline和summary数据](#timeline和summary数据)、[ascend\_pytorch\_profiler\_\{Rank\_ID\}.db数据](#ascend\_pytorch\_profiler\_\{Rank\_ID\}.db数据)、[analysis.db数据](#analysis.db数据)。
 
-  PROF目录下为CANN Profiling采集的性能数据，主要保存在mindstudio\_profiler\_output目录下和msprof\_\*.db文件内，数据介绍请参见[性能数据文件参考](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md)。
+  PROF目录下为CANN Profiling采集的性能数据，主要保存在mindstudio\_profiler\_output目录下和msprof\_\*.db文件内，数据介绍请参见[性能数据文件参考](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md)。
 
 - PyTorch的场景调用export\_chrome\_trace方法时，Ascend PyTorch Profiler接口会将解析的trace数据写入到\*.json文件中，其中\*为文件名，不存在该文件时在指定路径下自动创建。
 
@@ -895,7 +897,7 @@ GC执行时，会阻塞当前进程，需要等待GC完成，若GC时间过长�
 
 > [!NOTE]
 >
-> 当配置experimental\_config的aic\_metrics参数时，kernel\_details.csv文件将根据experimental\_config参数的aic\_metrics配置增加对应字段，主要增加内容请参见[experimental\_config参数说明](#experimental_config参数说明)，文件内相关字段详细介绍请参见[op\_summary（算子详细信息)](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#op_summary%EF%BC%88%E7%AE%97%E5%AD%90%E8%AF%A6%E7%BB%86%E4%BF%A1%E6%81%AF%EF%BC%89)。
+> 当配置experimental\_config的aic\_metrics参数时，kernel\_details.csv文件将根据experimental\_config参数的aic\_metrics配置增加对应字段，主要增加内容请参见[experimental\_config参数说明](#experimental_config参数说明)，文件内相关字段详细介绍请参见[op\_summary（算子详细信息)](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#op_summary%EF%BC%88%E7%AE%97%E5%AD%90%E8%AF%A6%E7%BB%86%E4%BF%A1%E6%81%AF%EF%BC%89)。
 
 **表 1**  kernel\_details<a name="table1"></a>
 
@@ -950,7 +952,7 @@ GC执行时，会阻塞当前进程，需要等待GC完成，若GC时间过长�
 文件包含算子的内存占用明细，主要记录算子在NPU上执行所需内存及占用时间，其中内存由PTA和GE申请。字段信息如[表3](#table3)所示。
 
 >[!NOTE]
->若operator\_memory.csv文件中出现负值或空值，详细原因请参见[operator\_memory（CANN算子的内存占用明细）](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#operator_memory%EF%BC%88cann%E7%AE%97%E5%AD%90%E7%9A%84%E5%86%85%E5%AD%98%E5%8D%A0%E7%94%A8%E6%98%8E%E7%BB%86%EF%BC%89) 的负值空值说明。
+>若operator\_memory.csv文件中出现负值或空值，详细原因请参见[operator\_memory（CANN算子的内存占用明细）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#operator_memory%EF%BC%88cann%E7%AE%97%E5%AD%90%E7%9A%84%E5%86%85%E5%AD%98%E5%8D%A0%E7%94%A8%E6%98%8E%E7%BB%86%EF%BC%89) 的负值空值说明。
 
 **表 3**  operator\_memory<a name="table3"></a>
 
@@ -1033,37 +1035,45 @@ operator\_details.csv文件包含信息如[表5](#table5)所示。
 |Communication(Not Overlapped and Exclude Receive)|通信总时间减去计算和通信重叠以及receive算子的时间，单位us。|
 |Preparing|迭代开始到首个计算或通信算子运行的时间，单位us。|
 
+**task\_time.csv**
+
+task\_time.csv文件用于记录AI任务运行时的调度耗时，示例和字段说明以[task_time（任务调度信息）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#task_time%EF%BC%88%E4%BB%BB%E5%8A%A1%E8%B0%83%E5%BA%A6%E4%BF%A1%E6%81%AF%EF%BC%89)为参考，实际结果略有不同，请以实际情况为准。
+
 **data\_preprocess.csv**
 
-data\_preprocess.csv文件记录AI CPU数据，示例和字段说明以[aicpu（AI CPU算子详细耗时）](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#aicpu%EF%BC%88ai-cpu%E7%AE%97%E5%AD%90%E8%AF%A6%E7%BB%86%E8%80%97%E6%97%B6%EF%BC%89)为参考，实际结果略有不同，请以实际情况为准。
+data\_preprocess.csv文件记录AI CPU数据，示例和字段说明以[aicpu（AI CPU算子详细耗时）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#aicpu%EF%BC%88ai-cpu%E7%AE%97%E5%AD%90%E8%AF%A6%E7%BB%86%E8%80%97%E6%97%B6%EF%BC%89)为参考，实际结果略有不同，请以实际情况为准。
 
 **l2\_cache.csv**
 
-示例和字段说明以[l2\_cache（L2 Cache命中率）](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#l2_cache%EF%BC%88l2-cache%E5%91%BD%E4%B8%AD%E7%8E%87%EF%BC%89)为参考，实际结果略有不同，请以实际情况为准。
+示例和字段说明以[l2\_cache（L2 Cache命中率）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#l2_cache%EF%BC%88l2-cache%E5%91%BD%E4%B8%AD%E7%8E%87%EF%BC%89)为参考，实际结果略有不同，请以实际情况为准。
 
 **op\_statistic.csv**
 
-示例和字段说明以[op\_statistic（算子调用次数及耗时）](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#op_statistic%EF%BC%88%E7%AE%97%E5%AD%90%E8%B0%83%E7%94%A8%E6%AC%A1%E6%95%B0%E5%8F%8A%E8%80%97%E6%97%B6%EF%BC%89)为参考，实际结果略有不同，请以实际情况为准。
+示例和字段说明以[op\_statistic（算子调用次数及耗时）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#op_statistic%EF%BC%88%E7%AE%97%E5%AD%90%E8%B0%83%E7%94%A8%E6%AC%A1%E6%95%B0%E5%8F%8A%E8%80%97%E6%97%B6%EF%BC%89)为参考，实际结果略有不同，请以实际情况为准。
 
 **api\_statistic.csv**
 
-示例和字段说明以[api\_statistic（API耗时统计信息）](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#api_statistic%EF%BC%88api%E8%80%97%E6%97%B6%E7%BB%9F%E8%AE%A1%E4%BF%A1%E6%81%AF%EF%BC%89) \> api\_statistic\_\*.csv文件说明为参考，实际结果略有不同，请以实际情况为准。
+示例和字段说明以[api\_statistic（API耗时统计信息）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#api_statistic%EF%BC%88api%E8%80%97%E6%97%B6%E7%BB%9F%E8%AE%A1%E4%BF%A1%E6%81%AF%EF%BC%89) \> api\_statistic\_\*.csv文件说明为参考，实际结果略有不同，请以实际情况为准。
 
 **pcie.csv**
 
-示例和字段说明以[pcie（PCIe带宽）](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#pcie%EF%BC%88pcie%E5%B8%A6%E5%AE%BD%EF%BC%89) \> pcie\_\*.csv文件说明为参考，实际结果略有不同，请以实际情况为准。
+示例和字段说明以[pcie（PCIe带宽）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#pcie%EF%BC%88pcie%E5%B8%A6%E5%AE%BD%EF%BC%89) \> pcie\_\*.csv文件说明为参考，实际结果略有不同，请以实际情况为准。
 
 **hccs.csv**
 
-示例和字段说明以[hccs（集合通信带宽）](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#hccs%EF%BC%88%E9%9B%86%E5%90%88%E9%80%9A%E4%BF%A1%E5%B8%A6%E5%AE%BD%EF%BC%89) \> hccs\_\*.csv文件说明为参考，实际结果略有不同，请以实际情况为准。
+示例和字段说明以[hccs（集合通信带宽）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#hccs%EF%BC%88%E9%9B%86%E5%90%88%E9%80%9A%E4%BF%A1%E5%B8%A6%E5%AE%BD%EF%BC%89) \> hccs\_\*.csv文件说明为参考，实际结果略有不同，请以实际情况为准。
 
 **nic.csv**
 
-示例和字段说明以[nic（每个时间节点网络信息）](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#nic%EF%BC%88%E6%AF%8F%E4%B8%AA%E6%97%B6%E9%97%B4%E8%8A%82%E7%82%B9%E7%BD%91%E7%BB%9C%E4%BF%A1%E6%81%AF%EF%BC%89) \> nic\_\*.csv文件说明为参考，实际结果略有不同，请以实际情况为准。
+示例和字段说明以[nic（每个时间节点网络信息）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#nic%EF%BC%88%E6%AF%8F%E4%B8%AA%E6%97%B6%E9%97%B4%E8%8A%82%E7%82%B9%E7%BD%91%E7%BB%9C%E4%BF%A1%E6%81%AF%EF%BC%89) \> nic\_\*.csv文件说明为参考，实际结果略有不同，请以实际情况为准。
 
 **roce.csv**
 
-示例和字段说明以[roce（RoCE通信接口带宽）](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#roce%EF%BC%88roce%E9%80%9A%E4%BF%A1%E6%8E%A5%E5%8F%A3%E5%B8%A6%E5%AE%BD%EF%BC%89) \> roce\_\*.csv文件说明为参考，实际结果略有不同，请以实际情况为准。
+示例和字段说明以[roce（RoCE通信接口带宽）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#roce%EF%BC%88roce%E9%80%9A%E4%BF%A1%E6%8E%A5%E5%8F%A3%E5%B8%A6%E5%AE%BD%EF%BC%89) \> roce\_\*.csv文件说明为参考，实际结果略有不同，请以实际情况为准。
+
+**soc\_pmu.csv**
+
+示例和字段说明以[soc_pmu（TLB命中率）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#soc_pmu%EF%BC%88tlb%E5%91%BD%E4%B8%AD%E7%8E%87%EF%BC%89)为参考，实际结果略有不同，请以实际情况为准。
 
 ### ascend\_pytorch\_profiler\_\{Rank\_ID\}.db数据<a id="ascend_pytorch_profiler_{Rank_ID}.db数据"></a>
 
@@ -1423,6 +1433,7 @@ PCIe带宽数据。
 |with_modules|可选|modules层级的Python调用栈，即框架层的调用信息，Bool类型。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认关闭。<br/>开启torch_npu.profiler.ProfilerActivity.CPU时生效。<br/>开启该配置后会引入额外的性能膨胀。|
 |with_flops|可选|算子浮点操作，Bool类型（该参数暂不支持解析性能数据）。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认关闭。<br/>开启torch_npu.profiler.ProfilerActivity.CPU时生效。|
 |experimental_config|可选|扩展参数，通过扩展配置性能分析工具常用的采集项。支持采集项和详细介绍请参见[experimental_config参数说明](#experimental_config参数说明)。|
+|custom_trace_id_callback|可选|为每一份Profiler数据生成一个trace_id进行标识。<br>调用示例请参见[torch_npu.profiler.profile](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-profiler/torch_npu-profiler-profile.md)<br>trace_id输出在profiler\_metadata.json文件中。|
 |use_cuda|可选|昇腾环境不支持。开启采集cuda性能数据开关，Bool类型。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认关闭。<br/>torch_npu.profiler._KinetoProfile不支持该参数。|
 
 **表 2**  torch\_npu.profiler.profile和torch\_npu.profiler.\_KinetoProfile方法说明
@@ -1518,9 +1529,9 @@ experimental\_config参数均为可选参数，支持扩展的采集项如下：
 
 |参数|说明|
 |--|--|
-|profiler_level|采集的Level等级。取值为：<br/>&#8226; Level_none：不采集所有Level层级控制的数据，即关闭profiler_level。<br/>&#8226; Level0：采集上层应用数据、底层NPU数据以及NPU上执行的算子信息。配置该参数时，仅采集部分数据，其中部分算子信息不采集，详细情况请参见[op_summary（算子详细信息）](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#op_summary%EF%BC%88%E7%AE%97%E5%AD%90%E8%AF%A6%E7%BB%86%E4%BF%A1%E6%81%AF%EF%BC%89)。<br/>&#8226; Level1：在Level0的基础上多采集CANN层AscendCL数据和NPU上执行的AI Core性能指标信息、开启aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization、生成通信算子的communication.json和communication_matrix.json以及api_statistic.csv文件。<br/>&#8226; Level2：在Level1的基础上多采集CANN层Runtime数据以及AI CPU（data_preprocess.csv文件）数据。<br/>默认值为Level0。|
-|aic_metrics|AI Core的性能指标采集项。取值为：<br/>以下采集项的结果数据将在Kernel View呈现。<br/>以下采集项的结果数据含义可参见[op_summary（算子详细信息）](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#op_summary%EF%BC%88%E7%AE%97%E5%AD%90%E8%AF%A6%E7%BB%86%E4%BF%A1%E6%81%AF%EF%BC%89)，但具体采集结果请以实际情况为准。<br/>&#8226; AiCoreNone：关闭AI Core的性能指标采集。<br/>&#8226; PipeUtilization：计算单元和搬运单元耗时占比。<br/>&#8226; ArithmeticUtilization：各种计算类指标占比统计。<br/>&#8226; Memory：外部内存读写类指令占比。<br/>&#8226; MemoryL0：内部L0内存读写类指令占比。<br/>&#8226; ResourceConflictRatio：流水线队列类指令占比。<br/>&#8226; MemoryUB：内部UB内存读写类指令占比。<br/>&#8226; L2Cache：读写cache命中次数和缺失后重新分配次数。<br/>&#8226; MemoryAccess：算子在核上访存的带宽数据量。<br/>当profiler_level设置为Level_none或Level0，默认值为AiCoreNone；当profiler_level设置为Level1或Level2，默认值为PipeUtilization。|
-|l2_cache|控制L2 Cache数据采集开关。取值为：<br/>&#8226; true：开启。<br/>&#8226; false：关闭。<br/>默认关闭。<br/>该采集项在ASCEND_PROFILER_OUTPUT生成l2_cache.csv文件，结果字段介绍请参见[l2_cache（L2 Cache命中率）](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#l2_cache%EF%BC%88l2-cache%E5%91%BD%E4%B8%AD%E7%8E%87%EF%BC%89)。|
+|profiler_level|采集的Level等级。取值为：<br/>&#8226; Level_none：不采集所有Level层级控制的数据，即关闭profiler_level。<br/>&#8226; Level0：采集上层应用数据、底层NPU数据以及NPU上执行的算子信息。配置该参数时，仅采集部分数据，其中部分算子信息不采集，详细情况请参见[op_summary（算子详细信息）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#op_summary%EF%BC%88%E7%AE%97%E5%AD%90%E8%AF%A6%E7%BB%86%E4%BF%A1%E6%81%AF%EF%BC%89)。<br/>&#8226; Level1：在Level0的基础上多采集CANN层AscendCL数据和NPU上执行的AI Core性能指标信息、开启aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization、生成通信算子的communication.json和communication_matrix.json以及api_statistic.csv文件。<br/>&#8226; Level2：在Level1的基础上多采集CANN层Runtime数据以及AI CPU（data_preprocess.csv文件）数据。<br/>默认值为Level0。|
+|aic_metrics|AI Core的性能指标采集项。取值为：<br/>以下采集项的结果数据将在Kernel View呈现。<br/>以下采集项的结果数据含义可参见[op_summary（算子详细信息）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#op_summary%EF%BC%88%E7%AE%97%E5%AD%90%E8%AF%A6%E7%BB%86%E4%BF%A1%E6%81%AF%EF%BC%89)，但具体采集结果请以实际情况为准。<br/>&#8226; AiCoreNone：关闭AI Core的性能指标采集。<br/>&#8226; PipeUtilization：计算单元和搬运单元耗时占比。<br/>&#8226; ArithmeticUtilization：各种计算类指标占比统计。<br/>&#8226; Memory：外部内存读写类指令占比。<br/>&#8226; MemoryL0：内部L0内存读写类指令占比。<br/>&#8226; ResourceConflictRatio：流水线队列类指令占比。<br/>&#8226; MemoryUB：内部UB内存读写类指令占比。<br/>&#8226; L2Cache：读写cache命中次数和缺失后重新分配次数。<br/>&#8226; MemoryAccess：算子在核上访存的带宽数据量。<br/>当profiler_level设置为Level_none或Level0，默认值为AiCoreNone；当profiler_level设置为Level1或Level2，默认值为PipeUtilization。|
+|l2_cache|控制L2 Cache数据采集开关。取值为：<br/>&#8226; true：开启。<br/>&#8226; false：关闭。<br/>默认关闭。<br/>该采集项在ASCEND_PROFILER_OUTPUT生成l2_cache.csv文件，结果字段介绍请参见[l2_cache（L2 Cache命中率）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#l2_cache%EF%BC%88l2-cache%E5%91%BD%E4%B8%AD%E7%8E%87%EF%BC%89)。|
 |op_attr|控制采集算子的属性信息开关，当前仅支持采集aclnn算子。取值为：<br/>&#8226; true：开启。<br/>&#8226; false：关闭。<br/>默认关闭。<br/>Level_none时，该参数不生效。|
 |gc_detect_threshold|GC检测阈值。取值范围为大于等于0的数值，单位ms。当用户设置的阈值为数字时，表示开启GC检测，只采集超过阈值的GC事件。<br/>配置为0时表示采集所有的GC事件（可能造成采集数据量过大，请谨慎配置），推荐设置为1ms。<br/>默认为null，表示不开启GC检测功能。<br/>**GC**是Python进程对已经销毁的对象进行内存回收。<br/>该参数解析结果为在trace_view.json中生成GC层或在ascend_pytorch_profiler_{Rank_ID}.db中生成GC_RECORD表。|
 |data_simplification|数据精简模式，开启后将在导出性能数据后删除多余数据，仅保留profiler_*.json文件、ASCEND_PROFILER_OUTPUT目录、PROF_XXX目录下的原始性能数据、FRAMEWORK目录和logs目录，以节省存储空间。取值为：<br/>&#8226; true：开启。<br/>&#8226; false：关闭。<br/>默认开启。|
@@ -1542,12 +1553,12 @@ experimental\_config参数均为可选参数，支持扩展的采集项如下：
 |参数|说明|
 |--|--|
 |export_type|设置导出的性能数据结果文件格式，List类型。取值为：<br/>&#8226; torch_npu.profiler.ExportType.Text：表示解析为.json和.csv格式的timeline和summary文件以及汇总所有性能数据的.db格式文件（ascend_pytorch_profiler\_{Rank_ID}.db、analysis.db）。<br/>&#8226; torch_npu.profiler.ExportType.Db：表示仅解析为汇总所有性能数据的.db格式文件（ascend_pytorch_profiler_{Rank_ID}.db、analysis.db），使用MindStudio Insight工具展示。仅支持on_trace_ready接口导出和[离线解析](#离线解析)导出。<br/>设置无效值或未配置均取默认值torch_npu.profiler.ExportType.Text。<br/>解析结果数据请参见[输出结果文件说明](#输出结果文件说明)。|
-|profiler_level|采集的Level等级，Enum类型。取值为：<br/>&#8226; torch_npu.profiler.ProfilerLevel.Level_none：不采集所有Level层级控制的数据，即关闭profiler_level。<br/>&#8226; torch_npu.profiler.ProfilerLevel.Level0：采集上层应用数据、底层NPU数据以及NPU上执行的算子信息。配置该参数时，仅采集部分数据，其中部分算子信息不采集，详细情况请参见[op_summary（算子详细信息）](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#op_summary%EF%BC%88%E7%AE%97%E5%AD%90%E8%AF%A6%E7%BB%86%E4%BF%A1%E6%81%AF%EF%BC%89)中有关task_time为l0时的说明。<br/>&#8226; torch_npu.profiler.ProfilerLevel.Level1：在Level0的基础上多采集CANN层AscendCL数据和NPU上执行的AI Core性能指标信息、开启aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization、生成通信算子的communication.json和communication_matrix.json以及api_statistic.csv文件。<br/>&#8226; torch_npu.profiler.ProfilerLevel.Level2：在Level1的基础上多采集CANN层Runtime数据以及AI CPU（data_preprocess.csv文件）数据。<br/>默认值为torch_npu.profiler.ProfilerLevel.Level0。|
+|profiler_level|采集的Level等级，Enum类型。取值为：<br/>&#8226; torch_npu.profiler.ProfilerLevel.Level_none：不采集所有Level层级控制的数据，即关闭profiler_level。<br/>&#8226; torch_npu.profiler.ProfilerLevel.Level0：采集上层应用数据、底层NPU数据以及NPU上执行的算子信息。配置该参数时，仅采集部分数据，其中部分算子信息不采集，详细情况请参见[op_summary（算子详细信息）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#op_summary%EF%BC%88%E7%AE%97%E5%AD%90%E8%AF%A6%E7%BB%86%E4%BF%A1%E6%81%AF%EF%BC%89)中有关task_time为l0时的说明。<br/>&#8226; torch_npu.profiler.ProfilerLevel.Level1：在Level0的基础上多采集CANN层AscendCL数据和NPU上执行的AI Core性能指标信息、开启aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization、生成通信算子的communication.json和communication_matrix.json以及api_statistic.csv文件。<br/>&#8226; torch_npu.profiler.ProfilerLevel.Level2：在Level1的基础上多采集CANN层Runtime数据以及AI CPU（data_preprocess.csv文件）数据。<br/>默认值为torch_npu.profiler.ProfilerLevel.Level0。|
 |mstx或msprof_tx|打点控制开关，通过开关开启自定义打点功能，bool类型。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认关闭。<br/>该参数使用请参见[采集并解析mstx数据](#采集并解析mstx数据)。原参数名msprof_tx改为mstx，新版本依旧兼容原参数名msprof_tx。|
 |mstx_domain_include|输出需要的domain数据。调用[torch_npu.npu.mstx](https://www.hiascend.com/document/detail/zh/Pytorch/730/apiref/torchnpuCustomsapi/docs/context/torch_npu-npu-mstx.md)系列打点接口，使用默认domain或指定domain进行打点时，可选择只输出本参数配置的domain数据。<br/>domain名称为用户调用torch_npu.npu.mstx系列接口传入的domain或默认domain（'default'），domain名称使用List类型输入。<br/>与mstx_domain_exclude参数互斥，若同时配置，则只有mstx_domain_include生效。<br/>须配置mstx=True。|
 |mstx_domain_exclude|过滤不需要的domain数据。调用[torch_npu.npu.mstx](https://www.hiascend.com/document/detail/zh/Pytorch/730/apiref/torchnpuCustomsapi/docs/context/torch_npu-npu-mstx.md)系列打点接口，使用默认domain或指定domain进行打点时，可选择不输出本参数配置的domain数据。<br/>domain名称为用户调用torch_npu.npu.mstx系列接口传入的domain或默认domain（'default'），domain名称使用List类型输入。<br/>与mstx_domain_include参数互斥，若同时配置，则只有mstx_domain_include生效。<br/>须配置mstx=True。|
-|aic_metrics|AI Core的性能指标采集项。取值为：<br/>以下采集项的结果数据将在Kernel View呈现。<br/>以下采集项的结果数据含义可参见[op_summary（算子详细信息）](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#op_summary%EF%BC%88%E7%AE%97%E5%AD%90%E8%AF%A6%E7%BB%86%E4%BF%A1%E6%81%AF%EF%BC%89)，但具体采集结果请以实际情况为准。<br/>&#8226; AiCoreNone：关闭AI Core的性能指标采集。<br/>&#8226; PipeUtilization：计算单元和搬运单元耗时占比。<br/>&#8226; ArithmeticUtilization：各种计算类指标占比统计。<br/>&#8226; Memory：外部内存读写类指令占比。<br/>&#8226; MemoryL0：内部L0内存读写类指令占比。<br/>&#8226; ResourceConflictRatio：流水线队列类指令占比。<br/>&#8226; MemoryUB：内部UB内存读写类指令占比。<br/>&#8226; L2Cache：读写cache命中次数和缺失后重新分配次数。<br/>&#8226; MemoryAccess：算子在核上访存的带宽数据量。<br/>当profiler_level设置为torch_npu.profiler.ProfilerLevel.Level_none或torch_npu.profiler.ProfilerLevel.Level0时，默认值为AiCoreNone；当profiler_level设置为torch_npu.profiler.ProfilerLevel.Level1或torch_npu.profiler.ProfilerLevel.Level2时，默认值为PipeUtilization。|
-|l2_cache|控制L2 Cache数据采集开关，bool类型。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认关闭。<br/>该采集项在ASCEND_PROFILER_OUTPUT生成l2_cache.csv文件，结果字段介绍请参见[l2_cache（L2 Cache命中率）](https://gitcode.com/Ascend/msprof/blob/26.0.0/docs/zh/profile_data_file_references.md#l2_cache%EF%BC%88l2-cache%E5%91%BD%E4%B8%AD%E7%8E%87%EF%BC%89)。|
+|aic_metrics|AI Core的性能指标采集项。取值为：<br/>以下采集项的结果数据将在Kernel View呈现。<br/>以下采集项的结果数据含义可参见[op_summary（算子详细信息）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#op_summary%EF%BC%88%E7%AE%97%E5%AD%90%E8%AF%A6%E7%BB%86%E4%BF%A1%E6%81%AF%EF%BC%89)，但具体采集结果请以实际情况为准。<br/>&#8226; AiCoreNone：关闭AI Core的性能指标采集。<br/>&#8226; PipeUtilization：计算单元和搬运单元耗时占比。<br/>&#8226; ArithmeticUtilization：各种计算类指标占比统计。<br/>&#8226; Memory：外部内存读写类指令占比。<br/>&#8226; MemoryL0：内部L0内存读写类指令占比。<br/>&#8226; ResourceConflictRatio：流水线队列类指令占比。<br/>&#8226; MemoryUB：内部UB内存读写类指令占比。<br/>&#8226; L2Cache：读写cache命中次数和缺失后重新分配次数。<br/>&#8226; MemoryAccess：算子在核上访存的带宽数据量。<br/>当profiler_level设置为torch_npu.profiler.ProfilerLevel.Level_none或torch_npu.profiler.ProfilerLevel.Level0时，默认值为AiCoreNone；当profiler_level设置为torch_npu.profiler.ProfilerLevel.Level1或torch_npu.profiler.ProfilerLevel.Level2时，默认值为PipeUtilization。|
+|l2_cache|控制L2 Cache数据采集开关，bool类型。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认关闭。<br/>该采集项在ASCEND_PROFILER_OUTPUT生成l2_cache.csv文件，结果字段介绍请参见[l2_cache（L2 Cache命中率）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#l2_cache%EF%BC%88l2-cache%E5%91%BD%E4%B8%AD%E7%8E%87%EF%BC%89)。|
 |op_attr|控制采集算子的属性信息开关，当前仅支持采集aclnn算子，bool类型。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认关闭。<br/>该参数采集的性能数据仅db格式文件生效；torch_npu.profiler.ProfilerLevel.None时，该参数不生效。|
 |data_simplification|数据精简模式，开启后将在导出性能数据后删除多余数据，仅保留profiler_*.json文件、ASCEND_PROFILER_OUTPUT目录、PROF_XXX目录下的原始性能数据、FRAMEWORK目录和logs目录，以节省存储空间，bool类型。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认开启。|
 |record_op_args|控制算子信息统计功能开关，bool类型。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认关闭。<br/>开启后会在{worker_name}\_{时间戳}_ascend_pt_op_args目录输出采集到算子信息文件。<br/>该参数在AOE工具执行PyTorch训练场景下调优时使用，且不建议与其他性能数据采集接口同时开启。详细介绍请参见《[AOE调优工具用户指南](https://www.hiascend.com/document/detail/zh/canncommercial/850/devaids/aoe/auxiliarydevtool_aoe_0001.html)》。|
@@ -1561,7 +1572,7 @@ experimental\_config参数均为可选参数，支持扩展的采集项如下：
 torch\_npu.profiler.schedule类用于在采集进程中设置在不同step时的采集行为。接口原型为：
 
 ```python
-torch_npu.profiler.schedule(wait, active, warmup = 0, repeat = 0, skip_first = 0)
+torch_npu.profiler.schedule(wait, active, warmup = 0, repeat = 0, skip_first = 0, skip_first_wait = 0)
 ```
 
 **表 1**  参数说明
@@ -1571,8 +1582,9 @@ torch_npu.profiler.schedule(wait, active, warmup = 0, repeat = 0, skip_first = 0
 |wait|必选|每次重复执行采集跳过的step轮数，int类型。|
 |active|必选|采集的step轮数，int类型。|
 |warmup|可选|预热的step轮数，int类型。默认值为0。建议设置1轮预热。|
-|repeat|可选|重复执行wait + warmup + active的次数，int类型。取值范围为大于等于0的整数，默认值为0。<br>当使用集群分析工具或MindStudio Insight查看时，建议配置repeat = 1（表示执行1次，仅生成一份性能数据），因为：<br/>&#8226; repeat > 1会在同一目录下生成多份性能数据，则需要手动将采集的性能数据文件夹分为repeat等份，放到不同文件夹下重新解析，分类方式按照文件夹名称中的时间戳先后。<br/>&#8226; repeat = 0表示重复执行的具体次数由总训练步数确定，例如总训练步数为100，wait + active + warmup = 10，skip_first = 10，则repeat = ( 100 - 10 ) / 10 = 9，表示重复执行9次，生成9份性能数据。|
+|repeat|可选|重复执行wait + warmup + active的次数，int类型。取值范围为大于等于0的整数，默认值为0。<br>当使用集群分析工具或MindStudio Insight查看时，建议配置repeat = 1（表示执行1次，仅生成一份性能数据），因为：<br>&#8226; repeat > 1会在同一目录下生成多份性能数据，则需要手动将采集的性能数据文件夹分为repeat等份，放到不同文件夹下重新解析，分类方式按照文件夹名称中的时间戳先后。<br>&#8226; repeat = 0表示重复执行的具体次数由总训练步数确定，例如总训练步数为100，wait + active + warmup = 10，skip_first = 10，则repeat = ( 100 - 10 ) / 10 = 9，表示重复执行9次，生成9份性能数据。|
 |skip_first|可选|采集前先跳过的step轮数，int类型。默认值为0。动态Shape场景建议跳过前10轮保证性能数据稳定；对于其他场景，可以根据实际情况自行配置。|
+|skip_first_wait|可选|采集时跳过第一个wait，int类型。默认值为0，表示关闭该参数功能，配置为非0的int值时，表示开启该参数功能。<br>开启该参数功能时，会取消wait参数的第一次wait，即在第一个repeat中的第一个step直接执行下一步动作，但第二个repeat之后仍正常执行。可用于节省采集的时间。|
 
 > [!NOTE]
 >
@@ -1592,11 +1604,12 @@ with torch_npu.profiler.profile(
         torch_npu.profiler.ProfilerActivity.NPU,
     ],
     schedule=torch_npu.profiler.schedule(
-        wait=1,                        # 等待阶段，跳过1个step
+        wait=2,                        # 等待阶段，跳过2个step
         warmup=1,                      # 预热阶段，跳过1个step
         active=2,                      # 记录2个step的活动数据，并在之后调用on_trace_ready
         repeat=2,                      # 循环wait+warmup+active过程2遍
-        skip_first=1                   # 跳过1个step
+        skip_first=1,                  # 跳过1个step
+        skip_first_wait = 1            # 跳过第一个wait
     ),
     on_trace_ready=torch_npu.profiler.tensorboard_trace_handler('./result')
     ) as prof:
