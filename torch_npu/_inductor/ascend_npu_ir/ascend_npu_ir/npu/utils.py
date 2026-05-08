@@ -471,17 +471,17 @@ class MLIRProcessor:
                 dim_end = type_str.find(']', dim_start)
                 dim_str = type_str[dim_start:dim_end]
                 ranks.append(dim_str.count(',') + 1 if dim_str else 0)
-        
+
         num_outputs = len(func_type.results)
         return signature, num_outputs, ranks
-    
-    def process_mlir(self, 
-                    module: Union[str, Any], 
-                    get_sig: bool = True, 
+
+    def process_mlir(self,
+                    module: Union[str, Any],
+                    get_sig: bool = True,
                     dynamic: bool = False) -> tuple:
         """
         处理MLIR模块的核心方法
-        
+
         :param module: MLIR模块字符串或对象
         :param get_sig: 是否获取函数签名
         :param dynamic: 是否为动态执行模式
