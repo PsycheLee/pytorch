@@ -68,6 +68,7 @@ from torch.utils._sympy.numbers import int_oo
 from torch.utils._sympy.symbol import symbol_is_type, SymT
 from torch.utils._sympy.value_ranges import bound_sympy, ValueRanges
 
+
 from .. import config as npu_config
 from ..config import log
 from ..fx_passes.utils.schedule_node_utils import is_multi_stream
@@ -1211,7 +1212,7 @@ class NPUIndexTritonKernel(TritonKernel):
         )
         self.first_node = True
         self.inside_high_order_reduction = False
-        self.low_dims = set()
+        self.low_dims = OrderedSet()
         self.split_axis = []
         self.tiling_axis = []
         self.range_tree_nodes_removed: dict[sympy.Symbol, IterationRangesEntry] = {}
@@ -1224,7 +1225,7 @@ class NPUIndexTritonKernel(TritonKernel):
         self.reduce_analysis = None
         self.load_store_indexing = None
         self.npu_kernel_type = NPUKernelType.SIMD
-        self.current_subblock_axis = set()
+        self.current_subblock_axis = OrderedSet()
         self.node_schedule = self.features.node_schedule
         self.decide_codegen_dims_in_kernel()
 
@@ -1334,7 +1335,7 @@ class NPUIndexTritonKernel(TritonKernel):
         """
         Collect Store index keys before any indexing transformation happens.
         """
-        self.store_index_keys = set()
+        self.store_index_keys = OrderedSet()
         for node in self._iter_schedule_nodes(self.node_schedule):
             from torch._inductor.loop_body import MemoryUsageType
 
@@ -1721,7 +1722,7 @@ class NPUIndexTritonKernel(TritonKernel):
         return dtype
 
     def create_inductor_meta(self):
-        mutated_args = set()
+        mutated_args = OrderedSet()
         for mutation in self.mutations:
             if mutation in self.args.input_buffers:
                 mutated_args.add(self.args.input_buffers[mutation])
@@ -2083,9 +2084,9 @@ class NPUIndexTritonKernel(TritonKernel):
                 not hasattr(self, "store_unified_indexing")
                 or not self.store_unified_indexing
             ):
-                return set()
+                return OrderedSet()
 
-            store_unified_vars = set()
+            store_unified_vars = OrderedSet()
             for store_index in self.store_unified_indexing:
                 store_unified_vars.update(str(sym) for sym in store_index.free_symbols)
             return store_unified_vars
@@ -2842,7 +2843,7 @@ class NPUIndexTritonKernel(TritonKernel):
             return guarded_expansions
 
         for prefix, expansion_list in different_expansions.items():
-            dims_to_remove = set()
+            dims_to_remove = OrderedSet()
             for exp in expansion_list:
                 dims_to_remove.update(exp["dims"])
             total_size = 1
@@ -2879,7 +2880,7 @@ class NPUIndexTritonKernel(TritonKernel):
             for i, axis in enumerate(self.sorted_axis):
                 axis.sorted_order = i
 
-            self.low_dims = set()
+            self.low_dims = OrderedSet()
 
     def _append_unified_axis_to_active_axes(self, unified_axis):
         """
@@ -3597,7 +3598,7 @@ class NPUIndexTritonKernel(TritonKernel):
         index_vars = index.free_symbols
         has_rindex = False
 
-        mask_vars: set[str] = set()
+        mask_vars: set[str] = OrderedSet()
         for var in index_vars:
             if not (isinstance(var, sympy.Symbol)):
                 raise RuntimeError("assert isinstance(var, sympy.Symbol)")

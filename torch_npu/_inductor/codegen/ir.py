@@ -10,6 +10,7 @@ from torch._inductor.ir import FloorDiv, ModularIndexing
 from torch._inductor.loop_body import CaptureIndexing, LoopBody, MemoryUsageType
 from torch._inductor.utils import has_free_symbols, sympy_index_symbol, sympy_subs
 from torch._inductor.virtualized import V
+from torch.utils._ordered_set import OrderedSet
 from torch.utils._sympy.value_ranges import IntInfinity, ValueRanges
 
 from ..config import inductor_indirect_memory_mode, is_ascend950, log
@@ -171,7 +172,7 @@ def rebuild_flattened_dims(indexing):
     # Process non-Store indices first to populate range_tree_nodes_substituted.
     # Then process Store indices and skip those with unified anchors
     # (symbols that have multiple expansion candidates).
-    store_keys = getattr(kernel, "store_index_keys", set())
+    store_keys = getattr(kernel, "store_index_keys", OrderedSet())
     store_items = []
 
     for key, index in indexing.items():
@@ -1263,7 +1264,7 @@ def define_npu_kernel_type(loop_body):
 
 
 def get_masked_index(loop_body, find_node, node_map):
-    all_load_indexs = set()
+    all_load_indexs = OrderedSet()
     for node in find_node.args:
         if not isinstance(node, torch.fx.node.Node):
             continue
@@ -1300,7 +1301,7 @@ def generate_masked_indexing(self):
     for subblock_name in self.subblocks:
         if subblock_name in masked_index_ids:
             # change indexid to real index
-            index_vars = set()
+            index_vars = OrderedSet()
             for index_id in masked_index_ids[subblock_name]:
                 coefficients_dict = self.indexing[index_id].as_coefficients_dict()
                 for key in coefficients_dict:
