@@ -1,8 +1,8 @@
 import dataclasses
 import os
 import sys
-from itertools import chain, count, zip_longest
-from typing import Any, Optional, TYPE_CHECKING, Union
+from itertools import count, zip_longest
+from typing import Any
 
 from typing_extensions import Self
 import sympy
@@ -25,12 +25,9 @@ from .. import config as npu_config
 from ..runtime.triton_heuristics import GridExprNpu
 from ..utils import triton_support_ffts, NPU_ALIGN_BYTES
 
-if TYPE_CHECKING:
-    from torch._inductor.graph import GraphLowering
 
 # follow triton-ascend implement
 DTYPE_TO_CPP[torch.bool] = "int32_t"
-DTYPE_TO_CPP[torch.float16] = "float"
 DTYPE_TO_CPP[torch.bfloat16] = "float"
 
 @dataclasses.dataclass
@@ -117,9 +114,9 @@ class CppWrapperNpu(CppWrapperGpu):
     @staticmethod
     def create(
         is_subgraph: bool,
-        subgraph_name: Optional[str],
-        parent_wrapper: Optional[PythonWrapperCodegen],
-        partition_signatures: Optional[GraphPartitionSignature] = None,
+        subgraph_name: str | None,
+        parent_wrapper: PythonWrapperCodegen | None,
+        partition_signatures: GraphPartitionSignature | None = None,
     ):
         # comment at CppWrapperCpu `codegen_subgraph` function.
         return CppWrapperNpu()
@@ -264,7 +261,6 @@ class CppWrapperNpu(CppWrapperGpu):
         if V.graph.aot_mode and V.graph.inputs_to_check:
             for idx in V.graph.inputs_to_check:
                 input_name = V.graph.graph_input_names[idx]
-                value = V.graph.graph_inputs[input_name]
 
                 self.prefix.splice(
                     f"""
@@ -370,7 +366,7 @@ class CppWrapperNpu(CppWrapperGpu):
 
     def generate_args_decl(
         self,
-        code: Union[IndentedBuffer, Self],
+        code: IndentedBuffer | Self,
         call_args,
         arg_types,
         arg_signatures,
@@ -391,7 +387,6 @@ class CppWrapperNpu(CppWrapperGpu):
                           calls to triton kernels will have an additional global scratch space
                           arg injected at the front of the arg list.
         """
-        new_args: list[str] = []
 
         # Add more cases for other types as needed
         signature2dtype = {
@@ -451,7 +446,7 @@ class CppWrapperNpu(CppWrapperGpu):
             elif (
                 isinstance(arg_type, type(SymbolicCallArg))
                 and arg_signature is not None
-                and arg_signature in signature2dtype.keys()
+                and arg_signature in signature2dtype
             ):
                 code.writeline(
                     f"{signature2dtype[arg_signature]} {var_name} = {cexpr(arg)};"
@@ -484,7 +479,6 @@ class CppWrapperNpu(CppWrapperGpu):
             {ffts_str if target_support_ffts else ''}
             {"void* workspace_addr = NULL;" if not enable_simt else ""}
             {"void* sync_block_lock = NULL;" if not enable_simt else ""}
-    
             struct __attribute__((packed)) {{
                 {"void* ffts_addr __attribute__((aligned(8)));" if target_support_ffts else ''}
                 {"void* sync_block_lock __attribute__((aligned(8)));" if not enable_simt else ''}

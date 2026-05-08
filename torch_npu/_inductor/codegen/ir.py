@@ -1,19 +1,15 @@
-from typing import Dict, Optional, cast
-import os
+from typing import cast
 import itertools
 from math import gcd
 
 import sympy
-from sympy import Integer
 import torch
-from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing,
-                                FloorDiv, sympy_product, Reduction)
-from torch._inductor.scheduler import SchedulerNode
+from torch._inductor.ir import (ModularIndexing,
+                                FloorDiv)
 from torch._inductor.utils import sympy_subs, sympy_index_symbol, has_free_symbols
 from torch._inductor.virtualized import V
 from torch._inductor.loop_body import MemoryUsageType, LoopBody, CaptureIndexing
-from torch._inductor.codegen.common import BackendFeature
-from torch._inductor import config, sizevars
+from torch._inductor import sizevars
 from torch.utils._sympy.value_ranges import IntInfinity, ValueRanges
 
 from .triton import NPUIndexTritonKernel
@@ -41,7 +37,7 @@ def detect_flattened_dims(kernel, index):
             var, divisor = expr.args
             init_new_vars(var, divisor)
             # over than 1 node_schedule, var may be deleted in kernel.range_tree_nodes
-            # it shoule be find in range_tree_nodes_removed dict
+            # it should be found in range_tree_nodes_removed dict
             if (var in kernel.range_tree_nodes):
                 numel = kernel.range_tree_nodes[var].length
             else:
@@ -70,7 +66,8 @@ def detect_flattened_dims(kernel, index):
         elif var in kernel.range_tree_nodes_removed:
             parent_axis = kernel.range_tree_nodes_removed[var]
         else:
-            continue
+            raise RuntimeError(f"detect_flattened_dims not support var {var} with divisors {divisors} yet")
+
         for divisor, pair in divisors.items():
             if not pair[0] and not pair[1]:
                 pass
@@ -111,17 +108,16 @@ def _should_skip_store_substitution(key, index, var, has_multiple_expansions, ke
 def rebuild_flattened_dims(indexing):
     """
     Rebuild flattened dimensions in indexing expressions.
-    
+
     This function processes indexing expressions to detect and rebuild
     flattened dimensions. For Store indices with unified anchors
     (symbols that have multiple expansion candidates), the processing
     is is skipped to preserve the unified axis.
     """
     def rebuild_flattened_dim(key, index, old_node, flatten_dim):
-        for _, pair in flatten_dim.items():
+        for pair in flatten_dim.values():
             new_var_expr = sympy.Integer(0)
             origin_axis_length = 0
-            pair_is_valid = True
             # don't create duplicated axis, e.g. y1:1024, y1 % 1024 is duplicated
             expr, divisor, length = pair[1]
             if not old_node.parent.duplicated_check(divisor, length):
@@ -154,7 +150,7 @@ def rebuild_flattened_dims(indexing):
             )
 
     def find_index_in_substitute(index, kernel):
-        return any([index.find(key) for key in kernel.expr_substituted.keys()])
+        return any(index.find(key) for key in kernel.expr_substituted)
 
     kernel = V.kernel
 
@@ -184,7 +180,7 @@ def rebuild_flattened_dims(indexing):
             elif var in kernel.range_tree_nodes_removed:
                 old_node = kernel.range_tree_nodes_removed[var]
             else:
-                continue
+                raise RuntimeError(f"rebuild_flattened_dims not support var {var} with flatten_dim {flatten_dim} yet")
 
             rebuild_flattened_dim(key, index, old_node, flatten_dim)
 
@@ -287,16 +283,16 @@ def generate_body_indexing(body, indices):
 
     replacements = dict(zip(body.var_ranges.keys(), index))
     indexing_map = dict(zip(index, body.var_ranges.keys()))
-    setattr(body, 'indexing_map', indexing_map)
+    body.indexing_map = indexing_map
     body.indexing = {
         name: sympy_subs(expr, replacements)
         for name, expr in body.indexing_exprs.items()
     }
 
-    setattr(body, 'indirect_replacements', {})
+    body.indirect_replacements = {}
     body.generate_indirect_replacements()
 
-    setattr(body, 'masked_indexing', {})
+    body.masked_indexing = {}
     body.generate_masked_indexing()
 
 
@@ -363,11 +359,11 @@ def analyze_expression(expr, range_tree_nodes):
     """
     Analyze the entire expression, identify all FloorDiv and ModularIndexing expressions
     and determine if they can be split
-    
+
     Parameters:
         expr: sympy expression
         range_tree_nodes: dictionary mapping symbols to range nodes
-        
+
     Returns:
         Dict: analysis result dictionary
     """
@@ -417,12 +413,12 @@ def analyze_expression(expr, range_tree_nodes):
 def calculate_max_remainder(coeff, length, divisor_or_mod):
     """
     Calculate the maximum remainder for term coeff * symbol, where symbol ∈ [0, length-1]
-    
+
     Parameters:
         coeff: coefficient
         length: symbol's value range length (symbol ∈ [0, length-1])
         divisor_or_mod: divisor or modulus
-        
+
     Returns:
         maximum remainder value
     """
@@ -479,7 +475,7 @@ def calculate_max_remainder(coeff, length, divisor_or_mod):
             return best_remainder
 
 
-def analyze_floordiv_expression(expr, range_tree_nodes: Dict) -> Dict:
+def analyze_floordiv_expression(expr, range_tree_nodes: dict) -> dict:
     result = {
         "expression": str(expr),
         "type": "FloorDiv",
@@ -588,14 +584,14 @@ def analyze_floordiv_expression(expr, range_tree_nodes: Dict) -> Dict:
     return result
 
 
-def analyze_modular_expression(expr, range_tree_nodes: Dict) -> Dict:
+def analyze_modular_expression(expr, range_tree_nodes: dict) -> dict:
     """
     Analyze a single ModularIndexing expression
-    
+
     Parameters:
         expr: ModularIndexing expression
         range_tree_nodes: dictionary mapping symbols to range nodes
-        
+
     Returns:
         Dict: analysis result dictionary
     """
@@ -739,7 +735,7 @@ def analyze_modular_expression(expr, range_tree_nodes: Dict) -> Dict:
 def extract_modular_indexing_coefficient(expr):
     """
     Extract coefficient from ModularIndexing expression
-    
+
     Convert ModularIndexing(k*x, lower, upper) to k * ModularIndexing(x, lower, upper/k)
     Condition: k is a constant and can divide (upper - lower + 1)
     """
@@ -803,7 +799,7 @@ def eliminate_zero_term(term):
     elif expr in V.kernel.range_tree_nodes_removed:
         numel = V.kernel.range_tree_nodes_removed[expr].length
     else:
-        return term
+        raise RuntimeError(f"eliminate_zero_term not support var {expr} with divisor {divisor} yet")
 
     length = term.eval(numel, divisor)
     if length == 0:
@@ -814,13 +810,13 @@ def eliminate_zero_term(term):
 def eliminate_modular(term):
     """
     Eliminate unnecessary ModularIndexing expressions
-    
+
     When ModularIndexing(expr, lower, upper) has the same range as the entire range,
     it can be simplified to expr itself.
-    
+
     Parameters:
         term: ModularIndexing expression
-        
+
     Returns:
         Simplified expression or original expression
     """
@@ -832,7 +828,7 @@ def eliminate_modular(term):
     expr, lower, upper = term.args
 
     # Get symbol's length information
-    def get_symbol_length(symbol: sympy.Symbol) -> Optional[int]:
+    def get_symbol_length(symbol: sympy.Symbol) -> int | None:
         """Get symbol's length (from range tree)"""
         if symbol in V.kernel.range_tree_nodes:
             return V.kernel.range_tree_nodes[symbol].length
@@ -957,7 +953,7 @@ def has_dynamic_shape(var_ranges):
         bool: True if any dimension is dynamic, False otherwise
     """
     try:
-        for var, length in var_ranges.items():
+        for length in var_ranges.values():
             # Check 1: If length is a pure Symbol, it's dynamic
             if isinstance(length, sympy.Symbol):
                 return True
@@ -982,13 +978,13 @@ def has_dynamic_shape(var_ranges):
 def check_subexpr_for_dynamic_symbols(expr):
     """
     Recursively check if expression contains symbolic variables in problematic contexts.
-    
+
     Checks ModularIndexing.upper and FloorDiv.divisor for symbolic variables.
     These parameters cause issues in linearization when they are symbolic.
-    
+
     Args:
         expr: sympy expression to check
-        
+
     Returns:
         bool: True if expression contains symbolic bounds, False otherwise
     """
@@ -1024,15 +1020,15 @@ def check_subexpr_for_dynamic_symbols(expr):
 def should_skip_linearization_on_a5(var_ranges, indexing):
     """
     Determine if memory access linearization should be skipped on A5 platform.
-    
+
     On A5 platform, skip linearization when:
     1. var_ranges contain dynamic shapes (symbolic lengths)
     2. indexing expressions contain symbolic bounds in ModularIndexing/FloorDiv
-    
+
     Args:
         var_ranges: Dict mapping symbols to their range lengths
         indexing: Dict mapping buffer names to index expressions
-        
+
     Returns:
         bool: True if should skip linearization on A5, False otherwise
     """
@@ -1045,7 +1041,7 @@ def should_skip_linearization_on_a5(var_ranges, indexing):
 
     # Check indexing expressions for symbolic bounds
     if indexing:
-        for key, index_expr in indexing.items():
+        for index_expr in indexing.values():
             if check_subexpr_for_dynamic_symbols(index_expr):
                 return True
 
@@ -1195,7 +1191,7 @@ def define_npu_kernel_type(loop_body):
                     return NPUKernelType.SIMT_ONLY
 
             elif check_pointwise_op(reduction_index):
-                pointwise_node = node_map.get(reduction_index, None)
+                pointwise_node = node_map.get(reduction_index)
                 if pointwise_node is None:
                     continue
                 pointwise_inputs = pointwise_node.args
@@ -1258,11 +1254,11 @@ def generate_masked_indexing(self):
             index_vars = set()
             for index_id in masked_index_ids[subblock_name]:
                 coefficients_dict = self.indexing[index_id].as_coefficients_dict()
-                for key, _ in coefficients_dict.items():
+                for key in coefficients_dict:
                     if not key.free_symbols:
                         continue
                     index_vars = index_vars.union(key.free_symbols)
-            self.masked_indexing[subblock_name] = set(str(var) for var in index_vars)
+            self.masked_indexing[subblock_name] = {str(var) for var in index_vars}
 
 
 def generate_indirect_replacements(self):
@@ -1362,19 +1358,19 @@ def patch_loop_body():
         return result
     LoopBody.__call__ = loopbody__call__
 
-    setattr(LoopBody, 'transform_dims_in_indexing', transform_dims_in_indexing)
-    setattr(LoopBody, 'substituted_dims_in_indexing', substituted_dims_in_indexing)
-    setattr(LoopBody, 'generate_indirect_replacements', generate_indirect_replacements)
-    setattr(LoopBody, 'generate_masked_indexing', generate_masked_indexing)
-    setattr(LoopBody, 'substitube_indirect_index', substitube_indirect_index)
+    LoopBody.transform_dims_in_indexing = transform_dims_in_indexing
+    LoopBody.substituted_dims_in_indexing = substituted_dims_in_indexing
+    LoopBody.generate_indirect_replacements = generate_indirect_replacements
+    LoopBody.generate_masked_indexing = generate_masked_indexing
+    LoopBody.substitube_indirect_index = substitube_indirect_index
 
 def patch_indexing():
     # todo: move patch function to loop_body.py and _sizevars.py
-    setattr(CaptureIndexing, 'index_select', loop_body_block_index_select)
-    setattr(sizevars.SimplifyIndexing, 'index_select', simplify_indexing_index_select)
-    setattr(CaptureIndexing, 'gather_template', loop_body_block_gather_template)
-    setattr(sizevars.SimplifyIndexing, 'gather_template', simplify_indexing_gather_template)
-    setattr(CaptureIndexing, 'indexput_template', loop_body_block_indexput_template)
-    setattr(sizevars.SimplifyIndexing, 'indexput_template', simplify_indexing_indexput_template)
-    setattr(CaptureIndexing, 'scatter_template', loop_body_block_scatter_template)
-    setattr(sizevars.SimplifyIndexing, 'scatter_template', simplify_indexing_scatter_template)
+    CaptureIndexing.index_select = loop_body_block_index_select
+    sizevars.SimplifyIndexing.index_select = simplify_indexing_index_select
+    CaptureIndexing.gather_template = loop_body_block_gather_template
+    sizevars.SimplifyIndexing.gather_template = simplify_indexing_gather_template
+    CaptureIndexing.indexput_template = loop_body_block_indexput_template
+    sizevars.SimplifyIndexing.indexput_template = simplify_indexing_indexput_template
+    CaptureIndexing.scatter_template = loop_body_block_scatter_template
+    sizevars.SimplifyIndexing.scatter_template = simplify_indexing_scatter_template
