@@ -12,6 +12,7 @@ import shutil
 import tempfile
 import uuid
 
+import torch_npu  # noqa: F401
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU, with_comms
 from torch_npu.testing.testcase import run_tests, TestCase
 
@@ -272,3 +273,4 @@ class TestStorageMetaDistributed(ShardedTensorTestBase):
 
 if __name__ == "__main__":
     run_tests()
+
