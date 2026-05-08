@@ -37,6 +37,13 @@ bash ci/build.sh --python=3.11
 # Reinstall the generated wheel from the dist/ folder
 ```
 
+**Build triton-ascend from Source:**
+triton-ascend is a dependency of torch-npu Inductor, pip binary installation by default, source build and installation on demand given the triton-ascend home location.
+Build and install from source command:
+```bash
+VENV_NAME=/root/inductor/torch-npu-test-venv bash <triton-ascend home folder>/scripts/build-triton-ascend.sh
+```
+
 ## 🧪 TESTING PROTOCOLS
 
 **CRITICAL:** ALWAYS run tests from a directory outside the project root (e.g., `/tmp`) to prevent circular dependency errors.
