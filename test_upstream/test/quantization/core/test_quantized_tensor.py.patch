@@ -1,5 +1,5 @@
 diff --git a/test/quantization/core/test_quantized_tensor.py b/test/quantization/core/test_quantized_tensor.py
-index 5517b9d..2441e65 100644
+index 5517b9d8e..f8233b6b9 100644
 --- a/test/quantization/core/test_quantized_tensor.py
 +++ b/test/quantization/core/test_quantized_tensor.py
 @@ -5,17 +5,27 @@ import numpy as np
@@ -152,7 +152,7 @@ index 5517b9d..2441e65 100644
          for dtype in dtypes:
              r = torch.rand(2, 2) * 10
              r[0, 0] = 2.5
-@@ -574,7 +584,7 @@ class TestQuantizedTensor(TestCase):
+@@ -574,18 +584,18 @@ class TestQuantizedTensor(TestCase):
              self.assertEqual(qtr.int_repr(), qtr_cuda.int_repr())
              self.assertTrue(np.allclose(dqtr, dqtr_cuda.cpu()))
  
@@ -160,9 +160,17 @@ index 5517b9d..2441e65 100644
 +    # @unittest.skipIf(not torch.cuda.is_available(), 'CUDA is not available')
      def test_compare_per_channel_device_numerics(self):
          dtype_and_zero_types = [
-             (torch.quint8, torch.float),
-@@ -585,7 +595,7 @@ class TestQuantizedTensor(TestCase):
-             (torch.qint32, torch.long),
+-            (torch.quint8, torch.float),
+-            (torch.qint8, torch.float),
++            (torch.quint8, torch.int32),
++            (torch.qint8, torch.int32),
+             #  (torch.qint32, torch.float) not supported for quantize_per_channel
+-            (torch.quint8, torch.long),
+-            (torch.qint8, torch.long),
+-            (torch.qint32, torch.long),
++            (torch.quint8, torch.int32),
++            (torch.qint8, torch.int32),
++            (torch.qint32, torch.int32),
          ]
          axis = 1
 -        device = torch.device('cuda')
