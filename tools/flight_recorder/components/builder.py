@@ -16,14 +16,12 @@ from tools.flight_recorder.components.types import (
     Database,
     EntryState,
     Group,
+    HCCLCall,
     MatchStateRecord,
     Membership,
-    HCCLCall,
-    Op,
     Traceback,
 )
 from tools.flight_recorder.components.utils import (
-    ProcessGroupData,
     align_trace_from_beginning,
     check_current_entry_match,
     check_no_missing_dump_files,
@@ -32,6 +30,7 @@ from tools.flight_recorder.components.utils import (
     error_analysis,
     get_version_detail,
     just_print_entries,
+    ProcessGroupData,
 )
 
 
@@ -178,7 +177,7 @@ def build_collectives(
 
     # For best effort partial analysis.
     dumps_ranks = set()
-    for key in all_entries.keys():
+    for key in all_entries:
         try:
             dumps_ranks.add(int(key))
         except ValueError as e:
@@ -212,11 +211,21 @@ def build_collectives(
             continue
 
         process_group_info = current_entry.get("process_group", (None, None))
-        desc = process_group_info[1] if process_group_info and process_group_info[1] else "default_pg"
+        desc = (
+            process_group_info[1]
+            if process_group_info and process_group_info[1]
+            else "default_pg"
+        )
         # For db build and logs printing, we want to use the original pg_name, not the hash one.
         original_pg_name = process_group_info[0] if process_group_info else None
-        pg_name = _pg_guids.get((original_pg_name, first_rank)) if original_pg_name is not None else None
-        expected_ranks = set(_memberships.get(pg_name, [])) if pg_name is not None else set()
+        pg_name = (
+            _pg_guids.get((original_pg_name, first_rank))
+            if original_pg_name is not None
+            else None
+        )
+        expected_ranks = (
+            set(_memberships.get(pg_name, [])) if pg_name is not None else set()
+        )
         entry_state = EntryState(current_entry, expected_ranks)
         match_record = MatchStateRecord(
             expected_ranks=expected_ranks,
@@ -233,13 +242,17 @@ def build_collectives(
             all_entries=all_entries,
             current_entry=current_entry,
             _memberships=_memberships,
-            pg_data=ProcessGroupData(pg_guids=_pg_guids, pg_name=pg_name, desc=desc, mismatch=mismatch),
+            pg_data=ProcessGroupData(
+                pg_guids=_pg_guids, pg_name=pg_name, desc=desc, mismatch=mismatch
+            ),
             match_record=match_record,
         )
 
         # Use heuristics to decide what type of errors and error messages we should print.
         error_analysis(
-            entry_context=EntryContext(all_entries, current_entry, dumps_ranks, first_rank),
+            entry_context=EntryContext(
+                all_entries, current_entry, dumps_ranks, first_rank
+            ),
             match_record=match_record,
             mismatch=mismatch,
             version=get_version_detail(version),
@@ -250,16 +263,24 @@ def build_collectives(
         #  -> we create a Collective and remove the individual entries from their original lists
         if match_record.found_ranks == expected_ranks and mismatch[pg_name] == 0:
             collectives.append(match_record.entry_state.to_collective(len(collectives)))
-            idx_map = {r: match_record.found_idx[r] if r != first_rank else 0 for r in match_record.found_ranks}
+            idx_map = {
+                r: match_record.found_idx[r] if r != first_rank else 0
+                for r in match_record.found_ranks
+            }
             hccl_calls.extend(
-                match_record.entry_state.to_hccl_call(all_entries, idx_map, len(hccl_calls), collectives[-1].id)
+                match_record.entry_state.to_hccl_call(
+                    all_entries, idx_map, len(hccl_calls), collectives[-1].id
+                )
             )
 
         # 2. we found a partial match but some ranks are missing
         # 3. we found no match
         else:
             logger.debug("appending a non-matching collective")
-            idx_map = {r: match_record.candidate_idx[r] if r != first_rank else 0 for r in match_record.candidate_ranks}
+            idx_map = {
+                r: match_record.candidate_idx[r] if r != first_rank else 0
+                for r in match_record.candidate_ranks
+            }
             collectives.append(
                 match_record.entry_state.to_collective(
                     len(collectives),
@@ -268,15 +289,23 @@ def build_collectives(
                     all_entries=all_entries,
                 )
             )
-            hccl_calls.extend(match_record.entry_state.to_hccl_call(all_entries, idx_map, len(hccl_calls), None))
+            hccl_calls.extend(
+                match_record.entry_state.to_hccl_call(
+                    all_entries, idx_map, len(hccl_calls), None
+                )
+            )
 
         if mismatch[pg_name] > MISMATCH_TAIL:
-            logger.error("Too many mismatches for process_group %s: %s aborting", pg_name, desc)
+            logger.error(
+                "Too many mismatches for process_group %s: %s aborting", pg_name, desc
+            )
             break
     return tracebacks, collectives, hccl_calls
 
 
-def build_db(details: dict[str, dict[str, Any]], args: argparse.Namespace, version: str) -> Database:
+def build_db(
+    details: dict[str, dict[str, Any]], args: argparse.Namespace, version: str
+) -> Database:
     if args.verbose:
         os.environ["FR_TRACE_VERBOSE_OUTPUT"] = "1"
     # temporary state used for building database
@@ -293,7 +322,9 @@ def build_db(details: dict[str, dict[str, Any]], args: argparse.Namespace, versi
     entries = align_trace_from_beginning(entries)
 
     # flattened database
-    groups, _groups, memberships, _memberships, _pg_guids = build_groups_memberships(pg_config)
+    groups, _groups, memberships, _memberships, _pg_guids = build_groups_memberships(
+        pg_config
+    )
     logger.debug("built groups, memberships")
 
     if not args.allow_incomplete_ranks:
@@ -303,7 +334,9 @@ def build_db(details: dict[str, dict[str, Any]], args: argparse.Namespace, versi
         just_print_entries(entries, _groups, _memberships, _pg_guids, args)
         return None
 
-    tracebacks, collectives, hccl_calls = build_collectives(entries, _groups, _memberships, _pg_guids, version)
+    tracebacks, collectives, hccl_calls = build_collectives(
+        entries, _groups, _memberships, _pg_guids, version
+    )
     logger.debug("built collectives, hccl_calls")
     if args.verbose:
         logger.debug("Groups")

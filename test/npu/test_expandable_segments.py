@@ -1,11 +1,13 @@
-import os
 import gc
+import os
 import unittest
 
 import torch
+from torch.testing._internal.common_utils import run_tests, TEST_PRIVATEUSE1, TestCase
+
 import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
-from torch.testing._internal.common_utils import TestCase, run_tests, TEST_PRIVATEUSE1
+from torch_npu.testing.testcase import run_tests, TestCase  # noqa: F811
+
 
 os.environ["PYTORCH_NPU_ALLOC_CONF"] = "expandable_segments:True"
 
@@ -13,7 +15,9 @@ device_name = torch_npu.npu.get_device_name(0)
 
 
 class Test_expandable_segments(TestCase):
-    @unittest.skipIf(device_name == "Ascend910B4", "Skip when device name is Ascend910B4")
+    @unittest.skipIf(
+        device_name == "Ascend910B4", "Skip when device name is Ascend910B4"
+    )
     def test_empty_virt_addr_cache(self):
         gc.collect()
         torch_npu.npu.empty_cache()
@@ -51,14 +55,20 @@ class Test_expandable_segments(TestCase):
                 "stride": x.stride(),
                 "dtype": x.dtype,
                 "device": x.device,
-                "storage_offset": x.storage_offset(), }
+                "storage_offset": x.storage_offset(),
+            }
 
         def reconstruct_from_tensor_metadata(metadata):
             s = torch._C._construct_storage_from_data_pointer(
-                metadata["data_ptr"], metadata["device"], metadata["nbytes"])
+                metadata["data_ptr"], metadata["device"], metadata["nbytes"]
+            )
             t = torch.empty([0], device=metadata["device"], dtype=metadata["dtype"])
-            t.set_(source=s, storage_offset=metadata["storage_offset"],
-                   size=metadata["size"], stride=metadata["stride"], )
+            t.set_(
+                source=s,
+                storage_offset=metadata["storage_offset"],
+                size=metadata["size"],
+                stride=metadata["stride"],
+            )
             return t
 
         def cudagraphify(fn, inputs, pool, stream):
@@ -90,16 +100,22 @@ class Test_expandable_segments(TestCase):
 
         # start capture graph2
         graph2, outputs2 = cudagraphify(foo, [inp, 2], pool=pool_id, stream=com_stream)
-        graph2_state = torch_npu._C._npu_getCheckpointState(com_device, pool_id)
+        graph2_state = torch_npu._C._npu_getCheckpointState(com_device, pool_id)  # noqa: F841
         graph2.replay()
-        outputs2 = None
+        outputs2 = None  # noqa: F841
 
         # replay graph1
         graph1.replay()
-        reconstructed_tensors1 = [reconstruct_from_tensor_metadata(metadata) for metadata in output1_metadata]
-        output1_new_storage = [output.untyped_storage()._cdata for output in reconstructed_tensors1]
-        torch_npu._C._npu_setCheckpointPoolState(com_device, graph1_state, [], output1_new_storage)
+        reconstructed_tensors1 = [
+            reconstruct_from_tensor_metadata(metadata) for metadata in output1_metadata
+        ]
+        output1_new_storage = [
+            output.untyped_storage()._cdata for output in reconstructed_tensors1
+        ]
+        torch_npu._C._npu_setCheckpointPoolState(
+            com_device, graph1_state, [], output1_new_storage
+        )
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     run_tests()
