@@ -147,12 +147,13 @@ import re
 import threading
 import traceback
 from multiprocessing.util import register_after_fork as _register_after_fork
-from typing import cast, List, Optional, Tuple, Union
+from typing import cast, Optional, Union
 
 import torch
-import torch_npu
 from torch._utils import classproperty
 from torch.storage import _LegacyStorage, _warn_typed_storage_removal
+
+import torch_npu
 from torch_npu._init.common.warning_utils import _should_print_warning
 from torch_npu.utils._error_code import ErrCode, prof_error, pta_error
 
@@ -540,7 +541,8 @@ def get_device_capability(device=None):
     The format should be "major.minor", e.g., "9.0" or "8.0".
 
     .. note::
-        The return value of get_device_capability is only for compatibility with PyTorch and does not represent the actual capability of the NPU device.
+        The return value of get_device_capability is only for compatibility with PyTorch
+        and does not represent the actual capability of the NPU device.
 
     Args:
         device (torch.device or int, optional): The device parameter has no practical meaning.
@@ -561,7 +563,10 @@ def get_device_capability(device=None):
     global _cached_device_capability, _cached_device_capability_env
 
     capability_env = os.getenv("TORCH_NPU_DEVICE_CAPABILITY")
-    warning_str = "The return value of get_device_capability is only for compatibility with PyTorch and does not represent the actual capability of the NPU device."
+    warning_str = (
+        "The return value of get_device_capability is only for compatibility with PyTorch"
+        "and does not represent the actual capability of the NPU device."
+    )
     if not capability_env:
         warnings.warn(
             f"You can set the device capability via the environment variable TORCH_NPU_DEVICE_CAPABILITY. {warning_str}"
@@ -575,7 +580,8 @@ def get_device_capability(device=None):
     ):
         return _cached_device_capability
 
-    # Validate the format of the environment variable, expected format is 'major.minor' where major and minor are non-negative integers (e.g., '8.0')
+    # Validate the format of the environment variable, expected format is 'major.minor' where major
+    # and minor are non-negative integers (e.g., '8.0')
     pattern = r"^(\d+)\.(\d+)$"
     match = re.match(pattern, capability_env)
     if not match:

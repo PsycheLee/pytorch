@@ -1,16 +1,16 @@
-import unittest
-import contextlib
 import collections
 import multiprocessing
-import threading
-import sys
 import os
+import sys
+import threading
+import unittest
 from subprocess import check_output
 
 import torch
+
 import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
+from torch_npu.testing.testcase import run_tests, TestCase
 from torch_npu.utils.collect_env import get_cann_version
 
 
@@ -27,9 +27,9 @@ class TorchNPUDeviceTestCase(TestCase):
     def test_npu_can_device_access_peer(self):
         res = torch_npu.npu.can_device_access_peer(0, 0)
         self.assertEqual(res, False)
-        with self.assertRaisesRegex(AssertionError, "Invalid devide id"):
+        with self.assertRaisesRegex(AssertionError, "Invalid device id"):
             torch_npu.npu.can_device_access_peer(-1, 0)
-        with self.assertRaisesRegex(AssertionError, "Invalid peer devide id"):
+        with self.assertRaisesRegex(AssertionError, "Invalid peer device id"):
             torch_npu.npu.can_device_access_peer(0, -1)
 
     def test_npu_device(self):
@@ -67,15 +67,26 @@ class TorchNPUDeviceTestCase(TestCase):
     def test_npu_get_unsupported_device_properties(self):
         props = torch_npu.npu.get_device_properties(0)
         unsupported_fields = [
-            'major', 'minor', 'is_multi_gpu_board', 'is_integrated',
-            'max_threads_per_multi_processor', 'warp_size', 'regs_per_multiprocessor', 'gcnArchName'
+            "major",
+            "minor",
+            "is_multi_gpu_board",
+            "is_integrated",
+            "max_threads_per_multi_processor",
+            "warp_size",
+            "regs_per_multiprocessor",
+            "gcnArchName",
         ]
         for field in unsupported_fields:
             try:
                 value = getattr(props, field)
-                self.assertIsNone(value, msg=f"Field '{field}' should return None for NPU, but got {value}.")
+                self.assertIsNone(
+                    value,
+                    msg=f"Field '{field}' should return None for NPU, but got {value}.",
+                )
             except Exception as e:
-                self.fail(f"Accessing unsupported field '{field}' raised unexpected exception: {type(e).__name__}")
+                self.fail(
+                    f"Accessing unsupported field '{field}' raised unexpected exception: {type(e).__name__}"
+                )
 
     def test_npu_get_device_capability(self):
         res = torch_npu.npu.get_device_capability()
@@ -95,14 +106,14 @@ class TorchNPUDeviceTestCase(TestCase):
             os.environ["TORCH_NPU_DEVICE_CAPABILITY"] = "9.0"
             res = torch_npu.npu.get_device_capability()
             self.assertEqual(res, (9, 0))
-            
+
             os.environ["TORCH_NPU_DEVICE_CAPABILITY"] = "8.0"
             res = torch_npu.npu.get_device_capability(0)
             self.assertEqual(res, (8, 0))
             device = torch_npu.npu.device("npu")
             res = torch_npu.npu.get_device_capability(device)
             self.assertEqual(res, (8, 0))
-            
+
             os.environ["TORCH_NPU_DEVICE_CAPABILITY"] = "8.a"
             res = torch_npu.npu.get_device_capability()
             self.assertEqual(res, None)
@@ -114,22 +125,24 @@ class TorchNPUDeviceTestCase(TestCase):
 
     def test_npu_mem_get_info(self):
         before_free_memory, before_total_memory = torch_npu.npu.mem_get_info(0)
-        torch.randn(1024 * 1024 * 1024, device='npu:0')
+        torch.randn(1024 * 1024 * 1024, device="npu:0")
         torch_npu.npu.synchronize()
         after_free_memory, after_total_memory = torch_npu.npu.mem_get_info(0)
         self.assertEqual(before_total_memory, after_total_memory)
-    
+
     @unittest.skip("CANN doesn't support now.")
     def test_set_device_res_limit(self):
-        ans_dict = {'cube_core_num': 12, 'vector_core_num': 24}
+        ans_dict = {"cube_core_num": 12, "vector_core_num": 24}
         torch.npu.set_device_limit(torch.npu.current_device(), 12, 24)
-        self.assertEqual(ans_dict, torch.npu.get_device_limit(torch.npu.current_device()))
+        self.assertEqual(
+            ans_dict, torch.npu.get_device_limit(torch.npu.current_device())
+        )
 
     @unittest.skip("CANN doesn't support now.")
     def test_set_stream_res_limit(self):
-        ans_dict_1 = {'cube_core_num': 13, 'vector_core_num': 25}
-        ans_dict_2 = {'cube_core_num': 14, 'vector_core_num': 26}
-        ans_dict_3 = {'cube_core_num': 12, 'vector_core_num': 24}
+        ans_dict_1 = {"cube_core_num": 13, "vector_core_num": 25}
+        ans_dict_2 = {"cube_core_num": 14, "vector_core_num": 26}
+        ans_dict_3 = {"cube_core_num": 12, "vector_core_num": 24}
         torch.npu.set_device_limit(torch.npu.current_device(), 12, 24)
         stream1 = torch.npu.current_stream()
         stream2 = torch.npu.Stream()
@@ -139,6 +152,7 @@ class TorchNPUDeviceTestCase(TestCase):
         self.assertEqual(ans_dict_2, torch.npu.get_stream_limit(stream2))
         torch.npu.reset_stream_limit(stream1)
         self.assertEqual(ans_dict_3, torch.npu.get_stream_limit(stream1))
+
 
 class TorchNPUMemoryApiTestCase(TestCase):
     def test_npu_memory_stats(self):
@@ -188,9 +202,14 @@ class TorchNPUMemoryApiTestCase(TestCase):
 
 class TorchNPUSyncApiTestCase(TestCase):
     def test_set_sync_debug_mode(self):
-        with self.assertRaisesRegex(RuntimeError, "invalid value of debug_mode, expected one of 0,1,2"):
+        with self.assertRaisesRegex(
+            RuntimeError, "invalid value of debug_mode, expected one of 0,1,2"
+        ):
             torch.npu.set_sync_debug_mode(-1)
-        with self.assertRaisesRegex(RuntimeError, "invalid value of debug_mode, expected one of `default`, `warn`, `error`"):
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "invalid value of debug_mode, expected one of `default`, `warn`, `error`",
+        ):
             torch.npu.set_sync_debug_mode("unexpected")
 
     def test_get_sync_debug_mode(self):
@@ -199,10 +218,12 @@ class TorchNPUSyncApiTestCase(TestCase):
         torch.npu.set_sync_debug_mode(1)
         res = torch.npu.get_sync_debug_mode()
         self.assertEqual(res, 1)
-        torch.npu.set_sync_debug_mode('error')
+        torch.npu.set_sync_debug_mode("error")
         res = torch.npu.get_sync_debug_mode()
         self.assertEqual(res, 2)
-        with self.assertRaisesRegex(RuntimeError, "invalid value of debug_mode, expected one of 0,1,2"):
+        with self.assertRaisesRegex(
+            RuntimeError, "invalid value of debug_mode, expected one of 0,1,2"
+        ):
             torch.npu.set_sync_debug_mode(3)
         res = torch.npu.get_sync_debug_mode()
         self.assertEqual(res, 2)
@@ -243,13 +264,13 @@ class TorchNPUApiTestCase(TestCase):
         def thread_func():
             res1 = torch_npu.npu.Stream()
             res2 = torch_npu.npu.Stream()
-            with torch_npu.npu.stream(res1) as current:
+            with torch_npu.npu.stream(res1):
                 self.assertEqual(torch_npu.npu.current_stream(), res1)
-            with torch_npu.npu.stream(res2) as current:
+            with torch_npu.npu.stream(res2):
                 self.assertEqual(torch_npu.npu.current_stream(), res2)
-            with torch_npu.npu.stream(res1) as current:
+            with torch_npu.npu.stream(res1):
                 self.assertEqual(torch_npu.npu.current_stream(), res1)
-            with torch_npu.npu.stream(res2) as current:
+            with torch_npu.npu.stream(res2):
                 self.assertEqual(torch_npu.npu.current_stream(), res2)
 
         thread = threading.Thread(target=thread_func)
@@ -285,9 +306,9 @@ class TorchNPUApiTestCase(TestCase):
         s = torch_npu.npu.current_stream()
         # .npu() is synchronous interface, all the work has been completed.
         self.assertEqual(s.query(), True)
-        t = torch.ones(4096, 4096, device='npu')
+        t = torch.ones(4096, 4096, device="npu")  # noqa: F841
         # .ones() op asynchronous execution，work is not completed when Stream.query()
-        self.assertEqual(s.query(), False)
+        self.assertEqual(t.query(), False)
 
     def test_npu_event(self):
         # The old CANN and HDK do not support IPC events, so the interprocess=True parameter is not specified here.
@@ -301,7 +322,7 @@ class TorchNPUApiTestCase(TestCase):
         end_event.record()
         res = start_event.elapsed_time(end_event)
         self.assertIsInstance(res, float)
-    
+
     def test_npu_event_recorded_time(self):
         event_1 = torch_npu.npu.Event(enable_timing=True)
         event_1.record()
@@ -310,7 +331,9 @@ class TorchNPUApiTestCase(TestCase):
         try:
             time_stamp_1 = event_1.recorded_time()
         except RuntimeError as e:
-            self.assertIn("Failed to find function aclrtEventGetTimestamp", str(e), f"{e}")
+            self.assertIn(
+                "Failed to find function aclrtEventGetTimestamp", str(e), f"{e}"
+            )
         except Exception as e:
             self.fail(f"{e}")
         else:
@@ -348,12 +371,14 @@ class TorchNPUApiTestCase(TestCase):
     def test_lazy_init(self):
         def run(queue):
             try:
-                a = torch.tensor([2]).to('npu:0')
+                _ = torch.tensor([2]).to("npu:0")
             except Exception as e:
                 queue.put(e)
 
         torch_npu.npu.current_device()
-        with self.assertRaisesRegex(RuntimeError, "Cannot re-initialize NPU in forked subprocess"):
+        with self.assertRaisesRegex(
+            RuntimeError, "Cannot re-initialize NPU in forked subprocess"
+        ):
             result_queue = multiprocessing.Queue()
             p = multiprocessing.Process(target=run, args=(result_queue,))
             p.start()
@@ -362,31 +387,61 @@ class TorchNPUApiTestCase(TestCase):
                 raise result_queue.get()
 
     def test_npu_device_count_without_visible_devices(self):
-        test_script = f"import torch; import torch_npu; \
+        test_script = "import torch; import torch_npu; \
         count1 = torch.npu.device_count(); count2 = torch_npu._C._npu_getDeviceCount(); print(count1 == count2)"
-        rc = check_output([sys.executable, '-c', test_script]).decode("ascii").strip()
+        rc = check_output([sys.executable, "-c", test_script]).decode("ascii").strip()
         self.assertEqual(rc, "True")
 
     @skipIfUnsupportMultiNPU(2)
     def test_npu_device_count_with_visible_devices(self):
-        for var in ['', ',', ' ,', ', ', '0,', ',0', '0, ', '0, 1', '0 ,1', '0,1', '0,32,1', '0,32,0', '0,0', '0,1,1', 'npu0', '1,0']:
+        for var in [
+            "",
+            ",",
+            " ,",
+            ", ",
+            "0,",
+            ",0",
+            "0, ",
+            "0, 1",
+            "0 ,1",
+            "0,1",
+            "0,32,1",
+            "0,32,0",
+            "0,0",
+            "0,1,1",
+            "npu0",
+            "1,0",
+        ]:
             test_script = f"import os; import torch; import torch_npu; os.environ['ASCEND_RT_VISIBLE_DEVICES'] = '{var}'; \
             count1 = torch.npu.device_count(); count2 = torch_npu._C._npu_getDeviceCount(); print(count1 == count2)"
-            rc = check_output([sys.executable, '-c', test_script]).decode("ascii").strip()
+            rc = (
+                check_output([sys.executable, "-c", test_script])
+                .decode("ascii")
+                .strip()
+            )
             self.assertEqual(rc, "True")
 
     @unittest.skip("CANN rts bug")
     def test_npu_lazy_init(self):
-        """ Validate that no NPU calls are made during `import torch_npu` call or `torch.npu.device_count()` call"""
+        """Validate that no NPU calls are made during `import torch_npu` call or `torch.npu.device_count()` call"""
         VISIBLE_DEVICES = "ASCEND_RT_VISIBLE_DEVICES"
         # Check that `rts` was not called during the import
         # By using torch_npu._C._npu_getDeviceCount() because it will not change if `rts` was called
         # torch_npu.npu.device_count() will parses ASCEND_RT_VISIBLE_DEVICES and will change along with it
-        test_script = f"import os; import torch; import torch_npu; os.environ['{VISIBLE_DEVICES}']='32';print(torch_npu._C._npu_getDeviceCount())"
+        test_script = (
+            f"import os; import torch; import torch_npu; "
+            f"os.environ['{VISIBLE_DEVICES}']='32';"
+            f"print(torch_npu._C._npu_getDeviceCount())"
+        )
         rc = check_output([sys.executable, "-c", test_script]).decode("ascii").strip()
         self.assertEqual(rc, "0")
 
-        test_script = f"import os; import torch; import torch_npu; torch.npu.device_count(); os.environ['{VISIBLE_DEVICES}']='32';print(torch_npu._C._npu_getDeviceCount())"
+        test_script = (
+            f"import os; import torch; import torch_npu; "
+            f"torch.npu.device_count(); "
+            f"os.environ['{VISIBLE_DEVICES}']='32';"
+            f"print(torch_npu._C._npu_getDeviceCount())"
+        )
         rc = check_output([sys.executable, "-c", test_script]).decode("ascii").strip()
         self.assertEqual(rc, "0")
 
@@ -404,11 +459,7 @@ torch.empty(10, device='npu')
 print(f"{{r1}}, {{r2}}")
 """
 
-        r = (
-            check_output([sys.executable, "-c", test_script])
-            .decode("ascii")
-            .strip()
-        )
+        r = check_output([sys.executable, "-c", test_script]).decode("ascii").strip()
 
         x = torch.npu.device_count()
         self.assertEqual(f"{x}, 1", r)
@@ -425,8 +476,10 @@ print(f"{{r1}}, {{r2}}")
             torch_npu.npu.set_op_timeout_ms(-1)
             self.fail("Expected exception not raised for negative timeout value")
         except Exception as e:
-            self.assertIn("can't convert negative value to unsigned int", str(e), f"{e}")
-        
+            self.assertIn(
+                "can't convert negative value to unsigned int", str(e), f"{e}"
+            )
+
         try:
             torch_npu.npu.set_op_timeout_ms(2**32)
             self.fail("Expected exception not raised for large timeout value")
