@@ -378,6 +378,7 @@ if (DEFINED BUILD_GTEST)
   target_link_libraries(test_api PUBLIC gtest_main gtest)
 endif()
 
+
 if (DEFINED BUILD_LIBTORCH)
   configure_file(
     ${PROJECT_SOURCE_DIR}/cmake/Torch_npuConfig.cmake.in
