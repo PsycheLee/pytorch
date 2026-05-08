@@ -1356,6 +1356,7 @@ exclude_patterns = [
     'test/test_type_promotion.py',
     'test/test_unary_ufuncs.py',
     'test/test_vulkan.py',
+    'test/npu/test_fault_mode.py',
     'torch_npu/_awaits/__init__.py',
     'torch_npu/_export/__init__.py',
     'torch_npu/_export/constraints.py',
