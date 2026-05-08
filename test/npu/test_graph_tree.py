@@ -1,43 +1,45 @@
+# Owner(s): ["module: inductor"]
 import os
+
 
 os.environ["ASCEND_LAUNCH_BLOCKING"] = "0"
 
-from unittest.mock import patch, MagicMock, call, ANY
 import weakref
+from unittest.mock import ANY, MagicMock, patch
+
 import pytest
-import torch
 import torch_npu
 from torch_npu.npu._graph_tree import (
+    AliasesNewOutput,
+    AliasesPriorGraphOutput,
     check_memory_pool,
-    clear_cublass_cache,
     clear_cublas_manager,
+    CompilationMode,
     disable_conv_cache_emptying,
     enable_history_recording,
+    ExecutionState,
     format_tb,
-    npugraphify,
-    npugraphify_impl,
-    TreeManagerContainer,
-    StorageWeakRefWrapper,
-    NPUWarmupNode,
-    CompilationMode,
-    get_container,
+    FunctionID,
     get_block_addrs,
+    get_container,
     get_manager,
     get_npugraph_segments,
-    reset_npugraph_trees,
-    local,
-    OutputAliasInfo,
-    UnaliasedStorage,
-    AliasesPriorGraphOutput,
-    AliasesNewOutput,
-    NPUGraphNode,
-    WrappedFunction,
-    NPUGraphTreeManager,
-    ExecutionState,
-    FunctionID,
     GraphID,
+    local,
+    npugraphify,
+    npugraphify_impl,
+    NPUGraphNode,
+    NPUGraphTreeManager,
+    NPUWarmupNode,
+    reset_npugraph_trees,
+    StorageWeakRefWrapper,
+    TreeManagerContainer,
+    UnaliasedStorage,
+    WrappedFunction,
 )
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.testcase import run_tests, TestCase
+
+import torch
 
 
 device = "npu:0"
@@ -167,8 +169,9 @@ class TestTreeManagerContainer(TestCase):
         self.container._finalize_tree_manager.assert_called_once()
 
     def test_get_tree_manager(self):
-        with patch("torch_npu.npu.graphs.NPUGraph.capture_begin"), patch(
-            "torch_npu.npu.graphs.NPUGraph.capture_end"
+        with (
+            patch("torch_npu.npu.graphs.NPUGraph.capture_begin"),
+            patch("torch_npu.npu.graphs.NPUGraph.capture_end"),
         ):
             manager = self.container.get_tree_manager()
         self.assertIsNotNone(manager)
@@ -253,9 +256,11 @@ def mock_parent_node():
 
 @pytest.fixture
 def basic_npu_graph_node(mock_wrapped_function, mock_parent_node):
-    with patch("torch_npu.npu._graph_tree._use_npu_memory_pool_manager"), patch(
-        "torch_npu.npu._graph_tree.check_memory_pool"
-    ), patch("torch_npu._C._npu_getCheckpointState"):
+    with (
+        patch("torch_npu.npu._graph_tree._use_npu_memory_pool_manager"),
+        patch("torch_npu.npu._graph_tree.check_memory_pool"),
+        patch("torch_npu._C._npu_getCheckpointState"),
+    ):
         return NPUGraphNode(
             wrapped_function=mock_wrapped_function,
             graph_id=1,
@@ -285,9 +290,11 @@ class TestNPUGraphNode:
 
     def test_initialization(self, mock_wrapped_function, mock_parent_node):
         inputs = [torch.tensor([1.0], device="npu")]
-        with patch("torch_npu.npu._graph_tree._use_npu_memory_pool_manager"), patch(
-            "torch_npu.npu._graph_tree.check_memory_pool"
-        ), patch("torch_npu._C._npu_getCheckpointState"):
+        with (
+            patch("torch_npu.npu._graph_tree._use_npu_memory_pool_manager"),
+            patch("torch_npu.npu._graph_tree.check_memory_pool"),
+            patch("torch_npu._C._npu_getCheckpointState"),
+        ):
             node = NPUGraphNode(
                 wrapped_function=mock_wrapped_function,
                 graph_id=1,
@@ -327,16 +334,14 @@ class TestNPUGraphNode:
         mock_model = MagicMock(side_effect=model_side_effect)
         mock_inputs = [torch.tensor([1.0], device="npu")]
 
-        with patch("torch_npu.npu._graph_tree.clear_cublas_manager"), patch(
-            "torch_npu.npu._graph_tree.get_history_recording"
-        ), patch("torch_npu.npu.graphs.NPUGraph.capture_begin"), patch(
-            "torch_npu.npu.graphs.NPUGraph.capture_end"
-        ), patch(
-            "torch_npu._C._npu_getCheckpointState"
-        ), patch(
-            "torch._dynamo.utils.preserve_rng_state"
+        with (
+            patch("torch_npu.npu._graph_tree.clear_cublas_manager"),
+            patch("torch_npu.npu._graph_tree.get_history_recording"),
+            patch("torch_npu.npu.graphs.NPUGraph.capture_begin"),
+            patch("torch_npu.npu.graphs.NPUGraph.capture_end"),
+            patch("torch_npu._C._npu_getCheckpointState"),
+            patch("torch._dynamo.utils.preserve_rng_state"),
         ):
-
             outputs = basic_npu_graph_node._record(mock_model, mock_inputs)
 
             mock_model.assert_called_once_with(mock_inputs)
@@ -568,12 +573,13 @@ class TestNPUGraphNode:
         basic_npu_graph_node.unaliased_in_all_paths = [True, False]
         basic_npu_graph_node.outputs_weakrefs = [None, None]
 
-        with patch.object(basic_npu_graph_node, "create_storage"), patch(
-            "torch_npu._C._add_cached_tensor"
-        ), patch.object(
-            basic_npu_graph_node, "_reconstruct_from_tensor_metadata"
-        ) as mock_reconstruct:
-
+        with (
+            patch.object(basic_npu_graph_node, "create_storage"),
+            patch("torch_npu._C._add_cached_tensor"),
+            patch.object(
+                basic_npu_graph_node, "_reconstruct_from_tensor_metadata"
+            ) as mock_reconstruct,
+        ):
             mock_reconstruct.return_value = torch.tensor([1.0], device="npu:0")
             basic_npu_graph_node._initialize_cached_tensors()
 
@@ -619,9 +625,11 @@ class TestNPUGraphNodeRun(TestCase):
 
     def _create_node(self, inputs, parent=None):
         """Helper to create NPUGraphNode instance"""
-        with patch("torch_npu._C._npu_getCheckpointState"), patch(
-            "torch_npu.npu.graphs.NPUGraph.capture_begin"
-        ), patch("torch_npu.npu.graphs.NPUGraph.capture_end"):
+        with (
+            patch("torch_npu._C._npu_getCheckpointState"),
+            patch("torch_npu.npu.graphs.NPUGraph.capture_begin"),
+            patch("torch_npu.npu.graphs.NPUGraph.capture_end"),
+        ):
             return NPUGraphNode(
                 wrapped_function=self.wrapped_function,
                 graph_id=self.graph_id,
@@ -694,20 +702,20 @@ class TestNPUGraphNodeRun(TestCase):
 
 
 class TestGetNpugraphSegments(TestCase):
-    @patch('torch.npu.memory_snapshot')  
-    def test_get_npugraph_segments(self, mock_snapshot):            
+    @patch("torch.npu.memory_snapshot")
+    def test_get_npugraph_segments(self, mock_snapshot):
         mock_snapshot.return_value = [
-                    {"segment_pool_id": (0, 1), "address": 1000, "blocks": []},
-                    {"segment_pool_id": (0, 0), "address": 2000, "blocks": []},
-                    {"segment_pool_id": (0, 1), "address": 3000, "blocks": []},
-                ]                      
-        result = get_npugraph_segments((0, 1))                      
-        self.assertEqual(len(result), 2)      
+            {"segment_pool_id": (0, 1), "address": 1000, "blocks": []},
+            {"segment_pool_id": (0, 0), "address": 2000, "blocks": []},
+            {"segment_pool_id": (0, 1), "address": 3000, "blocks": []},
+        ]
+        result = get_npugraph_segments((0, 1))
+        self.assertEqual(len(result), 2)
         mock_snapshot.assert_called_once_with()
 
 
 class TestGetBlockAddrs(TestCase):
-    @patch('torch_npu.npu._graph_tree.get_npugraph_segments')
+    @patch("torch_npu.npu._graph_tree.get_npugraph_segments")
     def test_get_block_addrs_live_only(self, mock_segments):
         mock_segments.return_value = [
             {
@@ -715,24 +723,24 @@ class TestGetBlockAddrs(TestCase):
                 "address": 1000,
                 "blocks": [
                     {"state": "active_allocated", "size": 100},
-                    {"state": "inactivate", "size": 200},
+                    {"state": "deactivate", "size": 200},
                     {"state": "active_allocated", "size": 300},
-                ]
+                ],
             },
             {
                 "segment_pool_id": (0, 0),
                 "address": 2000,
                 "blocks": [
                     {"state": "active_allocated", "size": 50},
-                    {"state": "inactivate", "size": 150},
-                ]
-            }
+                    {"state": "deactivate", "size": 150},
+                ],
+            },
         ]
         result = get_block_addrs((0, 0), live_only=True)
         self.assertEqual(result, [1000, 1300, 2000])
         mock_segments.assert_called_once_with((0, 0))
 
-    @patch('torch_npu.npu._graph_tree.get_npugraph_segments')
+    @patch("torch_npu.npu._graph_tree.get_npugraph_segments")
     def test_get_block_addrs_all_blocks(self, mock_segments):
         mock_segments.return_value = [
             {
@@ -740,8 +748,8 @@ class TestGetBlockAddrs(TestCase):
                 "address": 1000,
                 "blocks": [
                     {"state": "active_allocated", "size": 100},
-                    {"state": "inactivate", "size": 200},
-                ]
+                    {"state": "deactivate", "size": 200},
+                ],
             }
         ]
         result = get_block_addrs((0, 0), live_only=False)
@@ -764,7 +772,7 @@ class TestFormatTb(TestCase):
 
 
 class TestCheckMemoryPool(TestCase):
-    @patch('torch_npu._C._npu_checkPoolLiveAllocations')
+    @patch("torch_npu._C._npu_checkPoolLiveAllocations")
     def test_check_memory_pool_fast_path_pass(self, mock_check):
         mock_check.return_value = True
 
@@ -777,14 +785,12 @@ class TestCheckMemoryPool(TestCase):
         mock_storage2.return_value = True
 
         check_memory_pool("npu:0", (0, 0), [mock_storage1, mock_storage2])
-        mock_check.assert_called_once_with(
-            "npu:0", (0, 0), {1001, 1002}
-        )
+        mock_check.assert_called_once_with("npu:0", (0, 0), {1001, 1002})
 
-    @patch('torch_npu._C._npu_checkPoolLiveAllocations')
-    @patch('torch_npu.npu._graph_tree.get_npugraph_segments')
-    @patch('torch_npu.npu._graph_tree.format_tb')
-    @patch('gc.collect')
+    @patch("torch_npu._C._npu_checkPoolLiveAllocations")
+    @patch("torch_npu.npu._graph_tree.get_npugraph_segments")
+    @patch("torch_npu.npu._graph_tree.format_tb")
+    @patch("gc.collect")
     def test_check_memory_pool_slow_path_all_match(
         self, mock_gc, mock_format_tb, mock_segments, mock_check
     ):
@@ -795,8 +801,8 @@ class TestCheckMemoryPool(TestCase):
                 "address": 1000,
                 "blocks": [
                     {"state": "active_allocated", "size": 100, "frames": []},
-                    {"state": "inactivate", "size": 200},
-                ]
+                    {"state": "deactivate", "size": 200},
+                ],
             }
         ]
         mock_storage = MagicMock(spec=StorageWeakRefWrapper)
@@ -807,10 +813,10 @@ class TestCheckMemoryPool(TestCase):
         mock_segments.assert_called_once_with((0, 0))
         mock_format_tb.assert_not_called()
 
-    @patch('torch_npu._C._npu_checkPoolLiveAllocations')
-    @patch('torch_npu.npu._graph_tree.get_npugraph_segments')
-    @patch('torch_npu.npu._graph_tree.format_tb')
-    @patch('gc.collect')
+    @patch("torch_npu._C._npu_checkPoolLiveAllocations")
+    @patch("torch_npu.npu._graph_tree.get_npugraph_segments")
+    @patch("torch_npu.npu._graph_tree.format_tb")
+    @patch("gc.collect")
     def test_check_memory_pool_slow_path_unallocated_storage(
         self, mock_gc, mock_format_tb, mock_segments, mock_check
     ):
@@ -821,21 +827,22 @@ class TestCheckMemoryPool(TestCase):
                 "address": 2000,
                 "blocks": [
                     {"state": "active_allocated", "size": 100, "frames": []},
-                ]
+                ],
             }
         ]
         mock_storage = MagicMock(spec=StorageWeakRefWrapper)
         mock_storage.data_ptr.return_value = 1000
         mock_storage.return_value = True
         with self.assertRaisesRegex(
-            RuntimeError, r"These storage data ptrs are not allocated in pool \(0, 0\) but should be \{1000\}"
+            RuntimeError,
+            r"These storage data ptrs are not allocated in pool \(0, 0\) but should be \{1000\}",
         ):
             check_memory_pool("npu:0", (0, 0), [mock_storage])
 
-    @patch('torch_npu._C._npu_checkPoolLiveAllocations')
-    @patch('torch_npu.npu._graph_tree.get_npugraph_segments')
-    @patch('torch_npu.npu._graph_tree.format_tb')
-    @patch('gc.collect')
+    @patch("torch_npu._C._npu_checkPoolLiveAllocations")
+    @patch("torch_npu.npu._graph_tree.get_npugraph_segments")
+    @patch("torch_npu.npu._graph_tree.format_tb")
+    @patch("gc.collect")
     def test_check_memory_pool_slow_path_unaccounted_blocks(
         self, mock_gc, mock_format_tb, mock_segments, mock_check
     ):
@@ -845,29 +852,39 @@ class TestCheckMemoryPool(TestCase):
                 "segment_pool_id": (0, 0),
                 "address": 1000,
                 "blocks": [
-                    {"state": "active_allocated", "size": 100, "frames": [
-                        {"filename": "/path/to/file.py", "line": 42, "name": "allocate_func"}
-                    ]},
-                ]
+                    {
+                        "state": "active_allocated",
+                        "size": 100,
+                        "frames": [
+                            {
+                                "filename": "/path/to/file.py",
+                                "line": 42,
+                                "name": "allocate_func",
+                            }
+                        ],
+                    },
+                ],
             }
         ]
         live_storages = []
         mock_format_tb.return_value = "Formatted Traceback"
         with self.assertRaisesRegex(
-            RuntimeError, "These live storage data ptrs are in the npugraph pool but not accounted for"
+            RuntimeError,
+            "These live storage data ptrs are in the npugraph pool but not accounted for",
         ):
             check_memory_pool("npu:0", (0, 0), live_storages)
 
     def test_check_memory_pool_invalid_input(self):
         invalid_storages = [1, 2, 3]
         with self.assertRaisesRegex(
-            RuntimeError, r"check all\(isinstance\(elem, StorageWeakRefWrapper\) for elem in live_storages_ptrs\) fail"
+            RuntimeError,
+            r"check all\(isinstance\(elem, StorageWeakRefWrapper\) for elem in live_storages_ptrs\) fail",
         ):
             check_memory_pool("npu:0", (0, 0), invalid_storages)
 
 
 class TestNPUGraphTreeManager:
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager._run')
+    @patch("torch_npu.npu._graph_tree.NPUGraphTreeManager._run")
     def test_run_forward_mode(self, mock_run):
         manager = NPUGraphTreeManager(0)
         manager.id_to_mode[FunctionID(1)] = CompilationMode.FORWARD
@@ -876,7 +893,7 @@ class TestNPUGraphTreeManager:
         self.assertTrue(manager.running_forwards_with_pending_backwards)
         self.assertTrue(result == mock_run.return_value)
 
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager._run')
+    @patch("torch_npu.npu._graph_tree.NPUGraphTreeManager._run")
     def test_run_backward_mode(self, mock_run):
         manager = NPUGraphTreeManager(0)
         manager.id_to_mode[FunctionID(1)] = CompilationMode.BACKWARD
@@ -910,8 +927,8 @@ class TestNPUGraphTreeManager:
         assert manager.roots is None
         assert manager.current_node is None
 
-    @patch('torch.npu.synchronize')
-    @patch('torch_npu.npu._graph_tree.NPUGraphNode')
+    @patch("torch.npu.synchronize")
+    @patch("torch_npu.npu._graph_tree.NPUGraphNode")
     def test_record_function(self, mock_node, mock_synchronize):
         manager = NPUGraphTreeManager(0)
         manager.ids_to_funcs[FunctionID(1)] = MagicMock()
@@ -919,15 +936,15 @@ class TestNPUGraphTreeManager:
         manager.npu_graphs_thread_pool = "pool_handle"
         manager.device_index = 0
         manager.stream = MagicMock()
-        
+
         # 设置模拟返回值
         mock_node_instance = MagicMock()
         mock_node.return_value = mock_node_instance
         mock_node_instance.run_first_inputs.return_value = [torch.tensor([1.0])]
-        
+
         # 执行测试
         result = manager.record_function([torch.tensor([1.0])], FunctionID(1))
-        
+
         # 验证调用
         mock_synchronize.assert_any_call()
         mock_node.assert_called_once_with(
@@ -938,30 +955,30 @@ class TestNPUGraphTreeManager:
             "pool_handle",
             0,
             "stack_trace",
-            manager.stream
+            manager.stream,
         )
         assert isinstance(mock_node.call_args[0][1], GraphID)
         assert manager.current_node == mock_node_instance
         assert manager.path_state == ExecutionState.RECORDING
         assert result == [torch.tensor([1.0])]
 
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.update_generation')
+    @patch("torch_npu.npu._graph_tree.NPUGraphTreeManager.update_generation")
     def test_execute_node(self, mock_update_gen):
         manager = NPUGraphTreeManager(0)
         mock_node = MagicMock()
         mock_node.run.return_value = [torch.tensor([1.0])]
-        
+
         # 执行测试
         result = manager.execute_node(mock_node, [torch.tensor([1.0])])
-        
+
         # 验证调用
         mock_update_gen.assert_called_once_with()
         assert manager.current_node == mock_node
         assert manager.path_state == ExecutionState.EXECUTION
         assert result == [torch.tensor([1.0])]
 
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.update_generation')
-    @patch('torch_npu.npu._graph_tree.NPUWarmupNode')
+    @patch("torch_npu.npu._graph_tree.NPUGraphTreeManager.update_generation")
+    @patch("torch_npu.npu._graph_tree.NPUWarmupNode")
     def test_run_eager(self, mock_warmup_node, mock_update_gen):
         manager = NPUGraphTreeManager(0)
         manager.ids_to_funcs[FunctionID(1)] = MagicMock()
@@ -970,15 +987,15 @@ class TestNPUGraphTreeManager:
         manager.graph = MagicMock()
         manager.device_index = 0
         manager.stream = MagicMock()
-        
+
         # 设置模拟返回值
         mock_node_instance = MagicMock()
         mock_warmup_node.return_value = mock_node_instance
         mock_node_instance.run.return_value = [torch.tensor([1.0])]
-        
+
         # 执行测试
         result = manager.run_eager([torch.tensor([1.0])], FunctionID(1))
-        
+
         # 验证调用
         mock_update_gen.assert_called_once_with()
         mock_warmup_node.assert_called_once_with(
@@ -1030,10 +1047,7 @@ class TestNPUGraphTreeManager:
         manager = NPUGraphTreeManager(0)
         mock_node1 = MagicMock()
         mock_node2 = MagicMock()
-        manager.roots = {
-            FunctionID(1): [mock_node1],
-            FunctionID(2): [mock_node2]
-        }
+        manager.roots = {FunctionID(1): [mock_node1], FunctionID(2): [mock_node2]}
         roots = list(manager.get_roots())
         assert roots == [mock_node1, mock_node2]
 
@@ -1049,7 +1063,7 @@ class TestNPUGraphTreeManager:
         assert manager.current_node is None
         assert manager.path_state == ExecutionState.NONE
 
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.get_curr_generation')
+    @patch("torch_npu.npu._graph_tree.NPUGraphTreeManager.get_curr_generation")
     def test_update_generation(self, mock_get_gen):
         manager = NPUGraphTreeManager(0)
         mock_get_gen.return_value = 5
@@ -1057,29 +1071,31 @@ class TestNPUGraphTreeManager:
         assert manager.current_gen == 5
         mock_get_gen.assert_called_once_with()
 
-    @patch('torch_npu.npu._graph_tree.MarkStepBox.mark_step_counter', 3)
+    @patch("torch_npu.npu._graph_tree.MarkStepBox.mark_step_counter", 3)
     def test_get_curr_generation_mark_step(self):
         result = NPUGraphTreeManager.get_curr_generation()
         assert result == 3
 
-    @patch('torch_npu.npu._graph_tree.MarkStepBox.mark_step_counter', 0)
-    @patch('torch_npu.npu._graph_tree.GenerationTracker.generation', 5)
+    @patch("torch_npu.npu._graph_tree.MarkStepBox.mark_step_counter", 0)
+    @patch("torch_npu.npu._graph_tree.GenerationTracker.generation", 5)
     def test_get_curr_generation_generation_tracker(self):
         result = NPUGraphTreeManager.get_curr_generation()
         assert result == 5
 
-    @patch('torch_npu.npu._graph_tree.MarkStepBox.mark_step_counter', 3)
+    @patch("torch_npu.npu._graph_tree.MarkStepBox.mark_step_counter", 3)
     def test_user_invoked_mark_step_true(self):
         result = NPUGraphTreeManager.user_invoked_mark_step()
         assert result is True
 
-    @patch('torch_npu.npu._graph_tree.MarkStepBox.mark_step_counter', 0)
+    @patch("torch_npu.npu._graph_tree.MarkStepBox.mark_step_counter", 0)
     def test_user_invoked_mark_step_false(self):
         result = NPUGraphTreeManager.user_invoked_mark_step()
         assert result is False
 
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.user_invoked_mark_step')
+    @patch(
+        "torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation"
+    )
+    @patch("torch_npu.npu._graph_tree.NPUGraphTreeManager.user_invoked_mark_step")
     def test_can_start_new_generation_true_user_mark_step(
         self, mock_user_mark_step, mock_in_new_invocation
     ):
@@ -1088,8 +1104,10 @@ class TestNPUGraphTreeManager:
         mock_user_mark_step.return_value = True
         result = manager.can_start_new_generation
 
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.user_invoked_mark_step')
+    @patch(
+        "torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation"
+    )
+    @patch("torch_npu.npu._graph_tree.NPUGraphTreeManager.user_invoked_mark_step")
     def test_can_start_new_generation_true_no_pending_backwards(
         self, mock_user_mark_step, mock_in_new_invocation
     ):
@@ -1100,7 +1118,9 @@ class TestNPUGraphTreeManager:
         result = manager.can_start_new_generation()
         assert result is True
 
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
+    @patch(
+        "torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation"
+    )
     def test_can_start_new_generation_false_pending_backwards(
         self, mock_in_new_invocation
     ):
@@ -1110,7 +1130,9 @@ class TestNPUGraphTreeManager:
         result = manager.can_start_new_generation()
         assert result is False
 
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
+    @patch(
+        "torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation"
+    )
     def test_can_start_new_generation_false_not_new_invocation(
         self, mock_in_new_invocation
     ):
@@ -1119,7 +1141,7 @@ class TestNPUGraphTreeManager:
         result = manager.can_start_new_generation()
         assert result is False
 
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.get_curr_generation')
+    @patch("torch_npu.npu._graph_tree.NPUGraphTreeManager.get_curr_generation")
     def test_in_new_torch_compile_invocation_true(self, mock_get_gen):
         manager = NPUGraphTreeManager(0)
         manager.current_gen = 1
@@ -1127,7 +1149,7 @@ class TestNPUGraphTreeManager:
         result = manager.in_new_torch_compile_invocation()
         assert result is True
 
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.get_curr_generation')
+    @patch("torch_npu.npu._graph_tree.NPUGraphTreeManager.get_curr_generation")
     def test_in_new_torch_compile_invocation_false(self, mock_get_gen):
         manager = NPUGraphTreeManager(0)
         manager.current_gen = 1
@@ -1135,8 +1157,10 @@ class TestNPUGraphTreeManager:
         result = manager.in_new_torch_compile_invocation()
         assert result is False
 
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
-    @patch('warnings.warn')
+    @patch(
+        "torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation"
+    )
+    @patch("warnings.warn")
     def test_check_warn_on_unable_to_start_executing_no_warn(
         self, mock_warn, mock_in_new_invocation
     ):
@@ -1145,8 +1169,10 @@ class TestNPUGraphTreeManager:
         manager.check_warn_on_unable_to_start_executing(FunctionID(1))
         mock_warn.assert_not_called()
 
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
-    @patch('warnings.warn')
+    @patch(
+        "torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation"
+    )
+    @patch("warnings.warn")
     def test_check_warn_on_unable_to_start_executing_already_warned(
         self, mock_warn, mock_in_new_invocation
     ):
@@ -1156,14 +1182,16 @@ class TestNPUGraphTreeManager:
         manager.check_warn_on_unable_to_start_executing(FunctionID(1))
         mock_warn.assert_not_called()
 
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
-    @patch('warnings.warn')
+    @patch(
+        "torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation"
+    )
+    @patch("warnings.warn")
     def test_check_warn_on_unable_to_start_executing_no_repeated_pattern(
         self, mock_warn, mock_in_new_invocation
     ):
         manager = NPUGraphTreeManager(0)
         mock_in_new_invocation.return_value = True
-        
+
         mock_node = MagicMock()
         mock_node._path_from_root = [MagicMock()]
         mock_node._path_from_root[0].wrapped_function.id = FunctionID(2)
@@ -1172,29 +1200,31 @@ class TestNPUGraphTreeManager:
         manager.check_warn_on_unable_to_start_executing(FunctionID(1))
         mock_warn.assert_not_called()
 
-    @patch('torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation')
-    @patch('warnings.warn')
+    @patch(
+        "torch_npu.npu._graph_tree.NPUGraphTreeManager.in_new_torch_compile_invocation"
+    )
+    @patch("warnings.warn")
     def test_check_warn_on_unable_to_start_executing_warn(
         self, mock_warn, mock_in_new_invocation
     ):
         manager = NPUGraphTreeManager(0)
         mock_in_new_invocation.return_value = True
-        
+
         mock_node1 = MagicMock()
         mock_node1.wrapped_function.id = FunctionID(1)
         mock_node1.parent = MagicMock()
         mock_node1.parent.wrapped_function.id = FunctionID(0)
-        
+
         mock_node2 = MagicMock()
         mock_node2.wrapped_function.id = FunctionID(1)
         mock_node2.parent = MagicMock()
         mock_node2.parent.wrapped_function.id = FunctionID(0)
-        
+
         mock_current_node = MagicMock()
         mock_current_node.wrapped_function.id = FunctionID(1)
         mock_current_node.parent = MagicMock()
         mock_current_node.parent.wrapped_function.id = FunctionID(0)
-        
+
         mock_current_node._path_from_root = [mock_node1, mock_node2]
         manager.current_node = mock_current_node
         manager.check_warn_on_unable_to_start_executing(FunctionID(1))
