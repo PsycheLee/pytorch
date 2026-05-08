@@ -70,7 +70,7 @@ public:
         // Memory snapshots have deadlock issues in some scenarios, no longer capture python stacks.
         return nullptr;
     }
-    
+
     void* malloc(size_t size, aclrtStream stream)
     {
         auto context = maybeGatherContext(RecordContext::STATE);
