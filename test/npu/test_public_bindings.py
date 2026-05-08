@@ -706,7 +706,7 @@ class TestPublicBindings(TestCase):
                 return f'v{version_list[0]}.{version_list[1]}'
             else:
                 raise RuntimeError("Invalid torch_npu version.")
-        
+
         try:
             file_abspath = os.path.abspath(__file__)
             air_path = 'third_party/torchair/torchair/tests/st/allowlist_for_publicAPI.json'
@@ -717,7 +717,7 @@ class TestPublicBindings(TestCase):
         except Exception:
             update_allow_dict_torchair = {}
             warnings.warn("if you are debugging UT file in clone repo, please recursively update the torchair submodule")
-        
+
         try:
             file_abspath = os.path.abspath(__file__)
             op_plugin_path = 'third_party/op-plugin/test/allowlist_for_publicAPI.json'
@@ -734,7 +734,7 @@ class TestPublicBindings(TestCase):
         except Exception as e:
             allow_dict_op_plugin = {}
             warnings.warn(f"{e}")
-       
+
         with open(get_file_path_2(os.path.dirname(os.path.dirname(__file__)),
                                   'allowlist_for_publicAPI.json')) as json_file:
             # no new entries should be added to this allow_dict.
@@ -749,10 +749,10 @@ class TestPublicBindings(TestCase):
         with open(
                 os.path.join(os.path.dirname(os.path.dirname(__file__)), 'deprecated_apis.json')) as json_file:
             deprecated_dict = json.load(json_file)
-                    
+
         if update_allow_dict_torchair:
             allow_dict.update(update_allow_dict_torchair)
-        
+
         if allow_dict_op_plugin and "torch_npu" in allow_dict_op_plugin:
             if "torch_npu" in allow_dict:
                 allow_dict["torch_npu"].extend(allow_dict_op_plugin["torch_npu"])
@@ -814,12 +814,12 @@ class TestPublicBindings(TestCase):
                         why_is_public = f"it is inside the module's (`{modname}`) `__all__`" if is_all else \
                             "it is an attribute that does not start with `_` on a module that " \
                             "does not have `__all__` defined"
-                        fix_is_public = f"remove it from the modules's (`{modname}`) `__all__`" if is_all else \
+                        fix_is_public = f"remove it from the modules' (`{modname}`) `__all__`" if is_all else \
                             f"either define a `__all__` for `{modname}` or add a `_` at the beginning of the name"
                     else:
                         assert is_all
                         why_is_public = f"it is not inside the module's (`{modname}`) `__all__`"
-                        fix_is_public = f"add it from the modules's (`{modname}`) `__all__`"
+                        fix_is_public = f"add it from the modules' (`{modname}`) `__all__`"
 
                     if looks_public:
                         why_looks_public = "it does look public because it follows the rules from the doc above " \
