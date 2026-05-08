@@ -336,6 +336,7 @@ class CPPLibBuild(build_clib, object):
         self.build_temp = os.path.relpath(build_type_dir)
 
         cmake_args = [
+            '-DCMAKE_POLICY_VERSION_MINIMUM=3.5',
             '-DCMAKE_BUILD_TYPE=' + get_build_type(),
             '-DCMAKE_INSTALL_PREFIX=' + os.path.realpath(output_lib_path),
             '-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=' + os.path.realpath(output_lib_path),
