@@ -3,12 +3,12 @@ import subprocess
 import traceback
 import unittest
 
+from torch_npu.testing.common_utils import SupportedDevices
+
 import torch
 import torch.nn as nn
-from torch.testing._internal.common_utils import TestCase, run_tests
+from torch.testing._internal.common_utils import run_tests, TestCase
 from torch.utils.checkpoint import checkpoint
-
-from torch_npu.testing.common_utils import SupportedDevices
 
 os.environ["ASCEND_LAUNCH_BLOCKING"] = "0"
 import torch_npu
@@ -18,7 +18,13 @@ class TestMode(TestCase):
 
     def test_distributed_launch_param(self):
         process = subprocess.Popen(
-            ["python", "-m", "torch.distributed.launch", "--enable-tcmalloc=2", "test.py"],
+            [
+                "python",
+                "-m",
+                "torch.distributed.launch",
+                "--enable-tcmalloc=2",
+                "test.py",
+            ],
             shell=False,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -117,21 +123,24 @@ class TestMode(TestCase):
         try:
             import torchvision
             import torchvision.transforms as transforms
+
             from torch.utils.data import DataLoader
         except Exception:
             self.skipTest(
                 "torchvision is not available or not compatible with current PyTorch version"
             )
 
-        data_transform = transforms.Compose([
-            transforms.Resize(299),
-            transforms.CenterCrop(299),
-            transforms.ToTensor(),
-            transforms.Normalize(
-                mean=[0.485, 0.456, 0.406],
-                std=[0.229, 0.224, 0.225],
-            ),
-        ])
+        data_transform = transforms.Compose(
+            [
+                transforms.Resize(299),
+                transforms.CenterCrop(299),
+                transforms.ToTensor(),
+                transforms.Normalize(
+                    mean=[0.485, 0.456, 0.406],
+                    std=[0.229, 0.224, 0.225],
+                ),
+            ]
+        )
         with self.assertRaisesRegex(FileNotFoundError, "No such file or directory"):
             train_dataset = torchvision.datasets.ImageFolder(
                 root="imagenet/train",
@@ -248,7 +257,9 @@ class TestMode(TestCase):
 
     @SupportedDevices(["Ascend910B"])
     def test_aclrtSetDevice(self):
-        path = os.path.join(os.path.dirname(__file__), "_fault_mode_cases/error_set_device.py")
+        path = os.path.join(
+            os.path.dirname(__file__), "_fault_mode_cases/error_set_device.py"
+        )
         process = subprocess.Popen(
             ["python", f"{path}"],
             shell=False,
@@ -328,7 +339,10 @@ class TestMode(TestCase):
 
     @SupportedDevices(["Ascend910A", "Ascend910B", "Ascend910_93"])
     def test_aclopCompile(self):
-        path = os.path.join(os.path.dirname(__file__), "_fault_mode_cases/error_aclopCompileAndExecute.py")
+        path = os.path.join(
+            os.path.dirname(__file__),
+            "_fault_mode_cases/error_aclopCompileAndExecute.py",
+        )
         process = subprocess.Popen(
             ["python", f"{path}"],
             shell=False,
@@ -352,7 +366,10 @@ class TestMode(TestCase):
 
     @SupportedDevices(["Ascend910A", "Ascend910B", "Ascend910_93"])
     def test_ascyn(self):
-        path = os.path.join(os.path.dirname(__file__), "_fault_mode_cases/error_aclopCompileAndExecute.py")
+        path = os.path.join(
+            os.path.dirname(__file__),
+            "_fault_mode_cases/error_aclopCompileAndExecute.py",
+        )
         process = subprocess.Popen(
             ["python", f"{path}"],
             shell=False,
