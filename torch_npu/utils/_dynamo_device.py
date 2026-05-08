@@ -1,12 +1,23 @@
 import torch
-from torch._dynamo.device_interface import DeviceInterface, register_interface_for_device, \
-    caching_worker_current_devices, caching_worker_device_properties
+from torch._dynamo.device_interface import (
+    caching_worker_current_devices,
+    caching_worker_device_properties,
+    DeviceInterface,
+)
 
 from torch_npu._C import _npu_getCurrentRawStream as get_npu_stream
+
+from ..npu import (
+    current_device,
+    current_stream,
+    device_count,
+    get_device_properties as get_device_properties_npu,
+    set_device,
+    set_stream,
+    stream,
+    synchronize,
+)
 from ..npu.streams import Event, Stream
-from ..npu import current_device, set_device, device_count, stream, current_stream, \
-    set_stream, synchronize, get_device_capability
-from ..npu import get_device_properties as get_device_properties_npu
 
 
 class NpuInterface(DeviceInterface):
@@ -31,7 +42,7 @@ class NpuInterface(DeviceInterface):
                 if isinstance(device, str):
                     device = torch.device(device)
                     if device.type != "npu":
-                        raise AssertionError('device.type should be equal to npu.')
+                        raise AssertionError("device.type should be equal to npu.")
                 if isinstance(device, torch.device):
                     device = device.index
             if device is None:
@@ -39,8 +50,7 @@ class NpuInterface(DeviceInterface):
 
             if "npu" not in caching_worker_device_properties:
                 device_prop = [
-                    get_device_properties_npu(i)
-                    for i in range(device_count())
+                    get_device_properties_npu(i) for i in range(device_count())
                 ]
                 caching_worker_device_properties["npu"] = device_prop
 
@@ -65,8 +75,7 @@ class NpuInterface(DeviceInterface):
 
     @staticmethod
     def get_compute_capability(device=None):
-        r"""Different from cuda, only return the chip model here.
-        """
+        r"""Different from cuda, only return the chip model here."""
         return torch.npu.get_device_name(device)
 
     @staticmethod
