@@ -1,33 +1,52 @@
 import os
 
+# All backends need npu/cpu/mps device_op_overrides.
 from .codegen.common import register_device_op_overrides_npu
+from .fx_passes.pattern_match.npu_fusion_attention_graph import register_fa_pass
+from .graph import patch_codegen_with_cpp_wrapper
+from .utils import patch_has_triton, patch_has_triton_tma, patch_is_gpu
 
 
 register_device_op_overrides_npu()
+# 必须提前注册
+register_fa_pass()
+patch_has_triton()
+patch_has_triton_tma()
+patch_is_gpu()
+
+from .codecache import patch_cache_base_get_system
 
 
-if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
+patch_cache_base_get_system()
+patch_codegen_with_cpp_wrapper()
+
+
+def _get_backend() -> str:
+    return os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default")
+
+
+def _load_mlir_backend():
+    import torch
+
+    import torch_npu
+
     try:
         import torch_mlir
         from torch_mlir import ir
     except ImportError as e:
         raise ImportError("torch_mlir is not installed, install it first.") from e
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin, torch_mlir_patch
-    from .utils import patch_device_supports_tma, patch_has_triton, patch_is_gpu
 
-    patch_is_gpu()
-    patch_has_triton()
-    patch_device_supports_tma()
+    device_id = torch_npu.npu.current_device()
+    torch_npu._C._recovery_all_npu_stream(device_id)
 
-elif os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "dvm":
+
+def _load_dvm_backend():
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
     from .dvm import mlir_fusion
-    from .utils import patch_device_supports_tma, patch_has_triton, patch_is_gpu
 
-    patch_is_gpu()
-    patch_has_triton()
-    patch_device_supports_tma()
-else:
+
+def _load_default_backend():
     import torch
     from torch._dynamo.device_interface import (
         get_interface_for_device,
@@ -41,28 +60,26 @@ else:
     )
     from torch._inductor.lowering import make_fallback as ori_make_fallback
     from torch._inductor.runtime import autotune_cache
+
     from torch_npu.npu import device_count
     from torch_npu.utils._dynamo_device import current_device, NpuInterface, set_device
     from torch_npu.utils._inductor import NPUDeviceOpOverrides
 
     from . import codegen, config as npu_config
-    from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
+    from .codecache import patch_aot_code_compiler_compile
     from .config import aggresive_autotune, log as npulog, num_vector_core
     from .cpp_builder import patch_get_optimization_cflags
     from .decomposition import _register_npu_inductor_decompositons
     from .lowering import make_reduction, npu_make_fallback
     from .npu_choices import should_use_persistent_reduction
     from .npu_device import NewNPUDeviceOpOverrides
-    from .npu_fusion_attention_graph import register_fa_pass
     from .runtime import _load_cached_autotuning
     from .utils import (
         disable_foreach,
         get_current_raw_stream,
         patch_device_supports_tma,
         patch_get_first_incompatible_cudagraph_node,
-        patch_has_triton,
         patch_is_cudagraph_unsafe_op,
-        patch_is_gpu,
     )
 
     def _inductor_register_backend_for_device():
@@ -76,8 +93,6 @@ else:
 
     _inductor_register_backend_for_device()
 
-    device = get_interface_for_device("npu")
-
     inductor_lowering.make_reduction = make_reduction
     inductor_lowering.make_fallback = npu_make_fallback
 
@@ -85,14 +100,12 @@ else:
         from .codegen.cpp_utils import patch_device_to_aten
         from .cpp_builder import patch_get_cpp_torch_device_options
         from .fx_passes.joint_graph import patch_constant_fold_uniform_value
-        from .graph import patch_codegen_with_cpp_wrapper
         from .ir import (
             patch_extern_kernel_codegen_size_asserts,
             patch_fallback_kernel_codegen,
         )
         from .utils import patch_is_same_tensor
 
-        patch_codegen_with_cpp_wrapper()
         patch_get_cpp_torch_device_options()
         patch_device_to_aten()
         patch_is_same_tensor()
@@ -106,7 +119,9 @@ else:
 
             pre_grad_custom_pass_fuc()
         if os.environ.get("POST_GRAD_GRAPH_OPTIMIZER") == "1":
-            from .fx_passes.graph_match_pass import post_grad_custom_pass_fuc
+            from .fx_passes.graph_match_pass import (  # noqa: F823
+                post_grad_custom_pass_fuc,
+            )
 
             post_grad_custom_pass_fuc()
 
@@ -140,19 +155,31 @@ else:
 
     if aggresive_autotune:
         _replace_benchmark_all_configs()
-        import os
 
         os.environ["TRITON_BENCH_METHOD"] = "npu"
 
     InductorChoices.should_use_persistent_reduction = should_use_persistent_reduction
     autotune_cache._load_cached_autotuning = _load_cached_autotuning
 
-    register_fa_pass()
-    patch_cache_base_get_system()
-    patch_is_gpu()
-    patch_has_triton()
-    patch_device_supports_tma()
     disable_foreach()
     patch_get_first_incompatible_cudagraph_node()
     patch_get_optimization_cflags()
     patch_is_cudagraph_unsafe_op()
+
+    os.environ["TORCHINDUCTOR_COMPREHENSIVE_PADDING"] = "0"
+    torch._inductor.config.comprehensive_padding = False
+    os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
+    torch._inductor.config.compile_threads = 1
+
+
+_BACKEND_LOADERS = {
+    "mlir": _load_mlir_backend,
+    "dvm": _load_dvm_backend,
+    "default": _load_default_backend,
+}
+
+
+def _load_backend():
+    backend = _get_backend()
+    loader = _BACKEND_LOADERS.get(backend, _load_default_backend)
+    loader()
