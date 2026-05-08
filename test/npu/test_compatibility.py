@@ -3,19 +3,18 @@ import importlib
 import inspect
 import json
 import os
-import pkgutil
 import re
 import unittest
 import warnings
-from collections.abc import Callable
+from typing import Callable
 from itertools import chain
 from pathlib import Path
-
-import torch_npu
+import pkgutil
 
 import torch
+from torch.testing._internal.common_utils import TestCase, run_tests
 from torch._utils_internal import get_file_path_2
-from torch.testing._internal.common_utils import run_tests, TestCase
+import torch_npu
 
 
 NOT_IMPORT_LIST = [
@@ -43,7 +42,7 @@ NOT_IMPORT_LIST = [
     "torch_npu.dynamo.torchair.ge.attr.ListListInt",
     "torch_npu.dynamo.torchair.ge.attr.ListStr",
     "torch_npu.dynamo.torchair.ge.attr.Str",
-    "torch_npu.profiler.ProfilerActivity",
+    "torch_npu.profiler.ProfilerActivity"
 ]
 
 
@@ -98,9 +97,7 @@ def is_not_compatibility(base_str, new_str, api_str=None):
     base_diff_params = set(base_params) - set(new_params)
     # special case
     if api_str == "torch_npu.profiler.profiler.analyse" and base_diff_params:
-        delete_special = [
-            elem for elem in base_diff_params if "max_process_number" not in elem
-        ]
+        delete_special = [elem for elem in base_diff_params if "max_process_number" not in elem]
         base_diff_params = delete_special
 
     # case: delete/different default value/different parameter name/different parameter dtype
@@ -111,9 +108,7 @@ def is_not_compatibility(base_str, new_str, api_str=None):
     new_diff_params = set(new_params) - set(base_params)
     # special case
     if api_str == "torch_npu.profiler.profiler.analyse" and new_diff_params:
-        delete_special = [
-            elem for elem in new_diff_params if "max_process_number" not in elem
-        ]
+        delete_special = [elem for elem in new_diff_params if "max_process_number" not in elem]
         new_diff_params = delete_special
     if new_diff_params:
         return True
@@ -134,7 +129,7 @@ def _normalize_enum_signature(obj, signature):
     # Python 3.11+ adds boundary=None to Enum class signatures via EnumMeta.__call__.
     # Strip it so that signatures stored on 3.10 and those captured on 3.11+ compare equal.
     if inspect.isclass(obj) and issubclass(obj, enum.Enum):
-        signature = re.sub(r",\s*boundary=[^,)]+", "", signature)
+        signature = re.sub(r',\s*boundary=[^,)]+', '', signature)
     return signature
 
 
@@ -142,11 +137,7 @@ def api_signature(obj, api_str, content, base_schema, failure_list):
     signature = inspect.signature(obj)
     signature = str(signature)
     if re.search("Any = <module 'pickle' from .+.py'>", signature):
-        signature = re.sub(
-            "Any = <module 'pickle' from .+\\.py'>",
-            "Any = <module 'pickle'>",
-            signature,
-        )
+        signature = re.sub("Any = <module 'pickle' from .+\\.py'>", "Any = <module 'pickle'>", signature)
     if re.search(" at 0x[\\da-zA-Z]+>", signature):
         signature = re.sub(" at 0x[\\da-zA-Z]+>", ">", signature)
     signature = _normalize_enum_signature(obj, signature)
@@ -190,9 +181,7 @@ def func_from_yaml(content, base_schema, failure_list):
                 if "func: " + func_name in base_schema:
                     value = base_schema["func: " + func_name]["signature"]
                     if is_not_compatibility(value, signature, api_str=func_name):
-                        set_failure_list(
-                            "func: " + func_name, value, signature, failure_list
-                        )
+                        set_failure_list("func: " + func_name, value, signature, failure_list)
                 content["func: " + func_name] = {"signature": signature}
 
 
@@ -204,7 +193,8 @@ def _find_all_importables(pkg):
     return sorted(
         set(
             chain.from_iterable(
-                _discover_path_importables(Path(p), pkg.__name__) for p in pkg.__path__
+                _discover_path_importables(Path(p), pkg.__name__)
+                for p in pkg.__path__
             ),
         ),
     )
@@ -219,27 +209,26 @@ def _discover_path_importables(pkg_pth, pkg_name):
     for dir_path, _d, file_names in os.walk(pkg_pth):
         pkg_dir_path = Path(dir_path)
 
-        if pkg_dir_path.parts[-1] == "__pycache__":
+        if pkg_dir_path.parts[-1] == '__pycache__':
             continue
 
-        if all(Path(_).suffix != ".py" for _ in file_names):
+        if all(Path(_).suffix != '.py' for _ in file_names):
             continue
 
         rel_pt = pkg_dir_path.relative_to(pkg_pth)
-        pkg_pref = ".".join((pkg_name,) + rel_pt.parts)
+        pkg_pref = '.'.join((pkg_name,) + rel_pt.parts)
         yield from (
             pkg_path
             for _, pkg_path, _ in pkgutil.walk_packages(
-                (str(pkg_dir_path),),
-                prefix=f"{pkg_pref}.",
-            )
+            (str(pkg_dir_path),), prefix=f'{pkg_pref}.',
+        )
         )
 
 
 class TestPublicApiCompatibility(TestCase):
     @staticmethod
     def _is_mod_public(modname):
-        split_strs = modname.split(".")
+        split_strs = modname.split('.')
         for elem in split_strs:
             if elem.startswith("_"):
                 return False
@@ -251,79 +240,51 @@ class TestPublicApiCompatibility(TestCase):
 
         try:
             file_abspath = os.path.abspath(__file__)
-            air_path = (
-                "third_party/torchair/torchair/tests/st/allowlist_for_publicAPI.json"
-            )
+            air_path = 'third_party/torchair/torchair/tests/st/allowlist_for_publicAPI.json'
             with open(
-                os.path.join(
-                    os.path.dirname(os.path.dirname(os.path.dirname(file_abspath))),
-                    air_path,
-                )
-            ) as json_file_torchair:
+                    os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(file_abspath))),
+                                 air_path)) as json_file_torchair:
                 allow_dict_torchair = json.load(json_file_torchair)
-                update_allow_dict_torchair = {
-                    f"torch_npu.dynamo.{key}": value
-                    for key, value in allow_dict_torchair.items()
-                }
+                update_allow_dict_torchair = {f"torch_npu.dynamo.{key}": value for key, value in
+                                              allow_dict_torchair.items()}
         except Exception:
             update_allow_dict_torchair = {}
             warnings.warn(
-                "if you are debugging UT file in clone repo, please recursively update the torchair submodule"
-            )
+                "if you are debugging UT file in clone repo, please recursively update the torchair submodule")
 
-        with open(
-            get_file_path_2(
-                os.path.dirname(os.path.dirname(__file__)),
-                "allowlist_for_publicAPI.json",
-            )
-        ) as json_file:
+        with open(get_file_path_2(os.path.dirname(os.path.dirname(__file__)),
+                                  'allowlist_for_publicAPI.json')) as json_file:
             allow_dict = json.load(json_file)
             for modname in allow_dict["being_migrated"]:
                 if modname in allow_dict:
-                    allow_dict[allow_dict["being_migrated"][modname]] = allow_dict[
-                        modname
-                    ]
+                    allow_dict[allow_dict["being_migrated"][modname]] = allow_dict[modname]
 
         if update_allow_dict_torchair:
             allow_dict.update(update_allow_dict_torchair)
 
         with open(
-            os.path.join(
-                os.path.dirname(os.path.dirname(__file__)), "deprecated_apis.json"
-            )
-        ) as json_file:
+                os.path.join(os.path.dirname(os.path.dirname(__file__)), 'deprecated_apis.json')) as json_file:
             deprecated_dict = json.load(json_file)
 
         # load torch_npu_schema.json
         base_schema = {}
-        with open(
-            get_file_path_2(
-                os.path.dirname(os.path.dirname(__file__)), "torch_npu_schema.json"
-            )
-        ) as fp:
+        with open(get_file_path_2(os.path.dirname(os.path.dirname(__file__)), "torch_npu_schema.json")) as fp:
             base_schema0 = json.load(fp)
             base_schema = {
                 key: value
                 for key, value in base_schema0.items()
-                if not key.startswith("torch_c_func:")
-                and not key.startswith("torch_npu_public_env:")
+                if not key.startswith("torch_c_func:") and not key.startswith("torch_npu_public_env:")
             }
 
         # load torchair torch_npu_schema.json
         torchair_schema = {}
         try:
-            air_path = "third_party/torchair/torchair/tests/st/torch_npu_schema.json"
-            with open(
-                get_file_path_2(
-                    os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-                    air_path,
-                )
-            ) as fp:
+            air_path = 'third_party/torchair/torchair/tests/st/torch_npu_schema.json'
+            with open(get_file_path_2(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), air_path)) as fp:
                 torchair_schema = json.load(fp)
         except Exception:
             warnings.warn(
-                "if you are debugging UT file in clone repo, please recursively update the torchair submodule"
-            )
+                "if you are debugging UT file in clone repo, please recursively update the torchair submodule")
 
         if torchair_schema:
             base_schema.update(torchair_schema)
@@ -332,10 +293,9 @@ class TestPublicApiCompatibility(TestCase):
 
         def test_module(modname):
             try:
-                if "__main__" in modname or modname in [
-                    "torch_npu.dynamo.torchair.core._backend",
-                    "torch_npu.dynamo.torchair.core._torchair",
-                ]:
+                if "__main__" in modname or \
+                        modname in ["torch_npu.dynamo.torchair.core._backend",
+                                    "torch_npu.dynamo.torchair.core._torchair"]:
                     return
                 mod = importlib.import_module(modname)
             except Exception:
@@ -350,26 +310,22 @@ class TestPublicApiCompatibility(TestCase):
                 if f"{modname}.{elem}" in NOT_IMPORT_LIST:
                     return
                 obj = getattr(mod, elem)
-                if not (
-                    isinstance(obj, (Callable, torch.dtype)) or inspect.isclass(obj)
-                ):
+                if not (isinstance(obj, (Callable, torch.dtype)) or inspect.isclass(obj)):
                     return
                 if modname in deprecated_dict and elem in deprecated_dict[modname]:
                     return
-                elem_module = getattr(obj, "__module__", None)
+                elem_module = getattr(obj, '__module__', None)
 
                 # the compatibility of apis from torch._ops.npu is checked in op-plugin.
                 if elem_module == "torch._ops.npu":
                     return
 
                 modname = allow_dict["being_migrated"].get(modname, modname)
-                elem_modname_starts_with_mod = (
-                    elem_module is not None
-                    and elem_module.startswith(modname)
-                    and "._" not in elem_module
-                )
+                elem_modname_starts_with_mod = elem_module is not None and \
+                                               elem_module.startswith(modname) and \
+                                               '._' not in elem_module
 
-                looks_public = not elem.startswith("_") and elem_modname_starts_with_mod
+                looks_public = not elem.startswith('_') and elem_modname_starts_with_mod
                 is_public_api = False
                 if is_public != looks_public:
                     if modname in allow_dict and elem in allow_dict[modname]:
@@ -382,11 +338,9 @@ class TestPublicApiCompatibility(TestCase):
 
                     # function in class
                     if inspect.isclass(obj):
-                        func_in_class(
-                            obj, content, modname, elem, base_schema, failure_list
-                        )
+                        func_in_class(obj, content, modname, elem, base_schema, failure_list)
 
-            if hasattr(mod, "__all__"):
+            if hasattr(mod, '__all__'):
                 public_api = mod.__all__
                 all_api = dir(mod)
                 for elem in all_api:
@@ -394,13 +348,13 @@ class TestPublicApiCompatibility(TestCase):
             else:
                 all_api = dir(mod)
                 for elem in all_api:
-                    if not elem.startswith("_"):
+                    if not elem.startswith('_'):
                         check_one_element(elem, modname, mod, is_public=True)
 
         for modname in _find_all_importables(torch_npu):
             test_module(modname)
 
-        test_module("torch_npu")
+        test_module('torch_npu')
 
         # functions from npu_native_functions_by_codegen.yaml
         func_from_yaml(content, base_schema, failure_list)
@@ -415,9 +369,7 @@ class TestPublicApiCompatibility(TestCase):
         newly_apis = set(now_funcs) - set(base_funcs)
         for func in newly_apis:
             failure_list.append(f"# {func}:")
-            failure_list.append(
-                f"  - {func} is new. Please add it to the torch_npu_schema.json"
-            )
+            failure_list.append(f"  - {func} is new. Please add it to the torch_npu_schema.json")
             signature = content[func]["signature"]
             failure_list.append(f"  - it's signature is {signature}.")
 
@@ -431,11 +383,7 @@ class TestPublicApiCompatibility(TestCase):
     def test_torch_cpp_api_compatibility(self):
         torch_npu_path = os.path.abspath(os.path.dirname(torch_npu.__file__))
 
-        with open(
-            get_file_path_2(
-                os.path.dirname(os.path.dirname(__file__)), "torch_npu_schema.json"
-            )
-        ) as fp:
+        with open(get_file_path_2(os.path.dirname(os.path.dirname(__file__)), "torch_npu_schema.json")) as fp:
             base_schema = json.load(fp)
 
         failure_list = []
@@ -463,9 +411,7 @@ class TestPublicApiCompatibility(TestCase):
                 file1 = os.path.join(torch_npu_path, "include", file0)
                 if is_not_compatibility_for_cpp_api(base_sign, file1):
                     failure_list.append(f"# {key}:")
-                    failure_list.append(
-                        f"  - the signature '{base_sign}' has been changed in the file '{file0}'"
-                    )
+                    failure_list.append(f"  - the signature '{base_sign}' has been changed in the file '{file0}'")
 
         msg = "All the C++ APIs below do not meet the compatibility guidelines. "
         msg += "If the change timeline has been reached, you can modify the torch_npu_schema.json to make it OK."
@@ -477,11 +423,7 @@ class TestPublicApiCompatibility(TestCase):
     def test_public_environments(self):
         torch_npu_path = os.path.abspath(os.path.dirname(torch_npu.__file__))
 
-        with open(
-            get_file_path_2(
-                os.path.dirname(os.path.dirname(__file__)), "torch_npu_schema.json"
-            )
-        ) as fp:
+        with open(get_file_path_2(os.path.dirname(os.path.dirname(__file__)), "torch_npu_schema.json")) as fp:
             base_schema = json.load(fp)
         failure_list = []
 
@@ -497,9 +439,7 @@ class TestPublicApiCompatibility(TestCase):
                 if base_mode not in context:
                     key = key.replace("torch_npu_public_env: ", "")
                     failure_list.append(f"# {key}:")
-                    failure_list.append(
-                        f"  - the mode of the environment variable {key} has been changed."
-                    )
+                    failure_list.append(f"  - the mode of the environment variable {key} has been changed.")
 
         msg = "All the environment variable's mode below do not meet the compatibility guidelines. "
         msg += "If the change timeline has been reached, you can modify the torch_npu_schema.json to make it OK."
@@ -509,5 +449,5 @@ class TestPublicApiCompatibility(TestCase):
         self.assertTrue(not failure_list, msg)
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     run_tests()
