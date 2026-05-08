@@ -35,6 +35,7 @@ from torch.fx.experimental.rewriter import RewritingTracer
 from torch.fx.operator_schemas import get_signature_for_torch_op
 from torch.fx.proxy import TraceError
 from torch.fx._compatibility import _BACK_COMPAT_OBJECTS, _MARKED_WITH_COMPATIBILITY
+from torch.fx._utils import lazy_format_graph_code
 from torch.fx._symbolic_trace import PHBase, PHWithMeta
 
 from fx.test_subgraph_rewriter import TestSubgraphRewriter  # noqa: F401
@@ -4623,6 +4624,19 @@ class TestFXNPU(TestCase):
         gm = GraphModule(torch.nn.Module(), graph)
         x, y = torch.rand(1).npu(), torch.rand(1).npu()
         self.assertEqual(torch.sin(x + y), gm(x, y))
+
+    def test_lazy_format_graph_code(self):
+        class MyModule(torch.nn.Module):
+            def forward(self, x):
+                return x + 1
+
+        gm = symbolic_trace(MyModule())
+        graph_code = str(
+            lazy_format_graph_code("fx lazy graph", gm, maybe_id=1)
+        )
+        self.assertIn("TRACED GRAPH", graph_code)
+        self.assertIn("===== fx lazy graph 1 =====", graph_code)
+        self.assertIn("def forward", graph_code)
 
     def test_args_kwargs(self):
         class T(torch.nn.Module):
