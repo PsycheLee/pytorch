@@ -1,59 +1,50 @@
-import os
-import sympy
 from functools import reduce
 
+import sympy
+
 import torch._ops
-from torch._inductor import ir
-from torch._inductor import lowering
-from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
-from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper
-from torch._inductor.ir import Reduction
-from torch._inductor.lowering import sum_ as sum__pt, clone
-from torch._inductor.utils import sympy_product
-from torch._prims_common import (
-    is_boolean_dtype,
-    is_integer_dtype,
-    get_computation_dtype,
-    ELEMENTWISE_TYPE_PROMOTION_KIND,
-)
+from torch._inductor import ir, lowering
+from torch._inductor.decomposition import decompositions
+from torch._inductor.fx_passes.control_dependencies import ControlDeps
+from torch._inductor.ir import ExpandView, Reduction, TensorBox
 from torch._inductor.lowering import (
+    _make_reduction_inner,
+    _validate_dim as _validate_dim_pt,
+    _validate_reduction_axis,
+    add_layout_constraint,
+    add_needs_realized_inputs,
+    clone,
+    div as div_pt,
+    fallback_cumsum,
+    fallback_handler,
+    get_promoted_dtype,
     lowerings,
     make_fallback,
     register_lowering,
-    to_dtype,
-    fallback_cumsum,
-    _validate_reduction_axis,
-    div as div_pt,
-    squeeze as squeeze_pt,
     square as square_pt,
+    squeeze as squeeze_pt,
     sub as sub_pt,
-    fallback_handler,
-    logical_and,
-    make_pointwise,
-    _make_reduction_inner,
-    _validate_reduction_axis,
-    add_needs_realized_inputs,
-    add_layout_constraint,
-    require_channels_last,
-    _validate_dim as _validate_dim_pt,
-    get_promoted_dtype,
+    sum_ as sum__pt,
+    to_dtype,
 )
-from .. import npu_dtype_cast, _npu_dtype_cast
-from .config import log, enable_full_lowering_fallback
-from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
+from torch._inductor.utils import sympy_product
+from torch._prims_common import (
+    ELEMENTWISE_TYPE_PROMOTION_KIND,
+    get_computation_dtype,
+    is_boolean_dtype,
+    is_integer_dtype,
+)
+
+from .. import _npu_dtype_cast, npu_dtype_cast
 from . import config as npu_config
-from .lowering_fx import (
-    fetch_graphs,
-    merge_traced_graphs,
-    node_id,
-    create_fake_input,
-    subtract_graph,
-    create_fx_from_snodes_by_traced_graph,
-    create_compile_kwargs,
-    generate_fx_graph_code,
-    dump_fx_graph_code,
-    snodes_to_fx,
-    )
+from .config import enable_full_lowering_fallback, log
+from .lowering_fx import fetch_graphs, merge_traced_graphs, node_id
+from .lowering_op_list import (
+    FALLBACK_LIST,
+    GENERATE_LIST,
+    GENERATE_LIST2,
+    LOWERING_OVERLOAD_OP,
+)
 
 
 def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=False):
@@ -77,15 +68,16 @@ def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=Fal
     else:
         raise RuntimeError(f"Unsupported fallback {op} with type {type(op)}")
 
+
 make_fallback = npu_make_fallback
 
 
 if npu_config.dump_fx_graph:
     from .lowering_fx import (
         _make_reduction_inner,
-        reduction_type_to_aten_fn,
         clone,
-        to_dtype
+        reduction_type_to_aten_fn,
+        to_dtype,
     )
 
     LOWERING_OVERLOAD_OP = list(set(GENERATE_LIST) | set(LOWERING_OVERLOAD_OP))
@@ -101,21 +93,29 @@ def make_reduction(reduction_type: str, override_return_dtype=None):
             override_return_dtype=override_return_dtype,
         )
         if npu_config.dump_fx_graph:
-            node_name = f'reduction_{next(node_id)}'
-            input_graphs = fetch_graphs([x, axis if axis is not None else list(range(len(x.get_size())))])
-            new_graph = merge_traced_graphs(input_graphs, reduction_type_to_aten_fn[reduction_type],
-                                            node_name, keepdim=keepdims)
-            result = Reduction.create(reduction_type=reduction_type,
-                                    input_node=x,
-                                    node_name=node_name,
-                                    traced_graph=new_graph,
-                                    **kwargs)
+            node_name = f"reduction_{next(node_id)}"
+            input_graphs = fetch_graphs(
+                [x, axis if axis is not None else list(range(len(x.get_size())))]
+            )
+            new_graph = merge_traced_graphs(
+                input_graphs,
+                reduction_type_to_aten_fn[reduction_type],
+                node_name,
+                keepdim=keepdims,
+            )
+            result = Reduction.create(
+                reduction_type=reduction_type,
+                input_node=x,
+                node_name=node_name,
+                traced_graph=new_graph,
+                **kwargs,
+            )
         else:
-            result = Reduction.create(reduction_type=reduction_type,
-                                        input_node=x,
-                                        **kwargs)
+            result = Reduction.create(
+                reduction_type=reduction_type, input_node=x, **kwargs
+            )
         if isinstance(
-                result.data.data, Reduction
+            result.data.data, Reduction
         ):  # Only realize if reduction isn't unrolled
             size = x.get_size()
             axis = set(_validate_reduction_axis(x, axis))
@@ -134,6 +134,7 @@ def make_reduction(reduction_type: str, override_return_dtype=None):
         return result
 
     return inner
+
 
 lowering.make_reduction = make_reduction
 
@@ -154,11 +155,13 @@ def _init_set(input_list, output_set):
 def _resolve_op_from_name(op_name: str):
     try:
         obj = torch.ops
-        for part in op_name.split('.'):
+        for part in op_name.split("."):
             obj = getattr(obj, part)
         return obj
     except AttributeError:
-        log.warning(f"[npu|inductor|lowering|fallback] invalid identifier name: {op_name}")
+        log.warning(
+            f"[npu|inductor|lowering|fallback] invalid identifier name: {op_name}"
+        )
         return None
 
 
@@ -170,25 +173,47 @@ def _register_npu_inductor_fallbacks():
 
     env_fallback_list = enable_full_lowering_fallback
     if env_fallback_list:
-        for op_name in env_fallback_list.split(','):
+        for op_name in env_fallback_list.split(","):
             op_name = op_name.strip()
             op = _resolve_op_from_name(op_name)
-            if isinstance(op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+            if isinstance(
+                op,
+                (
+                    torch._ops.OpOverloadPacket,
+                    torch._ops.OpOverload,
+                    torch._ops.HigherOrderOperator,
+                ),
+            ):
                 FALLBACK_LIST.append(op)
-                log.info(f"[npu|inductor|lowering|fallback] User specified fallback: {op_name}")
+                log.info(
+                    f"[npu|inductor|lowering|fallback] User specified fallback: {op_name}"
+                )
             else:
-                log.warning(f"[npu|inductor|lowering|fallback] Cannot resolve operator: {op_name}")
+                log.warning(
+                    f"[npu|inductor|lowering|fallback] Cannot resolve operator: {op_name}"
+                )
     # 算子fallback
     for op in lowering.lowerings:
-        if op in FALLBACK_LIST and op not in decompositions \
-            and isinstance(op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+        if (
+            op in FALLBACK_LIST
+            and op not in decompositions
+            and isinstance(
+                op,
+                (
+                    torch._ops.OpOverloadPacket,
+                    torch._ops.OpOverload,
+                    torch._ops.HigherOrderOperator,
+                ),
+            )
+        ):
             make_fallback(op)
-            
+
     # 把不在白名单的op fallback
     for op in lowerings:
         if op not in decompositions and op not in gen_set:
-            if isinstance(op, torch._ops.OpOverloadPacket) or \
-                    isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+            if isinstance(op, torch._ops.OpOverloadPacket) or isinstance(
+                op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)
+            ):
                 flag = False
                 for gens in GENERATE_LIST2:
                     if str(op).find(gens) != -1:
@@ -202,12 +227,22 @@ def _register_npu_inductor_fallbacks():
     for op in overload_op_set:
         if op in lowerings:
             del lowerings[op]
-            
+
     if npu_config.dump_fx_graph:
         from .lowering_fx import _register_npu_inductor_fallbacks_fx
-        (squeeze, _validate_dim, div, square, sub, sum_) = _register_npu_inductor_fallbacks_fx(make_reduction)
+
+        (squeeze, _validate_dim, div, square, sub, sum_) = (
+            _register_npu_inductor_fallbacks_fx(make_reduction)
+        )
     else:
-        (squeeze, _validate_dim, div, square, sub, sum_) = (squeeze_pt, _validate_dim_pt, div_pt, square_pt, sub_pt, sum__pt)
+        (squeeze, _validate_dim, div, square, sub, sum_) = (
+            squeeze_pt,
+            _validate_dim_pt,
+            div_pt,
+            square_pt,
+            sub_pt,
+            sum__pt,
+        )
     # register the reductions useing custom make_reduction
     reduce_amax = register_lowering(aten.amax)(make_reduction("max"))
     reduce_amin = register_lowering(aten.amin)(make_reduction("min"))
@@ -250,14 +285,16 @@ def _register_npu_inductor_fallbacks():
             x = to_dtype(x, torch.float)
         sum_result = sum_(x, axis, keepdim)
         denom = sympy_product(size[i] for i in axis)
-        denom = ir.IndexingConstant(index=denom, dtype=x.get_dtype(), device=x.get_device())
+        denom = ir.IndexingConstant(
+            index=denom, dtype=x.get_dtype(), device=x.get_device()
+        )
         denom = ExpandView.create(denom, list(sum_result.get_size()))
         return to_dtype(div(sum_result, denom), output_dtype)
 
     @register_lowering(aten.cumsum)
     def cumsum(x, axis=None, dtype=None):
         if (
-                is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())
+            is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())
         ) and dtype is None:
             # torch.int64->torch.int32
             dtype = torch.int32
@@ -291,7 +328,9 @@ def _register_npu_inductor_fallbacks():
         denom = sympy_product(size[i] for i in axis)
         if correction:
             denom = sympy.Max(denom - correction, 0)
-        denom = ir.IndexingConstant(index=denom, dtype=x.get_dtype(), device=x.get_device())
+        denom = ir.IndexingConstant(
+            index=denom, dtype=x.get_dtype(), device=x.get_device()
+        )
         denom = ExpandView.create(denom, list(sum_result.get_size()))
         x_var = div(sum_result, denom)
         if not return_mean:
@@ -311,9 +350,7 @@ def _register_npu_inductor_fallbacks():
             keepdim=keepdim,
             return_mean=return_mean,
         )
-        output = (
-            var_mean_sum_(**kwargs)
-        )
+        output = var_mean_sum_(**kwargs)
         output = tuple(to_dtype(x, out_dtype, copy=False) for x in output)
         return output[0] if not return_mean else output
 
@@ -330,9 +367,12 @@ def _register_npu_inductor_fallbacks():
         )
 
     @register_lowering(aten.embedding, type_promotion_kind=None)
-    def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
-        return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=-1, scale_grad_by_freq=False,
-                                                        sparse=False)
+    def embedding(
+        weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False
+    ):
+        return fallback_handler(aten.embedding.default)(
+            weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False
+        )
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
@@ -340,9 +380,7 @@ def _register_npu_inductor_fallbacks():
             return clone(inputs[0])
         dim = _validate_dim(inputs[0], dim, 0)
         dtype = get_promoted_dtype(
-            *inputs,
-            type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT
-
+            *inputs, type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT
         )
         inputs = [to_dtype(inp, dtype) for inp in inputs]
         return TensorBox(ir.ConcatKernel.create(inputs, dim))
@@ -354,10 +392,10 @@ def _register_npu_inductor_fallbacks():
 
 def get_nested_attr(obj, attr_path, default=None):
     try:
-        return reduce(getattr, attr_path.split('.'), obj)
+        return reduce(getattr, attr_path.split("."), obj)
     except AttributeError:
         return default
-    
+
 
 def _fallback_ops_with_meta():
     """
@@ -367,7 +405,9 @@ def _fallback_ops_with_meta():
 
     for op_name in all_ops:
         has_meta = torch._C._dispatch_has_kernel_for_dispatch_key(op_name, "Meta")
-        has_comp = torch._C._dispatch_has_kernel_for_dispatch_key(op_name, "CompositeImplicitAutograd")
+        has_comp = torch._C._dispatch_has_kernel_for_dispatch_key(
+            op_name, "CompositeImplicitAutograd"
+        )
 
         if not (has_meta or has_comp):
             continue
@@ -381,7 +421,7 @@ def _fallback_ops_with_meta():
             name, overload = name_with_overload.split(".", 1)
         else:
             name, overload = name_with_overload, "default"
-            
+
         normalized_path = f"{namespace}.{name}.{overload}"
         op_overload = get_nested_attr(torch.ops, normalized_path)
         if not isinstance(op_overload, torch._ops.OpOverload):
@@ -395,13 +435,26 @@ def _fallback_ops_with_meta():
 
 
 def _enable_full_lowering_fallback():
-    ops_to_fallback = list(filter(
-        lambda op: op not in decompositions and
-            isinstance(op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload, torch._ops.HigherOrderOperator)) and
-            op not in (torch._higher_order_ops.triton_kernel_wrap.TritonKernelWrapperMutation,
-                       torch._higher_order_ops.triton_kernel_wrap.TritonKernelWrapperFunctional),
-        lowerings
-    ))
+    ops_to_fallback = list(
+        filter(
+            lambda op: op not in decompositions
+            and isinstance(
+                op,
+                (
+                    torch._ops.OpOverloadPacket,
+                    torch._ops.OpOverload,
+                    torch._ops.HigherOrderOperator,
+                ),
+            )
+            and op
+            not in (
+                torch._higher_order_ops.triton_kernel_wrap.TritonKernelWrapperMutation,
+                torch._higher_order_ops.triton_kernel_wrap.TritonKernelWrapperFunctional,
+            )
+            and not isinstance(op, ControlDeps),
+            lowerings,
+        )
+    )
     for op in ops_to_fallback:
         make_fallback(op)
         FALLBACK_LIST.append(op)
