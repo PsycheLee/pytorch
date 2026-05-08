@@ -216,13 +216,6 @@ def _patch_model_7():
     StochasticActor.forward = new_forward
 
 
-@register_patch("densenet121")
-def _patch_model_8_densenet121():
-    patch_remove_decomposition(["aten._native_batch_norm_legit_no_training",
-                                "aten.threshold_backward",
-                                "aten.native_batch_norm_backward"])
-
-
 @register_patch("nvidia_deeprecommender")
 def _patch_model_10():
     try:
@@ -253,7 +246,7 @@ def _patch_model_10():
     inductor_decomp.register_decomposition(torch.ops.aten.expm1)(expm1)
 
 
-@register_patch("resnet50", "resnet152", "resnext50_32x4d")
+@register_patch("resnet50", "resnet152", "resnext50_32x4d", "densenet121")
 def _patch_model_18():
     patch_remove_decomposition(["aten._native_batch_norm_legit_no_training",
                                 "aten.threshold_backward",
@@ -425,32 +418,11 @@ def _patch_model_20():
     patch_remove_ops_from_generate_list(["aten.cat", "aten.full"])
 
 
-def patch_add_mlir_ops_to_fallback_list(op_names=None):
-    try:
-        import torch
-        from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
-
-        if not isinstance(anir_config.force_fallback_kernel_names, set):
-            anir_config.force_fallback_kernel_names = set()
-
-        if not op_names:
-            print("[patch] No op names provided, nothing to do.")
-            return
-
-        for name in op_names:
-            anir_config.force_fallback_kernel_names.add(name)
-            print(f"[patch] Successfully added {name} to force_fallback_kernel_names.")
-
-    except Exception as e:
-        print(f"[patch] Failed to modify force_fallback_kernel_names: {e}")
-
-
 @register_patch("hf_T5_base")
 def _patch_model_21():
     # The current operator suffers from severe performance degradation. 
     # This patch will be removed after the issue is fixed in the future.
     patch_remove_decomposition(["aten._softmax"])
-    patch_add_mlir_ops_to_fallback_list(["mlir_fused_add_lt_neg_where_16"])
 
 
 @register_patch("hf_T5_large")
@@ -458,7 +430,6 @@ def _patch_model_22():
     # The current operator suffers from severe performance degradation. 
     # This patch will be removed after the issue is fixed in the future.
     patch_remove_decomposition(["aten._softmax"])
-    patch_add_mlir_ops_to_fallback_list(["mlir_fused_add_lt_neg_where_16"])
 
 
 @register_patch("pytorch_unet")
