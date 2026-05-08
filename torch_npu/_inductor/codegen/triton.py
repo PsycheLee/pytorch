@@ -124,6 +124,10 @@ def patch_gen_common_triton_ext_imports():
 
 
 class NPUTritonKernelOverrides(TritonKernelOverrides):
+    """
+    Map element-wise ops to Triton within a NPUTritonKernel
+    """
+
     @staticmethod
     def exp(x):
         return f"tl_math.exp({x})"
@@ -315,6 +319,12 @@ def patch_triton_scheduling():
 
 
 class IterationRangesEntryNPUIndex(IterationRangesEntry):
+    """
+    NPU entry index implement
+    Each range tree represents multiple sets of iteration indexing
+    in a single tiled dimension in the output kernel.
+    """
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.is_tiling_axis = False
@@ -497,6 +507,12 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
 
 
 class IterationRangesRootNPUIndex(IterationRangesRoot):
+    """
+    NPU root index implement
+    Each range tree represents multiple sets of iteration indexing
+    in a single tiled dimension in the output kernel.
+    """
+
     def __init__(
         self,
         name: str,
@@ -621,6 +637,10 @@ class IterationRangesRootNPUIndex(IterationRangesRoot):
 
 
 class NPUTritonKernel(TritonKernel):
+    """
+    NPU triton kernel without linear and loop
+    """
+
     def __init__(
         self,
         tiling: dict[str, sympy.Expr],
@@ -666,6 +686,10 @@ class NPUTritonKernel(TritonKernel):
         return inductor_meta
 
     def codegen_kernel(self, name=None):
+        """
+        codegen triton kernel without linear and loop
+        """
+
         kernel_src = super().codegen_kernel()
         # 2. find inductor_meta str
         inductor_meta_str = next(
@@ -681,6 +705,10 @@ class NPUTritonKernel(TritonKernel):
 
 
 class NPUTritonKernelWithLoop(NPUTritonKernel):
+    """
+    NPU triton kernel without linear, but keep loop
+    """
+
     def __init__(
         self,
         tiling: dict[str, sympy.Expr],
@@ -942,6 +970,10 @@ class NPUTritonKernelWithLoop(NPUTritonKernel):
         self.post_loop_store.clear()
 
     def codegen_kernel(self, name=None):
+        """
+        codegen triton kernel with loop
+        """
+
         from torch._inductor.codegen.common import (
             ArgName,
             ConstexprArg,
@@ -1098,7 +1130,7 @@ class NPUTritonKernelWithLoop(NPUTritonKernel):
         inductor_meta = {
             # Triton will not accept an OrderedSet for autotune_hints
             "grid_type": self._get_grid_type().__name__,
-            "autotune_hints": set(self.autotune_hints),  # noqa: set_linter
+            "autotune_hints": OrderedSet(self.autotune_hints),  # noqa: set_linter
             "kernel_name": str(Placeholder.DESCRIPTIVE_NAME),
             "mutated_arg_names": mutated_args,
             "optimize_mem": optimize_mem,
@@ -1192,6 +1224,10 @@ class NPUTritonKernelWithLoop(NPUTritonKernel):
 
 
 class NPUIndexTritonKernel(TritonKernel):
+    """
+    NPU triton kernel with linear
+    """
+
     overrides = NPUTritonKernelOverrides
 
     def __init__(
@@ -1211,7 +1247,7 @@ class NPUIndexTritonKernel(TritonKernel):
         )
         self.first_node = True
         self.inside_high_order_reduction = False
-        self.low_dims = set()
+        self.low_dims = OrderedSet()
         self.split_axis = []
         self.tiling_axis = []
         self.range_tree_nodes_removed: dict[sympy.Symbol, IterationRangesEntry] = {}
@@ -1224,7 +1260,7 @@ class NPUIndexTritonKernel(TritonKernel):
         self.reduce_analysis = None
         self.load_store_indexing = None
         self.npu_kernel_type = NPUKernelType.SIMD
-        self.current_subblock_axis = set()
+        self.current_subblock_axis = OrderedSet()
         self.node_schedule = self.features.node_schedule
         self.decide_codegen_dims_in_kernel()
 
@@ -1334,7 +1370,7 @@ class NPUIndexTritonKernel(TritonKernel):
         """
         Collect Store index keys before any indexing transformation happens.
         """
-        self.store_index_keys = set()
+        self.store_index_keys = OrderedSet()
         for node in self._iter_schedule_nodes(self.node_schedule):
             from torch._inductor.loop_body import MemoryUsageType
 
@@ -1721,7 +1757,7 @@ class NPUIndexTritonKernel(TritonKernel):
         return dtype
 
     def create_inductor_meta(self):
-        mutated_args = set()
+        mutated_args = OrderedSet()
         for mutation in self.mutations:
             if mutation in self.args.input_buffers:
                 mutated_args.add(self.args.input_buffers[mutation])
@@ -1746,7 +1782,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
         inductor_meta = {
             "grid_type": self._get_grid_type().__name__,
-            "autotune_hints": set(self.autotune_hints),
+            "autotune_hints": OrderedSet(self.autotune_hints),
             "kernel_name": str(Placeholder.DESCRIPTIVE_NAME),
             "mutated_arg_names": mutated_args,
             # Due to breaking change of triton 3.0, the original invocation is broken
@@ -1854,6 +1890,10 @@ class NPUIndexTritonKernel(TritonKernel):
 
     # modify triton_meta, inductor_meta , etc.
     def codegen_kernel(self, name=None):
+        """
+        codegen triton kernel with linear and loop
+        """
+
         code = IndentedBuffer()
         size_hints = self.get_size_hints()
         heuristics = self._get_heuristic()
@@ -2062,6 +2102,10 @@ class NPUIndexTritonKernel(TritonKernel):
         self.prefix.clear()
 
     def codegen_body(self):
+        """
+        codegen triton kernel body
+        """
+
         if not (self.loads or self.stores or self.compute or self.post_loop_store):
             return
 
@@ -2083,9 +2127,9 @@ class NPUIndexTritonKernel(TritonKernel):
                 not hasattr(self, "store_unified_indexing")
                 or not self.store_unified_indexing
             ):
-                return set()
+                return OrderedSet()
 
-            store_unified_vars = set()
+            store_unified_vars = OrderedSet()
             for store_index in self.store_unified_indexing:
                 store_unified_vars.update(str(sym) for sym in store_index.free_symbols)
             return store_unified_vars
@@ -2646,7 +2690,7 @@ class NPUIndexTritonKernel(TritonKernel):
         different = {}
         for prefix, expansion_list in expansions.items():
             # Compare numels
-            numels_set = {tuple(e["numels"]) for e in expansion_list}
+            numels_set = OrderedSet(tuple(e["numels"]) for e in expansion_list)
 
             if len(numels_set) > 1:
                 different[prefix] = expansion_list
@@ -2842,7 +2886,7 @@ class NPUIndexTritonKernel(TritonKernel):
             return guarded_expansions
 
         for prefix, expansion_list in different_expansions.items():
-            dims_to_remove = set()
+            dims_to_remove = OrderedSet()
             for exp in expansion_list:
                 dims_to_remove.update(exp["dims"])
             total_size = 1
@@ -2879,7 +2923,7 @@ class NPUIndexTritonKernel(TritonKernel):
             for i, axis in enumerate(self.sorted_axis):
                 axis.sorted_order = i
 
-            self.low_dims = set()
+            self.low_dims = OrderedSet()
 
     def _append_unified_axis_to_active_axes(self, unified_axis):
         """
@@ -3082,7 +3126,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
     def is_contiguous_reduction(self):
         def is_contiguous_axis(axis_list):
-            axis_set = set(axis_list)
+            axis_set = OrderedSet(axis_list)
             return len(axis_set) == (max(axis_set) - min(axis_set) + 1)
 
         if self.numof_reduction_axis() > 1:
@@ -3137,11 +3181,11 @@ class NPUIndexTritonKernel(TritonKernel):
         )
 
     def filter_masks(self, mask_vars, index_vars=None):
-        variable_mask_vars = {
+        variable_mask_vars = OrderedSet(
             mask_var
             for mask_var in mask_vars
             if isinstance(mask_var, TritonCSEVariable)
-        }
+        )
         normal_mask_vars = mask_vars.copy() - variable_mask_vars
         # This function is only allowed to remove *axis* masks that are known
         # to be redundant/invalid for current kernel shape lowering.
@@ -3154,7 +3198,7 @@ class NPUIndexTritonKernel(TritonKernel):
         save_variable_mask = True
         if index_vars and subblock_axis:
             save_variable_mask = subblock_axis.issubset(
-                {str(var) for var in index_vars}
+                OrderedSet(str(var) for var in index_vars)
             )
 
         for node in self.sorted_axis:
@@ -3223,13 +3267,13 @@ class NPUIndexTritonKernel(TritonKernel):
         if not self.inside_reduction:
             raise RuntimeError("assert self.inside_reduction")
         if self.persistent_reduction and self.numof_reduction_axis() == 1:
-            masks = {
+            masks = OrderedSet(
                 f"{node.symbol()}_mask"
                 for node in self.sorted_axis
                 if node.name[0] != "r"
-            }
+            )
         else:
-            masks = {f"{node.symbol()}_mask" for node in self.sorted_axis}
+            masks = OrderedSet(f"{node.symbol()}_mask" for node in self.sorted_axis)
         self.filter_masks(masks)
         masks = sorted(masks)
         if self._load_mask:
@@ -3302,7 +3346,7 @@ class NPUIndexTritonKernel(TritonKernel):
         acc_type = triton_acc_type(src_dtype)
         torch_acc_type = upcast_acc_dtype(src_dtype)
         result_var: Any = self.cse.newvar(dtype=torch_acc_type)
-        result_var.mask_vars = {var for var in masks if var[0] != "r"}
+        result_var.mask_vars = OrderedSet(var for var in masks if var[0] != "r")
         cond = f"({' & '.join(masks)}).reshape({dense_size_str})"
 
         def where_cond(tval, fval):
@@ -3404,7 +3448,7 @@ class NPUIndexTritonKernel(TritonKernel):
         self.cse.reduction_cache[cache_key] = result_var
 
         if isinstance(result_var, tuple):
-            self.outside_loop_vars |= set(result_var)
+            self.outside_loop_vars |= OrderedSet(result_var)
         else:
             self.outside_loop_vars.add(result_var)
 
@@ -3412,6 +3456,10 @@ class NPUIndexTritonKernel(TritonKernel):
 
     # broadcast, permute handling
     def load(self, name: str, index: sympy.Expr):
+        """
+        NPU implement of load ops
+        """
+
         var = self.args.input(name)
         original_index = index
         store_cache = self.cse.store_cache
@@ -3597,7 +3645,7 @@ class NPUIndexTritonKernel(TritonKernel):
         index_vars = index.free_symbols
         has_rindex = False
 
-        mask_vars: set[str] = set()
+        mask_vars = OrderedSet()
         for var in index_vars:
             if not (isinstance(var, sympy.Symbol)):
                 raise RuntimeError("assert isinstance(var, sympy.Symbol)")
@@ -3634,7 +3682,7 @@ class NPUIndexTritonKernel(TritonKernel):
             )
 
         if override_mask:
-            mask_vars = {override_mask}
+            mask_vars = OrderedSet(override_mask)
         if self._load_mask:
             mask_vars.add(self._load_mask)
         self.filter_masks(mask_vars, index_vars)
