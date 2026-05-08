@@ -48,25 +48,25 @@ NOT_IMPORT_LIST = [
 
 def set_failure_list(api_str, value, signature, failure_list):
     failure_list.append(f"# {api_str}:")
-    failure_list.append("  - function signature is different: ")
+    failure_list.append(f"  - function signature is different: ")
     failure_list.append(f"    - the base signature is {value}.")
     failure_list.append(f"    - now it is {signature}.")
 
 
 def is_not_compatibility_for_cpp_api(base_signature: str, file: str):
     content = []
-    with open(file) as fp:
+    with open(file, mode="r") as fp:
         subs = ""
         start_concat = False
-        for line in fp:
+        for line in fp.readlines():
             if "(" in line and ")" not in line and not subs:
                 start_concat = True
             if start_concat:
                 subs += line
             if ")" in line and "(" not in line and start_concat:
                 start_concat = False
-                subs = re.sub("(?<=\\()[ \t\n]+", "", subs)
-                subs = re.sub("(?<=,)[ \t\n]+", " ", subs)
+                subs = re.sub("(?<=\\()[ 	\n]+", "", subs)
+                subs = re.sub("(?<=,)[ 	\n]+", " ", subs)
                 line = subs
                 subs = ""
             if not start_concat:
@@ -103,7 +103,7 @@ def is_not_compatibility(base_str, new_str, api_str=None):
     # case: delete/different default value/different parameter name/different parameter dtype
     if base_diff_params:
         return True
-
+    
     # case: add params
     new_diff_params = set(new_params) - set(base_params)
     # special case
@@ -141,7 +141,7 @@ def api_signature(obj, api_str, content, base_schema, failure_list):
     if re.search(" at 0x[\\da-zA-Z]+>", signature):
         signature = re.sub(" at 0x[\\da-zA-Z]+>", ">", signature)
     signature = _normalize_enum_signature(obj, signature)
-    if api_str in base_schema:
+    if api_str in base_schema.keys():
         value = base_schema[api_str]["signature"]
         value = _normalize_enum_signature(obj, value)
         if is_not_compatibility(value, signature, api_str=api_str):
@@ -151,7 +151,7 @@ def api_signature(obj, api_str, content, base_schema, failure_list):
 
 def func_in_class(obj, content, modname, elem, base_schema, failure_list):
     class_variables = []
-    for attribute in obj.__dict__:
+    for attribute in obj.__dict__.keys():
         if not attribute.startswith("_") and callable(getattr(obj, attribute)):
             class_variables.append(attribute)
     for variable in class_variables:
@@ -165,8 +165,8 @@ def func_in_class(obj, content, modname, elem, base_schema, failure_list):
 def func_from_yaml(content, base_schema, failure_list):
     torch_npu_path = torch_npu.__path__[0]
     yaml_path = os.path.join(torch_npu_path, "csrc/aten/npu_native_functions.yaml")
-    with open(yaml_path) as f:
-        for line in f:
+    with open(yaml_path, 'r') as f:
+        for line in f.readlines():
             if " func:" in line:
                 strings = line.split(" func:")
                 if len(strings) < 2:
@@ -270,12 +270,10 @@ class TestPublicApiCompatibility(TestCase):
         base_schema = {}
         with open(get_file_path_2(os.path.dirname(os.path.dirname(__file__)), "torch_npu_schema.json")) as fp:
             base_schema0 = json.load(fp)
-            base_schema = {
-                key: value
-                for key, value in base_schema0.items()
-                if not key.startswith("torch_c_func:") and not key.startswith("torch_npu_public_env:")
-            }
-
+            for key, value in base_schema0.items():
+                if not key.startswith("torch_c_func:") and not key.startswith("torch_npu_public_env:"):
+                    base_schema[key] = value
+        
         # load torchair torch_npu_schema.json
         torchair_schema = {}
         try:
@@ -285,7 +283,7 @@ class TestPublicApiCompatibility(TestCase):
         except Exception:
             warnings.warn(
                 "if you are debugging UT file in clone repo, please recursively update the torchair submodule")
-
+        
         if torchair_schema:
             base_schema.update(torchair_schema)
 
@@ -365,7 +363,7 @@ class TestPublicApiCompatibility(TestCase):
         for func in deleted_apis:
             failure_list.append(f"# {func}:")
             failure_list.append(f"  - {func} has been deleted.")
-
+        
         newly_apis = set(now_funcs) - set(base_funcs)
         for func in newly_apis:
             failure_list.append(f"# {func}:")
@@ -401,7 +399,7 @@ class TestPublicApiCompatibility(TestCase):
                 input_out = signature.split(" -> ")
                 input_params = input_out[0]
                 out_type = input_out[1] if len(input_out) > 1 else ""
-                if "namespace" in value:
+                if "namespace" in value.keys():
                     func = value["namespace"] + func
                 if out_type and out_type not in special_type:
                     base_sign = out_type + " " + func + input_params
@@ -430,7 +428,7 @@ class TestPublicApiCompatibility(TestCase):
         file = "torch_npu/csrc/core/npu/register/OptionsManager.h"
         path = os.path.join(torch_npu_path, "include", file)
 
-        with open(path) as fp:
+        with open(path, mode='r') as fp:
             context = fp.read()
 
         for key, value in base_schema.items():
