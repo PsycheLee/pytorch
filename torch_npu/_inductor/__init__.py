@@ -12,10 +12,11 @@ if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
     except ImportError as err:
         raise ImportError("torch_mlir is not installed, install it first.") from err
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
-    from .utils import patch_has_triton, patch_is_gpu
+    from .utils import patch_has_triton, patch_has_triton_tma, patch_is_gpu
 
     patch_is_gpu()
     patch_has_triton()
+    patch_has_triton_tma()
 else:
     import torch
     from torch._dynamo.device_interface import (
@@ -36,13 +37,7 @@ else:
 
     from . import codegen, config as npu_config
     from .codecache import patch_aot_code_compiler_compile, patch_cache_base_get_system
-    from .config import (
-        aggresive_autotune,
-        disable_comprehensive_padding,
-        log as npulog,
-        num_vector_core,
-        set_compile_threads,
-    )
+    from .config import aggresive_autotune, log as npulog, num_vector_core
     from .cpp_builder import patch_get_optimization_cflags
     from .decomposition import _register_npu_inductor_decompositons
     from .lowering import make_reduction, npu_make_fallback
@@ -55,11 +50,9 @@ else:
         get_current_raw_stream,
         patch_fx_node_is_input_dependent_cudagraph_unsafe,
         patch_has_triton,
+        patch_has_triton_tma,
         patch_is_gpu,
     )
-
-    set_compile_threads()
-    disable_comprehensive_padding()
 
     def _inductor_register_backend_for_device():
         from .codegen.cpp_wrapper import CppWrapperNpu
@@ -139,6 +132,7 @@ else:
     patch_cache_base_get_system()
     patch_is_gpu()
     patch_has_triton()
+    patch_has_triton_tma()
     disable_foreach()
     patch_get_optimization_cflags()
     patch_fx_node_is_input_dependent_cudagraph_unsafe()
