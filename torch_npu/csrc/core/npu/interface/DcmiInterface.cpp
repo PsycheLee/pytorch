@@ -75,7 +75,7 @@ int DcmiGetAffinityCpuInfoByDeviceId(int card_id, int device_id, char *affinity_
     using dcmiv2GetAffinityCpuInfoByDevIdFunc = int(*)(int, char *, int *);
     static dcmiv2GetAffinityCpuInfoByDevIdFunc func_v2_1 = nullptr;
     if (func_v2_1 == nullptr) {
-        func_v2_1 = (dcmiv2GetAffinityCpuInfoByDevIdFunc)GET_FUNC(dcmiv2_get_affinity_cpu_info_by_dev_id);
+        func_v2_1 = (dcmiv2GetAffinityCpuInfoByDevIdFunc)TORCH_NPU_GET_FUNC(dcmiv2_get_affinity_cpu_info_by_dev_id);
     }
     if (func_v2_1 != nullptr) {
         return func_v2_1(card_id, affinity_cpu, length);
@@ -83,25 +83,18 @@ int DcmiGetAffinityCpuInfoByDeviceId(int card_id, int device_id, char *affinity_
 
     using dcmiv2GetAffinityCpuInfoByDeviceIdFunc = int(*)(int, char *, int *);
     static dcmiv2GetAffinityCpuInfoByDeviceIdFunc func_v2 = nullptr;
-<<<<<<< HEAD
     if (func_v2 == nullptr) {
-        func_v2 = (dcmiv2GetAffinityCpuInfoByDeviceIdFunc)GET_FUNC(dcmiv2_get_affinity_cpu_info_by_device_id);
+        func_v2 = (dcmiv2GetAffinityCpuInfoByDeviceIdFunc)TORCH_NPU_GET_FUNC(dcmiv2_get_affinity_cpu_info_by_device_id);
     }
-=======
-    func_v2 = (dcmiv2GetAffinityCpuInfoByDeviceIdFunc)TORCH_NPU_GET_FUNC(dcmiv2_get_affinity_cpu_info_by_device_id);
->>>>>>> 72cffcedd (refactor: rename macros to TORCH_NPU_LOAD_FUNCTION and TORCH_NPU_GET_FUNC)
     if (func_v2 != nullptr) {
         return func_v2(card_id, affinity_cpu, length);
     }
 
     using dcmiGetAffinityCpuInfoByDeviceIdFunc = int(*)(int, int, char *, int *);
     static dcmiGetAffinityCpuInfoByDeviceIdFunc func = nullptr;
-<<<<<<< HEAD
-=======
     func = (dcmiGetAffinityCpuInfoByDeviceIdFunc)TORCH_NPU_GET_FUNC(dcmi_get_affinity_cpu_info_by_device_id);
->>>>>>> 72cffcedd (refactor: rename macros to TORCH_NPU_LOAD_FUNCTION and TORCH_NPU_GET_FUNC)
     if (func == nullptr) {
-        func = (dcmiGetAffinityCpuInfoByDeviceIdFunc)GET_FUNC(dcmi_get_affinity_cpu_info_by_device_id);
+        func = (dcmiGetAffinityCpuInfoByDeviceIdFunc)TORCH_NPU_GET_FUNC(dcmi_get_affinity_cpu_info_by_device_id);
     }
     if (func != nullptr) {
         return func(card_id, device_id, affinity_cpu, length);

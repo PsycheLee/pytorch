@@ -502,4 +502,3 @@ HcclResult hcclGroupEnd()
     return ret;
 }
 } // namespace c10d_npu
-// NOLINT
