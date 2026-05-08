@@ -5,12 +5,7 @@ from datetime import datetime, timezone
 from ...utils._path_manager import PathManager
 from ._profiler_config import ProfilerConfig
 from .prof_common_func._cann_package_manager import CannPackageManager
-from .prof_common_func._constant import (
-    Constant,
-    print_error_msg,
-    print_info_msg,
-    print_warn_msg,
-)
+from .prof_common_func._constant import Constant, print_info_msg, print_warn_msg
 from .prof_common_func._file_manager import FileManager
 from .prof_common_func._log import ProfilerLogger
 from .prof_common_func._path_manager import ProfilerPathManager
@@ -140,11 +135,8 @@ class ProfilingParser:
         self.delete_previous_cann_db_files()
         try:
             self.run_parser()
-        except Exception as err:
-            print_error_msg(f"Failed to parsing profiling data. {err}")
-            self.logger.error(
-                "Failed to parsing profiling data, error: %s", str(err), exc_info=True
-            )
+        except Exception:
+            self.logger.exception("Failed to parsing profiling data")
         if self._analysis_type == Constant.TENSORBOARD_TRACE_HANDLER:
             self.simplify_data(
                 self._profiler_path, ProfilerConfig().data_simplification

@@ -1,4 +1,6 @@
+# ruff: noqa: UP045
 import warnings
+from typing import Optional
 
 import torch_npu._C
 
@@ -22,34 +24,30 @@ __all__ = [
 
 
 def supported_profiler_level():
-    return set(
-        (
-            ProfilerLevel.Level0,
-            ProfilerLevel.Level1,
-            ProfilerLevel.Level2,
-            ProfilerLevel.Level_none,
-        )
-    )
+    return {
+        ProfilerLevel.Level0,
+        ProfilerLevel.Level1,
+        ProfilerLevel.Level2,
+        ProfilerLevel.Level_none,
+    }
 
 
 def supported_ai_core_metrics():
-    return set(
-        (
-            AiCMetrics.AiCoreNone,
-            AiCMetrics.PipeUtilization,
-            AiCMetrics.ArithmeticUtilization,
-            AiCMetrics.Memory,
-            AiCMetrics.MemoryL0,
-            AiCMetrics.MemoryUB,
-            AiCMetrics.ResourceConflictRatio,
-            AiCMetrics.L2Cache,
-            AiCMetrics.MemoryAccess,
-        )
-    )
+    return {
+        AiCMetrics.AiCoreNone,
+        AiCMetrics.PipeUtilization,
+        AiCMetrics.ArithmeticUtilization,
+        AiCMetrics.Memory,
+        AiCMetrics.MemoryL0,
+        AiCMetrics.MemoryUB,
+        AiCMetrics.ResourceConflictRatio,
+        AiCMetrics.L2Cache,
+        AiCMetrics.MemoryAccess,
+    }
 
 
 def supported_export_type():
-    return set((ExportType.Db, ExportType.Text))
+    return {ExportType.Db, ExportType.Text}
 
 
 class ProfilerLevel:
@@ -96,11 +94,11 @@ class _ExperimentalConfig:
         data_simplification: bool = True,
         record_op_args: bool = False,
         op_attr: bool = False,
-        gc_detect_threshold: float = None,
-        export_type: str | list = ExportType.Text,
-        host_sys: list = None,
-        mstx_domain_include: list = None,
-        mstx_domain_exclude: list = None,
+        gc_detect_threshold: float | None = None,
+        export_type: str | None = ExportType.Text,
+        host_sys: list | None = None,
+        mstx_domain_include: Optional[list] = None,
+        mstx_domain_exclude: Optional[list] = None,
         sys_io: bool = False,
         sys_interconnection: bool = False,
     ):
@@ -352,5 +350,5 @@ class _ExperimentalConfig:
             for host_sys in self._host_sys
         ):
             print_warn_msg("Invalid parameter host_sys, reset it to empty.")
-            self._host_sys = []
-        self._host_sys = list(set(str(item) for item in self._host_sys))
+            self._host_sys = list()
+        self._host_sys = list({str(item) for item in self._host_sys})
