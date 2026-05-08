@@ -10,6 +10,7 @@ from torch._inductor.ir import FloorDiv, ModularIndexing
 from torch._inductor.loop_body import CaptureIndexing, LoopBody, MemoryUsageType
 from torch._inductor.utils import has_free_symbols, sympy_index_symbol, sympy_subs
 from torch._inductor.virtualized import V
+from torch.utils._ordered_set import OrderedSet
 from torch.utils._sympy.value_ranges import IntInfinity, ValueRanges
 
 from ..config import inductor_indirect_memory_mode, is_ascend950, log
@@ -18,7 +19,7 @@ from .triton_utils import get_indirect_mem_var, get_indirect_var, NPUKernelType
 
 
 def detect_flattened_dims(kernel, index):
-    new_vars = {}
+    new_vars = {}  # noqa: set_linter
     if not isinstance(index, (sympy.core.add.Add, ModularIndexing, FloorDiv)):
         return new_vars
 
@@ -171,7 +172,7 @@ def rebuild_flattened_dims(indexing):
     # Process non-Store indices first to populate range_tree_nodes_substituted.
     # Then process Store indices and skip those with unified anchors
     # (symbols that have multiple expansion candidates).
-    store_keys = getattr(kernel, "store_index_keys", set())
+    store_keys = getattr(kernel, "store_index_keys", OrderedSet())
     store_items = []
 
     for key, index in indexing.items():
@@ -441,12 +442,12 @@ def calculate_max_remainder(coeff, length, divisor_or_mod):
     Calculate the maximum remainder for term coeff * symbol, where symbol ∈ [0, length-1]
 
     Parameters:
-        coeff: coefficient
-        length: symbol's value range length (symbol ∈ [0, length-1])
-        divisor_or_mod: divisor or modulus
+        coeff: coeff
+        length: length
+        divisor_or_mod: divisor_or_mod
 
     Returns:
-        maximum remainder value
+        result
     """
     # Try to convert coefficient and divisor/modulus to integers
     coeff_int = int(coeff) if isinstance(coeff, sympy.Integer) else None
@@ -504,6 +505,16 @@ def calculate_max_remainder(coeff, length, divisor_or_mod):
 
 
 def analyze_floordiv_expression(expr, range_tree_nodes: dict) -> dict:
+    """
+    analyze_floordiv_expression for expr and range_tree_nodes
+
+    Parameters:
+        expr: expr
+        range_tree_nodes: symbol's value range length (symbol ∈ [0, length-1])
+
+    Returns:
+        maximum remainder value
+    """
     result = {
         "expression": str(expr),
         "type": "FloorDiv",
@@ -1263,7 +1274,7 @@ def define_npu_kernel_type(loop_body):
 
 
 def get_masked_index(loop_body, find_node, node_map):
-    all_load_indexs = set()
+    all_load_indexs = OrderedSet()
     for node in find_node.args:
         if not isinstance(node, torch.fx.node.Node):
             continue
@@ -1271,7 +1282,7 @@ def get_masked_index(loop_body, find_node, node_map):
             continue
         node = node_map[node.name]
         if "get_index" in node.name:
-            return {node.args[0]}
+            return OrderedSet(node.args[0])
         if "masked_subblock" in node.name:
             continue
         else:
@@ -1283,10 +1294,10 @@ def get_masked_index(loop_body, find_node, node_map):
 
 
 def generate_masked_indexing(self):
-    masked_index_ids = {}
+    masked_index_ids = {}  # noqa: set_linter
 
     def add_masked_indexing_from_graph(graph):
-        node_map = {}
+        node_map = {}  # noqa: set_linter
         for node in graph.nodes:
             node_map[node.name] = node
             if "masked_subblock" in node.name:
@@ -1300,14 +1311,16 @@ def generate_masked_indexing(self):
     for subblock_name in self.subblocks:
         if subblock_name in masked_index_ids:
             # change indexid to real index
-            index_vars = set()
+            index_vars = OrderedSet()
             for index_id in masked_index_ids[subblock_name]:
                 coefficients_dict = self.indexing[index_id].as_coefficients_dict()
                 for key in coefficients_dict:
                     if not key.free_symbols:
                         continue
                     index_vars = index_vars.union(key.free_symbols)
-            self.masked_indexing[subblock_name] = {str(var) for var in index_vars}
+            self.masked_indexing[subblock_name] = OrderedSet(
+                str(var) for var in index_vars
+            )
 
 
 def generate_indirect_replacements(self):
