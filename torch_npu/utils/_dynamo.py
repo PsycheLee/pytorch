@@ -3,6 +3,7 @@ import inspect
 import logging
 import os
 import sys
+import functools
 
 import torch
 import torch_npu
@@ -116,15 +117,18 @@ def TensorVariable_call_method(self, tx, name, args, kwargs):
 
 class _InductorNpuRegistry:
     _disabled_register = False
-    _has_inited = False
+    _loaded_backend: str | None = None
 
     @classmethod
     def register_inductor_npu(cls):
-        if cls.has_initialized() or cls._disabled_register:
+        if cls._disabled_register:
             return
-        import torch_npu._inductor  # noqa:F401
 
-        cls._has_inited = True
+        current = os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default")
+        if cls._loaded_backend != current:
+            import torch_npu._inductor
+            torch_npu._inductor._load_backend()
+            cls._loaded_backend = current
 
     @classmethod
     def disable_register(cls):
@@ -136,12 +140,7 @@ class _InductorNpuRegistry:
 
     @classmethod
     def has_initialized(cls):
-        if cls._has_inited:
-            return True
-        # Maybe initialized by call `import torch_npu._inductor` manually.
-        if "torch_npu._inductor" in sys.modules:
-            cls._has_inited = True
-        return cls._has_inited
+        return cls._loaded_backend is not None
 
 
 def is_inductor_npu_initialized():
@@ -219,62 +218,18 @@ def patch_inductor_wrapper():
             os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "mlir"
             device_id = torch_npu.npu.current_device()
             torch_npu._C._recovery_all_npu_stream(device_id)
-            try:
-                import torch_mlir  # noqa:F401
-            except ImportError as e:
-                raise ImportError(
-                    "torch_mlir is not installed, install it first."
-                ) from e
-            importlib.import_module(
-                "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_inductor_plugin"
-            )
-            importlib.import_module(
-                "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.torch_mlir_patch"
-            )
 
         elif (
             self.config.get("npu_backend") == "dvm"
             or torch._inductor.config.npu_backend == "dvm"
         ):
             os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "dvm"
-            importlib.import_module(
-                "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_inductor_plugin"
-            )
-            importlib.import_module("torch_npu._inductor.dvm.mlir_fusion")
 
         elif (
             self.config.get("npu_backend") == "default"
             or torch._inductor.config.npu_backend == "default"
         ):
-            os.environ["TORCHINDUCTOR_COMPREHENSIVE_PADDING"] = "0"
-            torch._inductor.config.comprehensive_padding = False
-
-            compile_threads = int(
-                os.environ.get("TORCHINDUCTOR_COMPILE_THREADS") or "1"
-            )
-            os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = str(compile_threads)
-            torch._inductor.config.compile_threads = compile_threads
-
-            _fasta_autotune = os.environ.get("FASTAUTOTUNE", "0") == "1"
-            _fasta_autotune_method = os.getenv("AUTOTUNE_METHOD", "Expert")
-            if _fasta_autotune:
-                if os.environ.get("ENABLE_PRINT_UB_BITS", "0") == "0":
-                    log.warnings(
-                        "Please set ENABLE_PRINT_UB_BITS to 1. Fasta autotune need to know real ub usage."
-                    )
-                    os.environ["ENABLE_PRINT_UB_BITS"] = "1"
-
-                if (
-                    _fasta_autotune_method == "SampleStack"
-                    and torch._inductor.config.compile_threads != 1
-                ):
-                    log.warnings(
-                        "fasta SampleStack method is not temporarily compatible with multi-process compile, "
-                        "fasta_autotune set TORCHINDUCTOR_COMPILE_THREADS "
-                        f"from {torch._inductor.config.compile_threads} to 1."
-                    )
-                    os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
-                    torch._inductor.config.compile_threads = 1
+            os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "default"
 
     _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.apply_options = new_apply_options
@@ -329,7 +284,6 @@ def patch_base_schedulernode():
 
 
 def patch_user_defined_class_variable():
-    import functools
 
     original_method = UserDefinedClassVariable._in_graph_classes
 
@@ -422,6 +376,72 @@ def patch_event_variable_python_type():
         torch._dynamo.variables.ctx_manager.EventVariable.python_type = python_type
 
 
+def patch_is_gpu():
+    from torch._inductor.utils import GPU_TYPES
+    GPU_TYPES.append('npu')
+
+
+def patch_has_triton():
+    from torch.utils._triton import has_triton_package
+    from torch._dynamo.device_interface import get_interface_for_device
+
+    @functools.lru_cache(None)
+    def has_triton() -> bool:
+        if not has_triton_package():
+            return False
+
+        def cuda_extra_check(device_interface):
+            return True
+
+        def cpu_extra_check(device_interface):
+            import triton.backends
+            return "cpu" in triton.backends.backends
+
+        def _return_true(device_interface):
+            return True
+
+        triton_supported_devices = {
+            "cuda": cuda_extra_check,
+            "xpu": _return_true,
+            "cpu": cpu_extra_check,
+            "npu": _return_true,
+        }
+
+        def is_device_compatible_with_triton():
+            for device, extra_check in triton_supported_devices.items():
+                device_interface = get_interface_for_device(device)
+                if device_interface.is_available() and extra_check(device_interface):
+                    return True
+            return False
+
+        return is_device_compatible_with_triton()
+
+    torch.utils._triton.has_triton = has_triton
+    torch._inductor.scheduler.has_triton = has_triton
+
+
+def patch_has_triton_tma():
+    from torch.utils._triton import has_triton_package
+
+    @functools.lru_cache(None)
+    def has_triton_tma():
+        if has_triton_package():
+            if torch_npu.npu.is_available() and not torch.version.hip:
+                try:
+                    from triton.tools.experimental_descriptor import (  # noqa: F401
+                        create_1d_tma_descriptor,
+                        create_2d_tma_descriptor,
+                    )
+
+                    return True
+                except ImportError:
+                    pass
+
+        return False
+
+    torch.utils._triton.has_triton_tma = has_triton_tma
+
+    
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -437,3 +457,7 @@ def add_dynamo_methods():
     patch_event_variable_python_type()
     patch_variable_builder()
     patch_builtin_variable()
+    patch_is_gpu()
+    patch_has_triton()
+    patch_has_triton_tma()
+

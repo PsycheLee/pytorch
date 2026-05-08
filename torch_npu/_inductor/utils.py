@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import functools
 import logging
 
 import torch
@@ -14,75 +13,6 @@ NPU_ALIGN_BYTES = 32
 
 def get_current_raw_stream(device):
     return torch.npu.current_stream(device).npu_stream
-
-
-def patch_is_gpu():
-    from torch._inductor.utils import GPU_TYPES
-
-    GPU_TYPES.append("npu")
-
-
-def patch_has_triton():
-    from torch.utils._triton import has_triton_package
-
-    @functools.lru_cache(None)
-    def has_triton() -> bool:
-        if not has_triton_package():
-            return False
-
-        from torch._dynamo.device_interface import get_interface_for_device
-
-        def cuda_extra_check(device_interface):
-            return True
-
-        def cpu_extra_check(device_interface):
-            import triton.backends
-
-            return "cpu" in triton.backends.backends
-
-        def _return_true(device_interface):
-            return True
-
-        triton_supported_devices = {
-            "cuda": cuda_extra_check,
-            "xpu": _return_true,
-            "cpu": cpu_extra_check,
-            "npu": _return_true,
-        }
-
-        def is_device_compatible_with_triton():
-            for device, extra_check in triton_supported_devices.items():
-                device_interface = get_interface_for_device(device)
-                if device_interface.is_available() and extra_check(device_interface):
-                    return True
-            return False
-
-        return is_device_compatible_with_triton()
-
-    torch.utils._triton.has_triton = has_triton
-    torch._inductor.scheduler.has_triton = has_triton
-
-
-def patch_has_triton_tma():
-    from torch.utils._triton import has_triton_package
-
-    @functools.lru_cache(None)
-    def has_triton_tma():
-        if has_triton_package():
-            if torch_npu.npu.is_available() and not torch.version.hip:
-                try:
-                    from triton.tools.experimental_descriptor import (  # noqa: F401
-                        create_1d_tma_descriptor,
-                        create_2d_tma_descriptor,
-                    )
-
-                    return True
-                except ImportError:
-                    pass
-
-        return False
-
-    torch.utils._triton.has_triton_tma = has_triton_tma
 
 
 def _fx_node_is_input_dependent_cudagraph_unsafe(fx_node: torch.fx.Node) -> bool:
