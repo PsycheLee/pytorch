@@ -65,8 +65,8 @@ def is_not_compatibility_for_cpp_api(base_signature: str, file: str):
                 subs += line
             if ")" in line and "(" not in line and start_concat:
                 start_concat = False
-                subs = re.sub("(?<=\\()[ 	\n]+", "", subs)
-                subs = re.sub("(?<=,)[ 	\n]+", " ", subs)
+                subs = re.sub("(?<=\\()[ \t\n]+", "", subs)
+                subs = re.sub("(?<=,)[ \t\n]+", " ", subs)
                 line = subs
                 subs = ""
             if not start_concat:
@@ -220,8 +220,8 @@ def _discover_path_importables(pkg_pth, pkg_name):
         yield from (
             pkg_path
             for _, pkg_path, _ in pkgutil.walk_packages(
-            (str(pkg_dir_path),), prefix=f'{pkg_pref}.',
-        )
+                (str(pkg_dir_path),), prefix=f'{pkg_pref}.',
+            )
         )
 
 
@@ -320,8 +320,8 @@ class TestPublicApiCompatibility(TestCase):
 
                 modname = allow_dict["being_migrated"].get(modname, modname)
                 elem_modname_starts_with_mod = elem_module is not None and \
-                                               elem_module.startswith(modname) and \
-                                               '._' not in elem_module
+                    elem_module.startswith(modname) and \
+                    '._' not in elem_module
 
                 looks_public = not elem.startswith('_') and elem_modname_starts_with_mod
                 is_public_api = False
@@ -449,4 +449,3 @@ class TestPublicApiCompatibility(TestCase):
 
 if __name__ == '__main__':
     run_tests()
-
