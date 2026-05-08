@@ -96,5 +96,5 @@ def npu_moe_token_unpermute_grad_strategy(permuted_tokens, grad_unpermuted_token
         [Shard(1), Shard(1), Replicate(), None if probs is None else Replicate(), None, None]
     )
     strategies.append(hidden_size_sharding_strategy)
-
+    print(strategies)
     return strategies
