@@ -916,7 +916,7 @@ class TestPublicBindings(TestCase):
                             else f"either define a `__all__` for `{modname}` or add a `_` at the beginning of the name"
                         )
                     else:
-                        assert is_all  # noqa: S101
+                        assert is_all
                         why_is_public = (
                             f"it is not inside the module's (`{modname}`) `__all__`"
                         )
