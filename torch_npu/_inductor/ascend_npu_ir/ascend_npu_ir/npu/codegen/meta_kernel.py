@@ -1,6 +1,7 @@
 from itertools import count
 from typing import List, Union, Optional, Tuple, Any, Dict
 import os
+import sympy
 import textwrap
 
 import torch
@@ -37,6 +38,7 @@ from torch._inductor.utils import (
     get_kernel_metadata,
 )
 from torch._inductor.scheduler import BaseSchedulerNode, Scheduler, WhyNoFuse
+from torch_mlir.compiler_utils import OutputType
 
 from torch.fx.experimental.proxy_tensor import make_fx
 from torch._dynamo.device_interface import get_interface_for_device
@@ -206,7 +208,6 @@ class NpuMetaKernel(Kernel):
         *_, model_name, nth_graph = get_aot_compilation_context()
 
         import torch_mlir
-        from torch_mlir.compiler_utils import OutputType
 
         mlir_module = stateless_fx_import(
             self._gm_with_prim_cast,
