@@ -2,12 +2,10 @@ import gc
 import os
 from torch_npu.testing.testcase import TestCase, run_tests
 
-
 os.environ["PYTORCH_NO_NPU_MEMORY_CACHING"] = "1"
 
 import torch  # noqa: E402
 import torch_npu  # noqa: E402
-
 
 class TestNoNpuMemoryCaching(TestCase):
     def test_aclgraph_capture_reset_releases_reserved(self):
@@ -24,7 +22,6 @@ class TestNoNpuMemoryCaching(TestCase):
         x = torch.empty((512, 512), device="npu", dtype=torch.float32)
         y = torch.empty((512, 512), device="npu", dtype=torch.float32)
         torch_npu.npu.synchronize()
-        before = int(torch_npu.npu.memory_reserved())
 
         s0 = torch_npu.npu.Stream()
         s0.wait_stream(torch_npu.npu.current_stream())
@@ -36,7 +33,6 @@ class TestNoNpuMemoryCaching(TestCase):
         capture_alloc = torch_npu.npu.memory_allocated()
         capture_rsv = torch_npu.npu.memory_reserved()
         torch_npu.npu.synchronize()
-        mid = int(torch_npu.npu.memory_reserved())
 
         g.replay()
         replay_alloc = torch_npu.npu.memory_allocated()
@@ -50,7 +46,6 @@ class TestNoNpuMemoryCaching(TestCase):
         del g
         gc.collect()
         torch_npu.npu.synchronize()
-        after = int(torch_npu.npu.memory_reserved())
 
         self.assertEqual(capture_alloc, replay_alloc)
         self.assertEqual(capture_rsv, replay_rsv)
@@ -58,4 +53,3 @@ class TestNoNpuMemoryCaching(TestCase):
 
 if __name__ == "__main__":
     run_tests()
-
