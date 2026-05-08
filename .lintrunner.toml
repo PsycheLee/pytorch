@@ -26,6 +26,7 @@ exclude_patterns = [
     # Tests from the NumPy test suite
     'test/torch_np/numpy_test/**/*.py',
     'test/npu/test_fault_mode.py',
+    'test/npu/test_resnet.py',
     'test/npu/test_public_bindings.py',
     # Skip all tests for NPUGraph
     'third_party/**',
@@ -400,6 +401,7 @@ include_patterns=['**']
 exclude_patterns=[
     '**/contrib/**',
     'test/npu/test_fault_mode.py',
+    'test/npu/test_resnet.py',
     'test/npu/test_public_bindings.py',
     'third_party/**',
     '**/*.bat',
@@ -441,6 +443,7 @@ exclude_patterns = [
     '**/*.diff',
     '**/*.patch',
     'test/npu/test_fault_mode.py',
+    'test/npu/test_resnet.py',
     'test/npu/test_public_bindings.py',
     'third_party/**',
     'aten/src/ATen/native/vulkan/api/vk_mem_alloc.h',
@@ -1203,6 +1206,7 @@ exclude_patterns = [
     'fb/**',
     '**/fb/**',
     'test/npu/test_fault_mode.py',
+    'test/npu/test_resnet.py',
     'test/npu/test_public_bindings.py',
     'third_party/**',
     'test/dynamo/cpython/**',
@@ -1361,6 +1365,7 @@ exclude_patterns = [
     'test/test_unary_ufuncs.py',
     'test/test_vulkan.py',
     'test/npu/test_fault_mode.py',
+    'test/npu/test_resnet.py',
     'test/npu/test_public_bindings.py',
     'torch_npu/_awaits/__init__.py',
     'torch_npu/_export/__init__.py',
@@ -1616,6 +1621,7 @@ exclude_patterns = [
     'test/dynamo/cpython/**',
     'test/test_torchfuzz_repros.py',
     'test/npu/test_fault_mode.py',
+    'test/npu/test_resnet.py',
     'test/npu/test_public_bindings.py',
     'scripts/**',
     'third_party/**',
