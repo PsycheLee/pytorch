@@ -186,7 +186,9 @@ void OpCommand::RunOpApi(const string &op_name, PROC_FUNC func, bool sync)
     // dynamic_capture demo hook: when capturing, defer execution to replay().
     // The captured lambda owns workspace/executor; releasing it here would
     // make the trace single-shot and useless for measurement.
-    if (C10_UNLIKELY(OpDispatchCapture::IsCapturing())) {
+    // Static-mode capture only. Dynamic mode intercepts in EXEC_NPU_CMD,
+    // strictly above this layer, and never reaches here.
+    if (C10_UNLIKELY(OpDispatchCapture::IsCapturingStatic())) {
         OpDispatchCapture::RecordEntry(op_name, func);
         return;
     }
@@ -237,7 +239,9 @@ void OpCommand::RunOpApi(const string &op_name, PROC_FUNC func, bool sync)
 
 void OpCommand::RunOpApiV2(const string &op_name, const PROC_FUNC &func, bool sync)
 {
-    if (C10_UNLIKELY(OpDispatchCapture::IsCapturing())) {
+    // Static-mode capture only. Dynamic mode intercepts in EXEC_NPU_CMD,
+    // strictly above this layer, and never reaches here.
+    if (C10_UNLIKELY(OpDispatchCapture::IsCapturingStatic())) {
         OpDispatchCapture::RecordEntry(op_name, func);
         return;
     }
@@ -292,7 +296,9 @@ void OpCommand::RunOpApiV2(const string &op_name, const PROC_FUNC &func, bool sy
 
 void OpCommand::RunOpApiV3(const string &op_name, const PROC_FUNC &func, bool sync, c10_npu::NPUStream *task_stream)
 {
-    if (C10_UNLIKELY(OpDispatchCapture::IsCapturing())) {
+    // Static-mode capture only. Dynamic mode intercepts in EXEC_NPU_CMD,
+    // strictly above this layer, and never reaches here.
+    if (C10_UNLIKELY(OpDispatchCapture::IsCapturingStatic())) {
         OpDispatchCapture::RecordEntry(op_name, func);
         return;
     }

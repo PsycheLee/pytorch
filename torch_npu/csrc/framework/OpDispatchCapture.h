@@ -11,51 +11,81 @@
 namespace at_npu {
 namespace native {
 
-// One captured op entry.
+// What kind of trace is being recorded.
 //
-// `func` is a copy of the std::function<int()> built by EXEC_NPU_CMD_V1/V2.
-// IMPORTANT: the lambda inside calls ReleaseConvertTypes() at the end, so
-// each entry is one-shot. Replaying a trace consumes it.
+//   Static  — record the V1 lambda from EXEC_NPU_CMD as-is. shape, strides,
+//             data_ptr, executor are all frozen at capture time. Single-shot:
+//             the lambda calls ReleaseConvertTypes() at the end, so the trace
+//             is consumed on first replay. Largest host-side savings.
+//
+//   Dynamic — record a replayer thunk built by EXEC_NPU_CMD_CAPTURABLE that
+//             holds the original at::Tensor / Scalar / ... by value (Tensor
+//             refcount +1, sharing storage). Each replay re-runs CopyTypesV2
+//             / ConvertTypesV2 / GetWorkspaceSize / opApiFunc against the
+//             *current* state of those tensors, so in-place shape and data
+//             changes propagate. Trace is reusable.
+enum class CaptureMode : int {
+    None    = 0,
+    Static  = 1,
+    Dynamic = 2,
+};
+
+// One captured op entry. The interpretation of `func` depends on the trace's
+// mode (see CaptureMode).
 struct OpTraceEntry {
     std::string op_name;
     PROC_FUNC func;
 };
 
-// Public API used by:
-//   - OpCommand::RunOpApi{,V2,V3} (insertion point)
-//   - Python bindings (start/end/replay/discard)
 class TORCH_NPU_API OpDispatchCapture {
 public:
-    // True iff the current thread is inside a capture region.
-    // Marked inline-friendly: this is on the hot path of every op dispatch.
-    static bool IsCapturing();
+    // Mode-aware queries. All are O(1) thread_local reads.
+    static bool IsCapturing();          // any non-None mode
+    static bool IsCapturingStatic();    // OpCommand::RunOpApi* hook checks this
+    static bool IsCapturingDynamic();   // EXEC_NPU_CMD_CAPTURABLE checks this
+    static CaptureMode CurrentMode();
 
-    // Begin a new capture on the current thread. Replaces any in-progress
-    // capture (which is silently discarded). Calling twice without End is
-    // intentional UB for the demo to keep the API minimal.
-    static void StartCapture();
+    // Begin a capture in `mode`. `mode` must not be None. Calling twice
+    // without End on the same thread is rejected by the Python wrapper.
+    static void StartCapture(CaptureMode mode);
 
     // End the current capture and stash the trace in the global pool.
-    // Returns a handle (>0). Returns 0 if no capture was active.
-    // After EndCapture the thread is no longer in capture mode.
+    // Returns a handle (>0). Returns 0 if no capture was active or the trace
+    // is empty. After EndCapture the thread is no longer in capture mode.
     static int64_t EndCapture();
 
-    // Append (op_name, func) to the in-progress trace. No-op if not capturing.
-    // Called from OpCommand::RunOpApi{,V2,V3}.
+    // Static mode: append the original V1 lambda to the in-progress trace.
     static void RecordEntry(const std::string& op_name, const PROC_FUNC& func);
 
-    // Replay the trace identified by `handle`. Each entry is invoked exactly
-    // once in capture order. After replay the trace is consumed and the
-    // handle becomes invalid (subsequent Replay/Discard with that handle is a
-    // no-op).
+    // Dynamic mode: append a replayer thunk that captures the original op
+    // arguments by value and re-executes the full V2 dispatch on each call.
+    static void RecordReplayer(const std::string& op_name, PROC_FUNC&& thunk);
+
+    // Replay the trace identified by `handle`.
+    //   Static  trace: invokes each lambda once, then consumes the trace
+    //                  (handle becomes invalid).
+    //   Dynamic trace: invokes each thunk once; trace remains valid for
+    //                  subsequent replays.
     //
-    // Returns true on success, false if the handle is unknown / consumed.
+    // Both paths apply the side effects normally performed by
+    // OpCommand::RunOpApi / OpCommandImpl::InnerRunOpApi:
+    //   - getRepoStopFlag() check
+    //   - SetDeterministic() against the *current* deterministic setting
+    //   - GIL release while executing
+    //   - per-entry RECORD_FUNCTION
+    //   - per-entry OOM retry (NPU_MAX_OP_EXEC_TRY_NUM)
+    //   - ASCEND_LAUNCH_BLOCKING per-entry stream sync
+    //
+    // Returns true on success, false if the handle is unknown or
+    // a static trace has already been consumed.
     static bool Replay(int64_t handle);
 
-    // Drop the trace without replaying. Safe on already-consumed handles.
+    // Drop the trace without replaying. Idempotent on consumed/unknown
+    // handles.
     static void Discard(int64_t handle);
 
-    // Number of entries currently in the trace. Returns 0 for unknown handles.
+    // Number of entries currently in the trace. Returns 0 for unknown
+    // handles.
     static size_t TraceSize(int64_t handle);
 };
 
