@@ -1,19 +1,15 @@
-from typing import Dict, Optional, cast
-import os
+from typing import cast
 import itertools
 from math import gcd
 
 import sympy
-from sympy import Integer
 import torch
-from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing,
-                                FloorDiv, sympy_product, Reduction)
-from torch._inductor.scheduler import SchedulerNode
+from torch._inductor.ir import (ModularIndexing,
+                                FloorDiv)
 from torch._inductor.utils import sympy_subs, sympy_index_symbol, has_free_symbols
 from torch._inductor.virtualized import V
 from torch._inductor.loop_body import MemoryUsageType, LoopBody, CaptureIndexing
-from torch._inductor.codegen.common import BackendFeature
-from torch._inductor import config, sizevars
+from torch._inductor import sizevars
 from torch.utils._sympy.value_ranges import IntInfinity, ValueRanges
 
 from .triton import NPUIndexTritonKernel
@@ -70,7 +66,8 @@ def detect_flattened_dims(kernel, index):
         elif var in kernel.range_tree_nodes_removed:
             parent_axis = kernel.range_tree_nodes_removed[var]
         else:
-            continue
+            raise RuntimeError(f"detect_flattened_dims not support var {var} with divisors {divisors} yet")
+
         for divisor, pair in divisors.items():
             if not pair[0] and not pair[1]:
                 pass
@@ -184,7 +181,7 @@ def rebuild_flattened_dims(indexing):
             elif var in kernel.range_tree_nodes_removed:
                 old_node = kernel.range_tree_nodes_removed[var]
             else:
-                continue
+                raise RuntimeError(f"rebuild_flattened_dims not support var {var} with flatten_dim {flatten_dim} yet")
 
             rebuild_flattened_dim(key, index, old_node, flatten_dim)
 
@@ -287,16 +284,16 @@ def generate_body_indexing(body, indices):
 
     replacements = dict(zip(body.var_ranges.keys(), index))
     indexing_map = dict(zip(index, body.var_ranges.keys()))
-    setattr(body, 'indexing_map', indexing_map)
+    body.indexing_map = indexing_map
     body.indexing = {
         name: sympy_subs(expr, replacements)
         for name, expr in body.indexing_exprs.items()
     }
 
-    setattr(body, 'indirect_replacements', {})
+    body.indirect_replacements = {}
     body.generate_indirect_replacements()
 
-    setattr(body, 'masked_indexing', {})
+    body.masked_indexing = {}
     body.generate_masked_indexing()
 
 
@@ -479,7 +476,7 @@ def calculate_max_remainder(coeff, length, divisor_or_mod):
             return best_remainder
 
 
-def analyze_floordiv_expression(expr, range_tree_nodes: Dict) -> Dict:
+def analyze_floordiv_expression(expr, range_tree_nodes: dict) -> dict:
     result = {
         "expression": str(expr),
         "type": "FloorDiv",
@@ -588,7 +585,7 @@ def analyze_floordiv_expression(expr, range_tree_nodes: Dict) -> Dict:
     return result
 
 
-def analyze_modular_expression(expr, range_tree_nodes: Dict) -> Dict:
+def analyze_modular_expression(expr, range_tree_nodes: dict) -> dict:
     """
     Analyze a single ModularIndexing expression
     
@@ -803,7 +800,7 @@ def eliminate_zero_term(term):
     elif expr in V.kernel.range_tree_nodes_removed:
         numel = V.kernel.range_tree_nodes_removed[expr].length
     else:
-        return term
+        raise RuntimeError(f"eliminate_zero_term not support var {expr} with divisor {divisor} yet")
 
     length = term.eval(numel, divisor)
     if length == 0:
@@ -832,7 +829,7 @@ def eliminate_modular(term):
     expr, lower, upper = term.args
 
     # Get symbol's length information
-    def get_symbol_length(symbol: sympy.Symbol) -> Optional[int]:
+    def get_symbol_length(symbol: sympy.Symbol) -> int | None:
         """Get symbol's length (from range tree)"""
         if symbol in V.kernel.range_tree_nodes:
             return V.kernel.range_tree_nodes[symbol].length
@@ -1195,7 +1192,7 @@ def define_npu_kernel_type(loop_body):
                     return NPUKernelType.SIMT_ONLY
 
             elif check_pointwise_op(reduction_index):
-                pointwise_node = node_map.get(reduction_index, None)
+                pointwise_node = node_map.get(reduction_index)
                 if pointwise_node is None:
                     continue
                 pointwise_inputs = pointwise_node.args
@@ -1362,19 +1359,19 @@ def patch_loop_body():
         return result
     LoopBody.__call__ = loopbody__call__
 
-    setattr(LoopBody, 'transform_dims_in_indexing', transform_dims_in_indexing)
-    setattr(LoopBody, 'substituted_dims_in_indexing', substituted_dims_in_indexing)
-    setattr(LoopBody, 'generate_indirect_replacements', generate_indirect_replacements)
-    setattr(LoopBody, 'generate_masked_indexing', generate_masked_indexing)
-    setattr(LoopBody, 'substitube_indirect_index', substitube_indirect_index)
+    LoopBody.transform_dims_in_indexing = transform_dims_in_indexing
+    LoopBody.substituted_dims_in_indexing = substituted_dims_in_indexing
+    LoopBody.generate_indirect_replacements = generate_indirect_replacements
+    LoopBody.generate_masked_indexing = generate_masked_indexing
+    LoopBody.substitube_indirect_index = substitube_indirect_index
 
 def patch_indexing():
     # todo: move patch function to loop_body.py and _sizevars.py
-    setattr(CaptureIndexing, 'index_select', loop_body_block_index_select)
-    setattr(sizevars.SimplifyIndexing, 'index_select', simplify_indexing_index_select)
-    setattr(CaptureIndexing, 'gather_template', loop_body_block_gather_template)
-    setattr(sizevars.SimplifyIndexing, 'gather_template', simplify_indexing_gather_template)
-    setattr(CaptureIndexing, 'indexput_template', loop_body_block_indexput_template)
-    setattr(sizevars.SimplifyIndexing, 'indexput_template', simplify_indexing_indexput_template)
-    setattr(CaptureIndexing, 'scatter_template', loop_body_block_scatter_template)
-    setattr(sizevars.SimplifyIndexing, 'scatter_template', simplify_indexing_scatter_template)
+    CaptureIndexing.index_select = loop_body_block_index_select
+    sizevars.SimplifyIndexing.index_select = simplify_indexing_index_select
+    CaptureIndexing.gather_template = loop_body_block_gather_template
+    sizevars.SimplifyIndexing.gather_template = simplify_indexing_gather_template
+    CaptureIndexing.indexput_template = loop_body_block_indexput_template
+    sizevars.SimplifyIndexing.indexput_template = simplify_indexing_indexput_template
+    CaptureIndexing.scatter_template = loop_body_block_scatter_template
+    sizevars.SimplifyIndexing.scatter_template = simplify_indexing_scatter_template

@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Sequence, Union, TYPE_CHECKING, Optional
+from collections.abc import Sequence
 
 from torch._inductor.codegen.cuda_combined_scheduling import CUDACombinedScheduling
 from torch._inductor.scheduler import (
@@ -15,9 +15,6 @@ from .scheduling import NPUTritonScheduling, NPUNoLinearTritonScheduling
 from ..autotune_process import FusedCATLASSBenchmarkRequest
 from ..config import log, is_ascend950
 
-if TYPE_CHECKING:
-    from torch._inductor.common import BackendFeature
-    from torch.utils._ordered_set import OrderedSet
 
 
 class NPUCombinedScheduling(CUDACombinedScheduling):
@@ -30,7 +27,7 @@ class NPUCombinedScheduling(CUDACombinedScheduling):
     this would also be the place to do it.
     """
 
-    def __init__(self, scheduler: Optional[Scheduler]) -> None:
+    def __init__(self, scheduler: Scheduler | None) -> None:
         BaseScheduling.__init__(self, scheduler)
         self._nolinear_triton_scheduling = NPUNoLinearTritonScheduling(scheduler)
         self._triton_scheduling = NPUTritonScheduling(scheduler)
@@ -70,27 +67,18 @@ class NPUCombinedScheduling(CUDACombinedScheduling):
                 template_node, epilogue_nodes, prologue_nodes
             )
 
-    def node_can_linear(self, node: Union[FusedSchedulerNode, SchedulerNode]):
+    def node_can_linear(self):
         # user config use linear scheduling for ascend.
-        nodes = node.get_nodes()
-        cat_kernel = False
-        for n in nodes:
-            for body_index in n._body.indexing_exprs.values():
-                if 'cat_store' in str(body_index):
-                    cat_kernel = True
-        if cat_kernel:
-            return True
-
         from ..config import inductor_ascend_linear_mode
         if inductor_ascend_linear_mode != "linear":
             return False
         return True
 
-    def codegen_node(self, node: Union[FusedSchedulerNode, SchedulerNode]):
+    def codegen_node(self, node: FusedSchedulerNode | SchedulerNode):
         if not is_ascend950:
             return self._triton_scheduling.codegen_node(node)
 
-        if self.node_can_linear(node):
+        if self.node_can_linear():
             try:
                 return self._triton_scheduling.codegen_node(node)
             except Exception as e:
