@@ -429,6 +429,36 @@ def _aggregate_junit_xml(test_results, output_path):
     tree.write(str(output_path), encoding="unicode", xml_declaration=True)
 
 
+def cross_reference_single_backend_failures(test_results, output_dir, backend_key):
+    """Build failure artifacts for a single-backend run."""
+    failed_tests = {
+        test_id for test_id, result in test_results.items()
+        if result["status"] != "passed"
+    }
+    if not failed_tests:
+        return
+
+    failures_dir = output_dir / "failures"
+    backend_label = BACKENDS[backend_key]["label"]
+
+    for test_id in failed_tests:
+        test_safe = _sanitize_test_name(test_id)
+        test_failure_dir = failures_dir / test_safe
+        staging_path = output_dir / backend_label / "debug_staging" / test_safe
+        dest_path = test_failure_dir / backend_label
+
+        if staging_path.exists():
+            shutil.copytree(str(staging_path), str(dest_path))
+        else:
+            dest_path.mkdir(parents=True, exist_ok=True)
+            Path(dest_path / "NO_ARTIFACTS.txt").write_text(
+                f"No debug artifacts found for {backend_key} backend"
+            )
+
+    print(f"\nFailure artifacts saved to: {failures_dir}/")
+    print(f"Total failing tests: {len(failed_tests)}")
+
+
 def cross_reference_failures(old_results, new_results, output_dir):
     """Build final failure artifacts for tests that failed on either backend."""
     all_test_ids = set(old_results.keys()) | set(new_results.keys())
@@ -791,9 +821,23 @@ def main():
         # Standalone report (single backend, no comparison)
         if args.compare_with:
             print("Warning: No matching previous results found. Falling back to standalone report.")
-        print("\nGenerating standalone report...")
         current_results = old_results if args.backend == "old" else new_results
-        generate_standalone_report(current_results, output_dir, args.backend)
+        backend_key = args.backend
+
+        # Cross-reference failures and build final artifacts
+        print("\nCross-referencing failures...")
+        cross_reference_single_backend_failures(current_results, output_dir, backend_key)
+
+        # Clean up staging
+        print("\nCleaning up staging...")
+        staging = output_dir / BACKENDS[backend_key]["label"] / "debug_staging"
+        if staging.exists():
+            shutil.rmtree(staging)
+            print(f"Cleaned up staging for {backend_key}")
+
+        # Generate standalone report
+        print("\nGenerating standalone report...")
+        generate_standalone_report(current_results, output_dir, backend_key)
 
     print(f"\nDone. All artifacts saved to: {output_dir}")
 
