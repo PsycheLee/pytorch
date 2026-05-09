@@ -1,5 +1,4 @@
 # Owner(s): ["module: nn"]
-# ruff: W292
 
 """
 Add validation cases for torch.nn APIs on NPU:
@@ -88,4 +87,3 @@ class TestNPUParameterBuffer(TestCase):
 
 if __name__ == "__main__":
     run_tests()
-    
