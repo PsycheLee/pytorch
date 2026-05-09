@@ -51,26 +51,26 @@ class TestNPUParameterBuffer(TestCase):
         class TestModule(nn.Module):
             def __init__(self):
                 super().__init__()
-                self.register_buffer('persistent_buf', b1)
-                self.register_buffer('non_persistent_buf', b2, persistent=False)
-        
+                self.register_buffer("persistent_buf", b1)
+                self.register_buffer("non_persistent_buf", b2, persistent=False)
+
         m = TestModule()
         state_dict = m.state_dict()
 
         # persistent buffer应在state_dict中
-        self.assertIn('persistent_buf', state_dict)
+        self.assertIn("persistent_buf", state_dict)
         # non-persistent buffer不应在state_dict中  
-        self.assertNotIn('non_persistent_buf', state_dict)
+        self.assertNotIn("non_persistent_buf", state_dict)
 
         # 验证Buffer在state_dict中的值正确
-        self.assertEqual(state_dict['persistent_buf'].device, device)
+        self.assertEqual(state_dict["persistent_buf"].device, device)
 
     def test_npu(self):
         class MyModule(nn.Module):
             def __init__(self, in_features, out_features):
                 super().__init__()
                 self.weight = nn.Parameter(torch.randn(in_features, out_features))
-                self.register_buffer('buf', torch.randn(out_features))
+                self.register_buffer("buf", torch.randn(out_features))
 
             def forward(self, x):
                 return x @ self.weight + self.buf
@@ -80,9 +80,9 @@ class TestNPUParameterBuffer(TestCase):
         m1 = m.npu()
 
         for param in m1.parameters():
-            self.assertEqual(param.device.type, 'npu')
+            self.assertEqual(param.device.type, "npu")
         for param in m1.buffers():
-            self.assertEqual(param.device.type, 'npu')
+            self.assertEqual(param.device.type, "npu")
 
 
 if __name__ == "__main__":
