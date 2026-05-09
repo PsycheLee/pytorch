@@ -30,7 +30,7 @@ def _register_npu_inductor_fallbacks():
             return obj
         except AttributeError:
             logger.warning(
-                f"[npu|inductor|lowering|fallback] invalid identifier name: {op_name}"
+                "[npu|inductor|lowering|fallback] invalid identifier name: %s", op_name
             )
             return None
 
@@ -42,11 +42,13 @@ def _register_npu_inductor_fallbacks():
                 fallback_set.add(op)
                 fallback_set_exclude.add(op)
                 logger.info(
-                    f"[npu|inductor|lowering|fallback] User specified fallback: {op_name}"
+                    "[npu|inductor|lowering|fallback] User specified fallback: %s",
+                    op_name,
                 )
             else:
                 logger.warning(
-                    f"[npu|inductor|lowering|fallback] Cannot resolve operator: {op_name}"
+                    "[npu|inductor|lowering|fallback] Cannot resolve operator: %s",
+                    op_name,
                 )
 
     for fn in config.GENERATE_LIST:
@@ -66,16 +68,26 @@ def _register_npu_inductor_fallbacks():
     def fallback_except_gen_set(gen_set):
         for op in lowering.lowerings:
             if op not in decomposition.decompositions and op not in gen_set:
-                if isinstance(op, torch._ops.OpOverloadPacket) or isinstance(
-                    op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)
+                if isinstance(
+                    op,
+                    (
+                        torch._ops.OpOverloadPacket,
+                        torch._ops.OpOverload,
+                        torch._ops.HigherOrderOperator,
+                    ),
                 ):
                     make_fallback(op)
 
     def fallback_via_fallback_set(fallback_set):
         for op in lowering.lowerings:
             if op not in decomposition.decompositions and op in fallback_set:
-                if isinstance(op, torch._ops.OpOverloadPacket) or isinstance(
-                    op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)
+                if isinstance(
+                    op,
+                    (
+                        torch._ops.OpOverloadPacket,
+                        torch._ops.OpOverload,
+                        torch._ops.HigherOrderOperator,
+                    ),
                 ):
                     make_fallback(op)
 
@@ -99,7 +111,7 @@ def _register_npu_inductor_fallbacks():
 
         _fallback_ops_with_meta()
 
-    if config.fallback_to_aten_mode not in {"off", "include", "exclude", "'all'"}:
+    if config.fallback_to_aten_mode not in {"off", "include", "exclude", "all"}:
         raise AssertionError(
             f"Error! Unsupported fallback_to_aten_mode: {config.fallback_to_aten_mode} was set!"
         )
