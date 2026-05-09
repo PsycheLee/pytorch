@@ -159,3 +159,4 @@ def patch_get_cpp_torch_device_options():
 
 def patch_get_optimization_cflags():
     cpp_builder._get_optimization_cflags = _get_optimization_cflags
+    # ci test

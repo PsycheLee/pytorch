@@ -88,3 +88,4 @@ class NPUTensorPipeRpcBackendOptions(_TensorPipeRpcBackendOptionsBase):
 
     def set_devices(self, devices: List[DeviceType]):
         self.devices = _to_device_list(devices)
+        print(self.devices)
