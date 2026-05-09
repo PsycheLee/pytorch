@@ -30,6 +30,7 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 from __future__ import annotations
+
 import argparse
 import collections
 import contextlib
@@ -37,39 +38,54 @@ import copy
 import csv
 import functools
 import logging
+import json
 import os
 import random
 import subprocess
 import sys
 import time
 import warnings
-import json
+
 import numpy as np
 import pandas as pd
 import psutil
+from tqdm.auto import tqdm, trange
+
 import torch
 import torch._dynamo
 import torch._dynamo.utils
 import torch.distributed
 import torch.multiprocessing as mp
-from torch._dynamo.testing import same, reduce_to_scalar_loss
+from torch._dynamo.testing import reduce_to_scalar_loss, same
 from torch._dynamo.utils import clone_inputs, graph_break_reasons
 from torch._functorch.aot_autograd import set_model_name
 from torch._inductor import config as inductor_config
 from torch.utils._pytree import tree_map, tree_map_only
-from tqdm.auto import tqdm, trange
+
+
 try:
     import torch_npu
+
     is_npu_available = torch_npu.npu.is_available()
     from npu_support import patch_model
+
     from profiler import NPUProfiler
 except ImportError:
     # ignore the error if torch_npu is not installed
     is_npu_available = False
     from profiler import CUDAProfiler
+
 from benchmark.userbenchmark.dynamo.dynamobench.common import (
-    load_model_from_path, Stats, randomize_input, null_experiment, DummyGradScaler, cast_to_bf16, cast_to_fp16,
-    cast_to_fp64, cast_to_fp32, maybe_fresh_cache, maybe_init_distributed,
+    cast_to_bf16,
+    cast_to_fp16,
+    cast_to_fp32,
+    cast_to_fp64,
+    DummyGradScaler,
+    load_model_from_path, 
+    maybe_fresh_cache,
+    maybe_init_distributed,
+    null_experiment,
+    randomize_input,
 )
 
 log = logging.getLogger(__name__)
@@ -329,7 +345,9 @@ def speedup_experiment(args, model_iter_fn, model, example_inputs, **kwargs):
     )
     headers, data = torch._dynamo.utils.compile_times(repr="csv", aggregate=True)
     if output_filename.find(".csv") <= 0:
-        raise AssertionError(f"expected output_filename to be a .csv, but got {output_filename}")
+        raise AssertionError(
+            f"expected output_filename to be a .csv, but got {output_filename}"
+        )
     output_csv(
         output_filename[:-4] + "_compilation_metrics.csv",
         first_headers + headers,
@@ -564,12 +582,29 @@ class BenchmarkRunner:
         end_step = min(int(n * 0.8) - 1, n - 1)
 
         step_times = []
-        prof_output_dir = os.path.join(self.args.prof_output_path, self.args.only, run_mode)
+        prof_output_dir = os.path.join(
+            self.args.prof_output_path, self.args.only, run_mode
+        )
         if is_npu_available:
-            prof_level = f"level{self.args.enable_profiler}" if self.args.enable_profiler is not None else "level0"
-            prof = NPUProfiler(enable=self.args.enable_profiler is not None, level=prof_level, warmup=10, active=n, save_path=prof_output_dir)
+            prof_level = (
+                f"level{self.args.enable_profiler}" 
+                if self.args.enable_profiler is not None 
+                else "level0"
+            )
+            prof = NPUProfiler(
+                enable=self.args.enable_profiler is not None, 
+                level=prof_level, 
+                warmup=10, 
+                active=n, 
+                save_path=prof_output_dir
+            )
         else:
-            prof = CUDAProfiler(enable=self.args.enable_profiler is not None, warmup=10, active=n, save_path=prof_output_dir)
+            prof = CUDAProfiler(
+                enable=self.args.enable_profiler is not None, 
+                warmup=10, 
+                active=n, 
+                save_path=prof_output_dir
+            )
 
         prof.start()
         for i in range(n):
@@ -581,18 +616,24 @@ class BenchmarkRunner:
             prof.step()
             step_times.append(elapsed_ms)
             if i != n - 1:
-                print(f"[{run_mode}] step: {i+1} step_time: {elapsed_ms} ms loss: {output}")
+                print(
+                    f"[{run_mode}] step: {i+1} step_time: {elapsed_ms} ms loss: {output}"
+                )
             else:
-                print(f"[{run_mode}] step: {i+1} step_time: {elapsed_ms} ms")
+                print(
+                    f"[{run_mode}] step: {i+1} step_time: {elapsed_ms} ms"
+                )
         prof.stop()
 
-        steps = step_times[start_step:end_step + 1]
+        steps = step_times[start_step : end_step + 1]
         if steps:
             total_ms = sum(steps)
             avg_ms = total_ms / len(steps)
-            print(f"[{run_mode}] summary [{start_step+1}-{end_step+1}] "
+            print(
+                f"[{run_mode}] summary [{start_step+1}-{end_step+1}] "
                 f"total steps time: {total_ms:.2f} ms, "
-                f"avg step time: {avg_ms:.2f} ms")
+                f"avg step time: {avg_ms:.2f} ms"
+            )
 
         return output
 
@@ -610,7 +651,9 @@ class BenchmarkRunner:
         model = self.deepcopy_model(model)
         if self.args.ddp:
             if not torch.distributed.is_available():
-                raise AssertionError("Can't use DDP without a distributed enabled build")
+                raise AssertionError(
+                    "Can't use DDP without a distributed enabled build"
+                )
             from torch.nn.parallel import DistributedDataParallel as DDP
 
             model = DDP(model, find_unused_parameters=True)
@@ -688,7 +731,6 @@ class BenchmarkRunner:
         model, example_inputs = self.maybe_cast(model, example_inputs)
         accuracy_status = "pass_accuracy"
 
-
         with self.pick_grad(name, self.args.training):
             # Get results of native pytorch
             reset_rng_state()
@@ -726,15 +768,13 @@ class BenchmarkRunner:
             # Two eager runs should have exactly same result
             is_same = True
             try:
-                if (
-                    not same(
-                        correct_result,
-                        correct_rerun_result,
-                        fp64_ref=None,
-                        cos_similarity=False,
-                        tol=0,
-                        equal_nan=self.equal_nan,
-                    )
+                if not same(
+                    correct_result,
+                    correct_rerun_result,
+                    fp64_ref=None,
+                    cos_similarity=False,
+                    tol=0,
+                    equal_nan=self.equal_nan,
                 ):
                     is_same = False
             except Exception:
@@ -754,7 +794,9 @@ class BenchmarkRunner:
                 model_copy = self.deepcopy_and_maybe_ddp(model)
                 self.init_optimizer(name, current_device, model_copy.parameters(), lr)
                 optimized_model = optimize_ctx(model_copy)
-                new_result = self.run_n_iterations(optimized_model, example_inputs, "compile")
+                new_result = self.run_n_iterations(
+                    optimized_model, example_inputs, "compile"
+                )
             except Exception as e:
                 log.exception(e)
                 print(
@@ -857,7 +899,6 @@ class BenchmarkRunner:
             results.append(experiment(model, example_inputs, **experiment_kwargs))
             return " ".join(map(str, results))
 
-
     def _get_precision_checker_cast_dtype(self):
         if self.args.precision_checker_cast_dtype is None:
             return None
@@ -875,7 +916,9 @@ class BenchmarkRunner:
     def run_precision_checker_test(
         self, name, model, example_inputs, optimize_ctx, experiment, tag=None
     ):
-        from msprobe.pytorch.compile_accuracy_checker.precision_checker import PrecisionChecker
+        from msprobe.pytorch.compile_accuracy_checker.precision_checker import (
+            PrecisionChecker,
+        )
 
         start_stats = get_dynamo_stats()
 
@@ -901,9 +944,7 @@ class BenchmarkRunner:
                     )
 
                 failed_modules = sum(
-                    1
-                    for diff in result.diffs
-                    if not diff_passed(diff)
+                    1 for diff in result.diffs if not diff_passed(diff)
                 )
                 headers.extend(
                     ["loss_eager", "loss_compiled", "loss_diff", "failed_modules"]
@@ -960,14 +1001,14 @@ class BenchmarkRunner:
         except Exception as e:
             log.exception(e)
             status = (
-                "OOM"
-                if isinstance(e, torch.cuda.OutOfMemoryError)
-                else "fail_to_run"
+                "OOM" if isinstance(e, torch.cuda.OutOfMemoryError) else "fail_to_run"
             )
             return record_status(status, error=e)
 
         checker.report(result)
-        status = "pass_precision_checker" if result.all_pass else "fail_precision_checker"
+        status = (
+            "pass_precision_checker" if result.all_pass else "fail_precision_checker"
+        )
         return record_status(status, result=result)
 
 
@@ -997,9 +1038,15 @@ class BenchmarkRunner:
                 headers, values = torch._dynamo.utils.compile_times("csv")
                 for header, value in zip(headers, values):
                     if header == "PyCodeCache.load_by_key_path":
-                        numbers = [float(num.strip()) for num in value.split(',') if num.strip()]
+                        numbers = [
+                            float(num.strip()) 
+                            for num in value.split(',') 
+                            if num.strip()
+                        ]
                         op_compile_time = sum(numbers)
-                print(f"op_compile_time:{op_compile_time * 1e3} ms", )
+                print(
+                    f"op_compile_time:{op_compile_time * 1e3} ms",
+                )
 
         elif self.args.performance:
             status = self.run_performance_test(
@@ -1221,16 +1268,16 @@ def parse_args(args=None):
     parser.add_argument(
         "--enable-profiler",
         type=int,
-        nargs='?',
+        nargs="?",
         default=None,
         const=0,
         choices=[0, 1, 2],
-        help="Enable profile for NPU and GPU. Specify level 0, 1, or 2 (default: 0 if enabled without level) for NPU profiler."
+        help="Enable profile for NPU and GPU. Specify level 0, 1, or 2 (default: 0 if enabled without level) for NPU profiler.",
     )
     parser.add_argument(
         "--prof-output-path",
         help="Overrides the profile output path",
-        default="./profile"
+        default="./profile",
     )
     parser.add_argument(
         "--dump-compile-time",
@@ -1332,9 +1379,9 @@ def process_entry(rank, runner, original_dir, args):
         world_size=args.world_size,
         port=args.distributed_master_port,
     ):
-        return maybe_fresh_cache(
-            run, (args.cold_start_latency and args.only)
-        )(runner, args, original_dir)
+        return maybe_fresh_cache(run, (args.cold_start_latency and args.only))(
+            runner, args, original_dir
+        )
 
 
 def main(runner, original_dir=None):
@@ -1375,7 +1422,7 @@ def run(runner, args, original_dir=None):
         if args.accuracy:
             output_filename = f"accuracy_{args.backend}.csv"
         elif args.precision_checker:
-            output_filename=f"precision_checker_{args.backend}.csv"
+            output_filename = f"precision_checker_{args.backend}.csv"
         else:
             output_filename = f"speedup_{args.backend}.csv"
 
@@ -1390,9 +1437,13 @@ def run(runner, args, original_dir=None):
         # but just to measure impact on singlenode of performing graph-breaks.
         # Left it as a follow up to keep this PR isolated.
         if not args.accuracy:
-            raise AssertionError("DDP benchmark is currently only hooked up to --accuracy bench")
+            raise AssertionError(
+                "DDP benchmark is currently only hooked up to --accuracy bench"
+            )
         if not args.training:
-            raise AssertionError("DDP benchmark requires --training mode")
+            raise AssertionError(
+                "DDP benchmark requires --training mode"
+            )
     if args.accuracy or args.precision_checker:
         # Use small batch size. We use >1 batch size to ensure we test
         # batch_norm type of operators that work on batch dims.
@@ -1423,9 +1474,11 @@ def run(runner, args, original_dir=None):
             # some of the models do not support use_deterministic_algorithms
             torch.use_deterministic_algorithms(True)
         else:
-            log.warning("Currently, all models keep deterministic open on npu. "
-                        "But on gpu, this model does not support use_deterministic_algorithms. "
-                        "Please check it to prevent bugs.")
+            log.warning(
+                "Currently, all models keep deterministic open on npu. "
+                "But on gpu, this model does not support use_deterministic_algorithms. "
+                "Please check it to prevent bugs."
+            )
             torch.use_deterministic_algorithms(True)
 
         os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
@@ -1508,7 +1561,8 @@ def run(runner, args, original_dir=None):
                 # pytorch use torch._dynamo.config.base_dir originally,
                 # but the generated file will be saved under directory where pytorch was installed,
                 # change the default output saved directory.
-                os.path.dirname(os.path.abspath(__file__)), output_filename
+                os.path.dirname(os.path.abspath(__file__)), 
+                output_filename,
             )
 
     if args.export_profiler_trace:
@@ -1573,7 +1627,7 @@ def run(runner, args, original_dir=None):
                     import traceback
 
                     print(traceback.format_exc())
-                    logging.warning("%s failed to load", args.only)
+                    log.warning("%s failed to load", args.only)
                     continue  # bad benchmark implementation
 
             current_name = name
@@ -1596,13 +1650,13 @@ def run(runner, args, original_dir=None):
                         torch._dynamo.mark_dynamic(t, i)
                         marked = True
                         break
-            if (
-                args.dynamic_batch_only
-                and batch_size > 1
-            ):
+
+            if args.dynamic_batch_only and batch_size > 1:
                 tree_map_only(torch.Tensor, detect_and_mark_batch, example_inputs)
                 if not marked:
-                    raise AssertionError(f"nothing in example_inputs had a dim with {batch_size}")
+                    raise AssertionError(
+                        f"nothing in example_inputs had a dim with {batch_size}"
+                    )
 
             model, example_inputs = runner.cast_based_on_args(model, example_inputs)
             runner.run_one_model(
@@ -1626,9 +1680,11 @@ def run(runner, args, original_dir=None):
         for i, name in enumerate(model_names):
             current_name = name
             placeholder_batch_size = 0
-            print(f"Running model {i+1}/{nmodels}", flush=True)
+            print(f"Running model {i + 1}/{nmodels}", flush=True)
 
-            def write_csv(status, name=name, placeholder_batch_size=placeholder_batch_size):
+            def write_csv(
+                status, name=name, placeholder_batch_size=placeholder_batch_size
+            ):
                 if args.accuracy:
                     headers = ["dev", "name", "batch_size", "accuracy"]
                     rows = [
@@ -1659,7 +1715,8 @@ def run(runner, args, original_dir=None):
 
             try:
                 subprocess.check_call(
-                    [sys.executable] + sys.argv + [f"--only={name}"], timeout=args.timeout
+                    [sys.executable] + sys.argv + [f"--only={name}"], 
+                    timeout=args.timeout
                 )
             except subprocess.TimeoutExpired:
                 print("TIMEOUT", file=sys.stderr)
@@ -1675,7 +1732,9 @@ def get_npu_backend(args):
             with open("./npu_backend_config.json") as f:
                 get_npu_backend._config_cache = json.load(f)
         except (FileNotFoundError, json.JSONDecodeError) as e:
-            log.warning(f"Failed to load npu_backend_config.json: {e}, using default backend 'dvm'")
+            log.warning(
+                "Failed to load npu_backend_config.json: %s, using default backend 'dvm'", e
+            )
             get_npu_backend._config_cache = None
 
     if get_npu_backend._config_cache is None:
@@ -1724,11 +1783,11 @@ def configure_compile_options(args):
             "dynamic": dynamic,
         }
         compile_kwargs["mode"] = mode
-        if backend == "inductor" and hasattr(args, 'npu_backend'):
+        if backend == "inductor" and hasattr(args, "npu_backend"):
             if npu_backend == "default":
                 npu_backend = get_npu_backend(args)
             if npu_backend in ["mlir", "dvm"]:
-                os.environ['TORCHINDUCTOR_NPU_BACKEND'] = npu_backend
+                os.environ["TORCHINDUCTOR_NPU_BACKEND"] = npu_backend
         optimize_ctx = functools.partial(torch.compile, **compile_kwargs)
     else:
         optimize_ctx = contextlib.nullcontext()

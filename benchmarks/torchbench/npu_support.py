@@ -2,9 +2,10 @@ import logging
 import os
 import sys
 
+import torch_npu
+
 import torch
 import torch.nn as nn
-import torch_npu
 
 log = logging.getLogger(__name__)
 _patch_table = {}
@@ -12,7 +13,6 @@ _patch_table = {}
 
 def _patch_environment_variables():
     """Patch to allow configuring torchbenchmark paths from environment variables.
-    
     This patch modifies the REPO_PATH and DATA_PATH variables in the torchbenchmark
     module to use values from environment variables if they are set.
     """
@@ -20,10 +20,10 @@ def _patch_environment_variables():
     from pathlib import Path
 
     try:
-        torchbenchmark_module = sys.modules['torchbenchmark']
+        torchbenchmark_module = sys.modules["torchbenchmark"]
         # Update DATA_PATH if environment variable is set
-        if 'TORCHBENCH_DATA_PATH' in os.environ:
-            new_data_path = Path(os.environ['TORCHBENCH_DATA_PATH'])
+        if "TORCHBENCH_DATA_PATH" in os.environ:
+            new_data_path = Path(os.environ["TORCHBENCH_DATA_PATH"])
             torchbenchmark_module.DATA_PATH = new_data_path
             log.info(f"Updated DATA_PATH to: {new_data_path}")
 
@@ -42,8 +42,11 @@ def register_patch(*model_names):
 
 def check_transformers_version(required_version):
     import transformers
+
     if transformers.__version__ != required_version:
-        log.warning(f"transformers.__version__ is not equal to {required_version}, which may cause error patch.")
+        log.warning(
+            f"transformers.__version__ is not equal to {required_version}, which may cause error patch."
+        )
 
 
 def use_aclnn():
@@ -68,13 +71,21 @@ def _hf_t5_mt5_conditionalgeneration_forward_new(
 
     if past_key_value is not None:
         if len(past_key_value) != 2:
-            raise ValueError(f"past_key_value should have 2 past states. Got {len(past_key_value)} past states")
-        real_seq_length += past_key_value[0].shape[2] if query_length is None else query_length
+            raise ValueError(
+                f"past_key_value should have 2 past states. Got {len(past_key_value)} past states"
+            )
+        real_seq_length += (
+            past_key_value[0].shape[2] if query_length is None else query_length
+        )
 
-    key_length = real_seq_length if key_value_states is None else key_value_states.shape[1]
+    key_length = (
+        real_seq_length if key_value_states is None else key_value_states.shape[1]
+    )
 
     def shape(states):
-        return states.view(batch_size, -1, self.n_heads, self.key_value_proj_dim).transpose(1, 2)
+        return states.view(
+            batch_size, -1, self.n_heads, self.key_value_proj_dim
+        ).transpose(1, 2)
 
     def unshape(states):
         return states.transpose(1, 2).contiguous().view(batch_size, -1, self.inner_dim)
@@ -97,10 +108,16 @@ def _hf_t5_mt5_conditionalgeneration_forward_new(
     query_states = shape(self.q(hidden_states))
 
     key_states = project(
-        hidden_states, self.k, key_value_states, past_key_value[0] if past_key_value is not None else None
+        hidden_states,
+        self.k,
+        key_value_states,
+        past_key_value[0] if past_key_value is not None else None,
     )
     value_states = project(
-        hidden_states, self.v, key_value_states, past_key_value[1] if past_key_value is not None else None
+        hidden_states,
+        self.v,
+        key_value_states,
+        past_key_value[1] if past_key_value is not None else None,
     )
 
     scores = torch.matmul(query_states, key_states.transpose(3, 2))
@@ -108,15 +125,19 @@ def _hf_t5_mt5_conditionalgeneration_forward_new(
     def process_position_bias():
         if not self.has_relative_attention_bias:
             position_bias = torch.zeros(
-                (1, self.n_heads, real_seq_length, key_length), device=scores.device, dtype=scores.dtype
+                (1, self.n_heads, real_seq_length, key_length),
+                device=scores.device,
+                dtype=scores.dtype,
             )
             if self.gradient_checkpointing and self.training:
                 position_bias.requires_grad = True
         else:
-            position_bias = self.compute_bias(real_seq_length, key_length, device=scores.device)
+            position_bias = self.compute_bias(
+                real_seq_length, key_length, device=scores.device
+            )
 
         if past_key_value is not None:
-            position_bias = position_bias[:, :, -hidden_states.size(1):, :]
+            position_bias = position_bias[:, :, -hidden_states.size(1) :, :]
 
         if mask is not None:
             position_bias = position_bias + mask
@@ -138,7 +159,9 @@ def _hf_t5_mt5_conditionalgeneration_forward_new(
 
     attn_weights = nn.functional.softmax(scores.float(), dim=-1).type_as(scores)
 
-    attn_weights = nn.functional.dropout(attn_weights, p=self.dropout, training=self.training)
+    attn_weights = nn.functional.dropout(
+        attn_weights, p=self.dropout, training=self.training
+    )
 
     if layer_head_mask is not None:
         attn_weights = attn_weights * layer_head_mask
@@ -146,7 +169,9 @@ def _hf_t5_mt5_conditionalgeneration_forward_new(
     attn_output = unshape(torch.matmul(attn_weights, value_states))
     attn_output = self.o(attn_output)
 
-    present_key_value_state = (key_states, value_states) if (self.is_decoder and use_cache) else None
+    present_key_value_state = (
+        (key_states, value_states) if (self.is_decoder and use_cache) else None
+    )
     outputs = (attn_output,) + (present_key_value_state,) + (position_bias,)
 
     if output_attentions:
@@ -158,6 +183,7 @@ def _hf_t5_mt5_conditionalgeneration_forward_new(
 def _patch_model_1():
     # For model LearningToPaint.
     from torchbenchmark.models import LearningToPaint
+
     USE_DEVICE = torch.cuda.is_available() or torch_npu.npu.is_available()
     LearningToPaint.baseline.utils.util.USE_CUDA = USE_DEVICE
 
@@ -172,8 +198,10 @@ def _patch_model_3():
     try:
         from transformers.models.t5.modeling_t5 import T5Attention
     except ImportError:
-        log.warning("Import transformers failed or could not get T5Attention "
-                    "from module transformers.models.t5.modeling_t5")
+        log.warning(
+            "Import transformers failed or could not get T5Attention "
+            "from module transformers.models.t5.modeling_t5"
+        )
         return
     check_transformers_version("4.36.0")
 
@@ -187,7 +215,12 @@ def _patch_model_7():
     Solving the problem by adding  .contiguous() in soft_actor_critic/net.py line:242 SquashedNormal.__init__
     This patch would be removed in the near future.
     """
-    from torchbenchmark.models.soft_actor_critic.nets import StochasticActor, SquashedNormal, BetaDist
+    from torchbenchmark.models.soft_actor_critic.nets import (
+        BetaDist,
+        SquashedNormal,
+        StochasticActor,
+    )
+
     import torch.nn.functional as F
 
     def new_forward(self, state):
@@ -198,7 +231,7 @@ def _patch_model_7():
         if self.dist_impl == "pyd":
             log_std = torch.tanh(log_std)
             log_std = self.log_std_low + 0.5 * (
-                    self.log_std_high - self.log_std_low
+                self.log_std_high - self.log_std_low
             ) * (log_std + 1)
             std = log_std.exp()
             dist = SquashedNormal(mu.contiguous(), std.contiguous())
@@ -223,13 +256,19 @@ def _patch_model_10():
         return
 
     try:
-        from torchbenchmark.models.nvidia_deeprecommender.nvtrain import DeepRecommenderTrainBenchmark
+        from torchbenchmark.models.nvidia_deeprecommender.nvtrain import (
+            DeepRecommenderTrainBenchmark,
+        )
     except ImportError:
-        log.warning("Import nvidia_deeprecommender failed or could not get DeepRecommenderTrainBenchmark"
-                    "from module torchbenchmark.models.nvidia_deeprecommender.nvtrain.DeepRecommenderTrainBenchmark")
+        log.warning(
+            "Import nvidia_deeprecommender failed or could not get DeepRecommenderTrainBenchmark"
+            "from module torchbenchmark.models.nvidia_deeprecommender.nvtrain.DeepRecommenderTrainBenchmark"
+        )
         return
 
-    def new_init(self, device="cpu", jit=False, batch_size=256, process_command_line=False):
+    def new_init(
+        self, device="cpu", jit=False, batch_size=256, process_command_line=False
+    ):
         self.TrainInit("cuda", jit, batch_size, process_command_line)
 
     DeepRecommenderTrainBenchmark.__init__ = new_init
@@ -243,29 +282,42 @@ def _patch_model_10():
 
 @register_patch("resnet50", "resnet152", "resnext50_32x4d", "densenet121")
 def _patch_model_18():
-    patch_remove_decomposition(["aten._native_batch_norm_legit_no_training",
-                                "aten.threshold_backward",
-                                "aten.native_batch_norm_backward"])
+    patch_remove_decomposition(
+        [
+            "aten._native_batch_norm_legit_no_training",
+            "aten.threshold_backward",
+            "aten.native_batch_norm_backward",
+        ]
+    )
 
 
 @register_patch("torch_multimodal_clip")
 def _patch_model_19():
     try:
         # Import the model class and necessary modules
-        from torchbenchmark.models.torch_multimodal_clip import Model
-        from torchbenchmark import DATA_PATH
         from PIL import Image
-        from torchmultimodal.transforms.clip_transform import CLIPTextTransform, CLIPImageTransform
+        from torchbenchmark import DATA_PATH
+        from torchbenchmark.models.torch_multimodal_clip import Model
         from torchmultimodal.models.clip.model import clip_vit_b32
         from torchmultimodal.modules.losses.contrastive_loss_with_temperature import (
             ContrastiveLossWithTemperature,
         )
+        from torchmultimodal.transforms.clip_transform import (
+            CLIPImageTransform,
+            CLIPTextTransform,
+        )
     except ImportError:
-        log.warning("from torchmultimodal import Model failed or could not get DATA_PATH from torchbenchmark")
+        log.warning(
+            "from torchmultimodal import Model failed or could not get DATA_PATH from torchbenchmark"
+        )
         return
 
-    def new_init(self, test, device, batch_size=1, extra_args=[]):
-        super(Model, self).__init__(test=test, device=device, batch_size=batch_size, extra_args=extra_args)
+    def new_init(self, test, device, batch_size=1, extra_args=None):
+        if extra_args is None:
+            extra_args = []
+        super(Model, self).__init__(
+            test=test, device=device, batch_size=batch_size, extra_args=extra_args
+        )
 
         # use global DATA_PATH directly instead of local .data folder
         self.data_folder = str(DATA_PATH)
@@ -327,8 +379,11 @@ def _patch_model_19():
 
 def patch_remove_ops_from_generate_list(op_names=None):
     try:
+        from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import (
+            config as anir_config,
+        )
+
         import torch
-        from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
 
         if not op_names:
             print("[patch] No op names provided, nothing to do.")
@@ -352,8 +407,8 @@ def patch_remove_ops_from_generate_list(op_names=None):
 
 def patch_remove_decomposition(op_names=None):
     try:
-        from torch._inductor import decomposition as inductor_decomp
         from torch._decomp import remove_decompositions
+        from torch._inductor import decomposition as inductor_decomp
 
         if not op_names:
             print("[patch] No op names provided, nothing to do.")
@@ -376,11 +431,17 @@ def patch_remove_decomposition(op_names=None):
 @register_patch("speech_transformer")
 def _patch_model_20():
     import numpy as np
+
     try:
-        from torchbenchmark.models.speech_transformer.speech_transformer.transformer.attention import MultiHeadAttention, ScaledDotProductAttention
+        from torchbenchmark.models.speech_transformer.speech_transformer.transformer.attention import (
+            MultiHeadAttention,
+            ScaledDotProductAttention,
+        )
     except ImportError:
-        log.warning("import torchvision fail or could not get MultiHeadAttention or ScaledDotProductAttention from module "
-                    "torchbenchmark.models.speech_transformer.transformer.attention")
+        log.warning(
+            "import torchvision fail or could not get MultiHeadAttention or ScaledDotProductAttention from module "
+            "torchbenchmark.models.speech_transformer.transformer.attention"
+        )
         return
 
     def new_init(self, n_head, d_model, d_k, d_v, dropout=0.1):
@@ -398,9 +459,10 @@ def _patch_model_20():
         nn.init.normal_(self.w_vs.weight, mean=0, std=np.sqrt(2.0 / (d_model + d_v)))
 
         # fix two different devices npu, cpu
-        self.temperature = d_k ** 0.5
-        self.attention = ScaledDotProductAttention(temperature=self.temperature,
-                                                   attn_dropout=dropout)
+        self.temperature = d_k**0.5
+        self.attention = ScaledDotProductAttention(
+            temperature=self.temperature, attn_dropout=dropout
+        )
         self.layer_norm = nn.LayerNorm(d_model)
 
         self.fc = nn.Linear(n_head * d_v, d_model)
