@@ -7,7 +7,9 @@ from torch_npu.testing.testcase import run_tests, TestCase
 
 import torch
 
+
 os.environ["PYTORCH_NPU_ALLOC_CONF"] = "expandable_segments:True"
+
 
 class TestTensorToPreserveFormat(TestCase):
     def _make_non_contiguous_tensors(self):
@@ -76,8 +78,9 @@ class TestTensorToPreserveFormat(TestCase):
         npu_t = cpu_t.to("npu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(cpu_t, npu_t, "H2D-transpose_2d")
         self.assertEqual(str(npu_t.device), "npu:0")
-        self.assertEqual(cpu_t.stride(), npu_t.stride(),
-                         "H2D-transpose_2d: stride 未保留")
+        self.assertEqual(
+            cpu_t.stride(), npu_t.stride(), "H2D-transpose_2d: stride 未保留"
+        )
 
     def test_h2d_permute_4d(self):
         """H2D: permute 4D 非连续 → preserve_format 保留 stride"""
@@ -85,8 +88,9 @@ class TestTensorToPreserveFormat(TestCase):
         self.assertFalse(cpu_t.is_contiguous())
         npu_t = cpu_t.to("npu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(cpu_t, npu_t, "H2D-permute_4d")
-        self.assertEqual(cpu_t.stride(), npu_t.stride(),
-                         "H2D-permute_4d: stride 未保留")
+        self.assertEqual(
+            cpu_t.stride(), npu_t.stride(), "H2D-permute_4d: stride 未保留"
+        )
 
     def _get_dense_strides(self, src):
         """获取密集存储步长"""
@@ -100,8 +104,7 @@ class TestTensorToPreserveFormat(TestCase):
 
         npu_t = cpu_t.to("npu", memory_format=torch.preserve_format)
         expec_strides = self._get_dense_strides(cpu_t)
-        self.assertEqual(expec_strides, npu_t.stride(),
-                         "H2D-slice_dim0: stride 未保留")
+        self.assertEqual(expec_strides, npu_t.stride(), "H2D-slice_dim0: stride 未保留")
 
     def test_h2d_slice_dim1(self):
         """H2D: slice dim1 非连续 → preserve_format 保留 stride"""
@@ -111,8 +114,7 @@ class TestTensorToPreserveFormat(TestCase):
         npu_t = cpu_t.to("npu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(cpu_t, npu_t, "H2D-slice_dim1")
         expec_strides = self._get_dense_strides(cpu_t)
-        self.assertEqual(expec_strides, npu_t.stride(),
-                         "H2D-slice_dim1: stride 未保留")
+        self.assertEqual(expec_strides, npu_t.stride(), "H2D-slice_dim1: stride 未保留")
 
     def test_h2d_narrow(self):
         """H2D: narrow 非连续 → preserve_format 保留 stride"""
@@ -122,8 +124,7 @@ class TestTensorToPreserveFormat(TestCase):
         npu_t = cpu_t.to("npu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(cpu_t, npu_t, "H2D-narrow")
         expec_strides = self._get_dense_strides(cpu_t)
-        self.assertEqual(expec_strides, npu_t.stride(),
-                         "H2D-narrow: stride 未保留")
+        self.assertEqual(expec_strides, npu_t.stride(), "H2D-narrow: stride 未保留")
 
     def test_h2d_select(self):
         """H2D: select 降维非连续 → preserve_format 保留 stride"""
@@ -133,8 +134,7 @@ class TestTensorToPreserveFormat(TestCase):
         npu_t = cpu_t.to("npu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(cpu_t, npu_t, "H2D-select")
         expec_strides = self._get_dense_strides(cpu_t)
-        self.assertEqual(expec_strides, npu_t.stride(),
-                         "H2D-select: stride 未保留")
+        self.assertEqual(expec_strides, npu_t.stride(), "H2D-select: stride 未保留")
 
     def test_h2d_1d_as_strided(self):
         """H2D: 1D as_strided 非连续 → preserve_format 保留 stride"""
@@ -144,8 +144,9 @@ class TestTensorToPreserveFormat(TestCase):
         npu_t = cpu_t.to("npu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(cpu_t, npu_t, "H2D-1d_as_strided")
         expec_strides = self._get_dense_strides(cpu_t)
-        self.assertEqual(expec_strides, npu_t.stride(),
-                         "H2D-1d_as_strided: stride 未保留")
+        self.assertEqual(
+            expec_strides, npu_t.stride(), "H2D-1d_as_strided: stride 未保留"
+        )
 
     def test_h2d_expand_2d(self):
         """H2D: expand 2D (stride=0) → preserve_format 降级为 suggest_memory_format"""
@@ -155,8 +156,10 @@ class TestTensorToPreserveFormat(TestCase):
         npu_t = cpu_t.to("npu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(cpu_t, npu_t, "H2D-expand_2d")
         # expand 的 stride 不会被保留，降级为 contiguous
-        self.assertTrue(npu_t.is_contiguous(),
-                        "H2D-expand_2d: 非 non_overlapping_and_dense 应降级为 contiguous")
+        self.assertTrue(
+            npu_t.is_contiguous(),
+            "H2D-expand_2d: 非 non_overlapping_and_dense 应降级为 contiguous",
+        )
 
     def test_h2d_expand_3d(self):
         """H2D: expand 3D (stride=0) → preserve_format 降级为 suggest_memory_format"""
@@ -165,8 +168,10 @@ class TestTensorToPreserveFormat(TestCase):
 
         npu_t = cpu_t.to("npu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(cpu_t, npu_t, "H2D-expand_3d")
-        self.assertTrue(npu_t.is_contiguous(),
-                        "H2D-expand_3d: 非 non_overlapping_and_dense 应降级为 contiguous")
+        self.assertTrue(
+            npu_t.is_contiguous(),
+            "H2D-expand_3d: 非 non_overlapping_and_dense 应降级为 contiguous",
+        )
 
     def test_h2d_as_strided_overlap(self):
         """H2D: as_strided 重叠 → preserve_format 降级为 suggest_memory_format"""
@@ -175,8 +180,10 @@ class TestTensorToPreserveFormat(TestCase):
         npu_t = cpu_t.to("npu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(cpu_t, npu_t, "H2D-as_strided_overlap")
         # 重叠 tensor 降级，结果应该是 contiguous 的
-        self.assertTrue(npu_t.is_contiguous(),
-                        "H2D-as_strided_overlap: 非 non_overlapping_and_dense 应降级为 contiguous")
+        self.assertTrue(
+            npu_t.is_contiguous(),
+            "H2D-as_strided_overlap: 非 non_overlapping_and_dense 应降级为 contiguous",
+        )
 
     # ================================================================
     # D2H 场景: NPU → CPU
@@ -189,8 +196,9 @@ class TestTensorToPreserveFormat(TestCase):
 
         cpu_t = npu_t.to("cpu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(npu_t, cpu_t, "D2H-transpose_2d")
-        self.assertEqual(npu_t.stride(), cpu_t.stride(),
-                         "D2H-transpose_2d: stride 未保留")
+        self.assertEqual(
+            npu_t.stride(), cpu_t.stride(), "D2H-transpose_2d: stride 未保留"
+        )
 
     def test_d2h_permute_4d(self):
         """D2H: permute 4D 非连续 → preserve_format 保留 stride"""
@@ -199,8 +207,9 @@ class TestTensorToPreserveFormat(TestCase):
 
         cpu_t = npu_t.to("cpu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(npu_t, cpu_t, "D2H-permute_4d")
-        self.assertEqual(npu_t.stride(), cpu_t.stride(),
-                         "D2H-permute_4d: stride 未保留")
+        self.assertEqual(
+            npu_t.stride(), cpu_t.stride(), "D2H-permute_4d: stride 未保留"
+        )
 
     def test_d2h_slice_dim0(self):
         """D2H: slice dim0 非连续 → preserve_format 保留 stride"""
@@ -210,8 +219,7 @@ class TestTensorToPreserveFormat(TestCase):
         cpu_t = npu_t.to("cpu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(npu_t, cpu_t, "D2H-slice_dim0")
         expec_strides = self._get_dense_strides(npu_t)
-        self.assertEqual(expec_strides, cpu_t.stride(),
-                         "D2H-slice_dim0: stride 未保留")
+        self.assertEqual(expec_strides, cpu_t.stride(), "D2H-slice_dim0: stride 未保留")
 
     def test_d2h_slice_dim1(self):
         """D2H: slice dim1 非连续 → preserve_format 保留 stride"""
@@ -221,8 +229,7 @@ class TestTensorToPreserveFormat(TestCase):
         cpu_t = npu_t.to("cpu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(npu_t, cpu_t, "D2H-slice_dim1")
         expec_strides = self._get_dense_strides(npu_t)
-        self.assertEqual(expec_strides, cpu_t.stride(),
-                         "D2H-slice_dim1: stride 未保留")
+        self.assertEqual(expec_strides, cpu_t.stride(), "D2H-slice_dim1: stride 未保留")
 
     def test_d2h_narrow(self):
         """D2H: narrow 非连续 → preserve_format 保留 stride"""
@@ -232,8 +239,7 @@ class TestTensorToPreserveFormat(TestCase):
         cpu_t = npu_t.to("cpu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(npu_t, cpu_t, "D2H-narrow")
         expec_strides = self._get_dense_strides(npu_t)
-        self.assertEqual(expec_strides, cpu_t.stride(),
-                         "D2H-narrow: stride 未保留")
+        self.assertEqual(expec_strides, cpu_t.stride(), "D2H-narrow: stride 未保留")
 
     def test_d2h_select(self):
         """D2H: select 降维非连续 → preserve_format 保留 stride"""
@@ -243,8 +249,7 @@ class TestTensorToPreserveFormat(TestCase):
         cpu_t = npu_t.to("cpu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(npu_t, cpu_t, "D2H-select")
         expec_strides = self._get_dense_strides(npu_t)
-        self.assertEqual(expec_strides, cpu_t.stride(),
-                         "D2H-select: stride 未保留")
+        self.assertEqual(expec_strides, cpu_t.stride(), "D2H-select: stride 未保留")
 
     def test_d2h_1d_as_strided(self):
         """D2H: 1D as_strided 非连续 → preserve_format 保留 stride"""
@@ -254,8 +259,9 @@ class TestTensorToPreserveFormat(TestCase):
         cpu_t = npu_t.to("cpu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(npu_t, cpu_t, "D2H-1d_as_strided")
         expec_strides = self._get_dense_strides(npu_t)
-        self.assertEqual(expec_strides, cpu_t.stride(),
-                         "D2H-1d_as_strided: stride 未保留")
+        self.assertEqual(
+            expec_strides, cpu_t.stride(), "D2H-1d_as_strided: stride 未保留"
+        )
 
     def test_d2h_expand_2d(self):
         """D2H: expand 2D (stride=0) → preserve_format 降级为 suggest_memory_format"""
@@ -264,8 +270,10 @@ class TestTensorToPreserveFormat(TestCase):
 
         cpu_t = npu_t.to("cpu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(npu_t, cpu_t, "D2H-expand_2d")
-        self.assertTrue(cpu_t.is_contiguous(),
-                        "D2H-expand_2d: 非 non_overlapping_and_dense 应降级为 contiguous")
+        self.assertTrue(
+            cpu_t.is_contiguous(),
+            "D2H-expand_2d: 非 non_overlapping_and_dense 应降级为 contiguous",
+        )
 
     def test_d2h_expand_3d(self):
         """D2H: expand 3D (stride=0) → preserve_format 降级为 suggest_memory_format"""
@@ -273,8 +281,10 @@ class TestTensorToPreserveFormat(TestCase):
         self.assertFalse(npu_t.is_contiguous())
         cpu_t = npu_t.to("cpu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(npu_t, cpu_t, "D2H-expand_3d")
-        self.assertTrue(cpu_t.is_contiguous(),
-                        "D2H-expand_3d: 非 non_overlapping_and_dense 应降级为 contiguous")
+        self.assertTrue(
+            cpu_t.is_contiguous(),
+            "D2H-expand_3d: 非 non_overlapping_and_dense 应降级为 contiguous",
+        )
 
     def test_d2h_as_strided_overlap(self):
         """D2H: as_strided 重叠 → preserve_format 降级为 suggest_memory_format"""
@@ -282,8 +292,10 @@ class TestTensorToPreserveFormat(TestCase):
 
         cpu_t = npu_t.to("cpu", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(npu_t, cpu_t, "D2H-as_strided_overlap")
-        self.assertTrue(cpu_t.is_contiguous(),
-                        "D2H-as_strided_overlap: 非 non_overlapping_and_dense 应降级为 contiguous")
+        self.assertTrue(
+            cpu_t.is_contiguous(),
+            "D2H-as_strided_overlap: 非 non_overlapping_and_dense 应降级为 contiguous",
+        )
 
     # ================================================================
     # D2D 场景: NPU:0 → NPU:1 (不同 device_index)
@@ -298,8 +310,9 @@ class TestTensorToPreserveFormat(TestCase):
         npu1_t = npu0_t.to("npu:1", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(npu0_t, npu1_t, "D2D-transpose_2d")
         self.assertEqual(str(npu1_t.device), "npu:1")
-        self.assertEqual(npu0_t.stride(), npu1_t.stride(),
-                         "D2D-transpose_2d: stride 未保留")
+        self.assertEqual(
+            npu0_t.stride(), npu1_t.stride(), "D2D-transpose_2d: stride 未保留"
+        )
 
     @skipIfUnsupportMultiNPU(2)
     def test_d2d_permute_4d(self):
@@ -310,8 +323,10 @@ class TestTensorToPreserveFormat(TestCase):
         npu1_t = npu0_t.to("npu:1", memory_format=torch.preserve_format)
         self._verify_preserve_format_result(npu0_t, npu1_t, "D2D-permute_4d")
         self.assertEqual(str(npu1_t.device), "npu:1")
-        self.assertEqual(npu0_t.stride(), npu1_t.stride(),
-                         "D2D-permute_4d: stride 未保留")
+        self.assertEqual(
+            npu0_t.stride(), npu1_t.stride(), "D2D-permute_4d: stride 未保留"
+        )
+
 
 if __name__ == "__main__":
     run_tests()
