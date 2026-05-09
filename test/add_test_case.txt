@@ -1,0 +1,13 @@
+我新加了通信多流trace的相关代码，针对新加的代码加了测试用例，在test/npu/test_sanitizer.py,test/npu/test_sanitizer_record_stream.py, test/test_npu_sanitizer.py，test/test_sanitizer_pluggable_allocator.py。请你分析用例加的对不对，有冗余的话合并用例。另外有用例是测多流内存复用场景或者是多卡的吗？没有话分别新加一个
+| 路径                                | 覆盖方式                                    |                             用例                          |
+| --------------------------------- | ----------------------------------------------- |--------------------------------------- |
+| HCCL input tensor eraseStream     | 运行时 all_reduce                                          |	test_work_wait_clears_record_stream_state_to_avoid_false_negative、test_work_wait_erase_stream_no_false_positive、test_stale_record_stream_after_work_wait_can_mask_later_missing_record_stream |
+| HCCL output tensor eraseStream    | 运行时 all_gather output                            |  test_work_wait_clears_record_stream_state_for_hccl_output_tensor  |
+| 多 collective 共用 WorkHCCL cleanup  | all_reduce + all_gather 代表性覆盖       |
+| mode=3 eraseStreamWithBlockPtr    | source guard                            |  test_caching_allocator_traces_erase_stream_paths  |
+| NPUPluggableAllocator eraseStream |  pluggable allocator  |test_pluggable_allocator_traces_erase_stream|
+
+1. input tensor eraseStream 状态清理 + work.wait 不应误报 + 旧 recorded_stream 残留会导致漏报;路径 1 的漏报风险：旧 HCCL recorded stream 残留会掩盖后续 missing record_stream: test_work_wait_clears_record_stream_state_to_avoid_false_negative、test_work_wait_erase_stream_no_false_positive、test_stale_record_stream_after_work_wait_can_mask_later_missing_record_stream
+2.  `all_gather` 构造输出 tensor 被 HCCL stream record 的场景：test_work_wait_clears_record_stream_state_for_hccl_output_tensor
+3. mode=3 的 eraseStreamWithBlockPtr：在 `test/npu/test_sanitizer.py` 的 `TestSanitizerRegressionGuards` 里：test_caching_allocator_traces_erase_stream_paths
+4. NPUPluggableAllocator 场景：test_pluggable_allocator_traces_erase_stream
