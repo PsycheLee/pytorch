@@ -3,11 +3,10 @@ import tempfile
 import time
 from unittest.mock import patch
 
+import torch
 import torch_npu
 from torch_npu.testing.common_utils import SkipIfNotGteCANNVersion
 from torch_npu.testing.testcase import run_tests, TestCase
-
-import torch
 
 
 def wait_until(predicate, timeout=5.0, interval=0.01):
