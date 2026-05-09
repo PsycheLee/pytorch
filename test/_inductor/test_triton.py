@@ -20,9 +20,9 @@ class TestHasTriton(TestCase):
             # no triton library found, skip test_has_triton
             return
 
-        self.assertTrue(has_triton())
-        self.assertTrue(has_triton_tma())
-        self.assertTrue(has_triton_tma_device())
+        self.assertFalse(has_triton())
+        self.assertFalse(has_triton_tma())
+        self.assertFalse(has_triton_tma_device())
 
         from torch_npu.contrib import transfer_to_npu  # noqa: F401
 

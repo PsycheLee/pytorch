@@ -11,9 +11,12 @@ os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
 
 # All backends need npu/cpu/mps device_op_overrides.
 from .codegen.common import register_device_op_overrides_npu
+from .utils import patch_has_triton, patch_has_triton_tma
 
 
 register_device_op_overrides_npu()
+patch_has_triton()
+patch_has_triton_tma()
 
 
 def _get_backend() -> str:
