@@ -1,17 +1,15 @@
-import unittest
 import torch
-import torch_npu
-
-from torch.testing._internal.common_utils import (
-    run_tests,
-    parametrize,
-    instantiate_parametrized_tests,
-)
 from testutils import TestUtils
+from torch.testing._internal.common_utils import (
+    instantiate_parametrized_tests,
+    parametrize,
+    run_tests,
+)
+
+import torch_npu
 
 
 class TestInductorStaticKernel(TestUtils):
-
     def simple_op(self, x):
         return torch.neg(x)
 
@@ -27,11 +25,7 @@ class TestInductorStaticKernel(TestUtils):
         torch._inductor.config.triton.cudagraph_trees = False
         torch_npu.npu.aclnn._use_static_aclnn_kernel = True
 
-        compiled_fn = torch.compile(
-            self.simple_op,
-            backend="inductor",
-            dynamic=False
-        )
+        compiled_fn = torch.compile(self.simple_op, backend="inductor", dynamic=False)
 
         for _ in range(3):
             compiled_fn(x)
@@ -42,6 +36,7 @@ class TestInductorStaticKernel(TestUtils):
         torch.npu.synchronize()
 
         self.assertEqual(ref, out)
+
 
 instantiate_parametrized_tests(TestInductorStaticKernel)
 

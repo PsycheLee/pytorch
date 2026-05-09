@@ -1,19 +1,17 @@
-import unittest
-from functools import wraps
-from typing import (
-    Tuple,
-    Dict,
-    Any,
-)
-from collections import namedtuple
-import sys
 import os
+import unittest
+from collections import namedtuple
 from contextlib import contextmanager
+from functools import wraps
+from typing import Any
+
 import torch
 import torch.distributed as dist
+
 import torch_npu
 
-TestSkip = namedtuple('TestSkip', 'exit_code, message')
+
+TestSkip = namedtuple("TestSkip", "exit_code, message")
 TEST_SKIPS = {
     "multi-npu": TestSkip(75, "Multi-NPU condition not satisfied"),
     "multi-npu-1": TestSkip(75, "Need at least 1 ASCEND devices"),
@@ -24,8 +22,8 @@ TEST_SKIPS = {
     "multi-npu-6": TestSkip(75, "Need at least 6 ASCEND devices"),
     "multi-npu-7": TestSkip(75, "Need at least 7 ASCEND devices"),
     "multi-npu-8": TestSkip(75, "Need at least 8 ASCEND devices"),
-    "hccl":TestSkip(76, "c10d not compiled with HCCL support"),
-    "known_issues":TestSkip(77, "Test skipped due to known issues"),
+    "hccl": TestSkip(76, "c10d not compiled with HCCL support"),
+    "known_issues": TestSkip(77, "Test skipped due to known issues"),
 }
 
 
@@ -33,10 +31,17 @@ def skipIfUnsupportMultiNPU(npu_number_needed):
     def skip_dec(func):
         @wraps(func)
         def wrapper(self, *args, **kwargs):
-            if not torch.npu.is_available() or torch.npu.device_count() < npu_number_needed:
-                raise unittest.SkipTest(f"Multi-NPU {npu_number_needed} condition not satisfied")
+            if (
+                not torch.npu.is_available()
+                or torch.npu.device_count() < npu_number_needed
+            ):
+                raise unittest.SkipTest(
+                    f"Multi-NPU {npu_number_needed} condition not satisfied"
+                )
             return func(self, *args, **kwargs)
+
         return wrapper
+
     return skip_dec
 
 
@@ -51,16 +56,20 @@ def with_comms(func):
 
     @wraps(func)  # pyre-ignore[6]
     def wrapper(
-        self, *args: Tuple[object], **kwargs: Dict[str, Any]  # type: ignore[misc]
+        self,
+        *args: tuple[object],
+        **kwargs: dict[str, Any],  # type: ignore[misc]
     ) -> None:
-
-        pg_backend = (
-            "hccl" if get_device_type(self) == "npu" else "gloo"
-        )
+        pg_backend = "hccl" if get_device_type(self) == "npu" else "gloo"
         if pg_backend == "hccl" and torch.npu.device_count() < self.world_size:
             raise RuntimeError(TEST_SKIPS[f"multi-npu-{self.world_size}"].message)
 
-        init_pg(backend=pg_backend, world_size=self.world_size, rank=self.rank, file_name=self.file_name)
+        init_pg(
+            backend=pg_backend,
+            world_size=self.world_size,
+            rank=self.rank,
+            file_name=self.file_name,
+        )
 
         torch.npu.manual_seed(0)
         torch.npu.initial_seed()
@@ -94,8 +103,8 @@ def _dynamo_dist_per_rank_init(rank, world_size, init_pg_=True):
     # To avoid multiple inheritance from _dynamo.test_case.TestCase and MultiProcessTestCase,
     # Just manually implement the most important part of the dynamo behavior to reset/clear.
     torch_npu.npu.set_device(rank)
-    os.environ['MASTER_ADDR'] = 'localhost'
-    os.environ['MASTER_PORT'] = '6789'
+    os.environ["MASTER_ADDR"] = "localhost"
+    os.environ["MASTER_PORT"] = "6789"
     if init_pg_:
         dist.init_process_group(backend="hccl", rank=rank, world_size=world_size)
     torch._dynamo.reset()

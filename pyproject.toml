@@ -233,7 +233,6 @@ select = [
     "RUF015",
     "UP", # We don't want to modify the jit test as they test specify syntax
 ]
-"test/**" = ["S101"]
 # upstream community path (not present in torch_npu)
 # "test/inductor/s429861_repro.py" = [
 #     "PGH004",
@@ -266,6 +265,8 @@ select = [
 "tools/linter/**" = [
     "LOG015" # please fix
 ]
+# assert usage is standard in test code (pytest idiom)
+"test/**" = ["S101"]
 
 # torch_npu/ folders still needing S101 migration
 # upstream community path (not present in torch_npu)
