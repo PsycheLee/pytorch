@@ -487,7 +487,7 @@ index 30609247cb1..a28439c246c 100644
 -    @onlyCUDA
      @dtypes(torch.double)
      def test_lstmcell_backward_only_one_output_grad(self, device, dtype):
-         # checks that undefined gradients doen't hamper the backward
+         # checks that undefined gradients doesn't hamper the backward
 @@ -10867,7 +10864,6 @@ class TestNNDeviceType(NNTestCase):
          assert torch.allclose(der_out1, der_out2)
          assert torch.allclose(x1.grad, x2.grad)
