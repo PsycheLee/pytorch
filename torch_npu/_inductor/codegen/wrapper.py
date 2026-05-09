@@ -125,9 +125,9 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
 
 
     def make_allocation(
-        self, name, device, dtype, shape, stride, allocation_shape=None
+        self, name, device, dtype, shape, stride, allocation_shape=None, is_pinned=False
     ):
-        out = super().make_allocation(name, device, dtype, shape, stride, allocation_shape)
+        out = super().make_allocation(name, device, dtype, shape, stride, allocation_shape, is_pinned)
         if is_multi_stream():
             if name in self.pre_define_buffer:
                 return ""

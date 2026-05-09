@@ -49,6 +49,11 @@ from torch._inductor.kernel.flex.flex_attention import (
     create_placeholder,
     set_head_dim_values,
     create_indices_fake,
+    flex_attention_grid,
+    infer_dense_strides,
+    validate_joint_graph,
+    process_joint_outputs,
+    build_subgraph_buffer,
     flex_attention_backward_grid,
     create_num_blocks_fake_generator
 )

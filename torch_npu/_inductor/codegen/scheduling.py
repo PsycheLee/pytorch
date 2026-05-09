@@ -14,7 +14,8 @@ from torch._inductor.codecache import code_hash, PyCodeCache
 from torch._inductor.codegen.multi_kernel import MultiKernel
 from torch._inductor.codegen.simd import DisableReduction, EnableReduction, SIMDKernelFeatures, SIMDKernel
 from torch._inductor.codegen.simd import schedule_log, scheduler, WhyNoFuse
-from torch._inductor.ir import TritonTemplateBufferfrom torch._inductor.codegen.simd_kernel_features import NodeScheduleMarker
+from torch._inductor.ir import TritonTemplateBuffer
+from torch._inductor.codegen.simd_kernel_features import NodeScheduleMarker
 from torch._inductor.codegen.triton import (
     TritonScheduling, BaseSchedulerNode, config, schedule_log,
     get_fused_kernel_name, get_kernel_category_by_source_code, Placeholder,
