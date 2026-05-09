@@ -1,0 +1,76 @@
+diff --git a/test/nn/test_parametrization.py b/test/nn/test_parametrization.py
+index eb1f7c9..6bb1620 100644
+--- a/test/nn/test_parametrization.py
++++ b/test/nn/test_parametrization.py
+@@ -1,9 +1,11 @@
+ # Owner(s): ["module: nn"]
+ import pickle
++import unittest
+ from copy import deepcopy
+ from itertools import product
+ 
+ import torch
++import torch_npu
+ import torch.nn as nn
+ import torch.nn.functional as F
+ import torch.nn.init as init
+@@ -22,6 +24,7 @@ from torch.testing._internal.common_utils import (
+     skipIfNoLapack,
+     skipIfTorchDynamo,
+     swap,
++    TEST_PRIVATEUSE1,
+     TemporaryFileName,
+ )
+ from torch.testing._internal.two_tensor import TwoTensor
+@@ -1097,6 +1100,51 @@ class TestNNParametrization(NNTestCase):
+         # check that transfer doesn't affect the from_model weight
+         self.assertEqual(hold_weight, model.weight)
+ 
++
++    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
++    def test_parametrization_list_right_inverse_on_npu(self):
++        r"""Verify ParametrizationList and right_inverse keep tensors on NPU."""
++        device = torch.device("npu")
++
++        class Double(nn.Module):
++            def forward(self, x):
++                return 2.0 * x
++
++            def right_inverse(self, x):
++                return 0.5 * x
++
++        model = nn.Linear(4, 4, device=device)
++        parametrize.register_parametrization(model, "weight", Double())
++
++        self.assertIsInstance(
++            model.parametrizations.weight, parametrize.ParametrizationList
++        )
++        self.assertEqual(model.parametrizations.weight.original.device.type, "npu")
++        self.assertEqual(model.weight.device.type, "npu")
++
++        assigned_weight = torch.randn(4, 4, device=device)
++        model.weight = assigned_weight
++        self.assertEqual(
++            model.parametrizations.weight.original, 0.5 * assigned_weight
++        )
++        self.assertEqual(model.weight, assigned_weight)
++        self.assertEqual(model.weight.device.type, "npu")
++
++        input_tensor = torch.randn(2, 4, device=device)
++        output = model(input_tensor)
++        self.assertEqual(output.device.type, "npu")
++
++        to_model = torch.ao.nn.qat.Linear(
++            4, 4, qconfig=torch.ao.quantization.get_default_qconfig()
++        ).to(device)
++        parametrize.transfer_parametrizations_and_params(model, to_model)
++        self.assertIsInstance(
++            to_model.parametrizations.weight, parametrize.ParametrizationList
++        )
++        self.assertEqual(to_model.parametrizations.weight.original.device.type, "npu")
++        self.assertEqual(to_model.weight.device.type, "npu")
++        self.assertEqual(model.weight, to_model.weight)
++
+     @swap([True, False])
+     def test_transfer_parametrizations_and_params_single_param(self):
+         r"""Test that all parametrizations and their associated parameters are transferred."""
