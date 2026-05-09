@@ -1,13 +1,9 @@
-import importlib
-import json
 import logging
 import os
 import sys
-from typing import Optional, Tuple, Type, Union
 
 import torch
 import torch.nn as nn
-import common
 import torch_npu
 
 log = logging.getLogger(__name__)
@@ -22,16 +18,15 @@ def _patch_environment_variables():
     """
     import os
     from pathlib import Path
-    
+
     try:
-        import torchbenchmark
         torchbenchmark_module = sys.modules['torchbenchmark']
         # Update DATA_PATH if environment variable is set
         if 'TORCHBENCH_DATA_PATH' in os.environ:
             new_data_path = Path(os.environ['TORCHBENCH_DATA_PATH'])
             torchbenchmark_module.DATA_PATH = new_data_path
             log.info(f"Updated DATA_PATH to: {new_data_path}")
-            
+
     except Exception as e:
         log.warning(f"Failed to patch torchbenchmark environment variables: {e}")
 
@@ -242,7 +237,7 @@ def _patch_model_10():
     def expm1(x):
         tensor = torch.exp(x) - torch.ones_like(x)
         return tensor
-    
+
     inductor_decomp.register_decomposition(torch.ops.aten.expm1)(expm1)
 
 
@@ -268,10 +263,10 @@ def _patch_model_19():
     except ImportError:
         log.warning("from torchmultimodal import Model failed or could not get DATA_PATH from torchbenchmark")
         return
-        
+
     def new_init(self, test, device, batch_size=1, extra_args=[]):
         super(Model, self).__init__(test=test, device=device, batch_size=batch_size, extra_args=extra_args)
-        
+
         # use global DATA_PATH directly instead of local .data folder
         self.data_folder = str(DATA_PATH)
         self.image_name = "pizza.jpg"
@@ -296,7 +291,7 @@ def _patch_model_19():
             weight_decay=1.0e-4,
             eps=1.0e-6,
         )
-    
+
     Model.__init__ = new_init
 
     try:
@@ -363,7 +358,7 @@ def patch_remove_decomposition(op_names=None):
         if not op_names:
             print("[patch] No op names provided, nothing to do.")
             return
-        
+
         ops = []
         for name in op_names:
             op = torch.ops
@@ -373,7 +368,7 @@ def patch_remove_decomposition(op_names=None):
 
         remove_decompositions(inductor_decomp.decompositions, ops)
         print(f"[patch] Successfully removed {len(ops)} decompositions from inductor.")
-    
+
     except Exception as e:
         print(f"[patch] Failed to remove decompositions from inductor: {e}")
 
@@ -420,14 +415,14 @@ def _patch_model_20():
 
 @register_patch("hf_T5_base")
 def _patch_model_21():
-    # The current operator suffers from severe performance degradation. 
+    # The current operator suffers from severe performance degradation.
     # This patch will be removed after the issue is fixed in the future.
     patch_remove_decomposition(["aten._softmax"])
 
 
 @register_patch("hf_T5_large")
 def _patch_model_22():
-    # The current operator suffers from severe performance degradation. 
+    # The current operator suffers from severe performance degradation.
     # This patch will be removed after the issue is fixed in the future.
     patch_remove_decomposition(["aten._softmax"])
 
@@ -451,7 +446,7 @@ def _patch_squeezenet1_1():
 
 
 def patch_model(model_name):
-    if model_name not in _patch_table.keys():
+    if model_name not in _patch_table:
         return
     # do patch
     _patch_table[model_name]()

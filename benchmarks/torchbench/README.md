@@ -29,7 +29,7 @@
 
 1. 部分模型需要少量数据集，名单如下
 
-    ```
+    ```text
     INPUT_TARBALLS:
         # index file for S3 storage of the input data
         - pytorch_stargan_inputs.tar.gz
@@ -39,7 +39,7 @@
 
 2. 下载数据集可以使用下方URL
 
-    ```
+    ```text
     # 直接访问，即可下载数据集
     https://ossci-datasets.s3.amazonaws.com/torchbench/data/pytorch_stargan_inputs.tar.gz
     https://ossci-datasets.s3.amazonaws.com/torchbench/data/LearningToPaint_inputs.tar.gz
@@ -56,7 +56,7 @@
     tar -xvzf pytorch_stargan_inputs.tar.gz
     tar -xvzf LearningToPaint_inputs.tar.gz
     tar -xvzf speech_transformer_inputs.tar.gz
-    
+
     # 使用环境变量，指定数据集目录
     export TORCHBENCH_DATA_PATH="./dataset"
     ```
@@ -72,6 +72,7 @@
     # 使能--only，运行指定模型
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --only BERT_pytorch --iterations 50
     ```
+
     执行上述命令后，会在终端界面分别打印出模型执行（eager模式和图模式）的单步"端到端时间"、单步loss、"端到端时间"平均值以及eager模式和图模式精度比较的结果（pass_accuracy or fail_accuracy）
 
 2. 编译总时间验证
@@ -80,6 +81,7 @@
     # 添加参数--dump-compile-time，会在模型测试结束后输出编译时间的测量结果
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --iterations 50 --dump-compile-time
     ```
+
     执行上述命令后，会在终端界面打印出图模式下的算子编译时间
 
 3. 算子总时间验证
@@ -96,7 +98,7 @@
 
     `./profile`下的目录结构示例如下，`step_trace_time.csv`文件中记录了模型执行（eager模式和图模式）的单步算子时间
 
-    ```
+    ```text
     ./profile
     ├── BERT_pytorch
     │   ├── compile
@@ -125,6 +127,7 @@
     ```shell
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only BERT_pytorch --iterations 50 --disable-aclgraph
     ```
+
     aclgraph支持两种模式，分别是`max-autotune`和`reduce-overhead`，默认是`max-autotune`模式。用户可通过参数`--aclgraph-mode`指定aclgraph模式。示例如下
 
     ```shell
@@ -138,7 +141,7 @@
     ```shell
     # 开启动态shape模式
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only BERT_pytorch --iterations 50 --dynamic-shapes
-    
+
     # 仅针对输入数据的batch轴开启动态shape
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only BERT_pytorch --iterations 50 --dynamic-batch-only
     ```
@@ -152,6 +155,7 @@
     # 使能--only，运行指定模型
     python3 torchbench.py --precision-checker --train --float32 --backend aot_eager --only BERT_pytorch
     ```
+
     执行上述命令之后，会在终端界面打印出网络模型各模块的精度对比结果。当前工具仅支持eager与aot_eager模式对比。
 
 ## 结果展示
@@ -173,6 +177,7 @@
     ```shell
     python3 extract_log.py --log_file models.log
     ```
+
 4. `./analysis.xlsx`文件的基本内容如下，展示了模型名称，图模式与eager模式的精度比较结果，算子编译时间（ms），eager模式的端到端时间（ms），图模式的端到端时间（ms），端到端时间加速比，eager模式的算子时间（ms），图模式的算子时间（ms），算子时间加速比
 
 | model_name | accuracy | op_compile_time | eager_E2E_avg_time | compile_E2E_avg_time | E2E_speed_up_rate | eager_OP_avg_time | compile_OP_avg_time | OP_speed_up_rate |

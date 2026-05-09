@@ -33,7 +33,6 @@ import gc
 import importlib
 import logging
 import os
-import re
 import sys
 import warnings
 from os.path import abspath, exists
@@ -49,7 +48,7 @@ except ImportError:
 from benchmark.userbenchmark.dynamo.dynamobench.torchbench import (
     USE_SMALL_BATCH_SIZE, ONLY_TRAINING_MODE, REQUIRE_HIGHER_TOLERANCE, REQUIRE_EVEN_HIGHER_TOLERANCE,
     NONDETERMINISTIC, VERY_SLOW_BENCHMARKS, SLOW_BENCHMARKS, DONT_CHANGE_BATCH_SIZE,
-    MAX_BATCH_SIZE_FOR_ACCURACY_CHECK, FORCE_AMP_FOR_FP16_BF16_MODELS, 
+    MAX_BATCH_SIZE_FOR_ACCURACY_CHECK, FORCE_AMP_FOR_FP16_BF16_MODELS,
 )
 
 # We are primarily interested in tf32 datatype
@@ -64,7 +63,7 @@ def setup_torchbench_cwd():
     search_dirs = [
         "./benchmark",
         "./torchbenchmark",
-        "../torchbenchmark", 
+        "../torchbenchmark",
         "../torchbench",
         "../benchmark",
         "../../torchbenchmark",
@@ -76,7 +75,7 @@ def setup_torchbench_cwd():
         if exists(path):
             torchbench_dir = abspath(path)
             break
-    
+
     if torchbench_dir:
         os.chdir(torchbench_dir)
         sys.path.append(torchbench_dir)
@@ -299,7 +298,7 @@ class TorchBenchmarkRunner(BenchmarkRunner):
         if not os.path.exists(file_path):
             return set()
 
-        with open(file_path, 'r') as f:
+        with open(file_path) as f:
             models = {line.strip() for line in f if line.strip()}
         return models
 
@@ -314,23 +313,23 @@ class TorchBenchmarkRunner(BenchmarkRunner):
             if os.path.isdir(item_path):
                 models.add(item)
         return models
-    
+
     def _filter_models_by_numpy_version(self, model_names, max_version="2.0"):
         import numpy as np
         from packaging import version
 
         filtered_models = set(model_names)
         numpy_version = np.__version__
-        
+
         # 检查是否需要过滤
         models_to_check = model_names & CHECK_NUMPY_VERSION
         if not models_to_check:
             return filtered_models
-        
+
         # 解析当前numpy版本
         current_version = version.parse(numpy_version)
         max_allowed_version = version.parse(max_version)
-        
+
         # 如果当前版本大于等于2.0，需要过滤
         if current_version > max_allowed_version:
             models_to_remove = set()
@@ -340,10 +339,10 @@ class TorchBenchmarkRunner(BenchmarkRunner):
                     logging.warning(
                         f"Model {model_name} has been skipped because it requires numpy version < 2.0, but current version is {numpy_version}."
                     )
-            
+
             # 从集合中移除不兼容的模型
             filtered_models -= models_to_remove
-    
+
         return filtered_models
 
     def iter_model_names(self, args):
@@ -420,7 +419,7 @@ class TorchBenchmarkRunner(BenchmarkRunner):
             if name in NPU_REQUIRE_HIGHER_TOLERANCE:
                 tolerance = 1e-2
         return tolerance, cosine
-    
+
     def get_learning_rate(self, is_training, current_device, name):
         learning_rate = 1e-2
         if is_training and current_device == "cuda":

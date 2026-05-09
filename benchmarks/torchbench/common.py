@@ -35,23 +35,14 @@ import collections
 import contextlib
 import copy
 import csv
-import dataclasses
 import functools
-import importlib
-import itertools
 import logging
 import os
-import pathlib
 import random
-import shutil
-import signal
 import subprocess
 import sys
 import time
 import warnings
-from contextlib import contextmanager
-from typing import Any, Callable, Mapping, NamedTuple, Optional, Tuple, Type
-from unittest.mock import MagicMock
 import json
 import numpy as np
 import pandas as pd
@@ -60,17 +51,11 @@ import torch
 import torch._dynamo
 import torch._dynamo.utils
 import torch.distributed
-import torch.fx._pytree as fx_pytree
 import torch.multiprocessing as mp
-from scipy.stats import gmean, ttest_ind
-from torch._dynamo.profiler import fx_insert_profiling, Profiler
-from torch._dynamo.testing import dummy_fx_compile, format_speedup, same, reduce_to_scalar_loss
+from torch._dynamo.testing import same, reduce_to_scalar_loss
 from torch._dynamo.utils import clone_inputs, graph_break_reasons
 from torch._functorch.aot_autograd import set_model_name
 from torch._inductor import config as inductor_config
-from torch._inductor.utils import fresh_inductor_cache
-from torch._subclasses.fake_tensor import FakeTensorMode
-from torch.utils import _pytree as pytree
 from torch.utils._pytree import tree_map, tree_map_only
 from tqdm.auto import tqdm, trange
 try:
@@ -83,8 +68,7 @@ except ImportError:
     is_npu_available = False
     from profiler import CUDAProfiler
 from benchmark.userbenchmark.dynamo.dynamobench.common import (
-    load_model_from_path, Stats, randomize_input, speedup_experiment_ds,
-    baselines, null_experiment, DummyGradScaler, cast_to_bf16, cast_to_fp16,
+    load_model_from_path, Stats, randomize_input, null_experiment, DummyGradScaler, cast_to_bf16, cast_to_fp16,
     cast_to_fp64, cast_to_fp32, maybe_fresh_cache, maybe_init_distributed,
 )
 
@@ -126,7 +110,7 @@ class PathManager:
             os.close(os.open(path, os.O_WRONLY | os.O_CREAT, cls.DATA_FILE_AUTHORITY))
         except Exception as err:
             raise RuntimeError(msg) from err
-        
+
     @classmethod
     def check_directory_path_readable(cls, path):
         cls.check_path_owner_consistent(path)
@@ -496,10 +480,10 @@ class BenchmarkRunner:
         return set()
 
     def get_tolerance_and_cosine_flag(self, is_training, curr_device, name):
-        raise NotImplementedError()
-    
+        raise NotImplementedError
+
     def get_learning_rate(self, is_training, curr_device, name):
-        raise NotImplementedError()
+        raise NotImplementedError
 
     @property
     def equal_nan(self):
@@ -643,7 +627,7 @@ class BenchmarkRunner:
         start_stats = get_dynamo_stats()
         lr = self.get_learning_rate(self.args.training, current_device, name)
         print(f"learning rate: {lr}")
-        
+
         def record_status(accuracy_status, dynamo_start_stats):
             """
             Records the status in the csv file
@@ -753,7 +737,7 @@ class BenchmarkRunner:
                     )
                 ):
                     is_same = False
-            except Exception as e:
+            except Exception:
                 # Sometimes torch.allclose may throw RuntimeError
                 is_same = False
 
@@ -793,7 +777,7 @@ class BenchmarkRunner:
                     tol=tolerance,
                 ):
                     is_same = False
-            except Exception as e:
+            except Exception:
                 # Sometimes torch.allclose may throw RuntimeError
                 is_same = False
 
@@ -872,7 +856,7 @@ class BenchmarkRunner:
                 model.name = name
             results.append(experiment(model, example_inputs, **experiment_kwargs))
             return " ".join(map(str, results))
-        
+
 
     def _get_precision_checker_cast_dtype(self):
         if self.args.precision_checker_cast_dtype is None:
@@ -891,7 +875,6 @@ class BenchmarkRunner:
     def run_precision_checker_test(
         self, name, model, example_inputs, optimize_ctx, experiment, tag=None
     ):
-        import msprobe
         from msprobe.pytorch.compile_accuracy_checker.precision_checker import PrecisionChecker
 
         start_stats = get_dynamo_stats()
@@ -957,7 +940,7 @@ class BenchmarkRunner:
             single_pass=self.args.precision_checker_single_pass,
         )
         checker.wrap(model)
-        print(f"precision_checker: backend=aot_eager")
+        print("precision_checker: backend=aot_eager")
 
         def run_step(mod):
             cloned_inputs = clone_inputs(example_inputs)
@@ -986,7 +969,7 @@ class BenchmarkRunner:
         checker.report(result)
         status = "pass_precision_checker" if result.all_pass else "fail_precision_checker"
         return record_status(status, result=result)
-    
+
 
     def run_one_model(
         self,
@@ -1017,7 +1000,7 @@ class BenchmarkRunner:
                         numbers = [float(num.strip()) for num in value.split(',') if num.strip()]
                         op_compile_time = sum(numbers)
                 print(f"op_compile_time:{op_compile_time * 1e3} ms", )
-            
+
         elif self.args.performance:
             status = self.run_performance_test(
                 name, model, example_inputs, optimize_ctx, experiment, tag
@@ -1522,7 +1505,7 @@ def run(runner, args, original_dir=None):
             output_filename = os.path.join(args.output_directory, output_filename)
         else:
             output_filename = os.path.join(
-                # pytorch use torch._dynamo.config.base_dir originally, 
+                # pytorch use torch._dynamo.config.base_dir originally,
                 # but the generated file will be saved under directory where pytorch was installed,
                 # change the default output saved directory.
                 os.path.dirname(os.path.abspath(__file__)), output_filename
@@ -1689,7 +1672,7 @@ def run(runner, args, original_dir=None):
 def get_npu_backend(args):
     if not hasattr(get_npu_backend, "_config_cache"):
         try:
-            with open("./npu_backend_config.json", "r") as f:
+            with open("./npu_backend_config.json") as f:
                 get_npu_backend._config_cache = json.load(f)
         except (FileNotFoundError, json.JSONDecodeError) as e:
             log.warning(f"Failed to load npu_backend_config.json: {e}, using default backend 'dvm'")
