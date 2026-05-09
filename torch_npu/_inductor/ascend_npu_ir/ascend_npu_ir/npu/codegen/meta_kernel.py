@@ -328,7 +328,7 @@ class NpuMetaScheduling(SIMDScheduling):
             mode = "complete_fallback"
 
         kernel_meta = self._prepare_kernel_meta(
-            mlir_kernel, current_device, kernel_name, traced_graph_hash, num_call_functions
+            mlir_kernel, current_device, kernel_name, traced_graph_hash, num_call_functions, src_code
         )
         kernel_meta.update(extra_kernel_meta)
 
@@ -364,7 +364,7 @@ class NpuMetaScheduling(SIMDScheduling):
     def _get_kernel_prefix(self) -> str:
         return "mlir"
 
-    def _prepare_kernel_meta(self, mlir_kernel, device, name, hash_val, num_calls) -> Dict[str, Any]:
+    def _prepare_kernel_meta(self, mlir_kernel, device, name, hash_val, num_calls, src_code) -> Dict[str, Any]:
         device_interface = get_interface_for_device(device.type)
         device = torch.device(device.type, device.index)
         device_name = device_interface.get_compute_capability(device)
