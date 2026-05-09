@@ -1,4 +1,7 @@
 # Owner(s): ["module: nn"]
+# ruff: noqa: F841
+# ruff: noqa: F821
+# ruff: noqa: S101
 
 import contextlib
 import math
