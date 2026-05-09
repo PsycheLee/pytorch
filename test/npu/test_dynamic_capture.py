@@ -377,5 +377,165 @@ class TestDynamicCaptureBenchmark(TestCase):
         )
 
 
+class TestDynamicCaptureFFNBenchmark(TestCase):
+    """Compute-bound benchmark: SwiGLU FFN, the FFN block used by DeepSeek
+    V3 / V4, LLaMA, Qwen, Mistral and most modern LLMs.
+
+        intermediate = silu(x @ W_gate) * (x @ W_up)
+        out          = intermediate @ W_down
+
+    Three matmuls dominate wall time (per token: O(2 * hidden *
+    intermediate * 3) = ~12 * hidden * intermediate FLOPs), with a SiLU +
+    Hadamard product in between. This is the workload pattern the
+    capture/replay machinery would actually be used for in inference;
+    it complements the launch-bound TestDynamicCaptureBenchmark that
+    targets the host-side dispatch cost specifically.
+
+    Each DeepSeek MoE expert is exactly this block (different
+    intermediate-size between shared and routed experts, but the
+    structure is identical), so the SwiGLU FFN microbenchmark is also
+    representative of the per-expert MoE inner loop.
+    """
+
+    @staticmethod
+    def _make_swiglu(hidden_size, intermediate_size, batch_seq, dtype):
+        torch.manual_seed(0)
+        x = torch.randn(batch_seq, hidden_size, device="npu", dtype=dtype)
+        w_gate = (torch.randn(hidden_size, intermediate_size,
+                              device="npu", dtype=dtype) * 0.02)
+        w_up = (torch.randn(hidden_size, intermediate_size,
+                            device="npu", dtype=dtype) * 0.02)
+        w_down = (torch.randn(intermediate_size, hidden_size,
+                              device="npu", dtype=dtype) * 0.02)
+
+        def ffn():
+            gate = torch.matmul(x, w_gate)
+            up = torch.matmul(x, w_up)
+            inter = torch.nn.functional.silu(gate) * up
+            return torch.matmul(inter, w_down)
+
+        return ffn
+
+    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
+    def test_swiglu_ffn_correctness(self):
+        """Static and dynamic replay must match eager numerical output."""
+        torch.npu.set_device(0)
+        ffn = self._make_swiglu(
+            hidden_size=1024, intermediate_size=4096,
+            batch_seq=32, dtype=torch.float16)
+
+        expected = ffn()
+        torch.npu.synchronize()
+        expected_cpu = expected.cpu().numpy()
+
+        with torch.npu.dynamic_capture(mode="static") as static_trace:
+            out_static = ffn()
+        self.assertTrue(static_trace.is_replayable_multiple_times)
+        static_trace.replay()
+        torch.npu.synchronize()
+        self.assertRtolEqual(out_static.cpu().numpy(), expected_cpu, prec16=0.05)
+        # second replay still correct
+        static_trace.replay()
+        torch.npu.synchronize()
+        self.assertRtolEqual(out_static.cpu().numpy(), expected_cpu, prec16=0.05)
+        static_trace.discard()
+
+        with torch.npu.dynamic_capture(mode="dynamic") as dyn_trace:
+            out_dyn = ffn()
+        for _ in range(3):
+            dyn_trace.replay()
+            torch.npu.synchronize()
+            self.assertRtolEqual(out_dyn.cpu().numpy(), expected_cpu, prec16=0.05)
+        dyn_trace.discard()
+
+    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
+    def test_swiglu_ffn_replay_overhead(self):
+        """Wall-time comparison on a compute-bound SwiGLU FFN. With
+        matmuls dominating, replay paths should be at least on par with
+        eager — any large regression means the replay machinery is
+        adding significant per-call overhead."""
+        torch.npu.set_device(0)
+        hidden_size = 1024
+        intermediate_size = 4096
+        batch_seq = 32
+        n_warmup = 10
+        n_iters = 50
+
+        ffn = self._make_swiglu(
+            hidden_size=hidden_size,
+            intermediate_size=intermediate_size,
+            batch_seq=batch_seq,
+            dtype=torch.float16)
+
+        # warmup (also fills PTACache for the matmul / silu / mul ops so
+        # eager itself isn't penalised by first-call cache misses)
+        for _ in range(n_warmup):
+            ffn()
+        torch.npu.synchronize()
+
+        # eager
+        eager_times = []
+        for _ in range(n_iters):
+            torch.npu.synchronize()
+            t0 = time.perf_counter()
+            ffn()
+            torch.npu.synchronize()
+            eager_times.append(time.perf_counter() - t0)
+        eager_med = statistics.median(eager_times)
+
+        # static replay — capture once, replay n_iters times
+        with torch.npu.dynamic_capture(mode="static") as static_trace:
+            ffn()
+        torch.npu.synchronize()
+        self.assertTrue(static_trace.is_replayable_multiple_times)
+        static_times = []
+        for _ in range(n_iters):
+            torch.npu.synchronize()
+            t0 = time.perf_counter()
+            static_trace.replay()
+            torch.npu.synchronize()
+            static_times.append(time.perf_counter() - t0)
+        static_med = statistics.median(static_times)
+        static_trace.discard()
+
+        # dynamic replay — capture once, replay n_iters times
+        with torch.npu.dynamic_capture(mode="dynamic") as dyn_trace:
+            ffn()
+        torch.npu.synchronize()
+        dynamic_times = []
+        for _ in range(n_iters):
+            torch.npu.synchronize()
+            t0 = time.perf_counter()
+            dyn_trace.replay()
+            torch.npu.synchronize()
+            dynamic_times.append(time.perf_counter() - t0)
+        dynamic_med = statistics.median(dynamic_times)
+        dyn_trace.discard()
+
+        flops_per_call = 2.0 * batch_seq * hidden_size * intermediate_size * 3
+        eager_tflops = flops_per_call / eager_med / 1e12
+        print(
+            f"\n[swiglu_ffn benchmark] "
+            f"hidden={hidden_size}, intermediate={intermediate_size}, "
+            f"batch_seq={batch_seq}, dtype=fp16\n"
+            f"  eager_med   = {eager_med * 1e6:.1f} us  ({eager_tflops:.1f} TFLOPS)\n"
+            f"  static_med  = {static_med * 1e6:.1f} us  "
+            f"speedup = {eager_med / static_med:.2f}x\n"
+            f"  dynamic_med = {dynamic_med * 1e6:.1f} us  "
+            f"speedup = {eager_med / dynamic_med:.2f}x"
+        )
+
+        # On a compute-bound workload device time dominates and host
+        # savings are typically small. We only assert no major regression.
+        self.assertLessEqual(
+            static_med, eager_med * 1.3,
+            "static replay >1.3x slower than eager on FFN — replay path regressed",
+        )
+        self.assertLessEqual(
+            dynamic_med, eager_med * 1.5,
+            "dynamic replay >1.5x slower than eager on FFN — replay path regressed",
+        )
+
+
 if __name__ == "__main__":
     run_tests()

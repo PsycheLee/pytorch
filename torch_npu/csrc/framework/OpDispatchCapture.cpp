@@ -341,11 +341,24 @@ PyObject* py_replay(PyObject* /*self*/, PyObject* arg)
     if (PyErr_Occurred()) {
         return nullptr;
     }
-    bool ok = OpDispatchCapture::Replay(handle);
-    if (ok) {
-        Py_RETURN_TRUE;
+    // Convert any C++ exception thrown by Replay into a Python exception.
+    // Without this an exception escaping to the Python C API aborts the
+    // process — e.g. NPU_CHECK_ERROR throwing inside a captured exec
+    // lambda would coredump instead of surfacing as a test failure.
+    try {
+        bool ok = OpDispatchCapture::Replay(handle);
+        if (ok) {
+            Py_RETURN_TRUE;
+        }
+        Py_RETURN_FALSE;
+    } catch (const std::exception& e) {
+        PyErr_SetString(PyExc_RuntimeError, e.what());
+        return nullptr;
+    } catch (...) {
+        PyErr_SetString(PyExc_RuntimeError,
+                        "Unknown C++ exception in _npu_op_capture_replay");
+        return nullptr;
     }
-    Py_RETURN_FALSE;
 }
 
 PyObject* py_discard(PyObject* /*self*/, PyObject* arg)
@@ -354,7 +367,16 @@ PyObject* py_discard(PyObject* /*self*/, PyObject* arg)
     if (PyErr_Occurred()) {
         return nullptr;
     }
-    OpDispatchCapture::Discard(handle);
+    try {
+        OpDispatchCapture::Discard(handle);
+    } catch (const std::exception& e) {
+        PyErr_SetString(PyExc_RuntimeError, e.what());
+        return nullptr;
+    } catch (...) {
+        PyErr_SetString(PyExc_RuntimeError,
+                        "Unknown C++ exception in _npu_op_capture_discard");
+        return nullptr;
+    }
     Py_RETURN_NONE;
 }
 
