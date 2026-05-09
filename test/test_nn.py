@@ -146,6 +146,16 @@ class TestNN(NNTestCase):
             "torch.contiguous_format"
         )
 
+    def test_npu(self):
+        m1 = nn.Linear(3, 5)
+        m2 = nn.Linear(3, 5)
+
+        m1 = m1.to(device)
+        self.assertEqual(m1, m1.npu())
+        m2 = m2.npu()
+
+        self.assertEqual(next(m1.parameters()).device, next(m2.parameters()).device)
+
     def test_requires_grad_(self):
         m = _create_basic_net()[-1]
         assert len(list(m.buffers())) > 0, 'invalid test'
