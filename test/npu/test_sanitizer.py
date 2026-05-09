@@ -2,12 +2,12 @@
 import os
 from unittest.mock import MagicMock, patch
 
+import torch
+import torch.utils.cpp_extension
+
 import torch_npu
 import torch_npu.npu._sanitizer as sanitizer
 from torch_npu.testing.testcase import run_tests, TestCase
-
-import torch
-import torch.utils.cpp_extension
 
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
