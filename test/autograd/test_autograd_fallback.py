@@ -1,14 +1,11 @@
 import torch
-from torch.testing._internal.common_utils import (
-    run_tests,
-    TestCase,
-)
+from torch.testing._internal.common_utils import run_tests, TestCase
+
 import torch_npu
 
+
 class TestAutogradFallback(TestCase):
-
     def test_pad_backward_warn(self):
-
         def _exec_npu_pad():
             npu_input = torch.randn(2, 3).npu()
             npu_input.requires_grad = True

@@ -1,13 +1,13 @@
-import unittest
 import torch
-
 from testutils import TestUtils
-from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
 from torch._inductor import config
 from torch._inductor.utils import run_and_get_code
+from torch.testing._internal.common_utils import (
+    instantiate_parametrized_tests,
+    parametrize,
+    run_tests,
+)
 
-import torch_npu
-import torch_npu._inductor
 
 DEVICE = "npu"
 
@@ -28,6 +28,7 @@ class TestCodegenUpcastToFP32(TestUtils):
 
         self.assertTrue(".to(tl.float32)" in code[0])
         self.assertEqual(func(x), opt_func(x))
+
 
 instantiate_parametrized_tests(TestCodegenUpcastToFP32)
 

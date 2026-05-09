@@ -1,10 +1,11 @@
 __all__ = ["autocast", "custom_fwd", "custom_bwd"]
 
 
-import functools
 import collections
+import functools
 from typing import Any
 from typing_extensions import deprecated
+
 
 try:
     import numpy as np
@@ -14,8 +15,6 @@ except ModuleNotFoundError:
     np = None  # type: ignore[assignment]
 
 import torch
-import torch_npu
-from torch_npu.utils._error_code import ErrCode, pta_error
 
 
 class autocast(torch.amp.autocast_mode.autocast):
@@ -24,13 +23,20 @@ class autocast(torch.amp.autocast_mode.autocast):
     ``torch.npu.amp.autocast(args...)`` is equivalent to ``torch.autocast("npu", args...)``
     """
 
-    def __init__(self, enabled: bool = True, dtype: torch.dtype = torch.float16, cache_enabled: bool = True):
+    def __init__(
+        self,
+        enabled: bool = True,
+        dtype: torch.dtype = torch.float16,
+        cache_enabled: bool = True,
+    ):
         if torch._jit_internal.is_scripting():
             self._enabled = enabled
             self.device = "npu"
             self.fast_dtype = dtype
             return
-        super().__init__("npu", enabled=enabled, dtype=dtype, cache_enabled=cache_enabled)
+        super().__init__(
+            "npu", enabled=enabled, dtype=dtype, cache_enabled=cache_enabled
+        )
 
     def __enter__(self):
         if torch._jit_internal.is_scripting():
@@ -52,7 +58,11 @@ class autocast(torch.amp.autocast_mode.autocast):
 # may be falsely detected as "Iterables."
 def _cast(value, dtype):
     if isinstance(value, torch.Tensor):
-        is_eligible = (value.is_floating_point() and value.device.type == 'npu' and (value.dtype is not torch.float64))
+        is_eligible = (
+            value.is_floating_point()
+            and value.device.type == "npu"
+            and (value.dtype is not torch.float64)
+        )
         return value.to(dtype) if is_eligible else value
     elif isinstance(value, (str, bytes)):
         return value
@@ -61,8 +71,8 @@ def _cast(value, dtype):
     elif isinstance(value, collections.abc.Mapping):
         return {_cast(k, dtype): _cast(v, dtype) for k, v in value.items()}
     elif isinstance(value, collections.abc.Iterable):
-        iterable = map(lambda v: _cast(v, dtype), value)
-        if isinstance(value, list) or isinstance(value, tuple):
+        iterable = map(lambda v: _cast(v, dtype), value)  # noqa: C417
+        if isinstance(value, list) or isinstance(value, tuple):  # noqa: SIM101
             return type(value)(iterable)
         else:
             return iterable
