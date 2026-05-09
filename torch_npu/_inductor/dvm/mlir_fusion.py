@@ -75,8 +75,6 @@ anir_config.GENERATE_LIST = [
     aten.unsqueeze,
     aten.squeeze,
     aten.clone,
-    aten.reshape,
-    aten._unsafe_view,
 ]
 
 

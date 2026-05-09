@@ -232,6 +232,8 @@ def refresh_input_meta_with_buffer_layout(node):
         return val
 
     size, stride = tuple(layout.size), tuple(layout.stride)
+    if any(not isinstance(x, int) for x in (*size, *stride)):
+            return val
     if val.size() != size or val.stride() != stride:
         with V.graph.fake_mode:
             val = torch.empty_strided(
