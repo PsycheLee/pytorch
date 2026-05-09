@@ -6,12 +6,9 @@ Add validation cases for torch.nn.models APIs on NPU:
 2. This file validates torch.nn.Module, torch.nn.Module.state_dict, torch.nn.ModuleDict, torch.nn.ModuleList (extendable).
 """
 
-import torch_npu
-
 import torch
 import torch.nn as nn
 from torch.testing._internal.common_utils import run_tests, TestCase
-
 
 
 device = torch.device("npu:0")
