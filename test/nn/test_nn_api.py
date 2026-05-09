@@ -59,7 +59,7 @@ class TestNPUParameterBuffer(TestCase):
 
         # persistent buffer应在state_dict中
         self.assertIn("persistent_buf", state_dict)
-        # non-persistent buffer不应在state_dict中  
+        # non-persistent buffer不应在state_dict中
         self.assertNotIn("non_persistent_buf", state_dict)
 
         # 验证Buffer在state_dict中的值正确
@@ -87,4 +87,3 @@ class TestNPUParameterBuffer(TestCase):
 
 if __name__ == "__main__":
     run_tests()
-    
