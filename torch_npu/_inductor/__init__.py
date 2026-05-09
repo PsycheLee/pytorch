@@ -1,23 +1,36 @@
 import os
 
 from .codegen.common import register_device_op_overrides_npu
+from .utils import patch_has_triton, patch_has_triton_tma, patch_is_gpu
 
 
 register_device_op_overrides_npu()
 
-if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
+patch_has_triton()
+patch_has_triton_tma()
+patch_is_gpu()
+
+
+def _get_backend() -> str:
+    return os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default")
+
+
+def _load_mlir_backend():
+    import torch
+    import torch_npu
+
     try:
         import torch_mlir
         from torch_mlir import ir
     except ImportError as e:
         raise ImportError("torch_mlir is not installed, install it first.") from e
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
-    from .utils import patch_device_supports_tma, patch_has_triton, patch_is_gpu
 
-    patch_is_gpu()
-    patch_has_triton()
-    patch_device_supports_tma()
-else:
+    device_id = torch_npu.npu.current_device()
+    torch_npu._C._recovery_all_npu_stream(device_id)
+
+
+def _load_default_backend():
     import torch
     from torch._dynamo.device_interface import (
         get_interface_for_device,
@@ -48,10 +61,7 @@ else:
     from .utils import (
         disable_foreach,
         get_current_raw_stream,
-        patch_device_supports_tma,
         patch_fx_node_is_input_dependent_cudagraph_unsafe,
-        patch_has_triton,
-        patch_is_gpu,
     )
 
     def _inductor_register_backend_for_device():
@@ -64,8 +74,6 @@ else:
         )
 
     _inductor_register_backend_for_device()
-
-    device = get_interface_for_device("npu")
 
     inductor_lowering.make_reduction = make_reduction
     inductor_lowering.make_fallback = npu_make_fallback
@@ -121,7 +129,6 @@ else:
 
     if aggresive_autotune:
         _replace_benchmark_all_configs()
-        import os
 
         os.environ["TRITON_BENCH_METHOD"] = "npu"
 
@@ -130,9 +137,22 @@ else:
 
     register_fa_pass()
     patch_cache_base_get_system()
-    patch_is_gpu()
-    patch_has_triton()
-    patch_device_supports_tma()
     disable_foreach()
     patch_get_optimization_cflags()
     patch_fx_node_is_input_dependent_cudagraph_unsafe()
+    os.environ["TORCHINDUCTOR_COMPREHENSIVE_PADDING"] = "0"
+    torch._inductor.config.comprehensive_padding = False
+    os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
+    torch._inductor.config.compile_threads = 1
+
+
+_BACKEND_LOADERS = {
+    "mlir": _load_mlir_backend,
+    "default": _load_default_backend,
+}
+
+
+def _load_backend():
+    backend = _get_backend()
+    loader = _BACKEND_LOADERS.get(backend, _load_default_backend)
+    loader()
