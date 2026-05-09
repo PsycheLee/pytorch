@@ -241,7 +241,7 @@ def stream_codegen(wrapper, groups, stream_vars, event_vars):
 def add_need_pre_buf_define(group_to_buffer, group_id, wrapper):
     need_define_buffers = group_to_buffer[group_id]
     for buf in need_define_buffers:
-        if isinstance(buf, (ir.ComputedBuffer, ir.ExternKernelOut, CATLASSTemplateBuffer)) and hasattr(buf, "name") and buf.name not in V.graph.removed_buffers:
+        if isinstance(buf, (ir.ConcatKernel, ir.ComputedBuffer, ir.ExternKernelOut, CATLASSTemplateBuffer)) and hasattr(buf, "name") and buf.name not in V.graph.removed_buffers:
             line = wrapper.make_buffer_allocation(buf)
             wrapper.writeline(line)
             wrapper.pre_define_buffer.append(buf.name)
@@ -309,9 +309,18 @@ def pre_node_multi_stream_flag(nodes, node_to_group_id, stream_vars):
 
 def build_buffer_producer_group(nodes, node_to_group_id):
     buffer_producer_group = {}
+    group_to_buffer_names = defaultdict(list)
+    concat_bufs = defaultdict(list)
     all_buffers = []
     for node in nodes:
         gid = node_to_group_id.get(node.get_name())
+
+        if hasattr(node, "node") and hasattr(node.node, "name") and isinstance(node.node, ir.ConcatKernel) and hasattr(node.node, "inputs"):
+            buf_name = node.node.name
+            inputs = node.node.inputs
+            for input in inputs:
+                if isinstance(input, (ir.ComputedBuffer, ir.ExternKernelOut, CATLASSTemplateBuffer)) and hasattr(input, "name"):
+                    concat_bufs[buf_name].append(input.name)
 
         outputs = getattr(node, "outputs", None)
         if outputs:
@@ -331,4 +340,18 @@ def build_buffer_producer_group(nodes, node_to_group_id):
         for buf in all_buffers:
             if hasattr(buf, "name") and buf.name == buf_name:
                 group_to_buffer[gid].append(buf)
+                group_to_buffer_names[gid].append(buf_name)
+    if len(concat_bufs) > 0:
+        for concat_buf_name, input_buf_names in concat_bufs.items():
+            input_buf_names_set = set(input_buf_names)
+            for gid, buf_names in group_to_buffer_names.items():
+                buf_names_set = set(buf_names)
+                if gid != GroupType.MAIN.name and (input_buf_names_set.issubset(buf_names_set) or buf_names_set.issubset(input_buf_names_set)):
+                    for buf in all_buffers:
+                        if hasattr(buf, "name") and buf.name == concat_buf_name:
+                            group_to_buffer[gid].append(buf)
+                            group_to_buffer_names[gid].append(concat_buf_name)
+                            origin_gid = buffer_producer_group[concat_buf_name]
+                            group_to_buffer[origin_gid].remove(buf)
+                            group_to_buffer_names[origin_gid].remove(concat_buf_name)       
     return group_to_buffer
