@@ -9,9 +9,10 @@ from dataclasses import dataclass, field
 
 import torch
 import torch.cuda._sanitizer as csan
-import torch_npu
 from torch.utils import _pytree as pytree
 from torch.utils._python_dispatch import TorchDispatchMode
+
+import torch_npu
 
 
 logger = logging.getLogger(__name__)

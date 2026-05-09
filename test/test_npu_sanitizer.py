@@ -2,8 +2,6 @@
 
 import sys
 
-from torch_npu.npu._stream_check import NPUArgumentHandler
-
 import torch
 from torch.testing._internal.common_utils import (
     NoTest,
@@ -11,6 +9,8 @@ from torch.testing._internal.common_utils import (
     TEST_PRIVATEUSE1,
     TestCase,
 )
+
+from torch_npu.npu._stream_check import NPUArgumentHandler
 
 
 if not TEST_PRIVATEUSE1:

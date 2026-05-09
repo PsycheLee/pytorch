@@ -3,11 +3,11 @@ import os
 import shutil
 import subprocess
 
-import torch_npu
-from torch_npu.testing.testcase import run_tests, TestCase
-
 import torch
 import torch.utils.cpp_extension
+
+import torch_npu
+from torch_npu.testing.testcase import run_tests, TestCase
 
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))

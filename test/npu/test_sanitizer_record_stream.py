@@ -32,11 +32,11 @@ Test matrix:
 import gc
 import os
 
-import torch_npu
-from torch_npu.testing.testcase import run_tests, TestCase
-
 import torch
 import torch.cuda._sanitizer as csan
+
+import torch_npu
+from torch_npu.testing.testcase import run_tests, TestCase
 
 
 def setup_sanitizer():
