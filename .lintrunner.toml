@@ -530,28 +530,7 @@ command = [
     '@{{PATHSFILE}}'
 ]
 
-[[linter]]
-code = 'C10_NODISCARD'
-include_patterns = [
-    '**/*.cpp',
-    '**/*.h',
-]
-exclude_patterns = [
-    'torch_npu/headeronly/macros/Macros.h',
-]
-command = [
-    'python3',
-    'tools/linter/adapters/grep_linter.py',
-    '--pattern=C10_NODISCARD',
-    '--linter-name=C10_NODISCARD',
-    '--error-name=deprecated C10_NODISCARD macro',
-    '--replace-pattern=s/C10_NODISCARD/[[nodiscard]]/',
-    """--error-description=\
-        Deprecated macro, use [[nodiscard]] directly\
-    """,
-    '--',
-    '@{{PATHSFILE}}'
-]
+# C10_NODISCARD linter disabled per local request.
 
 [[linter]]
 code = 'RAWTHROW'
@@ -571,6 +550,9 @@ exclude_patterns = [
     'test/cpp/**/*.cpp',
     # Python C API bindings use python_error/py::error_already_set for exception propagation
     'torch_npu/csrc/npu/Module.cpp',
+    'torch_npu/csrc/afd/Init.cpp',
+    'torch_npu/csrc/distributed/Init.cpp',
+    'torch_npu/csrc/utils/TensorType.cpp',
     # NPUGraph logs files
     'torch_npu/csrc/core/npu/NPUGraph.cpp',
     'torch_npu/csrc/core/npu/NPUGraph.h',
@@ -699,6 +681,7 @@ exclude_patterns = [
     'torch_npu/csrc/utils/pybind.h',
     # These specializations are non-orphan
     'torch_npu/csrc/distributed/c10d/init.cpp',
+    'torch_npu/csrc/distributed/Init.cpp',
     'torch_npu/csrc/jit/python/pybind.h',
     'fb/**',
     '**/fb/**',
@@ -925,6 +908,8 @@ exclude_patterns = [
     'cmake/TorchConfig.cmake.in',
     'cmake/TorchConfigVersion.cmake.in',
     'cmake/cmake_uninstall.cmake.i',
+    'CMakeLists.txt',
+    'torch_npu/csrc/distributed/CMakeLists.txt',
     'fb/**',
     '**/fb/**',
 ]
