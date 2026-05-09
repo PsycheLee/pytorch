@@ -33,15 +33,14 @@ import gc
 import os
 import unittest
 
-import torch_npu
-from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
-from torch_npu.testing.testcase import run_tests, TestCase
-
 import torch
 import torch.cuda._sanitizer as csan
 import torch.distributed as dist
 import torch.multiprocessing as mp
 
+import torch_npu
+from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
+from torch_npu.testing.testcase import run_tests, TestCase
 
 def _init_single_rank_hccl_pg():
     """Initialize a single-rank HCCL group for local async WorkHCCL coverage."""
@@ -91,6 +90,9 @@ def _multi_rank_hccl_erase_stream_worker(rank, world_size, queue):
         reset_sanitizer()
         if dist.is_initialized():
             dist.destroy_process_group()
+
+import torch_npu
+from torch_npu.testing.testcase import run_tests, TestCase
 
 
 def setup_sanitizer():
