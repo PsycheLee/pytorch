@@ -14,6 +14,35 @@ from torch_npu.testing.testcase import TestCase, run_tests
 os.environ.setdefault("TASK_QUEUE_ENABLE", "0")
 
 
+# -----------------------------------------------------------------------------
+# A note on tensor-lifetime safety in static mode
+# -----------------------------------------------------------------------------
+# Static capture holds at::Tensor *via raw aclTensor pointers*, not via
+# at::Tensor refcount. So a captured op's input/output storages must stay
+# alive between capture and replay through *some other* reference — usually
+# a Python name or an explicitly-allocated buffer.
+#
+# Single-op functional style is always safe::
+#
+#     out = a + b      # `out` is bound to a Python name -> storage stays alive
+#
+# Multi-op chains with named intermediates are safe::
+#
+#     c = a + b
+#     d = c * 2        # `c` and `d` both held by Python
+#
+# Multi-op chains where intermediates are anonymous are *unsafe* in static
+# mode, because each iteration drops the previous tensor's only reference::
+#
+#     x = a
+#     for _ in range(N):
+#         x = x + b    # previous x's storage may be freed before replay
+#
+# These tests stick to the first two patterns. The benchmark, which would
+# otherwise hit the unsafe pattern, uses an in-place chain on a caller-owned
+# buffer instead. Dynamic mode is immune — its thunks own at::Tensor copies.
+
+
 class TestDynamicCaptureStatic(TestCase):
     """
     Static-mode capture.
@@ -30,9 +59,10 @@ class TestDynamicCaptureStatic(TestCase):
     OpAPI ops fall into the re-entrant path so traces are typically
     persistent.
 
-    Either way: shape, strides, data_ptr and executor are all frozen at
-    capture time — static cannot react to tensor mutation between
-    captures and replays.
+    Either way: shape, strides and the captured aclTensor's data_ptr are
+    frozen at capture time. In-place data writes to the input tensors'
+    storage *do* propagate (the aclTensor still points there); shape /
+    stride changes do *not*.
     """
 
     @SupportedDevices(['Ascend910B', 'Ascend910_93'])
@@ -58,6 +88,9 @@ class TestDynamicCaptureStatic(TestCase):
         a = torch.randn(64, 64, device="npu")
         b = torch.randn(64, 64, device="npu")
 
+        # functional style with named intermediates — c, d, e all stay
+        # alive in the test scope so their storages can't be reclaimed
+        # between capture and replay.
         with torch.npu.dynamic_capture() as trace:
             c = a + b
             d = c * 2
@@ -83,9 +116,8 @@ class TestDynamicCaptureStatic(TestCase):
         survive multiple replays."""
         a = torch.randn(64, 64, device="npu")
         b = torch.randn(64, 64, device="npu")
-        out = torch.empty_like(a)
         with torch.npu.dynamic_capture() as trace:
-            torch.add(a, b, out=out)
+            out = a + b
 
         self.assertTrue(trace.is_replayable_multiple_times,
                         "static trace of OpAPI ops should be persistent")
@@ -98,31 +130,26 @@ class TestDynamicCaptureStatic(TestCase):
         trace.discard()
 
     @SupportedDevices(['Ascend910B', 'Ascend910_93'])
-    def test_persistent_does_not_react_to_input_mutation(self):
-        """Static-persistent freezes shape/data_ptr at capture time —
-        even if the trace is re-entrant, in-place data changes to the
-        input tensors must NOT propagate (this is the by-design
-        difference vs dynamic mode)."""
+    def test_in_place_input_data_propagates_through_storage(self):
+        """Static-persistent freezes shape / strides at capture time, but
+        the captured aclTensors still hold pointers into the original
+        input storages. So in-place data writes to those storages
+        (e.g. fill_) DO show up across replays — the aclTensor is reading
+        the same memory, just with new contents. Shape / stride changes
+        would NOT propagate; that's dynamic mode's job."""
         a = torch.zeros(64, 64, device="npu")
         b = torch.zeros(64, 64, device="npu")
-        out = torch.empty_like(a)
         with torch.npu.dynamic_capture() as trace:
-            torch.add(a, b, out=out)
+            out = a + b
         trace.replay(); torch.npu.synchronize()
         self.assertRtolEqual(out.cpu().numpy(), torch.zeros(64, 64).numpy())
 
-        # Mutate inputs in place. With static mode, the executor was
-        # baked at capture time against the *initial* aclTensors — those
-        # captured aclTensors still point at the same storage, so any
-        # in-place data change WILL be visible (data_ptr is unchanged).
-        # What's frozen is shape/strides; data content is shared via
-        # storage. This test documents that exact behavior so users
-        # don't confuse it with dynamic mode's full re-dispatch.
+        # Mutate inputs in place. Same tensor objects, same storages,
+        # new data — the captured aclTensor for `a` still points at a's
+        # storage, and aclnnAdd reads the new content from there.
         a.fill_(3.0)
         b.fill_(4.0)
         trace.replay(); torch.npu.synchronize()
-        # Data IS visible because the captured aclTensor holds a pointer
-        # into the same storage that fill_ wrote to.
         self.assertRtolEqual(out.cpu().numpy(),
                              torch.full((64, 64), 7.0).numpy())
         trace.discard()
@@ -156,8 +183,9 @@ class TestDynamicCaptureStatic(TestCase):
 class TestDynamicCaptureDynamic(TestCase):
     """
     Dynamic-mode capture: replayer thunks hold the original at::Tensor by
-    value. Each replay re-runs CopyTypesV2 / GetWorkspaceSize / opApiFunc
-    against the *current* state of those tensors.
+    value (refcount +1, sharing storage). Each replay re-runs CopyTypesV2
+    / GetWorkspaceSize / opApiFunc against the *current* state of those
+    tensors, so in-place shape and data changes propagate.
     """
 
     @SupportedDevices(['Ascend910B', 'Ascend910_93'])
@@ -165,30 +193,31 @@ class TestDynamicCaptureDynamic(TestCase):
         torch.npu.set_device(0)
         a = torch.randn(64, 64, device="npu")
         b = torch.randn(64, 64, device="npu")
-        out = torch.empty_like(a)
         with torch.npu.dynamic_capture(mode="dynamic") as trace:
-            torch.add(a, b, out=out)
+            out = a + b
 
         self.assertEqual(trace.mode, "dynamic")
         self.assertTrue(trace.is_replayable_multiple_times)
         self.assertGreaterEqual(trace.size(), 1)
 
+        # NB: until trace.replay() runs, `out`'s storage was allocated
+        # but its contents are undefined — the aclnnAdd that fills it
+        # was deferred. This is intentional capture-replay semantics.
         self.assertTrue(trace.replay())
         torch.npu.synchronize()
         self.assertRtolEqual(out.cpu().numpy(), (a + b).cpu().numpy())
+        trace.discard()
 
     @SupportedDevices(['Ascend910B', 'Ascend910_93'])
     def test_replay_multiple_times_same_inputs(self):
         a = torch.randn(64, 64, device="npu")
         b = torch.randn(64, 64, device="npu")
-        out = torch.empty_like(a)
         with torch.npu.dynamic_capture(mode="dynamic") as trace:
-            torch.add(a, b, out=out)
+            out = a + b
         for _ in range(5):
             self.assertTrue(trace.replay())
             torch.npu.synchronize()
             self.assertRtolEqual(out.cpu().numpy(), (a + b).cpu().numpy())
-        # explicit cleanup — dynamic traces aren't auto-consumed.
         trace.discard()
 
     @SupportedDevices(['Ascend910B', 'Ascend910_93'])
@@ -197,9 +226,8 @@ class TestDynamicCaptureDynamic(TestCase):
         replayed output, since CopyTypeV2 reads data_ptr each time."""
         a = torch.zeros(64, 64, device="npu")
         b = torch.zeros(64, 64, device="npu")
-        out = torch.empty_like(a)
         with torch.npu.dynamic_capture(mode="dynamic") as trace:
-            torch.add(a, b, out=out)
+            out = a + b
         trace.replay(); torch.npu.synchronize()
         self.assertRtolEqual(out.cpu().numpy(), torch.zeros(64, 64).numpy())
 
@@ -215,13 +243,14 @@ class TestDynamicCaptureDynamic(TestCase):
     def test_in_place_resize_propagates(self):
         """Resize the captured tensors in place between replays — the
         replayed shape should follow. Caller is responsible for resizing
-        the output tensor as well (aclnn ops don't auto-resize their out
-        argument)."""
+        the output tensor too (it was allocated at capture time with the
+        old shape)."""
         a = torch.randn(8, 8, device="npu")
         b = torch.randn(8, 8, device="npu")
-        out = torch.empty(8, 8, device="npu")
         with torch.npu.dynamic_capture(mode="dynamic") as trace:
-            torch.add(a, b, out=out)
+            # `out` here is a fresh (8, 8) tensor allocated by the
+            # functional-add path; we'll resize it in place below.
+            out = a + b
         trace.replay(); torch.npu.synchronize()
         self.assertRtolEqual(out.cpu().numpy(), (a + b).cpu().numpy())
 
@@ -237,11 +266,9 @@ class TestDynamicCaptureDynamic(TestCase):
     def test_chain_of_ops_replay(self):
         a = torch.randn(32, 32, device="npu")
         b = torch.randn(32, 32, device="npu")
-        scratch = torch.empty_like(a)
-        out = torch.empty_like(a)
         with torch.npu.dynamic_capture(mode="dynamic") as trace:
-            torch.add(a, b, out=scratch)
-            torch.mul(scratch, scratch, out=out)
+            scratch = a + b
+            out = scratch * scratch
         self.assertGreaterEqual(trace.size(), 2)
         for _ in range(3):
             trace.replay(); torch.npu.synchronize()
@@ -264,15 +291,21 @@ class TestDynamicCaptureBenchmark(TestCase):
         a = torch.randn(8, 8, device="npu")
         b = torch.randn(8, 8, device="npu")
 
-        def run_eager():
-            x = a
+        # In-place chain on a caller-owned buffer: every captured op
+        # writes back to `buf`, so all aclTensors point at storage that
+        # `buf`'s Python reference keeps alive across capture and
+        # replay. Functional `x = x + b` style would drop intermediates'
+        # only references after each iteration and trip the static-mode
+        # storage-lifetime hazard described at the top of this file.
+        def run_inplace(buf):
+            buf.copy_(a)
             for _ in range(n_ops):
-                x = x + b
-            return x
+                buf.add_(b)
 
         # warmup
+        warm = a.clone()
         for _ in range(n_warmup):
-            run_eager()
+            run_inplace(warm)
         torch.npu.synchronize()
 
         # eager
@@ -280,18 +313,21 @@ class TestDynamicCaptureBenchmark(TestCase):
         for _ in range(n_iters):
             torch.npu.synchronize()
             t0 = time.perf_counter()
-            run_eager()
+            run_inplace(warm)
             torch.npu.synchronize()
             eager_times.append(time.perf_counter() - t0)
         eager_med = statistics.median(eager_times)
 
-        # static: pre-build N traces then time replay-only.
-        # dispose afterwards (single-shot).
+        # static: pre-build N traces, one private buffer per trace so
+        # traces don't share state on replay.
         static_traces = []
+        static_bufs = []
         for _ in range(n_iters):
+            buf = a.clone()
             with torch.npu.dynamic_capture(mode="static") as tr:
-                run_eager()
+                run_inplace(buf)
             static_traces.append(tr)
+            static_bufs.append(buf)
         torch.npu.synchronize()
         static_times = []
         for tr in static_traces:
@@ -301,10 +337,13 @@ class TestDynamicCaptureBenchmark(TestCase):
             torch.npu.synchronize()
             static_times.append(time.perf_counter() - t0)
         static_med = statistics.median(static_times)
+        for tr in static_traces:
+            tr.discard()
 
         # dynamic: one trace, replay N times.
+        dyn_buf = a.clone()
         with torch.npu.dynamic_capture(mode="dynamic") as dyn_trace:
-            run_eager()
+            run_inplace(dyn_buf)
         torch.npu.synchronize()
         dynamic_times = []
         for _ in range(n_iters):
@@ -317,7 +356,7 @@ class TestDynamicCaptureBenchmark(TestCase):
         dyn_trace.discard()
 
         print(
-            f"\n[dynamic_capture benchmark] n_ops={n_ops} "
+            f"\n[dynamic_capture] n_ops={n_ops} "
             f"eager_med={eager_med * 1e6:.1f}us  "
             f"static_med={static_med * 1e6:.1f}us  "
             f"dynamic_med={dynamic_med * 1e6:.1f}us  "
