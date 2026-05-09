@@ -5,7 +5,8 @@ from unittest.mock import patch
 
 import torch_npu
 from torch_npu.testing.common_utils import SkipIfNotGteCANNVersion, SupportedDevices
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.testcase import run_tests, TestCase
+
 import torch
 
 
@@ -98,8 +99,12 @@ class TestAclgraphDfx(TestCase):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             save_path = os.path.join(tmpdir, "tensor.pt")
-            expected_counter_path = os.path.join(tmpdir, f"tensor_device_{device_index}_0.pt")
-            expected_second_counter_path = os.path.join(tmpdir, f"tensor_device_{device_index}_1.pt")
+            expected_counter_path = os.path.join(
+                tmpdir, f"tensor_device_{device_index}_0.pt"
+            )
+            expected_second_counter_path = os.path.join(
+                tmpdir, f"tensor_device_{device_index}_1.pt"
+            )
 
             with torch.npu.graph(first_graph):
                 torch.ops.npu.save_npugraph_tensor(x, save_path=save_path)
@@ -112,7 +117,9 @@ class TestAclgraphDfx(TestCase):
                 torch.ops.npu.save_npugraph_tensor(x, save_path=save_path)
             second_graph.replay()
             torch.npu.synchronize()
-            self.assertTrue(wait_until(lambda: os.path.exists(expected_second_counter_path)))
+            self.assertTrue(
+                wait_until(lambda: os.path.exists(expected_second_counter_path))
+            )
             self.assertEqual(torch.load(expected_second_counter_path), x.cpu())
 
     @SkipIfNotGteCANNVersion("8.5.0")
@@ -127,11 +134,17 @@ class TestAclgraphDfx(TestCase):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             save_path = os.path.join(tmpdir, "tensor.pt")
-            expected_overwrite_path = os.path.join(tmpdir, f"tensor_device_{device_index}.pt")
-            unexpected_counter_path = os.path.join(tmpdir, f"tensor_device_{device_index}_0.pt")
+            expected_overwrite_path = os.path.join(
+                tmpdir, f"tensor_device_{device_index}.pt"
+            )
+            unexpected_counter_path = os.path.join(
+                tmpdir, f"tensor_device_{device_index}_0.pt"
+            )
 
             with torch.npu.graph(first_graph):
-                torch.ops.npu.save_npugraph_tensor(x, save_path=save_path, overwrite=True)
+                torch.ops.npu.save_npugraph_tensor(
+                    x, save_path=save_path, overwrite=True
+                )
             first_graph.replay()
             torch.npu.synchronize()
             self.assertTrue(wait_until(lambda: os.path.exists(expected_overwrite_path)))
@@ -139,7 +152,9 @@ class TestAclgraphDfx(TestCase):
             self.assertEqual(torch.load(expected_overwrite_path), x.cpu())
 
             with torch.npu.graph(second_graph):
-                torch.ops.npu.save_npugraph_tensor(y, save_path=save_path, overwrite=True)
+                torch.ops.npu.save_npugraph_tensor(
+                    y, save_path=save_path, overwrite=True
+                )
             second_graph.replay()
             torch.npu.synchronize()
             self.assertEqual(torch.load(expected_overwrite_path), y.cpu())
@@ -163,7 +178,8 @@ class TestAclgraphDfx(TestCase):
 
                 def default_saved_files():
                     return [
-                        file_name for file_name in os.listdir(tmpdir)
+                        file_name 
+                        for file_name in os.listdir(tmpdir)
                         if file_name.startswith("tensor_") and file_name.endswith(".pt")
                     ]
 
@@ -185,10 +201,14 @@ class TestAclgraphDfx(TestCase):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             save_path = os.path.join(tmpdir, "tensor_list.pt")
-            expected_path = os.path.join(tmpdir, f"tensor_list_device_{device_index}_0.pt")
+            expected_path = os.path.join(
+                tmpdir, f"tensor_list_device_{device_index}_0.pt"
+            )
 
             with torch.npu.graph(g):
-                torch.ops.npu.save_npugraph_tensor.tensor_list([x, y], save_path=save_path)
+                torch.ops.npu.save_npugraph_tensor.tensor_list(
+                    [x, y], save_path=save_path
+                )
             g.replay()
             torch.npu.synchronize()
             self.assertTrue(wait_until(lambda: os.path.exists(expected_path)))
@@ -199,5 +219,5 @@ class TestAclgraphDfx(TestCase):
             self.assertEqual(saved[1], y.cpu())
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     run_tests()
