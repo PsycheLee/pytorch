@@ -1,6 +1,5 @@
 import inspect
 import os
-import sys
 from typing import Any, Optional, TYPE_CHECKING
 
 import torch
@@ -114,15 +113,19 @@ def TensorVariable_call_method(self, tx, name, args, kwargs):
 
 class _InductorNpuRegistry:
     _disabled_register = False
-    _has_inited = False
+    _loaded_backend: str | None = None
 
     @classmethod
     def register_inductor_npu(cls):
-        if cls.has_initialized() or cls._disabled_register:
+        if cls._disabled_register:
             return
-        from torch_npu import _inductor  # noqa: F401
 
-        cls._has_inited = True
+        current = os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default")
+        if cls._loaded_backend != current:
+            import torch_npu._inductor
+
+            torch_npu._inductor._load_backend()
+            cls._loaded_backend = current
 
     @classmethod
     def disable_register(cls):
@@ -134,12 +137,7 @@ class _InductorNpuRegistry:
 
     @classmethod
     def has_initialized(cls):
-        if cls._has_inited:
-            return True
-        # Maybe initialized by call `import torch_npu._inductor` manually.
-        if "torch_npu._inductor" in sys.modules:
-            cls._has_inited = True
-        return cls._has_inited
+        return cls._loaded_backend is not None
 
 
 def is_inductor_npu_initialized():
@@ -205,16 +203,6 @@ def patch_inductor_wrapper():
                 npu_inductor_plugin,
             )
 
-        elif (
-            self.config.get("npu_backend") == "default"
-            or torch._inductor.config.npu_backend == "default"
-        ):
-            os.environ["TORCHINDUCTOR_COMPREHENSIVE_PADDING"] = "0"
-            torch._inductor.config.comprehensive_padding = False
-            os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
-            torch._inductor.config.compile_threads = 1
-
-    _TorchCompileInductorWrapper.__call__ = new_call
     _TorchCompileInductorWrapper.__init__ = new_init
     ConfigModule.get_config_copy = new_get_config_copy
     torch._inductor.config.get_config_copy()
