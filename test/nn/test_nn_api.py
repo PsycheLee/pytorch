@@ -1,4 +1,5 @@
 # Owner(s): ["module: nn"]
+# ruff: noqa: W292
 
 """
 Add validation cases for torch.nn APIs on NPU:
