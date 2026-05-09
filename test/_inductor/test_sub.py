@@ -1,4 +1,3 @@
-import unittest
 import torch
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
 from testutils import TestUtils
@@ -10,7 +9,6 @@ class TestSub(TestUtils):
         result = first_element - second_element
         return result
 
-    @unittest.skip("it takes too long, not supported yet")
     @parametrize('shape', TestUtils._pointwise_demo_shapes)
     @parametrize('dtype', ['float16', 'float32', 'bfloat16', 'int32', 'int64'])
     def test_pointwise_cases(self, shape, dtype):

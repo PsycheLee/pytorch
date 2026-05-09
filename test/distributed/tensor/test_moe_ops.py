@@ -2,23 +2,15 @@ import itertools
 
 import torch
 from torch.distributed._tensor import distribute_tensor, Replicate, Shard
-from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
 
 import torch_npu
 from torch_npu.testing.testcase import run_tests
+from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 from torch_npu.testing.common_utils import SupportedDevices
 
 
-class TestMoeOps(DTensorTestBase):
-    @property
-    def world_size(self):
-        device_count = torch.npu.device_count()
-        device_num = 4
-        if device_count > 1:
-            device_num = min(device_num, device_count)
-        return device_num
-
+class TestMoeOps(NPUDTensorTestBase):
     @SupportedDevices(['Ascend910B'])
     @skipIfUnsupportMultiNPU(2)
     @with_comms
