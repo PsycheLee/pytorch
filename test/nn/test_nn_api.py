@@ -16,7 +16,7 @@ device = torch.device("npu:0")
 
 class TestNPUParameterBuffer(TestCase):
     def test_parameter_api(self):
-        """Verifies the creation, attributes (requires_grad, shape, device), and in-place data modification of torch.nn.Parameter on NPU."""
+        """Verifies Parameter creation, attributes, and in-place modification on NPU."""
         # 直接在NPU上创建Parameter（推荐方式）
         p = nn.Parameter(torch.randn(10, 20, device=device))
 
@@ -35,7 +35,7 @@ class TestNPUParameterBuffer(TestCase):
         self.assertFalse(p.requires_grad)
 
     def test_buffer_api(self):
-        """Validates the creation, persistent flag, device placement, and the inclusion/exclusion behavior in module state_dict for torch.nn.Buffer on NPU."""
+        """Verifies Buffer creation, attributes, and in-place modification on NPU."""
         # 创建persistent Buffer（默认）
         b1 = nn.Buffer(torch.randn(5, 5, device=device))
         self.assertIsInstance(b1, nn.Buffer)
@@ -68,7 +68,7 @@ class TestNPUParameterBuffer(TestCase):
 
 class TestNNModuleAPIs(TestCase):
     def test_npu(self):
-        """Verifies Parameter creation, attributes, and in-place modification on NPU."""
+        """Verifies that Module.npu() correctly move parameters and buffers to NPU."""
 
         class MyModule(nn.Module):
             def __init__(self, in_features, out_features):
