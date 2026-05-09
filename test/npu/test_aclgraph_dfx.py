@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import torch_npu
 from torch_npu.testing.common_utils import SkipIfNotGteCANNVersion
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.testcase import run_tests, TestCase
 
 import torch
 
