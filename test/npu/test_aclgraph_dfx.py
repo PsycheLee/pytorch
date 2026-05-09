@@ -1,7 +1,6 @@
 import os
 import tempfile
 import time
-import unittest
 from unittest.mock import patch
 
 import torch
@@ -83,8 +82,8 @@ class TestAclgraphDfx(TestCase):
         self.assertTrue(any("shape=(2, 3)" in msg for msg in printed_messages))
         self.assertTrue(any("dtype=torch.float32" in msg for msg in printed_messages))
 
-    @unittest.skip("Skip until OpApi impl is removed")
     @SkipIfNotGteCANNVersion("8.5.0")
+    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
     def test_save_npugraph_tensor(self):
         torch.npu.set_device(0)
         first_graph = torch.npu.NPUGraph()
@@ -111,8 +110,8 @@ class TestAclgraphDfx(TestCase):
             self.assertTrue(wait_until(lambda: os.path.exists(expected_second_counter_path)))
             self.assertEqual(torch.load(expected_second_counter_path), x.cpu())
 
-    @unittest.skip("Skip until OpApi impl is removed")
     @SkipIfNotGteCANNVersion("8.5.0")
+    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
     def test_save_npugraph_tensor_overwrite(self):
         torch.npu.set_device(0)
         first_graph = torch.npu.NPUGraph()
@@ -140,8 +139,8 @@ class TestAclgraphDfx(TestCase):
             torch.npu.synchronize()
             self.assertEqual(torch.load(expected_overwrite_path), y.cpu())
 
-    @unittest.skip("Skip until OpApi impl is removed")
     @SkipIfNotGteCANNVersion("8.5.0")
+    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
     def test_save_npugraph_tensor_with_default_save_path(self):
         torch.npu.set_device(0)
         g = torch.npu.NPUGraph()
@@ -170,8 +169,8 @@ class TestAclgraphDfx(TestCase):
             finally:
                 os.chdir(original_cwd)
 
-    @unittest.skip("Skip until OpApi impl is removed")
     @SkipIfNotGteCANNVersion("8.5.0")
+    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
     def test_save_npugraph_tensor_tensor_list(self):
         torch.npu.set_device(0)
         g = torch.npu.NPUGraph()
