@@ -22,8 +22,6 @@ from torch._inductor.kernel.mm_common import (
     _is_static_problem,
     addmm_epilogue,
     mm_args,
-    mm_configs,
-    mm_options,
 )
 
 from .mm import is_contiguous_striding
@@ -35,8 +33,6 @@ aten = torch.ops.aten
 
 aten_bmm = torch._inductor.kernel.bmm.aten_bmm
 aten_baddbmm = torch._inductor.kernel.bmm.aten_baddbmm
-bmm_configs = torch._inductor.kernel.bmm.bmm_configs
-bmm_template = torch._inductor.kernel.bmm.bmm_template
 
 
 def is_batch_stride_largest_or_zero(mat1, mat2, layout) -> bool:

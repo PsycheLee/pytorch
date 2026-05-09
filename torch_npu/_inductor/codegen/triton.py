@@ -38,6 +38,7 @@ from torch._inductor.codegen.triton import (
     TritonKernelOverrides,
     TritonScheduling,
     upcast_acc_dtype,
+    TMACompatibilityChecker
 )
 from torch._inductor.codegen.triton_utils import (
     config_of,
@@ -3614,6 +3615,7 @@ class NPUIndexTritonKernel(TritonKernel):
         block_ptr=False,
         index_analyze=None,
         is_index_expr=False,
+        tma_compatibility_checker: Optional[TMACompatibilityChecker] = None
     ) -> IndexingOptions | BlockPtrOptions:
         """
         Compute the index and mask to pass to tl.load() or tl.store()
@@ -3663,6 +3665,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 # var is one of xN, yN or rN
                 mask_vars.add(f"{var.name}_mask")
 
+        expand_shape = None if copy_shape else tuple(self.dense_size_str())
         expand_str = None
         index_str = self.index_to_str(index)
 
@@ -3678,7 +3681,7 @@ class NPUIndexTritonKernel(TritonKernel):
             else:
                 index_str = "tl.arange(0,1)"
             return IndexingOptions(
-                index_str, OrderedSet(), expand_str, has_rindex, index
+                index_str, OrderedSet(), expand_str, has_rindex, index, expand_shape=expand_shape
             )
 
         if override_mask:
@@ -3686,7 +3689,7 @@ class NPUIndexTritonKernel(TritonKernel):
         if self._load_mask:
             mask_vars.add(self._load_mask)
         self.filter_masks(mask_vars, index_vars)
-        return IndexingOptions(index_str, mask_vars, expand_str, has_rindex, index)  # type: ignore[arg-type]
+        return IndexingOptions(index_str, mask_vars, expand_str, has_rindex, index, expand_shape=expand_shape)  # type: ignore[arg-type]
 
     def codegen_indexing(self, expr: sympy.Expr):
         expr = V.graph.sizevars.simplify_with_ranges(expr, self.var_ranges())

@@ -28,18 +28,12 @@ from torch._inductor.utils import (
     use_aten_gemm_kernels,
     use_ck_gemm_template,
     use_cpp_gemm_template,
-    use_max_autotune,
     is_pointwise_use,
 )
 from torch._inductor.kernel.mm_common import (
     _is_static_problem,
     addmm_epilogue,
-    extra_mm_configs,
     mm_args,
-    mm_configs,
-    mm_grid,
-    mm_options,
-    triton_config,
 )
 
 from ..codegen.catlass.gemm_template import CATLASS1xGemmTemplate
@@ -52,8 +46,6 @@ aten = torch.ops.aten
 lazy_register_extern_choice = torch._inductor.kernel.mm.lazy_register_extern_choice
 aten_mm = torch._inductor.kernel.mm.aten_mm
 aten_addmm = torch._inductor.kernel.mm.aten_addmm
-mm_config_kwargs = torch._inductor.kernel.mm.mm_config_kwargs
-mm_autoheuristic = torch._inductor.kernel.mm.mm_autoheuristic
 mm_template = torch._inductor.kernel.mm.mm_template
 
 
@@ -85,7 +77,7 @@ def _register_npu_inductor_mm():
         name = "mm"
 
         aten_layout = layout
-        if not use_max_autotune():
+        if not inductor_config.max_autotune:
             aten_layout = FlexibleLayout(
                 device=layout.device, dtype=layout.dtype, size=layout.size
             )
@@ -157,7 +149,7 @@ def _register_npu_inductor_addmm():
             mat1, mat2, inp, layout=layout
         )
         static_shape, is_nonzero = _is_static_problem(layout)
-        if (not is_nonzero) or (not use_max_autotune()):
+        if (not is_nonzero) or (not inductor_config.max_autotune):
             if isinstance(layout, FixedLayout):
                 layout = FlexibleLayout(
                     device=layout.device, dtype=layout.dtype, size=layout.size

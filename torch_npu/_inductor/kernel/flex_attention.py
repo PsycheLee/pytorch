@@ -42,28 +42,29 @@ from torch._inductor.lowering import (
     to_dtype,
 )
 from torch._inductor.select_algorithm import autotune_select_algorithm, realize_inputs, TritonTemplate
-from torch._inductor.kernel.flex_decoding import create_flex_decoding_kernel
-from torch._inductor.kernel.flex_attention import (
-    Mode,
+from torch._inductor.kernel.flex.flex_decoding import create_flex_decoding_kernel
+from torch._inductor.kernel.flex.flex_attention import (
     lower_cpu,
     maybe_realize,
-    is_power_of_2,
-    next_power_of_two,
-    construct_strides,
     create_placeholder,
     set_head_dim_values,
     create_indices_fake,
-    flex_attention_grid,
-    infer_dense_strides,
-    validate_joint_graph,
-    process_joint_outputs,
-    build_subgraph_buffer,
     flex_attention_backward_grid,
     create_num_blocks_fake_generator
+)
+from torch._inductor.kernel.flex.common import (
+    is_power_of_2,
+    next_power_of_two,
+    construct_strides,
 )
 from torch_npu._inductor.select_algorithm import NPUTritonTemplate
 aten = torch.ops.aten
 Expr = sympy.Expr
+
+
+class Mode(Enum):
+    fwd = auto()
+    bwd = auto()
 
 
 def _get_flex_attention_additional_lowerings():

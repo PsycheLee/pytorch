@@ -6,7 +6,7 @@ import logging
 import torch
 import torch_npu
 
-
+import torch._inductor.config as inductor_config
 log = logging.getLogger("torch._inductor")
 
 NPU_ALIGN_BYTES = 32
@@ -212,7 +212,7 @@ def use_triton_template(
     layout, *, enable_int32: bool = False, enable_float8: bool = False
 ) -> bool:
     from torch._inductor.codegen.common import BackendFeature, has_backend_feature
-    from torch._inductor.utils import _use_autotune_backend, is_gpu, use_max_autotune
+    from torch._inductor.utils import _use_autotune_backend, is_gpu
 
     layout_dtypes = [torch.float16, torch.bfloat16, torch.float32]
     if enable_int32:
@@ -227,14 +227,14 @@ def use_triton_template(
             )
             or (layout.device.type == "cpu" and layout.dtype in layout_dtypes)
         )
-        and use_max_autotune()
+        and inductor_config.max_autotune
         and _use_autotune_backend("TRITON")
         and has_backend_feature(layout.device, BackendFeature.TRITON_TEMPLATES)
     )
 
 
 def use_catlass_template(op_name, layout, m: int, n: int, k: int) -> bool:
-    from torch._inductor.utils import _use_autotune_backend, use_max_autotune
+    from torch._inductor.utils import _use_autotune_backend
     from torch._inductor.virtualized import V
 
     from .codegen.catlass.catlass_utils import try_import_catlass
@@ -257,7 +257,7 @@ def use_catlass_template(op_name, layout, m: int, n: int, k: int) -> bool:
     layout_dtypes = [torch.float16, torch.bfloat16, torch.float32]
     res = (
         _use_template_for_npu(layout, layout_dtypes)
-        and use_max_autotune()
+        and inductor_config.max_autotune
         and _use_autotune_backend("CATLASS")
     )
 

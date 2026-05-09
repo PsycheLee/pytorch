@@ -137,35 +137,6 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
         return out
 
 
-    def generate_extern_kernel_out(
-        self,
-        kernel: str,
-        out: str,
-        out_view: Optional[str],
-        args: list[str],
-        device: str,
-    ) -> None:
-        if is_multi_stream():
-            multi_stream_intent = ""
-            if self.extern_node_intent_multi_stream is not None and len(self.extern_node_intent_multi_stream) > 0:
-                for node_intent in self.extern_node_intent_multi_stream:
-                    python_kernel_name = node_intent.get("python_kernel_name")
-                    kernel_args = list(node_intent.get("args"))
-                    stream_intent = node_intent.get("multi_stream_intent")
-                    args_str = str(args)
-                    is_sub_args = all(arg in args_str for arg in kernel_args)
-                    if is_sub_args and python_kernel_name == kernel:
-                        multi_stream_intent = " " * stream_intent
-            # add debug printer code for triton kernel calls at (jit) inductor level
-            debug_printer_manager = V.graph.wrapper_code.debug_printer
-            debug_printer_manager.set_printer_args(args, kernel, None, None, "extern")
-            args.append(f"out={out_view if out_view else out}")
-            with debug_printer_manager:
-                self.writeline(f"{multi_stream_intent}{kernel}({', '.join(args)})")
-        else:
-            super().generate_extern_kernel_out(kernel, out, out_view, args, device)
-
-
     def generate_extern_kernel_alloc(self, extern_kernel, args):
         if is_multi_stream():
             no_return = isinstance(extern_kernel.layout, NoneLayout)
@@ -297,16 +268,6 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
                 self.writeline(f"{multi_stream_intent}{kernel_name}.run({call_args_str}, stream={stream_name})")
         else:
             super().generate_kernel_call(kernel_name, call_args, device=device, triton=triton, arg_types=arg_types, raw_args=raw_args, triton_meta=triton_meta)
-
-
-    def codegen_multi_output(self, name, value):
-        if is_multi_stream():
-            multi_stream_intent = ""
-            if self.buffer_define_multi_stream is not None and name in self.buffer_define_multi_stream.keys():
-                multi_stream_intent = " " * self.buffer_define_multi_stream.get(name)
-            self.writeline(f"{multi_stream_intent}{self.declare}{name} = {value}{self.ending}")
-        else:
-            super().codegen_multi_output(name, value)
 
 
     def make_buffer_reuse(self, old: BufferLike, new: BufferLike, delete_old: bool):

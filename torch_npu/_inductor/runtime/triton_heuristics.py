@@ -489,6 +489,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         self,
         warm_cache_only=False,
         reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
+        static_triton_bundle_key: Optional[str] = None,
     ):
         if warm_cache_only:
             self.kernel_name = self.get_fn_name()
@@ -1741,6 +1742,7 @@ def precompile_parallel(
         self,
         warm_cache_only=False,
         reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
+        static_triton_bundle_key: Optional[str] = None,
 ):
     start_time = time.perf_counter()
     if hasattr(self, "skip_precompile"):
