@@ -1,4 +1,13 @@
 # Owner(s): ["module: nn"]
+# ruff: noqa: F841
+# ruff: noqa: F821
+# ruff: noqa: S101
+# ruff: noqa: SIM118
+# ruff: noqa: RSE102
+# ruff: noqa: PLR1736
+# ruff: noqa: PLW0127
+# ruff: noqa: E128
+# ruff: noqa: PLW0127
 
 import contextlib
 import math
@@ -145,6 +154,25 @@ class TestNN(NNTestCase):
             repr(torch._C._nn._parse_to(memory_format=torch.contiguous_format)[3]),
             "torch.contiguous_format"
         )
+
+    def test_npu(self):
+        class MyModule(nn.Module):
+            def __init__(self, in_features, out_features):
+                super().__init__()
+                self.weight = nn.Parameter(torch.randn(in_features, out_features))
+                self.register_buffer('buf', torch.randn(out_features))
+
+            def forward(self, x):
+                return x @ self.weight + self.buf
+
+        m = MyModule(3, 5)
+        self.assertEqual(m.to("npu"), m.npu())
+        m1 = m.npu()
+
+        for param in m1.parameters():
+            self.assertEqual(param.device.type, 'npu')
+        for param in m1.buffers():
+            self.assertEqual(param.device.type, 'npu')
 
     def test_requires_grad_(self):
         m = _create_basic_net()[-1]
