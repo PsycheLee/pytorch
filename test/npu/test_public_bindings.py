@@ -180,7 +180,6 @@ def _discover_path_importables(pkg_pth, pkg_name):
         )
 
 
-@unittest.skip("Public API bindings check temporarily disabled due to torch 2.12 sync")
 class TestPublicBindings(TestCase):
     def test_no_new_bindings(self):
         """
