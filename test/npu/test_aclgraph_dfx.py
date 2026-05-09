@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import torch
 import torch_npu
-from torch_npu.testing.common_utils import SkipIfNotGteCANNVersion, SupportedDevices
+from torch_npu.testing.common_utils import SkipIfNotGteCANNVersion
 from torch_npu.testing.testcase import TestCase, run_tests
 
 
@@ -29,7 +29,6 @@ def _resolved_npu_device_index(tensor):
 class TestAclgraphDfx(TestCase):
 
     @SkipIfNotGteCANNVersion("8.5.0")
-    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
     def test_print_npugraph_tensor(self):
         torch.npu.set_device(0)
         g = torch.npu.NPUGraph()
@@ -48,7 +47,6 @@ class TestAclgraphDfx(TestCase):
         self.assertTrue(any("dtype=torch.float32" in msg for msg in printed_messages))
 
     @SkipIfNotGteCANNVersion("8.5.0")
-    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
     def test_print_npugraph_tensor_with_default_message(self):
         torch.npu.set_device(0)
         g = torch.npu.NPUGraph()
@@ -65,7 +63,6 @@ class TestAclgraphDfx(TestCase):
         self.assertTrue(any(msg.startswith("tensor(") for msg in printed_messages))
 
     @SkipIfNotGteCANNVersion("8.5.0")
-    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
     def test_print_npugraph_tensor_with_args(self):
         torch.npu.set_device(0)
         g = torch.npu.NPUGraph()

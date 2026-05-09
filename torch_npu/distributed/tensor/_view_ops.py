@@ -1,7 +1,5 @@
 import torch
 from torch.distributed.tensor._ops._view_ops import register_op_strategy_map
-
-
 npu = torch.ops.npu
 
 

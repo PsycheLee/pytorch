@@ -4,9 +4,6 @@ import re
 import logging
 import tempfile
 from pathlib import Path
-
-from unittest import skip
-
 import torch
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
 from torch._inductor import config
