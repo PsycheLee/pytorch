@@ -33,14 +33,14 @@ import gc
 import os
 import unittest
 
-import torch_npu
-from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
-from torch_npu.testing.testcase import run_tests, TestCase
-
 import torch
 import torch.cuda._sanitizer as csan
 import torch.distributed as dist
 import torch.multiprocessing as mp
+
+import torch_npu
+from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
+from torch_npu.testing.testcase import run_tests, TestCase
 
 
 def _init_single_rank_hccl_pg():
@@ -507,7 +507,7 @@ class TestFlushBehavior(SanitizerRecordStreamTestBase):
             "missing record_stream false positive.",
         )
 
-    def test_stale_record_stream_after_work_wait_can_mask_later_missing_record_stream(self):
+    def test_record_stream_after_work_wait_can_mask_later_missing_record_stream(self):
         """Stale recorded_streams after work.wait can suppress a later missing-record_stream warning."""
         _init_single_rank_hccl_pg()
         x = torch.ones(1024 * 1024, device="npu")
