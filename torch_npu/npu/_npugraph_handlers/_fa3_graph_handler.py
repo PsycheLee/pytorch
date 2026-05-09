@@ -39,6 +39,14 @@ class FA3ForwardHandler(_FA3TensorListOutHandler):
     """FA v3 forward: ``.default`` pre-allocates and swaps to ``.out``; ``.out`` passthrough."""
 
     @classmethod
+    def should_handle(cls, func, args, kwargs):
+        """BNSD layout bypasses handler entirely — no dispatch record, no update."""
+        input_layout = kwargs.get('input_layout') or (args[4] if len(args) > 4 else None)
+        if input_layout == 'BNSD':
+            return False
+        return True
+
+    @classmethod
     def update_args(cls, record, update_input):
         if "actual_seq_qlen" in update_input and len(record.args) > 14:
             record.args[14] = update_input["actual_seq_qlen"]
@@ -51,10 +59,7 @@ class FA3ForwardHandler(_FA3TensorListOutHandler):
         if func is func_out:
             return func, args, kwargs
 
-        # BNSD does not need update; keep original op path.
         input_layout = kwargs.get('input_layout') or (args[4] if len(args) > 4 else None)
-        if input_layout == 'BNSD':
-            return func, args, kwargs
 
         # TND + keep_prob in [0,1): not supported for ACLgraph, should fallback via graph partition
         keep_prob = kwargs.get('keep_prob', 1.0) or (args[9] if len(args) > 9 else 1.0)
@@ -100,6 +105,14 @@ class FA3BackwardHandler(_FA3TensorListOutHandler):
     """FA v3 backward: ``.default`` pre-allocates and swaps to ``.out``; ``.out`` passthrough."""
 
     @classmethod
+    def should_handle(cls, func, args, kwargs):
+        """BNSD layout bypasses handler entirely — no dispatch record, no update."""
+        input_layout = kwargs.get('input_layout') or (args[5] if len(args) > 5 else None)
+        if input_layout == 'BNSD':
+            return False
+        return True
+
+    @classmethod
     def update_args(cls, record, update_input):
         if "actual_seq_qlen" in update_input and len(record.args) > 21:
             record.args[21] = update_input["actual_seq_qlen"]
@@ -112,10 +125,7 @@ class FA3BackwardHandler(_FA3TensorListOutHandler):
         if func is func_out:
             return func, args, kwargs
 
-        # BNSD does not need update; keep original op path.
         input_layout = kwargs.get('input_layout') or (args[5] if len(args) > 5 else None)
-        if input_layout == 'BNSD':
-            return func, args, kwargs
 
         # TND + keep_prob in [0,1): not supported for ACLgraph, should fallback via graph partition
         keep_prob = kwargs.get('keep_prob', 1.0) or (args[14] if len(args) > 14 else 1.0)
