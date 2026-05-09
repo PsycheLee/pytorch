@@ -2,18 +2,18 @@
 
 import sys
 
-from torch_npu.npu._stream_check import (
-    NPUArgumentHandler,
-    NPUEventHandler,
-    NPUTensorInfo,
-)
-
 import torch
 from torch.testing._internal.common_utils import (
     NoTest,
     run_tests,
     TEST_PRIVATEUSE1,
     TestCase,
+)
+
+from torch_npu.npu._stream_check import (
+    NPUArgumentHandler,
+    NPUEventHandler,
+    NPUTensorInfo,
 )
 
 
