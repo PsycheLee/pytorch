@@ -6,10 +6,12 @@ Add validation cases for torch.nn.models APIs on NPU:
 2. This file validates torch.nn.Module, torch.nn.Module.state_dict, torch.nn.ModuleDict, torch.nn.ModuleList (extendable).
 """
 
+import torch_npu
+
 import torch
 import torch.nn as nn
 from torch.testing._internal.common_utils import run_tests, TestCase
-import torch_npu
+
 
 
 device = torch.device("npu:0")
@@ -19,7 +21,7 @@ class TestNPUModuleAPIs(TestCase):
     def test_module_device_consistency(self):
         """验证Module设备迁移后参数/缓冲区设备一致"""
         m = nn.Sequential(nn.Linear(10, 20), nn.ReLU(), nn.BatchNorm1d(20)).to(device)
-        
+
         for p in m.parameters():
             self.assertEqual(p.device, device)
         for b in m.buffers():
@@ -82,16 +84,15 @@ class TestNPUModuleAPIs(TestCase):
                 self.assertEqual(p.device, device)
 
     def test_npu(self):
-            m1 = nn.Linear(3, 5)
-            m2 = nn.Linear(3, 5)
+        m1 = nn.Linear(3, 5)
+        m2 = nn.Linear(3, 5)
 
-            m1 = m1.to('npu')
-            self.assertEqual(m1, m1.npu())
-            m2 = m2.npu()
+        m1 = m1.to(device)
+        self.assertEqual(m1, m1.npu())
+        m2 = m2.npu()
 
-            self.assertEqual(next(m1.parameters()).device, next(m2.parameters()).device)
+        self.assertEqual(next(m1.parameters()).device, next(m2.parameters()).device)
 
 
 if __name__ == "__main__":
     run_tests()
-    
