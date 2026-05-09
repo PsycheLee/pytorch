@@ -24,13 +24,14 @@ The goal is to reuse the PyTorch GPU backend as much as possible rather than rel
 ## 🛠️ ENVIRONMENT & BUILD CONTROLS
 
 **Environment:**
-- ALWAYS use the virtual environment at `/root/inductor/torch-npu-test-venv`. Create it if it doesn't exist.
+- ALWAYS use python venv to run all the commands (build/install/test etc.). The virtual environment at `/root/inductor/torch-npu-test-venv`. Create it if it doesn't exist.
 - Python version MUST remain 3.11.
 
 **Fast Iteration (Python only):**
 If you only change Python files, DO NOT run a full build. Directly sync/modify the Python files in the installed `torch-npu-test-venv` location to match the source location.
 
 **Full Build (If C++ changes):**
+Run the following command under python venv:
 ```bash
 # Execute from repo root
 bash ci/build.sh --python=3.11
