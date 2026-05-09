@@ -2,6 +2,12 @@
 # ruff: noqa: F841
 # ruff: noqa: F821
 # ruff: noqa: S101
+# ruff: noqa: SIM118
+# ruff: noqa: RSE102
+# ruff: noqa: PLR1736
+# ruff: noqa: PLW0127
+# ruff: noqa: E128
+# ruff: noqa: PLW0127
 
 import contextlib
 import math
