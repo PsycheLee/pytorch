@@ -4,17 +4,17 @@
 #include <c10/util/flat_hash_map.h>
 #include <c10/util/irange.h>
 
-#include "third_party/acl/inc/acl/acl_base.h"
-#include "third_party/acl/inc/acl/acl_rt.h"
-#include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
-#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
-#include "torch_npu/csrc/core/npu/NPUFunctions.h"
-#include "torch_npu/csrc/framework/utils/OpPreparation.h"
-#include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
+#include <third_party/acl/inc/acl/acl_base.h>
+#include <third_party/acl/inc/acl/acl_rt.h>
+#include <torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h>
+#include <torch_npu/csrc/core/npu/register/OptionsManager.h>
+#include <torch_npu/csrc/core/npu/NPUFunctions.h>
+#include <torch_npu/csrc/framework/utils/OpPreparation.h>
+#include <torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h>
 
 #ifndef BUILD_LIBTORCH
-#include "torch_npu/csrc/profiler/npu_profiler.h"
-#include "torch_npu/csrc/sanitizer/NPUTrace.h"
+#include <torch_npu/csrc/profiler/npu_profiler.h>
+#include <torch_npu/csrc/sanitizer/NPUTrace.h>
 #endif
 
 namespace at_npu {
@@ -494,8 +494,8 @@ public:
             delete_func = &uncached_delete;
             if (size != 0) {
                 size_t alloc_size = size + 32;
-                NPU_CHECK_ERROR(
-                    c10_npu::acl::AclrtMallocAlign32(&dev_ptr, alloc_size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_ONLY));
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(
+                    &dev_ptr, alloc_size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_ONLY));
             }
         } else {
             if (size != 0) {

@@ -1,12 +1,12 @@
-#include "torch_npu/csrc/core/npu/NPUGraph.h"
-#include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
-#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
-#include "torch_npu/csrc/core/npu/NPUFunctions.h"
-#include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
-#include "torch_npu/csrc/core/npu/register/OptionRegister.h"
-#include "third_party/acl/inc/acl/error_codes/rt_error_codes.h"
-#include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
-#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include <third_party/acl/inc/acl/error_codes/rt_error_codes.h>
+#include <torch_npu/csrc/aten/NPUGeneratorImpl.h>
+#include <torch_npu/csrc/core/npu/GetCANNInfo.h>
+#include <torch_npu/csrc/core/npu/NPUAllocatorConfig.h>
+#include <torch_npu/csrc/core/npu/NPUCachingAllocator.h>
+#include <torch_npu/csrc/core/npu/NPUFunctions.h>
+#include <torch_npu/csrc/core/npu/NPUGraph.h>
+#include <torch_npu/csrc/core/npu/register/OptionRegister.h>
+#include <torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h>
 
 #include <chrono>
 #include <cstddef>
@@ -246,7 +246,8 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
     at::getHostAllocator(at::kPrivateUse1)->begin_allocate_to_pool(
         mempool_id_,
         [filter](c10::Stream stream) {
-            return filter(c10_npu::NPUStream(c10_npu::NPUStream::UNCHECKED, stream).stream(false));
+            return filter(c10_npu::NPUStream(c10_npu::NPUStream::UNCHECKED, stream)
+                          .stream(false));
         });
 
     // At this point, any NCCL watchdogs should be aware that we are in capture mode
