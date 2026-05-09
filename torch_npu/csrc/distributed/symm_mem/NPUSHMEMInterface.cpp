@@ -1,6 +1,6 @@
-#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
-#include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
-#include "torch_npu/csrc/core/npu/NPUException.h"
+#include <torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h>
+#include <torch_npu/csrc/core/npu/register/FunctionLoader.h>
+#include <torch_npu/csrc/core/npu/NPUException.h>
 
 namespace c10d {
 namespace symmetric_memory {
