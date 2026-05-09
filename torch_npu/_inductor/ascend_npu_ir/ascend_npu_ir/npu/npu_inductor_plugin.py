@@ -1,10 +1,11 @@
 import atexit
 import collections
-
-from collections import Counter
 import functools
 import itertools
 import os
+from collections import Counter
+
+from torch_npu.utils._dynamo_device import NpuInterface
 
 import torch
 import torch.nn.functional as F
@@ -33,7 +34,6 @@ from torch._inductor.scheduler import (
 )
 from torch._inductor.virtualized import V
 from torch.utils._ordered_set import OrderedSet
-from torch_npu.utils._dynamo_device import NpuInterface
 
 
 try:
@@ -136,6 +136,7 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
     op = node.op
 
     with set_current_node(node):
+
         def make_error_message(e):
             return f"Failed running {op} {node.target}(*{args}, **{kwargs}):\n" + str(e)
 
@@ -436,7 +437,9 @@ def patch_transfer_to_npu():
             _replace_cuda_to_npu_in_list,
             device_kwargs_list,
         )
+
         import torch  # noqa: F401
+
         def new_wrapper_cuda(module, method):
             src_method = f"_src_{method}"
             if hasattr(getattr(module, method), "__wrapped__"):
