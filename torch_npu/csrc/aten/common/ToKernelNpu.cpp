@@ -3,9 +3,9 @@
 #include <c10/util/Optional.h>
 #include <c10/core/impl/DeviceGuardImplInterface.h>
 
-#include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/CustomFunctions.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include <torch_npu/csrc/framework/utils/OpAdapter.h>
+#include <torch_npu/csrc/aten/CustomFunctions.h>
+#include <torch_npu/csrc/aten/NPUNativeFunctions.h>
 
 namespace at_npu {
 namespace native {
@@ -105,9 +105,9 @@ at::Tensor NPUNativeFunctions::_to_copy(
             }
         } else {
             memory_format = self.suggest_memory_format();
-        }      
+        }
     }
-    
+
     // See Note [Explicit nullopt c10::MemoryFormat argument]
     auto r = at::empty(
         self.sizes(), options.memory_format(memory_format).pinned_memory(pin_out), c10::nullopt);
