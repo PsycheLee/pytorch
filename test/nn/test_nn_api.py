@@ -69,6 +69,7 @@ class TestNPUParameterBuffer(TestCase):
 class TestNNModuleAPIs(TestCase):
     def test_npu(self):
         """Checks that moving a module (with both parameters and buffers) to NPU via to("npu") or .npu() correctly places all tensors on the NPU device."""
+
         class MyModule(nn.Module):
             def __init__(self, in_features, out_features):
                 super().__init__()
