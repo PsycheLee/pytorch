@@ -1,12 +1,16 @@
-import os
 from unittest import skip
+
+import torch_npu
+from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
+
 import torch
 import torch.distributed as dist
 import torch.distributed._symmetric_memory as symm_mem
 from torch.testing._internal.common_distributed import MultiProcContinuousTest
-from torch.testing._internal.common_utils import instantiate_parametrized_tests, run_tests
-import torch_npu
-from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
+from torch.testing._internal.common_utils import (
+    instantiate_parametrized_tests,
+    run_tests,
+)
 
 
 # So that tests are written in device-agnostic way
@@ -178,6 +182,7 @@ class NPUSHMEMSymmetricMemoryTest(MultiProcContinuousTest):
             )
         elif self.rank == 1:
             dist.barrier(device_ids=[self.rank])
+
 
 if __name__ == "__main__":
     run_tests()

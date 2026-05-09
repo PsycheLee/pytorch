@@ -1,6 +1,6 @@
-#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
-#include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
-#include "torch_npu/csrc/core/npu/NPUException.h"
+#include <torch_npu/csrc/core/npu/NPUException.h>
+#include <torch_npu/csrc/core/npu/register/FunctionLoader.h>
+#include <torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h>
 
 namespace c10d {
 namespace symmetric_memory {
@@ -78,7 +78,6 @@ bool Aclshmemx_get_uniqueid_exist()
             auto func = GET_FUNC(aclshmemx_get_uniqueid);
             return func != nullptr;
         } catch (...) {
-            // libshmem.so not exist
             return false;
         }
     }();
@@ -209,7 +208,6 @@ bool Aclshmem_finalize_exist()
             auto func2 = GET_FUNC(shmem_finalize);
             return func1 != nullptr || func2 != nullptr;
         } catch (...) {
-            // libshmem.so not exist
             return false;
         }
     }();

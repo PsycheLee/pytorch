@@ -1,14 +1,12 @@
-#include "torch_npu/csrc/core/npu/NPUException.h"
-#include "torch_npu/csrc/core/npu/NPUFunctions.h"
-#include "torch_npu/csrc/logging/LogContext.h"
-#include "torch_npu/csrc/distributed/symm_mem/NPUSymmetricMemoryUtils.hpp"
-#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMExtension.h"
-#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMSymmetricMemory.hpp"
+#include <torch_npu/csrc/distributed/symm_mem/NPUSHMEMSymmetricMemory.hpp>
+#include <torch_npu/csrc/core/npu/NPUException.h>
+#include <torch_npu/csrc/core/npu/NPUFunctions.h>
+#include <torch_npu/csrc/distributed/symm_mem/NPUSHMEMExtension.h>
+#include <torch_npu/csrc/distributed/symm_mem/NPUSymmetricMemoryUtils.hpp>
+#include <torch_npu/csrc/logging/LogContext.h>
 
 namespace c10d {
 namespace symmetric_memory {
-
-/* Start of NPUSHMEMSymmetricMemory implementation */
 
 constexpr size_t npu_signal_pad_size = 2048;
 static NPUStoreExchange storeExchange = NPUStoreExchange("NPUSHMEMSymmetricMemory");
@@ -22,7 +20,7 @@ NPUSHMEMAllocation::~NPUSHMEMAllocation()
     auto device = c10::Device(at::DeviceType::PrivateUse1, device_idx);
     at::DeviceGuard device_guard(device);
     TORCH_NPU_SYMMEM_LOGD("~NPUSHMEMAllocation, start Shmem_free, ptr is %p.", ptr);
-    Aclshmem_free(ptr);  // shmem_free has no return value
+    Aclshmem_free(ptr);
     TORCH_NPU_SYMMEM_LOGD("~NPUSHMEMAllocation, end Shmem_free, ptr is %p.", ptr);
 }
 
@@ -127,7 +125,7 @@ void* NPUSHMEMSymmetricMemory::get_multicast_ptr()
 void NPUSHMEMSymmetricMemory::barrier(int channel, size_t timeout_ms)
 {
     // to be done
-    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support barrier" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+    TORCH_CHECK(false, "NPUSHMEMSymmetricMemory does not support barrier", DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 void NPUSHMEMSymmetricMemory::put_signal(
@@ -136,7 +134,7 @@ void NPUSHMEMSymmetricMemory::put_signal(
     size_t timeout_ms)
 {
     // to be done
-    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support put_signal" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+    TORCH_CHECK(false, "NPUSHMEMSymmetricMemory does not support put_signal", DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 void NPUSHMEMSymmetricMemory::wait_signal(
@@ -145,7 +143,7 @@ void NPUSHMEMSymmetricMemory::wait_signal(
     size_t timeout_ms)
 {
     // to be done
-    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support wait_signal" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+    TORCH_CHECK(false, "NPUSHMEMSymmetricMemory does not support wait_signal", DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 int NPUSHMEMSymmetricMemory::get_rank()
@@ -251,7 +249,7 @@ c10::intrusive_ptr<SymmetricMemory> NPUSHMEMSymmetricMemoryAllocator::rendezvous
 bool NPUSHMEMSymmetricMemoryAllocator::has_multicast_support(int device_idx)
 {
     // to be done
-    throw std::runtime_error("NPUSHMEMSymmetricMemoryAllocator does not support has_multicast_support" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+    TORCH_CHECK(false, "NPUSHMEMSymmetricMemoryAllocator does not support has_multicast_support", DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 c10::DeviceType NPUSHMEMSymmetricMemoryAllocator::supported_device_type()

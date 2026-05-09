@@ -1,12 +1,12 @@
 #pragma once
 
-#include <unordered_map>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <unordered_map>
 #include <torch/csrc/distributed/c10d/symm_mem/SymmetricMemory.hpp>
-#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
-#include "torch_npu/csrc/logging/LogContext.h"
+#include <torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h>
+#include <torch_npu/csrc/logging/LogContext.h>
 
 namespace c10d {
 namespace symmetric_memory {
