@@ -1,0 +1,117 @@
+diff --git a/test/nn/test_pruning.py b/test/nn/test_pruning.py
+index dbe2884..6d6de0e 100644
+--- a/test/nn/test_pruning.py
++++ b/test/nn/test_pruning.py
+@@ -4,6 +4,7 @@ import unittest
+ import unittest.mock as mock
+ 
+ import torch
++import torch_npu
+ import torch.nn as nn
+ import torch.nn.utils.prune as prune
+ from torch.testing._internal.common_nn import NNTestCase
+@@ -12,6 +13,7 @@ from torch.testing._internal.common_utils import (
+     run_tests,
+     TemporaryFileName,
+     TEST_NUMPY,
++    TEST_PRIVATEUSE1,
+ )
+ 
+ 
+@@ -888,6 +890,96 @@ class TestPruningNN(NNTestCase):
+         )
+         self.assertEqual(t * expected_mask, pruned_tensor_without_importance_scores)
+ 
++
++    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
++    def test_base_pruning_method_on_npu(self):
++        r"""Verify BasePruningMethod lifecycle keeps parameters and masks on NPU."""
++        device = torch.device("npu")
++
++        class AlternatingPruningMethod(prune.BasePruningMethod):
++            PRUNING_TYPE = "unstructured"
++
++            def compute_mask(self, t, default_mask):
++                mask = default_mask.clone()
++                mask.view(-1)[::2] = 0
++                return mask
++
++        module = nn.Linear(4, 4).to(device)
++        input_tensor = torch.ones(2, 4, device=device)
++
++        pruning_method = AlternatingPruningMethod.apply(module, "weight")
++        self.assertEqual(module.weight_orig.device.type, "npu")
++        self.assertEqual(module.weight_mask.device.type, "npu")
++        self.assertEqual(module.weight.device.type, "npu")
++        self.assertEqual(pruning_method.apply_mask(module).device.type, "npu")
++
++        pruned_tensor = pruning_method.prune(
++            module.weight_orig, default_mask=torch.ones_like(module.weight_orig)
++        )
++        self.assertEqual(pruned_tensor.device.type, "npu")
++        self.assertEqual(module(input_tensor).device.type, "npu")
++
++        prune.remove(module, "weight")
++        self.assertEqual(module.weight.device.type, "npu")
++        self.assertFalse(hasattr(module, "weight_orig"))
++        self.assertFalse(hasattr(module, "weight_mask"))
++
++    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
++    def test_custom_from_mask_on_npu(self):
++        r"""Verify CustomFromMask applies user masks and forward on NPU."""
++        device = torch.device("npu")
++        module = nn.Linear(4, 4).to(device)
++        mask = torch.ones_like(module.weight)
++        mask[0] = 0
++
++        prune.custom_from_mask(module, "weight", mask)
++        self.assertEqual(module.weight_orig.device.type, "npu")
++        self.assertEqual(module.weight_mask.device.type, "npu")
++        self.assertEqual(module.weight.device.type, "npu")
++        self.assertEqual(module.weight_mask, mask)
++        self.assertEqual(module(torch.ones(2, 4, device=device)).device.type, "npu")
++
++        prune.remove(module, "weight")
++        self.assertEqual(module.weight.device.type, "npu")
++
++    @unittest.skipIf(not TEST_PRIVATEUSE1, "NPU not available")
++    def test_global_unstructured_and_identity_on_npu(self):
++        r"""Verify global_unstructured and Identity pruning preserve NPU tensors."""
++        device = torch.device("npu")
++        first = nn.Linear(4, 4).to(device)
++        second = nn.Linear(4, 4).to(device)
++        input_tensor = torch.ones(2, 4, device=device)
++
++        prune.identity(first, "weight")
++        self.assertEqual(first.weight_orig.device.type, "npu")
++        self.assertEqual(first.weight_mask.device.type, "npu")
++        self.assertEqual(first(input_tensor).device.type, "npu")
++        prune.remove(first, "weight")
++        self.assertEqual(first.weight.device.type, "npu")
++
++        parameters_to_prune = ((first, "weight"), (second, "weight"))
++        importance_scores = {
++            (first, "weight"): torch.arange(
++                first.weight.numel(), dtype=torch.float32, device=device
++            ).reshape_as(first.weight),
++            (second, "weight"): torch.arange(
++                second.weight.numel(), dtype=torch.float32, device=device
++            ).reshape_as(second.weight),
++        }
++        prune.global_unstructured(
++            parameters_to_prune,
++            pruning_method=prune.L1Unstructured,
++            amount=4,
++            importance_scores=importance_scores,
++        )
++
++        self.assertEqual(first.weight_orig.device.type, "npu")
++        self.assertEqual(first.weight_mask.device.type, "npu")
++        self.assertEqual(second.weight_orig.device.type, "npu")
++        self.assertEqual(second.weight_mask.device.type, "npu")
++        self.assertEqual(first(input_tensor).device.type, "npu")
++        self.assertEqual(second(input_tensor).device.type, "npu")
++
+     def test_rnn_pruning(self):
+         l = torch.nn.LSTM(32, 32)
+         # This Module has 4 parameters called:
