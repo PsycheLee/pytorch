@@ -40,6 +40,7 @@
 |torch.fx.Graph.process_outputs|是|-|
 |torch.fx.Graph.python_code|是|支持fp32|
 |torch.fx.Graph.set_codegen|是|-|
+|torch.fx.passes.split_module.split_module|是|-|
 |torch.fx.Node|是|支持fp32|
 |torch.fx.Node.all_input_nodes|否|-|
 |torch.fx.Node.append|是|支持fp32|
