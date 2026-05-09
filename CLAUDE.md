@@ -68,3 +68,8 @@ pytest <project_root>/test/inductor/
 - `TORCHINDUCTOR_NPU_BACKEND` = `new` | `old` | `mlir` | `dvm`
 - `ASCEND_GLOBAL_LOG_LEVEL` = `1` (INFO) | `3` (ERROR)
 - `ASCEND_SLOG_PRINT_TO_STDOUT` = `1` (Enable) | `0` (Disable)
+
+## DEBUGGING TIPS
+### Debug `torch.compile`
+Refer to `TORCH_COMPILE_DEBUG.md`
+
