@@ -1,25 +1,125 @@
 diff --git a/test/distributed/checkpoint/test_format_utils.py b/test/distributed/checkpoint/test_format_utils.py
-index dd83da0..c01b713 100644
+index dd83da0..78a83f2 100644
 --- a/test/distributed/checkpoint/test_format_utils.py
 +++ b/test/distributed/checkpoint/test_format_utils.py
-@@ -1,3 +1,8 @@
-+import torch_npu.testing
-+
-+import torch_npu
-+from torch_npu.contrib import transfer_to_npu
-+
+@@ -1,6 +1,10 @@
  # Owner(s): ["oncall: distributed"]
  
++import tempfile
++import warnings
++
  import torch
-@@ -17,9 +22,10 @@ from torch.testing._internal.common_distributed import skip_if_lt_x_gpu
- from torch.testing._internal.common_utils import run_tests
++import torch_npu
+ import torch.distributed as dist
+ import torch.distributed.checkpoint as dcp
+ import torch.nn as nn
+@@ -13,8 +17,8 @@ from torch.distributed.checkpoint.format_utils import (
+     torch_save_to_dcp,
+ )
+ from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
+-from torch.testing._internal.common_distributed import skip_if_lt_x_gpu
+-from torch.testing._internal.common_utils import run_tests
++from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
++from torch.testing._internal.common_utils import run_tests, TestCase
  from torch.testing._internal.distributed._tensor.common_dtensor import (
      DTensorTestBase,
--    with_comms,
-+    # with_comms,
- )
+     with_comms,
+@@ -22,6 +26,9 @@ from torch.testing._internal.distributed._tensor.common_dtensor import (
  from torch.testing._internal.distributed.checkpoint_utils import with_temp_dir
-+from torch_npu.testing.common_distributed import with_comms
  
  
++DEVICE_TYPE = "npu"
++
++
  class SimpleModelUneven(nn.Module):
+     def __init__(self) -> None:
+         super().__init__()
+@@ -40,38 +47,60 @@ class SimpleModelUneven(nn.Module):
+         return x
+ 
+     def get_input(self):
+-        return torch.rand(4, 5, device="cuda")
++        return torch.rand(4, 5, device=DEVICE_TYPE)
+ 
+ 
+-class TestFormatUtils(DTensorTestBase):
+-    @with_temp_dir
++def _ignore_no_dist_warning():
++    warnings.filterwarnings(
++        "ignore",
++        message="torch.distributed is disabled, unavailable or uninitialized.*",
++        category=UserWarning,
++    )
++
++
++class TestFormatUtils(TestCase):
+     def test_dcp_to_torch_save(self) -> None:
+-        model = SimpleModelUneven()
+-        dcp.save({"model": model}, checkpoint_id=self.temp_dir)
++        with tempfile.TemporaryDirectory() as temp_dir:
++            model = SimpleModelUneven().to(DEVICE_TYPE)
+ 
+-        torch_path = self.temp_dir + "/model.pt"
+-        dcp_to_torch_save(self.temp_dir, torch_path)
++            with warnings.catch_warnings():
++                _ignore_no_dist_warning()
++                dcp.save({"model": model}, checkpoint_id=temp_dir)
+ 
+-        loaded_sd = torch.load(torch_path)
+-        self.assertEqual(loaded_sd, {"model": model.state_dict()})
++                torch_path = temp_dir + "/model.pt"
++                dcp_to_torch_save(temp_dir, torch_path)
++
++            loaded_sd = torch.load(torch_path)
++            self.assertEqual(loaded_sd, {"model": model.state_dict()})
+ 
+-    @with_temp_dir
+     def test_torch_save_to_dcp(self) -> None:
+-        model = SimpleModelUneven()
+-        sd = {"model": model.state_dict()}
+-        torch_path = self.temp_dir + "/model.pt"
+-        torch.save(sd, torch_path)
++        with tempfile.TemporaryDirectory() as temp_dir:
++            model = SimpleModelUneven().to(DEVICE_TYPE)
++            sd = {"model": model.state_dict()}
++            torch_path = temp_dir + "/model.pt"
++            torch.save(sd, torch_path)
+ 
+-        torch_save_to_dcp(torch_path, self.temp_dir)
++            with warnings.catch_warnings():
++                _ignore_no_dist_warning()
++                torch_save_to_dcp(torch_path, temp_dir)
+ 
+-        model = SimpleModelUneven()
+-        dcp.load({"model": model}, checkpoint_id=self.temp_dir)
++                model = SimpleModelUneven().to(DEVICE_TYPE)
++                dcp.load({"model": model}, checkpoint_id=temp_dir)
++
++            self.assertEqual({"model": model.state_dict()}, sd)
++
++
++class TestFormatUtilsDistributed(DTensorTestBase):
++    backend = "hccl"
++    device_type = DEVICE_TYPE
+ 
+-        self.assertEqual({"model": model.state_dict()}, sd)
++    def init_pg(self, eager_init=False):
++        torch_npu.npu.set_device(self.rank)
++        super().init_pg(eager_init)
+ 
++    @skipIfUnsupportMultiNPU(2)
+     @with_comms
+     @with_temp_dir
+-    @skip_if_lt_x_gpu(2)
+     def test_online_torch_save_to_dcp(self) -> None:
+         """Tests loading a model saved by torch.save directly into a sharded model
+         using dcp.load
+@@ -87,7 +116,7 @@ class TestFormatUtils(DTensorTestBase):
+ 
+         # Load into a sharded model
+         device_mesh = init_device_mesh(self.device_type, (self.world_size,))
+-        model = SimpleModelUneven().cuda()
++        model = SimpleModelUneven().to(self.device_type)
+         model = FSDP(
+             model,
+             device_mesh=device_mesh,
