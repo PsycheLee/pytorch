@@ -107,29 +107,29 @@ def find_common_positions(list1, list2):
 
 
 def refresh_input_meta_with_buffer_layout(node):
- 	     val = node.meta.get('val')
- 	     try:
- 	         layout = getattr(V.graph.try_get_buffer(node.target), "layout", None)
- 	     except Exception:
- 	         layout = None
- 	     if not torch.is_tensor(val) or layout is None:
- 	         return val
- 	 
- 	     size, stride = tuple(layout.size), tuple(layout.stride)
-         if any(not isinstance(x, int)) for x in (*size, *stride):
+        val = node.meta.get('val')
+        try:
+            layout = getattr(V.graph.try_get_buffer(node.target), "layout", None)
+        except Exception:
+            layout = None
+        if not torch.is_tensor(val) or layout is None:
             return val
+    
+        size, stride = tuple(layout.size), tuple(layout.stride)
+        if any(not isinstance(x, int)) for x in (*size, *stride):
+        return val
 
- 	     if val.size() != size or val.stride() != stride:
- 	         with V.graph.fake_mode:
- 	             val = torch.empty_strided(
- 	                 size,
- 	                 stride,
- 	                 dtype=val.dtype,
- 	                 device=val.device,
- 	                 requires_grad=val.requires_grad,
- 	             )
- 	         node.meta['val'] = val
- 	     return val
+        if val.size() != size or val.stride() != stride:
+            with V.graph.fake_mode:
+                val = torch.empty_strided(
+                    size,
+                    stride,
+                    dtype=val.dtype,
+                    device=val.device,
+                    requires_grad=val.requires_grad,
+                )
+            node.meta['val'] = val
+        return val
 
 
 def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode], triton_kernel: TritonKernel):
