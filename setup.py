@@ -10,20 +10,19 @@ import sys
 import traceback
 import platform
 import time
-import sysconfig
-from sysconfig import get_paths
 from pathlib import Path
 from typing import Union
 
 import distutils.ccompiler
 import distutils.command.clean
+from sysconfig import get_paths
 from distutils.version import LooseVersion
 from distutils.command.build_py import build_py
-from setuptools import setup, distutils, Extension, find_packages
-from setuptools.command.build_clib import build_clib
 from setuptools.command.build_ext import build_ext
-from setuptools.command.egg_info import egg_info
 from setuptools.command.install import install
+from setuptools import setup, distutils, Extension
+from setuptools.command.build_clib import build_clib
+from setuptools.command.egg_info import egg_info
 from wheel.bdist_wheel import bdist_wheel
 
 # Disable autoloading before running 'import torch' to avoid circular dependencies
@@ -79,7 +78,7 @@ def get_submodule_folders():
 def check_submodules():
     def not_exists_or_empty(folder):
         return not os.path.exists(folder) or (
-                os.path.isdir(folder) and len(os.listdir(folder)) == 0
+            os.path.isdir(folder) and len(os.listdir(folder)) == 0
         )
 
     folders = get_submodule_folders()
@@ -129,6 +128,17 @@ def generate_torch_npu_version():
 
 
 generate_torch_npu_version()
+
+
+def _get_torch_requires():
+    torch_version = os.environ.get("TORCH_VERSION", "")
+    if not torch_version:
+        try:
+            import torch
+            torch_version = torch.__version__.split("+")[0]
+        except ImportError:
+            pass
+    return ["torch==" + torch_version] if torch_version else []
 
 
 def which(thefile):
@@ -218,7 +228,7 @@ def check_torchair_valid(base_dir):
     # build with submodule of torchair, if path of torchair is valid
     torchair_path = os.path.join(base_dir, 'third_party/torchair/torchair')
     return os.path.exists(torchair_path) and (
-            os.path.isdir(torchair_path) and len(os.listdir(torchair_path)) != 0
+        os.path.isdir(torchair_path) and len(os.listdir(torchair_path)) != 0
     )
 
 
@@ -234,7 +244,7 @@ def generate_dbg_files_and_strip():
     library_files = [Path(i) for i in library_dir.rglob('*.so')]
     for library_file in library_files:
         subprocess.check_call(["eu-strip", library_file, "-f",
-                               str(dbg_dir.joinpath(library_file.name)) + ".debug"], cwd=BASE_DIR)  # Compliant
+                                str(dbg_dir.joinpath(library_file.name)) + ".debug"], cwd=BASE_DIR)  # Compliant
 
 
 def patchelf_dynamic_library():
@@ -244,6 +254,7 @@ def patchelf_dynamic_library():
 
     for library_file in lib_files:
         subprocess.check_call(["patchelf", "--remove-needed", "libgomp.so.1", library_file], cwd=BASE_DIR)  # Compliant
+
 
 
 def CppExtension(name, sources, *args, **kwargs):
@@ -355,12 +366,12 @@ class CPPLibBuild(build_clib, object):
         if DISABLE_RPC == 'FALSE':
             if check_tensorpipe_valid(BASE_DIR):
                 cmake_args.append('-DBUILD_TENSORPIPE=on')
-
+        
         if ENABLE_LTO == "TRUE":
             cmake_args.append('-DENABLE_LTO=on')
         if PGO_MODE != 0:
             cmake_args.append('-DPGO_MODE=' + str(PGO_MODE))
-
+        
         if USE_CXX11_ABI:
             cmake_args.append('-DGLIBCXX_USE_CXX11_ABI=1')
 
@@ -396,13 +407,10 @@ class Build(build_ext, object):
 
     def run(self):
         self.run_command('build_clib')
-        self.run_command('build_py')
-        # proceed with the normal build_ext process
         self.build_lib = os.path.relpath(os.path.join(BASE_DIR, "build/packages"))
-        self.build_temp = os.path.relpath(os.path.join(BASE_DIR, "build/temp"))
+        self.build_temp = os.path.relpath(os.path.join(BASE_DIR, "build"))
         self.library_dirs.append(
-            os.path.relpath(os.path.join(BASE_DIR, "build/packages/torch_npu/lib"))
-        )
+            os.path.relpath(os.path.join(BASE_DIR, "build/packages/torch_npu/lib")))
         super(Build, self).run()
 
 
@@ -429,16 +437,16 @@ def add_ops_python_files(ret_list):
     opplugin_path = os.path.join(BASE_DIR, 'third_party/op-plugin/op_plugin/python')
 
     if os.path.exists(opplugin_path):
-        ops_python_files = glob.glob(os.path.join(opplugin_path, '**/*.py'), recursive=True)
+        ops_python_files = glob.glob(os.path.join(opplugin_path, '**/*.py'), recursive=True)  
         for src in ops_python_files:
             dst = os.path.join(
                 os.path.join(BASE_DIR, "build/packages/torch_npu/op_plugin"),
                 os.path.relpath(src, opplugin_path))
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            os.makedirs(os.path.dirname(dst), exist_ok=True) 
             ret_list.append((src, dst))
     return
 
-            
+
 def get_src_py_and_dst():
     ret = []
     generated_python_files = glob.glob(
@@ -522,6 +530,7 @@ def get_src_py_and_dst():
         )
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         ret.append((src, dst))
+
 
     def add_torch_npu_codegen(codegen_src_dir, codegen_dst_dir, exclude_root_init=None):
         """
@@ -642,7 +651,8 @@ include_directories = [
     BASE_DIR,
     os.path.join(BASE_DIR, 'patch/include'),
     os.path.join(BASE_DIR, 'third_party/hccl/inc'),
-    os.path.join(BASE_DIR, 'third_party/acl/inc')
+    os.path.join(BASE_DIR, 'third_party/acl/inc'),
+    os.path.join(BASE_DIR, 'third_party/nlohmann/include')
 ]
 
 extra_link_args = []
@@ -719,20 +729,6 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
 ]
 
-requirements = ['torch==2.7.1+cpu' if platform.machine() == 'x86_64' else 'torch==2.7.1']
-
-ext_modules = [CppExtension(
-            'torch_npu._C',
-            sources=["torch_npu/csrc/InitNpuBindings.cpp"],
-            libraries=["torch_npu"],
-            include_dirs=include_directories,
-            extra_compile_args=extra_compile_args + ['-fstack-protector-all'] + [
-                '-D__FILENAME__=\"InitNpuBindings.cpp\"'],
-            library_dirs=["lib"],
-            extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib', '-Wl,-Bsymbolic-functions'],
-            define_macros=[('_GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0'),
-                           ('GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0')]
-        )]
 
 setup(
     name=os.environ.get('TORCH_NPU_PACKAGE_NAME', 'torch_npu'),
@@ -745,15 +741,26 @@ setup(
     packages=["torch_npu", "torchnpugen"],
     libraries=[('torch_npu', {'sources': list()})],
     package_dir={'': os.path.relpath(os.path.join(BASE_DIR, "build/packages"))},
-    ext_modules=ext_modules,
-    install_requires=requirements,
-
+    ext_modules=[
+            CppExtension(
+                'torch_npu._C',
+                sources=["torch_npu/csrc/InitNpuBindings.cpp"],
+                libraries=["torch_npu"],
+                include_dirs=include_directories,
+                extra_compile_args=extra_compile_args + ['-fstack-protector-all'] + ['-D__FILENAME__=\"InitNpuBindings.cpp\"'],
+                library_dirs=["lib"],
+                extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib', '-Wl,-Bsymbolic-functions'],
+                define_macros=[('_GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0'), ('GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0')]
+            ),
+    ],
+    install_requires=[
+        *_get_torch_requires(),
+    ],
     extras_require={
     },
     package_data={
         'torch_npu': [
-            '*.so',
-            'lib/*.so*',
+            '*.so', 'lib/*.so*',
         ],
         'torchnpugen': [
             '*.py', '**/*.py',

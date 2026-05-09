@@ -1,8 +1,7 @@
-import importlib
 import inspect
-import logging
 import os
 import sys
+from typing import Any, Optional, TYPE_CHECKING
 
 import torch
 import torch_npu
@@ -14,6 +13,7 @@ from torch._dynamo.variables.constant import ConstantVariable
 from torch._dynamo.variables.ctx_manager import AutocastModeVariable
 from torch._dynamo.variables.functions import SkipFunctionVariable
 from torch._dynamo.variables.lists import TupleVariable
+from torch._dynamo.variables.streams import StreamContextVariable, StreamVariable
 from torch._dynamo.variables.tensor import TensorVariable
 from torch._dynamo.variables.torch import (
     TorchCtxManagerClassVariable,
@@ -23,8 +23,10 @@ from torch._dynamo.variables.user_defined import UserDefinedClassVariable
 from torch_npu.dynamo import _get_global_npu_backend
 
 
+if TYPE_CHECKING:
+    from torch._dynamo.symbolic_convert import InstructionTranslator
+
 use_jit_script = False
-log = logging.getLogger(__name__)
 
 
 class NPUTorchCtxManagerClassVariable(TorchCtxManagerClassVariable):
@@ -65,10 +67,6 @@ def UserDefinedClassVariable__new__(cls, value, **kwargs):
     ]:
         return NPUTorchCtxManagerClassVariable(value, **kwargs)
     elif value in [
-        torch.npu.Stream,
-        torch_npu.npu.Stream,
-        torch.npu.streams.Stream,
-        torch_npu.npu.streams.Stream,
         torch_npu.npu.BoolTensor,
         torch_npu.npu.ByteTensor,
         torch_npu.npu.CharTensor,
@@ -122,7 +120,7 @@ class _InductorNpuRegistry:
     def register_inductor_npu(cls):
         if cls.has_initialized() or cls._disabled_register:
             return
-        import torch_npu._inductor  # noqa:F401
+        from torch_npu import _inductor  # noqa: F401
 
         cls._has_inited = True
 
@@ -167,20 +165,12 @@ def patch_inductor_wrapper():
     from torch.utils._config_module import _ConfigEntry, Config, ConfigModule
 
     src_call = _TorchCompileInductorWrapper.__call__
-    src_apply_options = _TorchCompileInductorWrapper.apply_options
     src_init = _TorchCompileInductorWrapper.__init__
     src_get_config_copy = ConfigModule.get_config_copy
 
     def new_call(self, model_, inputs_):
         register_inductor_npu()
         return src_call(self, model_, inputs_)
-
-    def new_apply_options(self, options: dict[str, Any] | None):
-        if options is not None and options.get("enable_shape_handling", False):
-            if not is_inductor_npu_initialized():
-                register_inductor_npu()
-            torch_npu._inductor.patch_shape_handling()
-        src_apply_options(self, options)
 
     def new_get_config_copy(self) -> dict[str, Any]:
         ori_dict = src_get_config_copy(self)
@@ -189,24 +179,6 @@ def patch_inductor_wrapper():
             ori_dict["npu_backend"] = "default"
             self._config["npu_backend"] = _ConfigEntry(
                 Config(default="default", value_type=NpuBackendType)
-            )
-
-        if "enable_shape_handling" not in ori_dict:
-            ori_dict["enable_shape_handling"] = False
-            self._config["enable_shape_handling"] = _ConfigEntry(
-                Config(default=False, value_type=bool)
-            )
-
-        if "shape_handling_configs" not in ori_dict:
-            ori_dict["shape_handling_configs"] = None
-            self._config["shape_handling_configs"] = _ConfigEntry(
-                Config(default=None, value_type=list)
-            )
-
-        if "shape_handling_dict" not in ori_dict:
-            ori_dict["shape_handling_dict"] = None
-            self._config["shape_handling_dict"] = _ConfigEntry(
-                Config(default=None, value_type=dict)
             )
         return ori_dict
 
@@ -220,27 +192,18 @@ def patch_inductor_wrapper():
             device_id = torch_npu.npu.current_device()
             torch_npu._C._recovery_all_npu_stream(device_id)
             try:
-                import torch_mlir  # noqa:F401
+                import torch_mlir  # noqa: F401
+                from torch_mlir import ir  # noqa: F401
             except ImportError as e:
                 raise ImportError(
                     "torch_mlir is not installed, install it first."
                 ) from e
-            importlib.import_module(
-                "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_inductor_plugin"
-            )
-            importlib.import_module(
-                "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.torch_mlir_patch"
-            )
+            from torch._inductor.lowering import make_fallback as ori_make_fallback
 
-        elif (
-            self.config.get("npu_backend") == "dvm"
-            or torch._inductor.config.npu_backend == "dvm"
-        ):
-            os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "dvm"
-            importlib.import_module(
-                "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_inductor_plugin"
+            torch._inductor.lowering.make_fallback = ori_make_fallback
+            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (  # noqa: F401
+                npu_inductor_plugin,
             )
-            importlib.import_module("torch_npu._inductor.dvm.mlir_fusion")
 
         elif (
             self.config.get("npu_backend") == "default"
@@ -248,36 +211,10 @@ def patch_inductor_wrapper():
         ):
             os.environ["TORCHINDUCTOR_COMPREHENSIVE_PADDING"] = "0"
             torch._inductor.config.comprehensive_padding = False
-
-            compile_threads = int(
-                os.environ.get("TORCHINDUCTOR_COMPILE_THREADS") or "1"
-            )
-            os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = str(compile_threads)
-            torch._inductor.config.compile_threads = compile_threads
-
-            _fasta_autotune = os.environ.get("FASTAUTOTUNE", "0") == "1"
-            _fasta_autotune_method = os.getenv("AUTOTUNE_METHOD", "Expert")
-            if _fasta_autotune:
-                if os.environ.get("ENABLE_PRINT_UB_BITS", "0") == "0":
-                    log.warnings(
-                        "Please set ENABLE_PRINT_UB_BITS to 1. Fasta autotune need to know real ub usage."
-                    )
-                    os.environ["ENABLE_PRINT_UB_BITS"] = "1"
-
-                if (
-                    _fasta_autotune_method == "SampleStack"
-                    and torch._inductor.config.compile_threads != 1
-                ):
-                    log.warnings(
-                        "fasta SampleStack method is not temporarily compatible with multi-process compile, "
-                        "fasta_autotune set TORCHINDUCTOR_COMPILE_THREADS "
-                        f"from {torch._inductor.config.compile_threads} to 1."
-                    )
-                    os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
-                    torch._inductor.config.compile_threads = 1
+            os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
+            torch._inductor.config.compile_threads = 1
 
     _TorchCompileInductorWrapper.__call__ = new_call
-    _TorchCompileInductorWrapper.apply_options = new_apply_options
     _TorchCompileInductorWrapper.__init__ = new_init
     ConfigModule.get_config_copy = new_get_config_copy
     torch._inductor.config.get_config_copy()
@@ -328,20 +265,110 @@ def patch_base_schedulernode():
     )
 
 
-def patch_user_defined_class_variable():
-    import functools
+def patch_builtin_variable():
+    origin_call_id = torch._dynamo.variables.builtin.BuiltinVariable.call_id
 
-    original_method = UserDefinedClassVariable._in_graph_classes
+    def _wrap_call_id(self, tx, *args):
+        if torch._dynamo.variables.builtin.istype(
+            args[0], torch._dynamo.variables.streams.EventVariable
+        ):
+            return torch._dynamo.variables.ConstantVariable.create(id(args[0].value))
+        return origin_call_id(self, tx, *args)
+
+    torch._dynamo.variables.builtin.BuiltinVariable.call_id = _wrap_call_id
+
+
+def patch_event_variable_python_type():
+    """
+    Add the 'python_type' method to the EventVariable class.
+    """
+
+    def python_type(self):
+        return type(self.value)
+
+    if "python_type" not in torch._dynamo.variables.streams.EventVariable.__dict__:
+        torch._dynamo.variables.streams.EventVariable.python_type = python_type
+
+
+class NpuStreamContextVariable(StreamContextVariable):
+    """This represents NPU stream context with FX graph set_stream node creation."""
 
     @staticmethod
-    @functools.lru_cache(None)
-    def patched_in_graph_classes():
-        result = original_method()
-        result.add(torch.npu.Event)
-        result.add(torch.npu.Stream)
-        return result
+    def create(
+        tx: "InstructionTranslator",
+        stream_to_enter: "StreamVariable",
+        **kwargs: dict[str, Any],
+    ) -> "NpuStreamContextVariable":
+        from torch._dynamo.device_interface import get_interface_for_device
+        from torch._dynamo.variables.builder import wrap_fx_proxy_cls
 
-    UserDefinedClassVariable._in_graph_classes = patched_in_graph_classes
+        device_interface = get_interface_for_device(stream_to_enter.device)
+        current_stream_var = wrap_fx_proxy_cls(
+            StreamVariable,
+            tx,
+            tx.output.create_proxy(
+                "call_function",
+                device_interface.current_stream,
+                (None,),
+                {},
+            ),
+        )
+
+        return NpuStreamContextVariable(
+            stream_to_enter,
+            current_stream=current_stream_var,
+            device_interface=device_interface,
+            **kwargs,
+        )
+
+    def __init__(
+        self,
+        stream: Optional["StreamVariable"],
+        current_stream: Optional["StreamVariable"] = None,
+        device_interface: Any | None = None,
+        **kwargs: Any,
+    ) -> None:
+        self.current_stream = current_stream
+        self.device_interface = device_interface
+        super().__init__(stream, **kwargs)
+
+    def enter(
+        self, tx: "InstructionTranslator", *args: VariableTracker
+    ) -> VariableTracker:
+        # Create set_stream node to switch to self.stream
+        if self.get_stream():
+            tx.output.create_proxy(
+                "call_function",
+                self.device_interface.set_stream,
+                (self.get_stream().as_proxy(),),
+                {},
+            )
+        return super().enter(tx)
+
+    def exit(
+        self, tx: "InstructionTranslator", *args: VariableTracker
+    ) -> VariableTracker:
+        # First exit the symbolic stream state
+        # Create set_stream node to restore current_stream
+        if self.get_stream():
+            tx.output.create_proxy(
+                "call_function",
+                self.device_interface.set_stream,
+                (self.current_stream.as_proxy(),),
+                {},
+            )
+        return super().exit(tx, *args)
+
+
+def patch_npu_stream_context():
+    from torch._dynamo.device_interface import get_interface_for_device
+
+    def _handle_npu_device_interface_stream(self, tx, stream):
+        return NpuStreamContextVariable.create(tx, stream)
+
+    TorchInGraphFunctionVariable._get_handlers()[
+        get_interface_for_device("npu").stream
+    ] = _handle_npu_device_interface_stream
 
 
 def fake_record_stream(self, s):
@@ -372,54 +399,20 @@ def patch_record_stream():
     )
 
 
-def patch_variable_builder():
-    original_warp = torch._dynamo.variables.builder.VariableBuilder._wrap
+def patch_user_defined_class_variable():
+    import functools
 
-    def _patch_wrapper(self, value):
-        if isinstance(value, torch.npu.Event):
-            self.install_guards(torch._dynamo.guards.GuardBuilder.ID_MATCH)
-            torch._dynamo.utils.store_user_object_weakref(value)
-            event_proxy = self.tx.output.create_proxy(
-                "call_function",
-                torch._dynamo.utils.get_user_object_from_id,
-                (id(value),),
-                {},
-            )
-            torch._dynamo.utils.set_example_value(event_proxy.node, value)
-            out = torch._dynamo.variables.ctx_manager.EventVariable(
-                event_proxy,
-                value,
-                source=self.source,
-            )
-            return out
-        return original_warp(self, value)
+    original_method = UserDefinedClassVariable._in_graph_classes
 
-    torch._dynamo.variables.builder.VariableBuilder._wrap = _patch_wrapper
+    @staticmethod
+    @functools.lru_cache(None)
+    def patched_in_graph_classes():
+        result = original_method()
+        result.add(torch.npu.Event)
+        result.add(torch.npu.Stream)
+        return result
 
-
-def patch_builtin_variable():
-    origin_call_id = torch._dynamo.variables.builtin.BuiltinVariable.call_id
-
-    def _wrap_call_id(self, tx, *args):
-        if torch._dynamo.variables.builtin.istype(
-            args[0], torch._dynamo.variables.ctx_manager.EventVariable
-        ):
-            return torch._dynamo.variables.ConstantVariable.create(id(args[0].value))
-        return origin_call_id(self, tx, *args)
-
-    torch._dynamo.variables.builtin.BuiltinVariable.call_id = _wrap_call_id
-
-
-def patch_event_variable_python_type():
-    """
-    Add the 'python_type' method to the EventVariable class.
-    """
-
-    def python_type(self):
-        return type(self.value)
-
-    if "python_type" not in torch._dynamo.variables.ctx_manager.EventVariable.__dict__:
-        torch._dynamo.variables.ctx_manager.EventVariable.python_type = python_type
+    UserDefinedClassVariable._in_graph_classes = patched_in_graph_classes
 
 
 def add_dynamo_methods():
@@ -432,8 +425,8 @@ def add_dynamo_methods():
     patch_dynamo_optimize()
     patch_inductor_wrapper()
     patch_base_schedulernode()
-    patch_user_defined_class_variable()
-    patch_record_stream()
     patch_event_variable_python_type()
-    patch_variable_builder()
     patch_builtin_variable()
+    patch_npu_stream_context()
+    patch_record_stream()
+    patch_user_defined_class_variable()

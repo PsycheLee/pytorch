@@ -1,3 +1,4 @@
+// Licensed under the BSD 3-Clause License  (the "License");
 #if !defined(C10_MOBILE) && !defined(ANDROID)
 #pragma once
 
@@ -30,12 +31,15 @@ public:
     std::unordered_map<std::string, std::string> getConstantNamesToOriginalFQNs() const;
     std::unordered_map<std::string, int32_t> getConstantNamesToDtypes() const;
 
+    const std::unordered_map<std::string, at::Tensor> extract_constants_map(bool use_inactive) const;
     void update_inactive_constant_buffer(const TensorConstantMap& const_map);
     void update_constant_buffer(std::unordered_map<std::string, at::Tensor>& tensor_map, bool use_inactive,
-                                bool validate_full_updates);
-    void update_constant_buffer(const TensorConstantMap& const_map, bool use_inactive, bool validate_full_updates);
-    void run_const_fold(bool use_inactive, AOTInductorStreamHandle npu_stream_handle = nullptr);
+                                bool validate_full_updates, bool user_managed = false);
+    void update_constant_buffer(const TensorConstantMap& const_map, bool use_inactive, bool validate_full_updates,
+                                bool user_managed = false);
+    void run_const_fold(bool use_inactive, AOTInductorStreamHandle cuda_stream_handle = nullptr);
     void swap_constant_buffer();
+    void free_inactive_constant_buffer();
 
     std::vector<std::string> get_call_spec();
 
@@ -54,12 +58,19 @@ protected:
     decltype(&AOTInductorModelContainerGetConstantName) get_constant_name_func_ { nullptr };
     decltype(&AOTInductorModelContainerGetConstantOriginalFQN) get_constant_original_fqn_func_ { nullptr };
     decltype(&AOTInductorModelContainerGetConstantDtype) get_constant_dtype_func_ { nullptr };
+    decltype(&AOTInductorModelContainerExtractConstantsMap) extract_constants_map_func_ { nullptr };
+    decltype(&AOTInductorModelContainerUpdateUserManagedConstantBuffer) update_user_managed_constant_buffer_func_ {
+        nullptr
+    };
     decltype(&AOTInductorModelContainerUpdateConstantBuffer) update_constant_buffer_func_ { nullptr };
     decltype(&AOTInductorModelContainerUpdateInactiveConstantBuffer) update_inactive_constant_buffer_func_ { nullptr };
     decltype(&AOTInductorModelContainerRunConstantFolding) run_const_fold_func_ { nullptr };
     decltype(&AOTInductorModelContainerSwapConstantBuffer) swap_constant_buffer_func_ { nullptr };
+    decltype(&AOTInductorModelContainerFreeInactiveConstantBuffer) free_inactive_constant_buffer_func_ { nullptr };
     decltype(&AOTInductorModelContainerGetCallSpec) get_call_spec_func_ { nullptr };
-
+    decltype(&AOTInductorModelContainerGetConstantsBlobSize) get_constants_blob_size_func_{nullptr};
+    decltype(&AOTInductorModelUpdateConstantsFromBlob) update_constants_from_blob_func_{nullptr};
+    
     AOTInductorModelContainerHandle container_handle_ = nullptr;
 
     AOTIProxyExecutorHandle proxy_executor_handle_;
@@ -79,13 +90,13 @@ using CreateAOTIModelRunnerFunc = std::unique_ptr<AOTIModelContainerRunner> (*)(
 TORCH_API std::unordered_map<std::string, CreateAOTIModelRunnerFunc>& getAOTIModelRunnerRegistry();
 
 // To register a new external backend in AOTI one needs to create an instance of
-// this struct. It is not thread-safe. Becase it is expected to be called during
-// the initialization of the program.
+// this struct. It is not thread-safe. Because it is expected to be called
+// during the initialization of the program.
 struct TORCH_API RegisterAOTIModelRunner {
     RegisterAOTIModelRunner(const std::string& name, CreateAOTIModelRunnerFunc create_aoti_model_runner_fn)
     {
         getAOTIModelRunnerRegistry()[name] = create_aoti_model_runner_fn;
-    }
+    } // namespace torch::inductor
 };
 
 } // namespace torch::inductor

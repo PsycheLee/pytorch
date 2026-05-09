@@ -36,6 +36,7 @@
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
+#include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/OverflowUtils.h"
 #include "torch_npu/csrc/npu/Module.h"
 #include "torch_npu/csrc/npu/NPURecovery.h"
@@ -51,7 +52,6 @@
 #include "torch_npu/csrc/core/npu/interface/OpInterface.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
-#include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/ipc/NPUIPCTypes.h"
 #include "op_plugin/utils/custom_functions/opapi/FFTCommonOpApi.h"
@@ -59,7 +59,6 @@
 #include "torch_npu/csrc/profiler/combined_traceback.h"
 #include "torch_npu/csrc/profiler/python/combined_traceback.h"
 #include "torch_npu/csrc/framework/interface/AclInterface.h"
-#include "third_party/dvm/dvm/include/dvm.h"
 #include "third_party/fmt/include/fmt/format.h"
 
 struct NPUDeviceProp {
@@ -89,16 +88,6 @@ namespace {
 c10::DeviceIndex num_npus = -1;
 std::deque<c10::once_flag> device_flags;
 std::vector<NPUDeviceProp> device_properties;
-
-void SetDvmDeterministic(bool enable)
-{
-    auto& conf = dvm::Config::Instance();
-    if (enable) {
-        conf.SetDeterm();
-    } else {
-        conf.UnsetDeterm();
-    }
-}
 
 void initNPUContextVectors()
 {
@@ -503,7 +492,7 @@ void RegisterNpuPluggableAllocator(PyObject* module)
                 device, mempool_id, [=](aclrtStream) {
                     auto current_tid = std::this_thread::get_id();
                     return current_tid == tid;
-            });
+                });
         });
     m.def(
         "_npu_beginAllocateToPool",
@@ -534,13 +523,7 @@ void RegisterNpuPluggableAllocator(PyObject* module)
             }
             return true;
         });
-    m.def(
-        "_storage_Use_Count",
-        [](size_t storage_impl_ptr) {
-            // NOLINTNEXTLINE(performance-no-int-to-ptr)
-            c10::StorageImpl* storage_impl = (c10::StorageImpl*)storage_impl_ptr;
-            return c10::raw::weak_intrusive_ptr::use_count(storage_impl);
-        });
+
     m.def(
         "_npu_getCheckpointState",
         [](c10::DeviceIndex device, c10_npu::MempoolId_t id) {
@@ -1226,7 +1209,7 @@ PyObject* THNPModule_emptyCache(PyObject *_unused, PyObject *noargs)
 PyObject* THNPModule_npu_hostEmptyCache(PyObject *_unused, PyObject *noargs)
 {
     HANDLE_TH_ERRORS
-    at_npu::native::CachingHostAllocator_emptyCache();
+    at::getHostAllocator(at::kPrivateUse1)->empty_cache();
     END_HANDLE_TH_ERRORS
     Py_RETURN_NONE;
 }
@@ -1242,35 +1225,35 @@ PyObject* THNPModule_npu_hostMemoryStats(PyObject *_unused, PyObject *noargs)
     using c10::CachingAllocator::StatType;
 
     const auto statToDict = [](const Stat& stat) {
-        py::dict dict;
+    py::dict dict;
 
-        dict["current"] = stat.current;
-        dict["peak"] = stat.peak;
-        dict["allocated"] = stat.allocated;
-        dict["freed"] = stat.freed;
-        return dict;
+    dict["current"] = stat.current;
+    dict["peak"] = stat.peak;
+    dict["allocated"] = stat.allocated;
+    dict["freed"] = stat.freed;
+    return dict;
     };
 
     const auto durationStatToDict = [](const DurationStat& stat) {
-        py::dict dict;
+    py::dict dict;
 
-        dict["total"] = stat.total;
-        dict["max"] = stat.max;
-        dict["min"] = stat.min;
-        dict["count"] = stat.count;
-        dict["avg"] = stat.count == 0 ? 0 : stat.total / stat.count;
-        return dict;
+    dict["total"] = stat.total;
+    dict["max"] = stat.max;
+    dict["min"] = stat.min;
+    dict["count"] = stat.count;
+    dict["avg"] = stat.count == 0 ? 0 : stat.total / stat.count;
+    return dict;
     };
 
-    const HostStats stats = at_npu::native::CachingHostAllocator_getStats();
+    const HostStats stats = at::getHostAllocator(at::kPrivateUse1)->get_stats();
 
     py::dict result;
     result["num_host_alloc"] = stats.num_host_alloc;
     result["num_host_free"] = stats.num_host_free;
-    result["allocation"] = statToDict(stats.allocation);
-    result["segment"] = statToDict(stats.segment);
+    result["allocations"] = statToDict(stats.allocations);
+    result["active_requests"] = statToDict(stats.active_requests);
     result["allocated_bytes"] = statToDict(stats.allocated_bytes);
-    result["reserved_bytes"] = statToDict(stats.reserved_bytes);
+    result["active_bytes"] = statToDict(stats.active_bytes);
     result["host_alloc_time"] = durationStatToDict(stats.host_alloc_time);
     result["host_free_time"] = durationStatToDict(stats.host_free_time);
 
@@ -1281,7 +1264,7 @@ PyObject* THNPModule_npu_hostMemoryStats(PyObject *_unused, PyObject *noargs)
 PyObject* THNPModule_npu_resetAccumulatedHostMemoryStats(PyObject* _unused, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
-    at_npu::native::CachingHostAllocator_resetAccumulatedStats();
+    at::getHostAllocator(at::kPrivateUse1)->reset_accumulated_stats();
     END_HANDLE_TH_ERRORS
     Py_RETURN_NONE;
 }
@@ -1289,7 +1272,7 @@ PyObject* THNPModule_npu_resetAccumulatedHostMemoryStats(PyObject* _unused, PyOb
 PyObject* THNPModule_npu_resetPeakHostMemoryStats(PyObject* _unused, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
-    at_npu::native::CachingHostAllocator_resetPeakStats();
+    at::getHostAllocator(at::kPrivateUse1)->reset_peak_stats();
     END_HANDLE_TH_ERRORS
     Py_RETURN_NONE;
 }
@@ -2144,6 +2127,7 @@ PyObject* THNPModule_aclop_stop_dump(PyObject* self, PyObject* noargs)
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }
+
 static void DLPack_Capsule_Destructor(PyObject* data)
 {
     if (C10_LIKELY(!PyCapsule_IsValid(data, "dltensor"))) {
@@ -2319,7 +2303,6 @@ PyObject* THNPModule_set_deterministic_level(PyObject* self, PyObject* arg)
     HANDLE_TH_ERRORS
     uint32_t level = THPUtils_unpackUInt32(arg);
     c10_npu::SetDeterministicLevel(level);
-    SetDvmDeterministic(level >= 1);
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }
