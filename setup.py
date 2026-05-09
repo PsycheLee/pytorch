@@ -1,34 +1,35 @@
+import distutils.ccompiler
+import distutils.command.clean
 import glob
 import multiprocessing
 import multiprocessing.pool
 import os
+import platform
 import re
 import shutil
 import stat
 import subprocess
 import sys
-import traceback
-import platform
 import time
-from pathlib import Path
-from typing import Union
-
-import distutils.ccompiler
-import distutils.command.clean
-from sysconfig import get_paths
-from distutils.version import LooseVersion
+import traceback
 from distutils.command.build_py import build_py
-from setuptools.command.build_ext import build_ext
-from setuptools.command.install import install
-from setuptools import setup, distutils, Extension
+from distutils.version import LooseVersion
+from pathlib import Path
+from sysconfig import get_paths
+
+from setuptools import distutils, Extension, setup
 from setuptools.command.build_clib import build_clib
+from setuptools.command.build_ext import build_ext
 from setuptools.command.egg_info import egg_info
+from setuptools.command.install import install
 from wheel.bdist_wheel import bdist_wheel
+
 
 # Disable autoloading before running 'import torch' to avoid circular dependencies
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
 
 from torchnpugen.utils import PathManager
+
 
 BASE_DIR = os.path.dirname(os.path.realpath(__file__))
 THIRD_PARTY_PATH = os.path.join(BASE_DIR, "third_party")
@@ -36,7 +37,9 @@ PathManager.check_directory_path_readable(os.path.join(BASE_DIR, "version.txt"))
 with open(os.path.join(BASE_DIR, "version.txt")) as version_f:
     VERSION = version_f.read().strip()
 UNKNOWN = "Unknown"
-BUILD_PERMISSION = stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR | stat.S_IRGRP | stat.S_IXGRP
+BUILD_PERMISSION = (
+    stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR | stat.S_IRGRP | stat.S_IXGRP
+)
 
 DISABLE_TORCHAIR = "FALSE"
 if os.environ.get("DISABLE_INSTALL_TORCHAIR") is not None:
@@ -53,7 +56,10 @@ if os.environ.get("PGO_MODE") is not None:
 
 # change to use cxx11.abi in default since 2.7
 USE_CXX11_ABI = True
-if os.environ.get("_GLIBCXX_USE_CXX11_ABI") is not None and os.environ.get("_GLIBCXX_USE_CXX11_ABI") == "0":
+if (
+    os.environ.get("_GLIBCXX_USE_CXX11_ABI") is not None
+    and os.environ.get("_GLIBCXX_USE_CXX11_ABI") == "0"
+):
     USE_CXX11_ABI = False
 
 
@@ -70,7 +76,7 @@ def get_submodule_folders():
     with open(git_modules_path) as f:
         return [
             os.path.join(BASE_DIR, line.split("=", 1)[1].strip())
-            for line in f.readlines()
+            for line in f
             if line.strip().startswith("path")
         ]
 
@@ -87,11 +93,13 @@ def check_submodules():
         try:
             print(" --- Trying to initialize submodules")
             start = time.time()
-            subprocess.check_call(["git", "submodule", "update", "--init", "--recursive"], cwd=BASE_DIR)  # Compliant
+            subprocess.check_call(
+                ["git", "submodule", "update", "--init", "--recursive"], cwd=BASE_DIR
+            )  # Compliant
             end = time.time()
             print(f" --- Submodule initialization took {end - start:.2f} sec")
         except Exception:
-            print(" --- Submodule initalization failed")
+            print(" --- Submodule initialization failed")
             print("Please run:\n\tgit submodule init && git submodule update")
             sys.exit(1)
 
@@ -99,10 +107,12 @@ def check_submodules():
 check_submodules()
 
 
-def get_sha(pytorch_root: Union[str, Path]) -> str:
+def get_sha(pytorch_root: str | Path) -> str:
     try:
         return (
-            subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=pytorch_root)  # Compliant
+            subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=pytorch_root
+            )  # Compliant
             .decode("ascii")
             .strip()
         )
@@ -121,10 +131,12 @@ def generate_torch_npu_version():
     if os.getenv("BUILD_WITHOUT_SHA") is None:
         global VERSION
         VERSION += "+git" + sha[:7]
-    with os.fdopen(os.open(version_path, flags, modes), 'w') as f:
-        f.write("__version__ = '{version}'\n".format(version=VERSION))
-        f.write("git_version = {}\n".format(repr(sha)))
-    os.chmod(version_path, mode=stat.S_IRUSR | stat.S_IEXEC | stat.S_IRGRP | stat.S_IXGRP)
+    with os.fdopen(os.open(version_path, flags, modes), "w") as f:
+        f.write(f"__version__ = '{VERSION}'\n")
+        f.write(f"git_version = {repr(sha)}\n")
+    os.chmod(
+        version_path, mode=stat.S_IRUSR | stat.S_IEXEC | stat.S_IRGRP | stat.S_IXGRP
+    )
 
 
 generate_torch_npu_version()
@@ -135,6 +147,7 @@ def _get_torch_requires():
     if not torch_version:
         try:
             import torch
+
             torch_version = torch.__version__.split("+")[0]
         except ImportError:
             pass
@@ -146,8 +159,8 @@ def which(thefile):
     for d in path:
         fname = os.path.join(d, thefile)
         fnames = [fname]
-        if sys.platform == 'win32':
-            exts = os.environ.get('PATHEXT', '').split(os.pathsep)
+        if sys.platform == "win32":
+            exts = os.environ.get("PATHEXT", "").split(os.pathsep)
             fnames += [fname + ext for ext in exts]
         for name in fnames:
             if os.access(name, os.F_OK | os.X_OK) and not os.path.isdir(name):
@@ -157,39 +170,48 @@ def which(thefile):
 
 def get_cmake_command():
     def _get_version(cmd):
-        for line in subprocess.check_output([cmd, '--version']).decode('utf-8').split('\n'):
-            if 'version' in line:
-                return LooseVersion(line.strip().split(' ')[2])
-        raise RuntimeError('no version found')
+        for line in (
+            subprocess.check_output([cmd, "--version"]).decode("utf-8").split("\n")
+        ):
+            if "version" in line:
+                return LooseVersion(line.strip().split(" ")[2])
+        raise RuntimeError("no version found")
+
     "Returns cmake command."
-    cmake_command = 'cmake'
-    if platform.system() == 'Windows':
+    cmake_command = "cmake"
+    if platform.system() == "Windows":
         return cmake_command
-    cmake3 = which('cmake3')
-    cmake = which('cmake')
+    cmake3 = which("cmake3")
+    cmake = which("cmake")
     if cmake3 is not None and _get_version(cmake3) >= LooseVersion("3.18.0"):
-        cmake_command = 'cmake3'
+        cmake_command = "cmake3"
         return cmake_command
     elif cmake is not None and _get_version(cmake) >= LooseVersion("3.18.0"):
         return cmake_command
     else:
-        raise RuntimeError('no cmake or cmake3 with version >= 3.18.0 found')
+        raise RuntimeError("no cmake or cmake3 with version >= 3.18.0 found")
 
 
 def get_build_type():
-    build_type = 'Release'
-    if os.getenv('DEBUG', default='0').upper() in ['ON', '1', 'YES', 'TRUE', 'Y']:
-        build_type = 'Debug'
+    build_type = "Release"
+    if os.getenv("DEBUG", default="0").upper() in ["ON", "1", "YES", "TRUE", "Y"]:
+        build_type = "Debug"
 
-    if os.getenv('REL_WITH_DEB_INFO', default='0').upper() in ['ON', '1', 'YES', 'TRUE', 'Y']:
-        build_type = 'RelWithDebInfo'
+    if os.getenv("REL_WITH_DEB_INFO", default="0").upper() in [
+        "ON",
+        "1",
+        "YES",
+        "TRUE",
+        "Y",
+    ]:
+        build_type = "RelWithDebInfo"
 
     return build_type
 
 
 def _get_build_mode():
     for i in range(1, len(sys.argv)):
-        if not sys.argv[i].startswith('-'):
+        if not sys.argv[i].startswith("-"):
             return sys.argv[i]
 
     raise RuntimeError("Run setup.py without build mode.")
@@ -198,6 +220,7 @@ def _get_build_mode():
 def get_pytorch_dir():
     try:
         import torch
+
         return os.path.dirname(os.path.realpath(torch.__file__))
     except Exception:
         _, _, exc_traceback = sys.exc_info()
@@ -207,33 +230,40 @@ def get_pytorch_dir():
 
 def generate_bindings_code(base_dir):
     python_execute = sys.executable
-    generate_code_cmd = ["bash", os.path.join(base_dir, 'generate_code.sh'), python_execute, VERSION]
+    generate_code_cmd = [
+        "bash",
+        os.path.join(base_dir, "generate_code.sh"),
+        python_execute,
+        VERSION,
+    ]
     if subprocess.call(generate_code_cmd) != 0:  # Compliant
         print(
-            'Failed to generate ATEN bindings: {}'.format(generate_code_cmd),
-            file=sys.stderr)
+            f"Failed to generate ATEN bindings: {generate_code_cmd}",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
 
 def build_stub(base_dir):
-    build_stub_cmd = ["sh", os.path.join(base_dir, 'third_party/acl/libs/build_stub.sh')]
+    build_stub_cmd = [
+        "sh",
+        os.path.join(base_dir, "third_party/acl/libs/build_stub.sh"),
+    ]
     if subprocess.call(build_stub_cmd) != 0:
-        print(
-            'Failed to build stub: {}'.format(build_stub_cmd),
-            file=sys.stderr)
+        print(f"Failed to build stub: {build_stub_cmd}", file=sys.stderr)
         sys.exit(1)
 
 
 def check_torchair_valid(base_dir):
     # build with submodule of torchair, if path of torchair is valid
-    torchair_path = os.path.join(base_dir, 'third_party/torchair/torchair')
+    torchair_path = os.path.join(base_dir, "third_party/torchair/torchair")
     return os.path.exists(torchair_path) and (
         os.path.isdir(torchair_path) and len(os.listdir(torchair_path)) != 0
     )
 
 
 def check_tensorpipe_valid(base_dir):
-    tensorpipe_path = os.path.join(base_dir, 'third_party/Tensorpipe/tensorpipe')
+    tensorpipe_path = os.path.join(base_dir, "third_party/Tensorpipe/tensorpipe")
     return os.path.exists(tensorpipe_path)
 
 
@@ -241,55 +271,64 @@ def generate_dbg_files_and_strip():
     library_dir = Path(BASE_DIR).joinpath("build/packages/torch_npu")
     dbg_dir = Path(BASE_DIR).joinpath("build/dbg")
     os.makedirs(dbg_dir, exist_ok=True)
-    library_files = [Path(i) for i in library_dir.rglob('*.so')]
+    library_files = [Path(i) for i in library_dir.rglob("*.so")]
     for library_file in library_files:
-        subprocess.check_call(["eu-strip", library_file, "-f",
-                                str(dbg_dir.joinpath(library_file.name)) + ".debug"], cwd=BASE_DIR)  # Compliant
+        subprocess.check_call(
+            [
+                "eu-strip",
+                library_file,
+                "-f",
+                str(dbg_dir.joinpath(library_file.name)) + ".debug",
+            ],
+            cwd=BASE_DIR,
+        )  # Compliant
 
 
 def patchelf_dynamic_library():
     # Process all .so files in lib directory
     lib_dir = Path(BASE_DIR).joinpath("build/packages/torch_npu/lib")
-    lib_files = [str(i) for i in lib_dir.rglob('*.so')]
+    lib_files = [str(i) for i in lib_dir.rglob("*.so")]
 
     for library_file in lib_files:
-        subprocess.check_call(["patchelf", "--remove-needed", "libgomp.so.1", library_file], cwd=BASE_DIR)  # Compliant
-
+        subprocess.check_call(
+            ["patchelf", "--remove-needed", "libgomp.so.1", library_file], cwd=BASE_DIR
+        )  # Compliant
 
 
 def CppExtension(name, sources, *args, **kwargs):
-    r'''
+    r"""
     Creates a :class:`setuptools.Extension` for C++.
-    '''
+    """
     pytorch_dir = get_pytorch_dir()
-    temp_include_dirs = kwargs.get('include_dirs', [])
-    temp_include_dirs.append(os.path.join(pytorch_dir, 'include'))
-    temp_include_dirs.append(os.path.join(pytorch_dir, 'include/torch/csrc/api/include'))
-    kwargs['include_dirs'] = temp_include_dirs
+    temp_include_dirs = kwargs.get("include_dirs", [])
+    temp_include_dirs.append(os.path.join(pytorch_dir, "include"))
+    temp_include_dirs.append(
+        os.path.join(pytorch_dir, "include/torch/csrc/api/include")
+    )
+    kwargs["include_dirs"] = temp_include_dirs
 
-    temp_library_dirs = kwargs.get('library_dirs', [])
-    temp_library_dirs.append(os.path.join(pytorch_dir, 'lib'))
+    temp_library_dirs = kwargs.get("library_dirs", [])
+    temp_library_dirs.append(os.path.join(pytorch_dir, "lib"))
     temp_library_dirs.append(os.path.join(BASE_DIR, "third_party/acl/libs"))
-    kwargs['library_dirs'] = temp_library_dirs
+    kwargs["library_dirs"] = temp_library_dirs
 
-    libraries = kwargs.get('libraries', [])
-    libraries.append('c10')
-    libraries.append('torch')
-    libraries.append('torch_cpu')
-    libraries.append('torch_python')
-    libraries.append('hccl')
-    kwargs['libraries'] = libraries
-    kwargs['language'] = 'c++'
+    libraries = kwargs.get("libraries", [])
+    libraries.append("c10")
+    libraries.append("torch")
+    libraries.append("torch_cpu")
+    libraries.append("torch_python")
+    libraries.append("hccl")
+    kwargs["libraries"] = libraries
+    kwargs["language"] = "c++"
     return Extension(name, sources, *args, **kwargs)
 
 
 class Clean(distutils.command.clean.clean):
-
     def run(self):
-        f_ignore = open('.gitignore', 'r')
+        f_ignore = open(".gitignore")  # noqa: SIM115
         ignores = f_ignore.read()
-        pat = re.compile(r'^#( BEGIN NOT-CLEAN-FILES )?')
-        for wildcard in filter(None, ignores.split('\n')):
+        pat = re.compile(r"^#( BEGIN NOT-CLEAN-FILES )?")
+        for wildcard in filter(None, ignores.split("\n")):
             match = pat.match(wildcard)
             if match:
                 if match.group(1):
@@ -304,37 +343,46 @@ class Clean(distutils.command.clean.clean):
                         try:
                             shutil.rmtree(filename, ignore_errors=True)
                         except Exception as err:
-                            raise RuntimeError(f"Failed to remove path: {filename}") from err
+                            raise RuntimeError(
+                                f"Failed to remove path: {filename}"
+                            ) from err
         f_ignore.close()
 
         # It's an old-style class in Python 2.7...
         distutils.command.clean.clean.run(self)
 
         remove_files = [
-            'torch_npu/csrc/aten/RegisterCPU.cpp',
-            'torch_npu/csrc/aten/RegisterNPU.cpp',
-            'torch_npu/csrc/aten/RegisterAutogradNPU.cpp',
-            'torch_npu/csrc/aten/NPUNativeFunctions.h',
-            'torch_npu/csrc/aten/CustomRegisterSchema.cpp',
-            'torch_npu/csrc/aten/ForeachRegister.cpp',
-            'torch_npu/utils/custom_ops.py',
-            'torch_npu/version.py',
+            "torch_npu/csrc/aten/RegisterCPU.cpp",
+            "torch_npu/csrc/aten/RegisterNPU.cpp",
+            "torch_npu/csrc/aten/RegisterAutogradNPU.cpp",
+            "torch_npu/csrc/aten/NPUNativeFunctions.h",
+            "torch_npu/csrc/aten/CustomRegisterSchema.cpp",
+            "torch_npu/csrc/aten/ForeachRegister.cpp",
+            "torch_npu/utils/custom_ops.py",
+            "torch_npu/version.py",
         ]
         for remove_file in remove_files:
             file_path = os.path.join(BASE_DIR, remove_file)
             if os.path.exists(file_path):
                 os.remove(file_path)
 
-USE_NINJA = os.environ["CMAKE_GENERATOR"].lower() == "ninja" if "CMAKE_GENERATOR" in os.environ else shutil.which("ninja")
 
-class CPPLibBuild(build_clib, object):
+USE_NINJA = (
+    os.environ["CMAKE_GENERATOR"].lower() == "ninja"
+    if "CMAKE_GENERATOR" in os.environ
+    else shutil.which("ninja")
+)
+
+
+class CPPLibBuild(build_clib):
     def run(self):
         cmake = get_cmake_command()
 
         if cmake is None:
             raise RuntimeError(
-                "CMake must be installed to build the following extensions: " +
-                ", ".join(e.name for e in self.extensions))
+                "CMake must be installed to build the following extensions: "
+                + ", ".join(e.name for e in self.extensions)
+            )
         self.cmake = cmake
 
         build_dir = os.path.join(BASE_DIR, "build")
@@ -347,36 +395,41 @@ class CPPLibBuild(build_clib, object):
         self.build_temp = os.path.relpath(build_type_dir)
 
         cmake_args = [
-            '-DCMAKE_BUILD_TYPE=' + get_build_type(),
-            '-DCMAKE_INSTALL_PREFIX=' + os.path.realpath(output_lib_path),
-            '-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=' + os.path.realpath(output_lib_path),
-            '-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=' + os.path.realpath(output_lib_path),
-            '-DTORCHNPU_INSTALL_LIBDIR=' + os.path.realpath(output_lib_path),
-            '-DPYTHON_INCLUDE_DIR=' + get_paths().get('include'),
-            '-DTORCH_VERSION=' + VERSION,
-            '-DPYTORCH_INSTALL_DIR=' + get_pytorch_dir()]
+            "-DCMAKE_BUILD_TYPE=" + get_build_type(),
+            "-DCMAKE_INSTALL_PREFIX=" + os.path.realpath(output_lib_path),
+            "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=" + os.path.realpath(output_lib_path),
+            "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=" + os.path.realpath(output_lib_path),
+            "-DTORCHNPU_INSTALL_LIBDIR=" + os.path.realpath(output_lib_path),
+            "-DPYTHON_INCLUDE_DIR=" + get_paths().get("include"),
+            "-DTORCH_VERSION=" + VERSION,
+            "-DPYTORCH_INSTALL_DIR=" + get_pytorch_dir(),
+        ]
 
-        if DISABLE_TORCHAIR == 'FALSE':
+        if DISABLE_TORCHAIR == "FALSE":
             if check_torchair_valid(BASE_DIR):
-                cmake_args.append('-DBUILD_TORCHAIR=on')
-                torchair_install_prefix = os.path.join(build_type_dir, "packages/torch_npu/dynamo/torchair")
-                cmake_args.append(f'-DTORCHAIR_INSTALL_PREFIX={torchair_install_prefix}')
-                cmake_args.append(f'-DTORCHAIR_TARGET_PYTHON={sys.executable}')
+                cmake_args.append("-DBUILD_TORCHAIR=on")
+                torchair_install_prefix = os.path.join(
+                    build_type_dir, "packages/torch_npu/dynamo/torchair"
+                )
+                cmake_args.append(
+                    f"-DTORCHAIR_INSTALL_PREFIX={torchair_install_prefix}"
+                )
+                cmake_args.append(f"-DTORCHAIR_TARGET_PYTHON={sys.executable}")
 
-        if DISABLE_RPC == 'FALSE':
+        if DISABLE_RPC == "FALSE":
             if check_tensorpipe_valid(BASE_DIR):
-                cmake_args.append('-DBUILD_TENSORPIPE=on')
-        
-        if ENABLE_LTO == "TRUE":
-            cmake_args.append('-DENABLE_LTO=on')
-        if PGO_MODE != 0:
-            cmake_args.append('-DPGO_MODE=' + str(PGO_MODE))
-        
-        if USE_CXX11_ABI:
-            cmake_args.append('-DGLIBCXX_USE_CXX11_ABI=1')
+                cmake_args.append("-DBUILD_TENSORPIPE=on")
 
-        if os.getenv('_ABI_VERSION') is not None:
-            cmake_args.append('-DABI_VERSION=' + os.getenv('_ABI_VERSION'))
+        if ENABLE_LTO == "TRUE":
+            cmake_args.append("-DENABLE_LTO=on")
+        if PGO_MODE != 0:
+            cmake_args.append("-DPGO_MODE=" + str(PGO_MODE))
+
+        if USE_CXX11_ABI:
+            cmake_args.append("-DGLIBCXX_USE_CXX11_ABI=1")
+
+        if os.getenv("_ABI_VERSION") is not None:
+            cmake_args.append("-DABI_VERSION=" + os.getenv("_ABI_VERSION"))
 
         if USE_NINJA:
             cmake_args.append("-GNinja")
@@ -384,11 +437,13 @@ class CPPLibBuild(build_clib, object):
         max_jobs = os.getenv("MAX_JOBS")
         if max_jobs is not None or not USE_NINJA:
             max_jobs = max_jobs or str(multiprocessing.cpu_count())
-            build_args = ['-j', max_jobs]
+            build_args = ["-j", max_jobs]
         else:
             build_args = []
 
-        subprocess.check_call([self.cmake, BASE_DIR] + cmake_args, cwd=build_type_dir, env=os.environ)
+        subprocess.check_call(
+            [self.cmake, BASE_DIR] + cmake_args, cwd=build_type_dir, env=os.environ
+        )
         for base_dir, dirs, files in os.walk(build_type_dir):
             for dir_name in dirs:
                 dir_path = os.path.join(base_dir, dir_name)
@@ -398,70 +453,77 @@ class CPPLibBuild(build_clib, object):
                 os.chmod(file_path, mode=BUILD_PERMISSION)
 
         if USE_NINJA:
-            subprocess.check_call(['ninja'] + build_args, cwd=build_type_dir, env=os.environ)
+            subprocess.check_call(
+                ["ninja"] + build_args, cwd=build_type_dir, env=os.environ
+            )
         else:
-            subprocess.check_call(['make'] + build_args, cwd=build_type_dir, env=os.environ)
+            subprocess.check_call(
+                ["make"] + build_args, cwd=build_type_dir, env=os.environ
+            )
 
 
-class Build(build_ext, object):
-
+class Build(build_ext):
     def run(self):
-        self.run_command('build_clib')
+        self.run_command("build_clib")
         self.build_lib = os.path.relpath(os.path.join(BASE_DIR, "build/packages"))
         self.build_temp = os.path.relpath(os.path.join(BASE_DIR, "build"))
         self.library_dirs.append(
-            os.path.relpath(os.path.join(BASE_DIR, "build/packages/torch_npu/lib")))
-        super(Build, self).run()
+            os.path.relpath(os.path.join(BASE_DIR, "build/packages/torch_npu/lib"))
+        )
+        super(Build, self).run()  # noqa: UP008
 
 
 class InstallCmd(install):
-
     def finalize_options(self) -> None:
         self.build_lib = os.path.relpath(os.path.join(BASE_DIR, "build/packages"))
-        return super(InstallCmd, self).finalize_options()
+        return super(InstallCmd, self).finalize_options()  # noqa: UP008
 
 
 def add_ops_files(base_dir, file_list):
     # add ops header files
-    plugin_path = os.path.join(base_dir, 'third_party/op-plugin/op_plugin/include')
+    plugin_path = os.path.join(base_dir, "third_party/op-plugin/op_plugin/include")
     if os.path.exists(plugin_path):
-        file_list.append('third_party/op-plugin/op_plugin/include/*.h')
-    plugin_utils_path = os.path.join(base_dir, 'third_party/op-plugin/op_plugin/utils')
+        file_list.append("third_party/op-plugin/op_plugin/include/*.h")
+    plugin_utils_path = os.path.join(base_dir, "third_party/op-plugin/op_plugin/utils")
     if os.path.exists(plugin_utils_path):
-        file_list.append('third_party/op-plugin/op_plugin/utils/*.h')
+        file_list.append("third_party/op-plugin/op_plugin/utils/*.h")
     return
 
 
 def add_ops_python_files(ret_list):
     # add ops python files
-    opplugin_path = os.path.join(BASE_DIR, 'third_party/op-plugin/op_plugin/python')
+    opplugin_path = os.path.join(BASE_DIR, "third_party/op-plugin/op_plugin/python")
 
     if os.path.exists(opplugin_path):
-        ops_python_files = glob.glob(os.path.join(opplugin_path, '**/*.py'), recursive=True)  
+        ops_python_files = glob.glob(
+            os.path.join(opplugin_path, "**/*.py"), recursive=True
+        )
         for src in ops_python_files:
             dst = os.path.join(
                 os.path.join(BASE_DIR, "build/packages/torch_npu/op_plugin"),
-                os.path.relpath(src, opplugin_path))
-            os.makedirs(os.path.dirname(dst), exist_ok=True) 
+                os.path.relpath(src, opplugin_path),
+            )
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
             ret_list.append((src, dst))
     return
 
 
 def get_src_py_and_dst():
     ret = []
-    generated_python_files = glob.glob(
-        os.path.join(BASE_DIR, "torch_npu", '**/*.py'),
-        recursive=True) + glob.glob(
-        os.path.join(BASE_DIR, "torch_npu", '**/*.yaml'),
-        recursive=True) + glob.glob(
-        os.path.join(BASE_DIR, "torch_npu", 'acl*.json'),
-        recursive=True) + glob.glob(
-        os.path.join(BASE_DIR, "torch_npu", 'contrib/apis_config.json'),
-        recursive=True)
+    generated_python_files = (
+        glob.glob(os.path.join(BASE_DIR, "torch_npu", "**/*.py"), recursive=True)
+        + glob.glob(os.path.join(BASE_DIR, "torch_npu", "**/*.yaml"), recursive=True)
+        + glob.glob(os.path.join(BASE_DIR, "torch_npu", "acl*.json"), recursive=True)
+        + glob.glob(
+            os.path.join(BASE_DIR, "torch_npu", "contrib/apis_config.json"),
+            recursive=True,
+        )
+    )
     for src in generated_python_files:
         dst = os.path.join(
             os.path.join(BASE_DIR, "build/packages/torch_npu"),
-            os.path.relpath(src, os.path.join(BASE_DIR, "torch_npu")))
+            os.path.relpath(src, os.path.join(BASE_DIR, "torch_npu")),
+        )
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         ret.append((src, dst))
 
@@ -478,17 +540,20 @@ def get_src_py_and_dst():
         "third_party/hccl/inc/*/*.h",
         "third_party/acl/inc/*/*/*.h",
         "torch_npu/csrc/distributed/HCCLUtils.hpp",
-        "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
+        "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp",
     ]
     add_ops_files(BASE_DIR, header_files)
     glob_header_files = []
     for regex_pattern in header_files:
-        glob_header_files += glob.glob(os.path.join(BASE_DIR, regex_pattern), recursive=True)
+        glob_header_files += glob.glob(
+            os.path.join(BASE_DIR, regex_pattern), recursive=True
+        )
 
     for src in glob_header_files:
         dst = os.path.join(
             os.path.join(BASE_DIR, "build/packages/torch_npu/include/torch_npu"),
-            os.path.relpath(src, os.path.join(BASE_DIR, "torch_npu")))
+            os.path.relpath(src, os.path.join(BASE_DIR, "torch_npu")),
+        )
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         ret.append((src, dst))
 
@@ -497,16 +562,19 @@ def get_src_py_and_dst():
         "*/*/*.h",
         "*/*/*/*.h",
         "*/*/*/*/*.h",
-        "*/*/*/*/*/*.h"
+        "*/*/*/*/*/*.h",
     ]
     torch_glob_header_files = []
     for regex_pattern in torch_header_files:
-        torch_glob_header_files += glob.glob(os.path.join(BASE_DIR, "patch/include", regex_pattern), recursive=True)
+        torch_glob_header_files += glob.glob(
+            os.path.join(BASE_DIR, "patch/include", regex_pattern), recursive=True
+        )
 
     for src in torch_glob_header_files:
         dst = os.path.join(
             os.path.join(BASE_DIR, "build/packages/torch_npu/include"),
-            os.path.relpath(src, os.path.join(BASE_DIR, "patch/include")))
+            os.path.relpath(src, os.path.join(BASE_DIR, "patch/include")),
+        )
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         ret.append((src, dst))
 
@@ -531,7 +599,6 @@ def get_src_py_and_dst():
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         ret.append((src, dst))
 
-
     def add_torch_npu_codegen(codegen_src_dir, codegen_dst_dir, exclude_root_init=None):
         """
         复制codegen目录下的文件到目标路径
@@ -540,30 +607,28 @@ def get_src_py_and_dst():
         :param exclude_root_init: 需要排除根目录__init__.py的源目录(仅过滤该目录下的__init__.py)
         """
         # 匹配需要复制的文件类型
-        codegen_files = glob.glob(
-            os.path.join(codegen_src_dir, '**/*.py'), recursive=True
-        ) + glob.glob(
-            os.path.join(codegen_src_dir, '**/*.yaml'), recursive=True
-        ) + glob.glob(
-            os.path.join(codegen_src_dir, '**/*.json'), recursive=True
-        ) + glob.glob(
-            os.path.join(codegen_src_dir, '**/*.cpp'), recursive=True
-        ) + glob.glob(
-            os.path.join(codegen_src_dir, '**/*.h'), recursive=True
+        codegen_files = (
+            glob.glob(os.path.join(codegen_src_dir, "**/*.py"), recursive=True)
+            + glob.glob(os.path.join(codegen_src_dir, "**/*.yaml"), recursive=True)
+            + glob.glob(os.path.join(codegen_src_dir, "**/*.json"), recursive=True)
+            + glob.glob(os.path.join(codegen_src_dir, "**/*.cpp"), recursive=True)
+            + glob.glob(os.path.join(codegen_src_dir, "**/*.h"), recursive=True)
         )
 
         # 按原目录结构复制到目标路径
         for src in codegen_files:
             # 仅过滤指定目录下的根级__init__.py
-            if (exclude_root_init is not None and 
-                os.path.basename(src) == '__init__.py' and 
-                os.path.dirname(src) == exclude_root_init):
+            if (
+                exclude_root_init is not None
+                and os.path.basename(src) == "__init__.py"
+                and os.path.dirname(src) == exclude_root_init
+            ):
                 continue  # 跳过op-plugin/codegen根目录的__init__.py
-            
+
             # 计算目标路径（保留原目录层级）
             dst = os.path.join(
                 codegen_dst_dir,
-                os.path.relpath(src, codegen_src_dir)  # 保留torchnpugen内部的目录层级
+                os.path.relpath(src, codegen_src_dir),  # 保留torchnpugen内部的目录层级
             )
             print(os.path.relpath(src, codegen_src_dir))
             # 确保目标目录存在
@@ -584,42 +649,60 @@ def get_src_py_and_dst():
     add_torch_npu_codegen(
         op_plugin_codegen_src,
         codegen_dst_dir,
-        exclude_root_init=op_plugin_codegen_src  # 指定要过滤根目录__init__.py的源目录
+        exclude_root_init=op_plugin_codegen_src,  # 指定要过滤根目录__init__.py的源目录
     )
 
     return ret
 
 
-class EggInfoBuild(egg_info, object):
+class EggInfoBuild(egg_info):
     def finalize_options(self):
         self.egg_base = os.path.relpath(os.path.join(BASE_DIR, "build/packages"))
         ret = get_src_py_and_dst()
         for src, dst in ret:
             self.copy_file(src, dst)
-        super(EggInfoBuild, self).finalize_options()
+        super(EggInfoBuild, self).finalize_options()  # noqa: UP008
 
 
-class PythonPackageBuild(build_py, object):
+class PythonPackageBuild(build_py):
     def run(self) -> None:
         ret = get_src_py_and_dst()
         for src, dst in ret:
             self.copy_file(src, dst)
-        super(PythonPackageBuild, self).finalize_options()
+        super(PythonPackageBuild, self).finalize_options()  # noqa: UP008
 
 
 class BdistWheelBuild(bdist_wheel):
     def run(self):
-        if which('patchelf') is not None:
+        if which("patchelf") is not None:
             patchelf_dynamic_library()
 
-        if not DEBUG and which('eu-strip') is not None:
+        if not DEBUG and which("eu-strip") is not None:
             generate_dbg_files_and_strip()
 
-        torch_dependencies = ["libc10.so", "libtorch.so", "libtorch_cpu.so", "libtorch_python.so"]
-        cann_dependencies = ["libhccl.so", "libascendcl.so", "libacl_op_compiler.so", "libge_runner.so",
-                             "libgraph.so", "libacl_tdt_channel.so", "libfmk_parser.so", "libascend_protobuf.so",
-                             "libascend_ml.so"]
-        other_dependencies = ["libtorch_npu.so", "libnpu_profiler.so", "libgomp.so.1", "libatb.so"]
+        torch_dependencies = [
+            "libc10.so",
+            "libtorch.so",
+            "libtorch_cpu.so",
+            "libtorch_python.so",
+        ]
+        cann_dependencies = [
+            "libhccl.so",
+            "libascendcl.so",
+            "libacl_op_compiler.so",
+            "libge_runner.so",
+            "libgraph.so",
+            "libacl_tdt_channel.so",
+            "libfmk_parser.so",
+            "libascend_protobuf.so",
+            "libascend_ml.so",
+        ]
+        other_dependencies = [
+            "libtorch_npu.so",
+            "libnpu_profiler.so",
+            "libgomp.so.1",
+            "libatb.so",
+        ]
 
         dependencies = torch_dependencies + cann_dependencies + other_dependencies
 
@@ -639,7 +722,7 @@ class BdistWheelBuild(bdist_wheel):
 
 
 build_mode = _get_build_mode()
-if build_mode not in ['clean']:
+if build_mode not in ["clean"]:
     # Generate bindings code, including RegisterNPU.cpp & NPUNativeFunctions.h.
     generate_bindings_code(BASE_DIR)
     if Path(BASE_DIR).joinpath("third_party/Tensorpipe/third_party/acl/libs").exists():
@@ -649,35 +732,35 @@ if build_mode not in ['clean']:
 # Setup include directories folders.
 include_directories = [
     BASE_DIR,
-    os.path.join(BASE_DIR, 'patch/include'),
-    os.path.join(BASE_DIR, 'third_party/hccl/inc'),
-    os.path.join(BASE_DIR, 'third_party/acl/inc'),
-    os.path.join(BASE_DIR, 'third_party/nlohmann/include')
+    os.path.join(BASE_DIR, "patch/include"),
+    os.path.join(BASE_DIR, "third_party/hccl/inc"),
+    os.path.join(BASE_DIR, "third_party/acl/inc"),
+    os.path.join(BASE_DIR, "third_party/nlohmann/include"),
 ]
 
 extra_link_args = []
 
-DEBUG = (os.getenv('DEBUG', default='').upper() in ['ON', '1', 'YES', 'TRUE', 'Y'])
+DEBUG = os.getenv("DEBUG", default="").upper() in ["ON", "1", "YES", "TRUE", "Y"]
 
 extra_compile_args = [
-    '-std=c++17',
-    '-Wno-sign-compare',
-    '-Wno-deprecated-declarations',
-    '-Wno-return-type'
+    "-std=c++17",
+    "-Wno-sign-compare",
+    "-Wno-deprecated-declarations",
+    "-Wno-return-type",
 ]
 
-if re.match(r'clang', os.getenv('CC', '')):
+if re.match(r"clang", os.getenv("CC", "")):
     extra_compile_args += [
-        '-Wno-macro-redefined',
-        '-Wno-return-std-move',
+        "-Wno-macro-redefined",
+        "-Wno-return-std-move",
     ]
 
 if DEBUG:
-    extra_compile_args += ['-O0', '-g']
-    extra_link_args += ['-O0', '-g', '-Wl,-z,now']
+    extra_compile_args += ["-O0", "-g"]
+    extra_link_args += ["-O0", "-g", "-Wl,-z,now"]
 else:
-    extra_compile_args += ['-DNDEBUG']
-    extra_link_args += ['-Wl,-z,now']
+    extra_compile_args += ["-DNDEBUG"]
+    extra_link_args += ["-Wl,-z,now"]
 
 # valid manylinux tags
 manylinux_tags = [
@@ -699,8 +782,7 @@ manylinux_tags = [
     "manylinux_2_31_aarch64",
     "manylinux_2_34_x86_64",
     "manylinux_2_34_aarch64",
-    "manylinux_2_35_x86_64"
-    "manylinux_2_35_aarch64",
+    "manylinux_2_35_x86_64manylinux_2_35_aarch64",
 ]
 is_manylinux = os.environ.get("AUDITWHEEL_PLAT", None) in manylinux_tags
 
@@ -731,59 +813,70 @@ classifiers = [
 
 
 setup(
-    name=os.environ.get('TORCH_NPU_PACKAGE_NAME', 'torch_npu'),
+    name=os.environ.get("TORCH_NPU_PACKAGE_NAME", "torch_npu"),
     version=VERSION,
-    description='NPU bridge for PyTorch',
+    description="NPU bridge for PyTorch",
     long_description=long_description,
     long_description_content_type="text/markdown",
     license="BSD License",
     classifiers=classifiers,
     packages=["torch_npu", "torchnpugen"],
-    libraries=[('torch_npu', {'sources': list()})],
-    package_dir={'': os.path.relpath(os.path.join(BASE_DIR, "build/packages"))},
+    libraries=[("torch_npu", {"sources": list()})],
+    package_dir={"": os.path.relpath(os.path.join(BASE_DIR, "build/packages"))},
     ext_modules=[
-            CppExtension(
-                'torch_npu._C',
-                sources=["torch_npu/csrc/InitNpuBindings.cpp"],
-                libraries=["torch_npu"],
-                include_dirs=include_directories,
-                extra_compile_args=extra_compile_args + ['-fstack-protector-all'] + ['-D__FILENAME__=\"InitNpuBindings.cpp\"'],
-                library_dirs=["lib"],
-                extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib', '-Wl,-Bsymbolic-functions'],
-                define_macros=[('_GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0'), ('GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0')]
-            ),
+        CppExtension(
+            "torch_npu._C",
+            sources=["torch_npu/csrc/InitNpuBindings.cpp"],
+            libraries=["torch_npu"],
+            include_dirs=include_directories,
+            extra_compile_args=extra_compile_args
+            + ["-fstack-protector-all"]
+            + ['-D__FILENAME__="InitNpuBindings.cpp"'],
+            library_dirs=["lib"],
+            extra_link_args=extra_link_args
+            + ["-Wl,-rpath,$ORIGIN/lib", "-Wl,-Bsymbolic-functions"],
+            define_macros=[
+                ("_GLIBCXX_USE_CXX11_ABI", "1" if USE_CXX11_ABI else "0"),
+                ("GLIBCXX_USE_CXX11_ABI", "1" if USE_CXX11_ABI else "0"),
+            ],
+        ),
     ],
     install_requires=[
         *_get_torch_requires(),
     ],
-    extras_require={
-    },
+    extras_require={},
     package_data={
-        'torch_npu': [
-            '*.so', 'lib/*.so*',
+        "torch_npu": [
+            "*.so",
+            "lib/*.so*",
         ],
-        'torchnpugen': [
-            '*.py', '**/*.py',
-            '*.yaml', '**/*.yaml',
-            '*.json', '**/*.json',
-            '*.cpp', '**/*.cpp',
-            '*.h', '**/*.h',
+        "torchnpugen": [
+            "*.py",
+            "**/*.py",
+            "*.yaml",
+            "**/*.yaml",
+            "*.json",
+            "**/*.json",
+            "*.cpp",
+            "**/*.cpp",
+            "*.h",
+            "**/*.h",
         ],
     },
     cmdclass={
-        'build_clib': CPPLibBuild,
-        'build_ext': Build,
-        'build_py': PythonPackageBuild,
-        'bdist_wheel': BdistWheelBuild,
-        'install': InstallCmd,
-        'clean': Clean
+        "build_clib": CPPLibBuild,
+        "build_ext": Build,
+        "build_py": PythonPackageBuild,
+        "bdist_wheel": BdistWheelBuild,
+        "install": InstallCmd,
+        "clean": Clean,
     },
     entry_points={
-        'console_scripts': [
-            'torch_npu_run = torch_npu.distributed.run:_main',
+        "console_scripts": [
+            "torch_npu_run = torch_npu.distributed.run:_main",
         ],
-        'torch.backends': [
-            'torch_npu = torch_npu:_autoload',
+        "torch.backends": [
+            "torch_npu = torch_npu:_autoload",
         ],
-    }
+    },
 )

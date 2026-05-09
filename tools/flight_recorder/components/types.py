@@ -8,14 +8,7 @@
 import math
 import os
 from enum import auto, Enum
-from typing import (
-    _eval_type,
-    Any,
-    Generic,
-    NamedTuple,
-    Optional,
-    TypeVar,
-)
+from typing import _eval_type, Any, Generic, NamedTuple, TypeVar
 
 from tools.flight_recorder.components.fr_logger import FlightRecorderLogger
 
@@ -71,7 +64,7 @@ class MatchInfo:
     or collective state that caused the mismatch.
     """
 
-    def __init__(self, state: MatchState, culprit: Optional[str] = None) -> None:
+    def __init__(self, state: MatchState, culprit: str | None = None) -> None:
         self._state = state
         self.culprit = culprit
 
@@ -114,11 +107,11 @@ class Collective(NamedTuple):
     expected_ranks: set[int]
     collective_state: str
     collective_frames: list[dict[str, str]]
-    input_numel: Optional[int] = None
-    output_numel: Optional[int] = None
-    missing_ranks: Optional[set[int]] = None
-    mismatch_collectives: Optional[dict[int, "Collective"]] = None
-    type_of_mismatch: Optional[MatchInfo] = None
+    input_numel: int | None = None
+    output_numel: int | None = None
+    missing_ranks: set[int] | None = None
+    mismatch_collectives: dict[int, "Collective"] | None = None
+    type_of_mismatch: MatchInfo | None = None
 
 
 class HCCLCall(NamedTuple):
@@ -142,7 +135,12 @@ class Database(NamedTuple):
 types = [
     TypeInfo.from_type(t)  # type: ignore[type-var]
     for t in globals().values()
-    if (isinstance(t, type) and issubclass(t, tuple) and hasattr(t, "_fields") and t is not TypeInfo)
+    if (
+        isinstance(t, type)
+        and issubclass(t, tuple)
+        and hasattr(t, "_fields")
+        and t is not TypeInfo
+    )
 ]
 
 
@@ -181,9 +179,17 @@ class EntryState:
 
     def __init__(self, entry: dict[str, Any], expected_ranks: set[int]) -> None:
         process_group = entry.get("process_group", (None, None))
-        self.pg_name = process_group[0] if process_group and len(process_group) > 0 else None
-        self.desc = process_group[1] if process_group and len(process_group) > 1 else None
-        self.pg_desc = f"{self.pg_name}:{self.desc}" if self.desc and self.desc != "undefined" else self.pg_name
+        self.pg_name = (
+            process_group[0] if process_group and len(process_group) > 0 else None
+        )
+        self.desc = (
+            process_group[1] if process_group and len(process_group) > 1 else None
+        )
+        self.pg_desc = (
+            f"{self.pg_name}:{self.desc}"
+            if self.desc and self.desc != "undefined"
+            else self.pg_name
+        )
         self.profiling_name = entry.get("profiling_name")
         self.collective_seq_id = entry.get("collective_seq_id", 0)
         self.p2p_seq_id = entry.get("p2p_seq_id", 0)
@@ -198,13 +204,12 @@ class EntryState:
         self.output_numel: int
         self.errors: set[tuple[int, MatchInfo]]
 
-
     def log(
         self,
         logger: FlightRecorderLogger,
         logger_msg: str,
         frame_formatter: Any,
-        additional_info: dict = None,
+        additional_info: dict = None,  # noqa: RUF013
     ) -> None:
         logger.info(
             logger_msg,
@@ -232,16 +237,20 @@ class EntryState:
             errors = additional_info["errors"]
             self.errors = errors
             if len(errors) > 2:
-                error_msg = ", ".join(f"Culprit rank {error[0]}; {str(error[1])}" for error in errors)
+                error_msg = ", ".join(
+                    f"Culprit rank {error[0]}; {str(error[1])}" for error in errors
+                )
                 logger.info("Error message: %r", error_msg)
-        logger.info("collective stack trace: \n %r", frame_formatter(self.collective_frames))
+        logger.info(
+            "collective stack trace: \n %r", frame_formatter(self.collective_frames)
+        )
 
     def to_collective(
         self,
         collective_id: int,
-        errors: Optional[set[tuple[int, MatchInfo]]] = None,
-        idx_map: Optional[dict[int, int]] = None,
-        all_entries: Optional[dict[int, list[dict[str, Any]]]] = None,
+        errors: set[tuple[int, MatchInfo]] | None = None,
+        idx_map: dict[int, int] | None = None,
+        all_entries: dict[int, list[dict[str, Any]]] | None = None,
     ) -> Collective:
         if not errors:
             return Collective(
@@ -309,8 +318,12 @@ class EntryState:
                 collective_state=self.collective_state,
                 collective_frames=self.collective_frames,
                 input_numel=self.input_numel if hasattr(self, "input_numel") else None,
-                output_numel=self.output_numel if hasattr(self, "output_numel") else None,
-                missing_ranks=self.missing_ranks if hasattr(self, "missing_ranks") else None,
+                output_numel=self.output_numel
+                if hasattr(self, "output_numel")
+                else None,
+                missing_ranks=self.missing_ranks
+                if hasattr(self, "missing_ranks")
+                else None,
                 mismatch_collectives=mismatch_collectives,
             )
 
@@ -347,14 +360,15 @@ class Op:
         hccl:send 1->2
         hccl:recv 3<-0
     """
+
     MISSING_FRAMES_ERR = "Event missing 'frames' field or empty frames array"
     INVALID_FRAME_ERR = "Frame[0] missing 'name' field"
 
-
-    def __init__(self, event: dict[Any, Any], memberships: dict[str, set[Any]], pg_name: str):
-
+    def __init__(
+        self, event: dict[Any, Any], memberships: dict[str, set[Any]], pg_name: str
+    ):
         frames = event.get("frames")
-        if not frames: 
+        if not frames:
             raise ValueError(self.MISSING_FRAMES_ERR)
         first_frame = frames[0] if len(frames) > 0 else None
         if not first_frame:
@@ -367,7 +381,7 @@ class Op:
         meta = parts[1] if len(parts) == 2 else None
         self.state = event.get("state")
         self.pg_name, self.pg_desc = event.get("process_group")
-        if type == "send":
+        if type == "send":  # noqa: E721
             if meta is None:
                 raise ValueError("Missing meta for send operation")
             parts_meta = meta.split("->")
@@ -377,9 +391,11 @@ class Op:
                 s, d = parts_meta
                 self._src, self._dst = int(s), int(d)
             except ValueError as e:
-                raise ValueError(f"Invalid integer in meta for send operation: {meta}") from e
+                raise ValueError(
+                    f"Invalid integer in meta for send operation: {meta}"
+                ) from e
 
-        elif type == "recv":
+        elif type == "recv":  # noqa: E721
             if meta is None:
                 raise ValueError("Missing meta for recv operation")
             parts_meta = meta.split("<-")
@@ -389,7 +405,9 @@ class Op:
                 d, s = parts_meta
                 self._dst, self._src = int(d), int(s)
             except ValueError as e:
-                raise ValueError(f"Invalid integer in meta for recv operation: {meta}") from e
+                raise ValueError(
+                    f"Invalid integer in meta for recv operation: {meta}"
+                ) from e
         else:
             self._src, self._dst = -1, -1
         self._init_global_src_dst(memberships[pg_name])
@@ -436,7 +454,8 @@ class Op:
                 f"output_sizes={self.output_sizes}",
                 f"input_dtypes={self.input_dtypes}",
                 f"output_dtypes={self.output_dtypes}",
-                "collective_seq_id | p2p_seq_id=" f"{self.p2p_seq_id if self.type in P2P else self.collective_seq_id}",
+                "collective_seq_id | p2p_seq_id="
+                f"{self.p2p_seq_id if self.type in P2P else self.collective_seq_id}",
                 f"pg_name={self.pg_name}",
                 f"pg_description={self.pg_desc}",
                 f"pg_size={self.pg_size}",
@@ -452,10 +471,20 @@ class Op:
         Check if the input/output dtypes are different and the sizes are non-empty.
         """
         # Check if input/output dtypes are different and sizes are non-empty
-        condition1 = set(self.input_dtypes) != set(self.output_dtypes) and self.input_sizes[0] and self.output_sizes[0]
-        condition2 = set(self.input_dtypes) != set(other.input_dtypes) and self.input_sizes[0] and other.input_sizes[0]
+        condition1 = (
+            set(self.input_dtypes) != set(self.output_dtypes)
+            and self.input_sizes[0]
+            and self.output_sizes[0]
+        )
+        condition2 = (
+            set(self.input_dtypes) != set(other.input_dtypes)
+            and self.input_sizes[0]
+            and other.input_sizes[0]
+        )
         condition3 = (
-            set(self.input_dtypes) != set(other.output_dtypes) and self.input_sizes[0] and other.output_sizes[0]
+            set(self.input_dtypes) != set(other.output_dtypes)
+            and self.input_sizes[0]
+            and other.output_sizes[0]
         )
         return condition1 or condition2 or condition3
 
@@ -514,7 +543,10 @@ class Op:
                     f"Expected output sizes: '{self.output_sizes}' does not match found output sizes: "
                     f"'{other.output_sizes}'",
                 )
-            if self.type in ["all_reduce", "allreduce_coalesced"] and self.input_sizes != other.output_sizes:
+            if (
+                self.type in ["all_reduce", "allreduce_coalesced"]
+                and self.input_sizes != other.output_sizes
+            ):
                 return MatchInfo(
                     MatchState.SIZE_OR_SYNTAX_MISMATCH,
                     f"Expected input sizes: '{self.input_sizes}' does not match found output sizes: '{other.output_sizes}'",
@@ -523,7 +555,10 @@ class Op:
                 "all_gather",
                 "all_gather_base",
                 "all_gather_into_tensor_coalesced",
-            ] and not (math.prod(other.output_sizes[0]) == math.prod(self.input_sizes[0]) * self.pg_size):
+            ] and not (  # noqa: SIM201
+                math.prod(other.output_sizes[0])
+                == math.prod(self.input_sizes[0]) * self.pg_size
+            ):
                 return MatchInfo(
                     MatchState.SIZE_OR_SYNTAX_MISMATCH,
                     f"Found input numel '{math.prod(other.input_sizes[0])} * pg size {self.pg_size}' "
@@ -533,7 +568,10 @@ class Op:
                 "reduce_scatter",
                 "_reduce_scatter_base",
                 "reduce_scatter_tensor_coalesced",
-            ] and not (math.prod(other.input_sizes[0]) == math.prod(self.output_sizes[0]) * self.pg_size):
+            ] and not (  # noqa: SIM201
+                math.prod(other.input_sizes[0])
+                == math.prod(self.output_sizes[0]) * self.pg_size
+            ):
                 return MatchInfo(
                     MatchState.SIZE_OR_SYNTAX_MISMATCH,
                     f"Found input numel '{math.prod(other.input_sizes[0])}' does not match output numel "
@@ -574,7 +612,9 @@ class MatchStateRecord:
         self.errors = errors
         self.has_undecided_case = False
 
-    def reset_for_coalesced(self, entry_state: EntryState, candidate_ranks: set[int]) -> None:
+    def reset_for_coalesced(
+        self, entry_state: EntryState, candidate_ranks: set[int]
+    ) -> None:
         self.entry_state = entry_state
         self.candidate_ranks = candidate_ranks
         self.candidate_idx = {}

@@ -1,17 +1,23 @@
 import warnings
+
 import torch_npu
+
 
 __all__ = []
 
 
 class _FlopsCounter:
-    def __init__(self, ):
-        self.flop_count_instance = torch_npu._C._flops_count._FlopCountContext.GetInstance()
-     
+    def __init__(
+        self,
+    ):
+        self.flop_count_instance = (
+            torch_npu._C._flops_count._FlopCountContext.GetInstance()
+        )
+
     def __enter__(self):
         self.count_enable()
-    
-    def __exit__(self):
+
+    def __exit__(self):  # noqa: PLE0302
         self.count_disable()
 
     def start(self):
@@ -20,7 +26,7 @@ class _FlopsCounter:
     def stop(self):
         self.flop_count_instance.disable()
         self.flop_count_instance.reset()
-    
+
     def pause(self):
         self.flop_count_instance.pause()
 
@@ -36,6 +42,8 @@ class _FlopsCounter:
 class FlopsCounter(_FlopsCounter):
     def __init__(self):
         super().__init__()
-        warnings.warn("torch_npu.utils.flops_count.FlopsCounter() will be deprecated. "
-                      "If necessary, please use torch_npu.utils.FlopsCounter().", FutureWarning)
-
+        warnings.warn(
+            "torch_npu.utils.flops_count.FlopsCounter() will be deprecated. "
+            "If necessary, please use torch_npu.utils.FlopsCounter().",
+            FutureWarning,
+        )
