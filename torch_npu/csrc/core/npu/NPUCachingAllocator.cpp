@@ -15,22 +15,22 @@
 #include <c10/util/UniqueVoidPtr.h>
 #include <c10/util/llvmMathExtras.h>
 
-#include "third_party/acl/inc/acl/acl_base.h"
-#include "third_party/acl/inc/acl/acl_rt.h"
-#include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
-#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
-#include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
-#include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
-#include "torch_npu/csrc/core/npu/NPURecovery.h"
-#include "torch_npu/csrc/core/npu/NPUGuard.h"
-#include "NPUBlockHandle.h"
-#include "torch_npu/csrc/core/npu/NpuVariables.h"
-#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
-#include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
-#include "torch_npu/csrc/core/npu/NPUEvent.h"
-#include "torch_npu/csrc/profiler/npu_profiler.h"
+#include <third_party/acl/inc/acl/acl_base.h>
+#include <third_party/acl/inc/acl/acl_rt.h>
+#include <torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h>
+#include <torch_npu/csrc/core/npu/NPUCachingAllocator.h>
+#include <torch_npu/csrc/core/npu/NPUAllocatorConfig.h>
+#include <torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h>
+#include <torch_npu/csrc/core/npu/NPURecovery.h>
+#include <torch_npu/csrc/core/npu/NPUGuard.h>
+#include <NPUBlockHandle.h>
+#include <torch_npu/csrc/core/npu/NpuVariables.h>
+#include <torch_npu/csrc/core/npu/GetCANNInfo.h>
+#include <torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h>
+#include <torch_npu/csrc/core/npu/NPUEvent.h>
+#include <torch_npu/csrc/profiler/npu_profiler.h>
 #ifndef BUILD_LIBTORCH
-#include "torch_npu/csrc/sanitizer/NPUTrace.h"
+#include <torch_npu/csrc/sanitizer/NPUTrace.h>
 #endif
 
 std::string format_size(uint64_t size)
@@ -424,8 +424,8 @@ struct ExpandableSegment {
             }
         }
 
-        NPU_CHECK_ERROR(
-            c10_npu::acl::AclrtReserveMemAddress(&ptr_, segment_size_ * max_handles_, 0, nullptr, 1, getHcclComm()));
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtReserveMemAddress(
+            &ptr_, segment_size_ * max_handles_, 0, nullptr, 1, getHcclComm()));
         TORCH_NPU_MEMORY_LOGD("NPUCachingAllocator malloc by AclrtReserveMemAddress: size=%zu, segment_size=%zu",
             segment_size_ * max_handles_, segment_size_);
     }
@@ -476,7 +476,8 @@ struct ExpandableSegment {
             handles_.at(i) = Handle{handle, std::nullopt};
         }
         for (auto i : c10::irange(begin, end)) {
-            NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem((char *)ptr_ + i * segment_size_, segment_size_, 0,
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem(
+                (char *)ptr_ + i * segment_size_, segment_size_, 0,
                 handles_.at(i).value().handle, 0, getHcclComm()));
         }
         TORCH_NPU_MEMORY_LOGD("NPUCachingAllocator map: segment_size=%zu", segment_size_);
@@ -514,7 +515,8 @@ struct ExpandableSegment {
             if (!handle.shareableHandle) {
                 uint64_t shareableHandle = 0;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMemExportToShareableHandle(
-                    handle.handle, ACL_MEM_HANDLE_TYPE_NONE, ACL_RT_VMM_EXPORT_FLAG_DISABLE_PID_VALIDATION, &shareableHandle));
+                    handle.handle, ACL_MEM_HANDLE_TYPE_NONE,
+                    ACL_RT_VMM_EXPORT_FLAG_DISABLE_PID_VALIDATION, &shareableHandle));
                 handle.shareableHandle = shareableHandle;
             }
             uint64_t shandle = *handle.shareableHandle;
@@ -563,11 +565,13 @@ struct ExpandableSegment {
     {
         TORCH_INTERNAL_ASSERT(hcclComm, "hcclComm is null.", PTA_ERROR(ErrCode::INTERNAL));
         hcclComm_ = hcclComm;
-        HCCL_CHECK_ERROR(at_npu::hccl::HcclCommSetMemoryRangeFace(hcclComm_->getHcclComm(), ptr_,
-            segment_size_ * max_handles_, 0, 1));
+        HCCL_CHECK_ERROR(at_npu::hccl::HcclCommSetMemoryRangeFace(
+            hcclComm_->getHcclComm(), ptr_, segment_size_ * max_handles_, 0, 1));
         for (auto i : c10::irange(handles_.size())) {
-            HCCL_CHECK_ERROR(at_npu::hccl::HcclCommActivateCommMemoryFace(hcclComm_->getHcclComm(),
-                (char *)ptr_ + i * segment_size_, segment_size_, 0, handles_.at(i).value().handle, 0));
+            HCCL_CHECK_ERROR(at_npu::hccl::HcclCommActivateCommMemoryFace(
+                hcclComm_->getHcclComm(),
+                (char *)ptr_ + i * segment_size_, segment_size_, 0,
+                handles_.at(i).value().handle, 0));
         }
     }
 
@@ -582,7 +586,8 @@ private:
     void mapAndSetAccess(size_t begin, size_t end)
     {
         for (auto i : c10::irange(begin, end)) {
-            NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem((char *)ptr_ + i * segment_size_, segment_size_, 0,
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem(
+                (char *)ptr_ + i * segment_size_, segment_size_, 0,
                 handles_.at(i).value().handle, 0, getHcclComm()));
         }
         TORCH_NPU_MEMORY_LOGD("NPUCachingAllocator mapAndSetAccess: segment_size=%zu", segment_size_);
@@ -610,7 +615,8 @@ private:
         for (auto i : c10::irange(begin, end)) {
             Handle h = handles_.at(i).value();
             handles_.at(i) = c10::nullopt;
-            NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char *)ptr_ + segment_size_ * i, getHcclComm()));
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem(
+                (char *)ptr_ + segment_size_ * i, getHcclComm()));
             if (!pool) {
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h.handle));
             } else {
@@ -1468,7 +1474,7 @@ public:
 
         block->allocated = false;
 
-        // following logic might modifying underlaying Block, causing the size
+        // following logic might modifying underlying Block, causing the size
         // changed. We store ahead for reporting
         auto orig_block_ptr = block->ptr;
         auto orig_block_size = block->size;
@@ -1557,7 +1563,8 @@ public:
             auto it = ipc_handle_map.find(base_ptr);
             if (it == ipc_handle_map.end()) {
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemGetExportKey(
-                    base_ptr, base_size, handle.data, ACL_IPC_HANDLE_SIZE, ACL_RT_IPC_MEM_EXPORT_FLAG_DISABLE_PID_VALIDATION));
+                    base_ptr, base_size, handle.data, ACL_IPC_HANDLE_SIZE,
+                    ACL_RT_IPC_MEM_EXPORT_FLAG_DISABLE_PID_VALIDATION));
                 ipc_handle_map[base_ptr] = handle;
             } else {
                 handle = it->second;
@@ -1587,7 +1594,7 @@ public:
         std::lock_guard<std::recursive_mutex> lock(mutex);
         block->stream_uses.erase(stream);
 
-        // free block, lazy destory block related events
+        // free block, lazy destroy block related events
         for (auto it = npu_events[stream].begin(); it != npu_events[stream].end();) {
             if (block != it->second) {
                 it++;
@@ -2003,7 +2010,7 @@ public:
         const auto all_blocks = get_all_blocks();
 
         for (const Block * const head_block : all_blocks) {
-            // For expandable segments, we report one segment for each continguous
+            // For expandable segments, we report one segment for each contiguous
             // mapped range of memory
             if (head_block->prev && head_block->prev->mapped) {
                 continue;
@@ -2391,7 +2398,7 @@ private:
             // cannot be freed when requested, but fully free pages
             // of expandable blocks can always be freed.
             // The logic to track this as statistic is pretty involved,
-            // so we simply just exclude expandable segements from
+            // so we simply just exclude expandable segments from
             // inactive_split
             if (!block->expandable_segment_) {
                 update_stat(stats.inactive_split[stat_type], net_change_inactive_split_blocks);
@@ -3407,7 +3414,7 @@ public:
 
         if (block->stream != c10_npu::getCurrentNPUStream(block->device).stream(false)) {
             // If the Stream applying for tensor block different from
-            // the stream of submiting event wait task in HCCL synchronize()
+            // the stream of submitting event wait task in HCCL synchronize()
             // method, the recordSteam can not be erased.
             // New tensor creation may use the block before HCCL op is complete.
             return;
@@ -3429,7 +3436,7 @@ public:
 
         if (block->stream != c10_npu::getCurrentNPUStream(block->device).stream(false) || block->hccl_work_ptr != work_ptr) {
             // If the Stream applying for tensor block different from
-            // the stream of submiting event wait task in HCCL synchronize()
+            // the stream of submitting event wait task in HCCL synchronize()
             // method, the recordSteam can not be erased.
             // New tensor creation may use the block before HCCL op is complete.
             return;
@@ -3557,7 +3564,8 @@ public:
             if (c10_npu::option::OptionsManager::CheckForceUncached()) {
                 deleteFunc = &uncached_delete;
                 size_t alloc_size = size + AddPadSize();
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&devPtr, alloc_size,
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(
+                    &devPtr, alloc_size,
                     aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
                 TORCH_NPU_MEMORY_LOGD("Without NPUCachingAllocator, malloc by "
                     "AclrtMallocAlign32: size=%zu",
@@ -3587,8 +3595,9 @@ public:
             if (c10_npu::option::OptionsManager::CheckForceUncached()) {
                 deleteFunc = &uncached_delete;
                 size_t alloc_size = size + AddPadSize() + aligned;
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&realPtr, alloc_size,
-                                                                 aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(
+                    &realPtr, alloc_size,
+                    aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
                 TORCH_NPU_MEMORY_LOGD("Without NPUCachingAllocator, malloc by AclrtMallocAlign32: size=%zu", alloc_size);
             } else {
                 const_cast<NpuCachingAllocator *>(this)->malloc(&realPtr, device, size + aligned,
@@ -3691,7 +3700,8 @@ public:
                 handle_str handle_r;
                 ss.read(handle_r.data, ACL_IPC_HANDLE_SIZE);
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtIpcMemImportByKey(
-                    &npu_ipc_ptr_, handle_r.data, ACL_RT_IPC_MEM_IMPORT_FLAG_ENABLE_PEER_ACCESS));
+                    &npu_ipc_ptr_, handle_r.data,
+                    ACL_RT_IPC_MEM_IMPORT_FLAG_ENABLE_PEER_ACCESS));
                 handle_s.assign(handle_r.data, ACL_IPC_HANDLE_SIZE);
             } else if (type == SHAREABLE_NPU_EXPANDABLE_SEGMENT) {
                 expandable_segment_ =
