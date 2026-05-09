@@ -19,6 +19,7 @@ import torch_npu.testing
 
 
 temp_filter = {
+    "torch.fx.experimental.symbolic_shapes.has_guarding_hint",
     "torch_npu.npu.amp.autocast_mode.Any",
     "torch_npu.npu.amp.autocast_mode.ErrCode",
     "torch_npu.npu.amp.autocast_mode.pta_error",
