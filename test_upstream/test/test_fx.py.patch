@@ -1,0 +1,79 @@
+diff --git a/test/test_fx.py b/test/test_fx.py
+index 1234567..abcdefg 100644
+--- a/test/test_fx.py
++++ b/test/test_fx.py
+@@ -547,8 +547,9 @@
+
+         self.assertIn("wrapped_with_submodule", m.code)
+
+-        input = torch.rand(3, 2)
+-        ref_batchnorm1d = torch.nn.BatchNorm1d(2, affine=False)
++        input = torch.rand(3, 2, device='npu')
++        ref_batchnorm1d = torch.nn.BatchNorm1d(2, affine=False).to('npu')
++        m = m.to('npu')
+         self.assertEqual(ref_batchnorm1d(input), m(input))
+
+     def test_wrapped_retrace(self):
+@@ -1947,7 +1948,7 @@
+         class M(torch.nn.Module):
+             def __init__(self) -> None:
+                 super().__init__()
+-                self.weight = torch.nn.Parameter(torch.ones(1, 1))
++                self.weight = torch.nn.Parameter(torch.ones(1, 1, device='npu'))
+
+             def forward(self, x):
+                 return self.weight + x
+@@ -2134,18 +2135,18 @@
+         class MyModule(torch.nn.Module):
+             def __init__(self) -> None:
+                 super().__init__()
+-                self.param = torch.nn.Parameter(torch.rand(3, 4))
++                self.param = torch.nn.Parameter(torch.rand(3, 4, device='npu'))
+                 self.linear = torch.nn.Linear(4, 5)
+
+             def forward(self, x):
+                 return self.linear(x + self.param).clamp(min=0.0, max=1.0)
+
+-        m = MyModule()
++        m = MyModule().to('npu')
+         gm = torch.fx.symbolic_trace(m)
+
+         new_gm = Transformer(gm).transform()
+
+-        input = torch.randn(3, 4)
++        input = torch.randn(3, 4, device='npu')
+         self.assertEqual(new_gm(input), gm(input))
+
+     def test_transformer_op_swap(self):
+@@ -2167,14 +2168,14 @@
+                 return super().call_method(n)  # noqa: F821
+
+         transformed = NegSigmSwapXformer(gm).transform()
+-        input = torch.randn(3, 4)
++        input = torch.randn(3, 4, device='npu')
+         self.assertEqual(transformed(input), torch.neg(input).sigmoid())
+
+     def test_transformer_multi_outputs(self):
+         class MyModule(torch.nn.Module):
+             def __init__(self) -> None:
+                 super().__init__()
+-                self.param = torch.nn.Parameter(torch.rand(3, 4))
++                self.param = torch.nn.Parameter(torch.rand(3, 4, device='npu'))
+                 self.linear = torch.nn.Linear(4, 5)
+
+             def forward(self, x):
+@@ -2182,12 +2183,12 @@
+                 out = self.linear(x)
+                 return x, out
+
+-        m = MyModule()
++        m = MyModule().to('npu')
+         gm = torch.fx.symbolic_trace(m)
+
+         new_gm = Transformer(gm).transform()
+
+-        input = torch.randn(3, 4)
++        input = torch.randn(3, 4, device='npu')
+         self.assertEqual(new_gm(input), gm(input))
+
+     def test_fn_type_annotations(self):
