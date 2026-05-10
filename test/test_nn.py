@@ -10,7 +10,7 @@ import warnings
 import pickle
 from copy import deepcopy
 from itertools import product
-from functools import partial
+from functools import partial, wraps
 from collections import OrderedDict
 from tempfile import NamedTemporaryFile
 from unittest import SkipTest
@@ -12927,6 +12927,78 @@ class TestFusionUtils(TestCase):
             self.assertEqual(weight.requires_grad, w_rg)
             self.assertEqual(bias.requires_grad, b_rg)
 
+
+
+def _npu_device_test(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        with torch.device("npu"):
+            return fn(*args, **kwargs)
+    return wrapper
+
+
+def _wrap_npu_test_methods(method_names):
+    if torch_npu is None or not torch.npu.is_available():
+        return
+    for method_name in method_names:
+        method = getattr(TestNN, method_name, None)
+        if method is not None:
+            setattr(TestNN, method_name, _npu_device_test(method))
+
+
+def _test_unflatten_named_shape_on_npu(self):
+    if torch_npu is None or not torch.npu.is_available():
+        self.skipTest("NPU not available")
+
+    device = torch.device("npu")
+    unflatten = nn.Unflatten(dim=1, unflattened_size=(2, 5, 5))
+    tensor_input = torch.randn(2, 50, device=device)
+    tensor_output = unflatten(tensor_input)
+    self.assertEqual(tensor_output.device.type, "npu")
+    self.assertEqual(tensor_output.shape, (2, 2, 5, 5))
+
+    named_unflatten = nn.Unflatten(
+        dim="features",
+        unflattened_size=(("C", 2), ("H", 5), ("W", 5)),
+    )
+    named_input = torch.randn(2, 50, device=device, names=("N", "features"))
+    named_output = named_unflatten(named_input)
+    self.assertEqual(named_output.device.type, "npu")
+    self.assertEqual(named_output.names, ("N", "C", "H", "W"))
+    self.assertEqual(named_output.shape, (2, 2, 5, 5))
+
+
+_wrap_npu_test_methods((
+    "test_repr",
+    "test_requires_grad_",
+    "test_zero_grad",
+    "test_parameters_and_named_parameters",
+    "test_buffers_and_named_buffers",
+    "test_train_errors_for_invalid_mode",
+    "test_named_children",
+    "test_modules",
+    "test_named_modules",
+    "test_get_buffer",
+    "test_get_buffer_from_submodules",
+    "test_set_submodule",
+    "test_module_apply_inplace_op",
+    "test_extra_state",
+    "test_extra_state_non_dict",
+    "test_extra_state_missing_set_extra_state",
+    "test_extra_state_missing_get_extra_state",
+    "test_register_buffer_raises_error_if_name_is_not_string",
+    "test_register_buffer_raises_error_if_attr_exists",
+    "test_register_buffer_raises_error_if_not_tensor",
+    "test_register_buffer_allows_overwriting_with_same_name",
+    "test_register_buffer_allows_tensor_like_object",
+    "test_register_parameter_raises_error_if_name_is_not_string",
+    "test_register_parameter_raises_error_if_attr_exists",
+    "test_register_parameter_allows_overwriting_with_same_name",
+    "test_add_module_raises_error_if_attr_exists",
+    "test_add_module",
+    "test_Sequential_append",
+))
+setattr(TestNN, "test_Unflatten_named_shape_on_npu", _test_unflatten_named_shape_on_npu)
 
 instantiate_device_type_tests(TestNNDeviceType, globals())
 instantiate_parametrized_tests(TestNN)
