@@ -1,6 +1,7 @@
 # 离散访存特性介绍
 
 ## 特性简介
+
 推荐模型的Embedding参数规模极其庞大，在推理及训练过程中需要频繁地对Embedding进行离散访问（embedding、gather等），模型中访存类算子对于inductor中自动融合性能有巨大影响。
 
 
@@ -9,6 +10,7 @@
 | load类(GM到UB为离散访存)  | aten.embedding、aten.index、aten.gather、aten.index_select |
 | store类(UB到GM为离散访存) | aten.index_put、aten.scatter                             |
 对于这些算子，在inductor中生成的算子将会存在离散访存类型的索引表达式；具体的以`aten.embedding`为例，先通过一次load将索引从gm(in_ptr0)搬运到ub中(tmp0)，再使用索引(tmp0)从gm(in_ptr1)搬运长度为128的向量组成新的ub上的tensor(tmp1)。
+
 ``` python
 y0=tl.arange(0, Y0BLOCK_SUB) # y0为连续访存，假设Y0BLOCK_SUB为4
 # in_ptr0 = [1, 0, 4, 5]
@@ -19,7 +21,9 @@ tmp1 = tl.load(in_ptr1 + (x1 + 128*tmp0), y0_mask & x1_mask)
 # tmp1 = [[row1], [row0], [row8], [row10]]
 # tmp1 即为间接访存
 ```
+
 ## 原理
+
 由于A2/A3上仅支持simd访存，对于离散访存场景仅能通过标量搬运，因此上述的离散访存算子将会fallback到eager模式运行。而在A5硬件中加入了simt访存能力，对于间接访存的场景使用simt能够加速离散数据的搬运，本特性将会支持上述的离散访存算子在A5硬件上的inductor融合。
 
 如果在Inductor中生成了间接访存的IR，inductor则需要将该Kernel标记为需要使用间接访存相关算子。对于间接访存相关的算子，由于存在多种不同的Codegen以及Autotune逻辑，使用环境变量进行控制。
@@ -35,6 +39,7 @@ Inductor Autotune通过编译选项在生成不同的算子进行自动选择，
 ![test](./arch.drawio.svg)
 
 ## 使用案例
+
 以`embedding+sum`融合算子为例，介绍离散访存特性的使用方法。
 
 ``` python
@@ -129,6 +134,7 @@ if __name__ == "__main__":
 ```
 
 如果不打开离散访存特性(`export INDUCTOR_INDIRECT_MEMORY_MODE=fallback`),直接执行上述脚本：得到运行结果运行日志，通过profiling不打开离散访存特性，将会从eager模式(440.55us)劣化到inductor模式(1209.80us)
+
 ``` bash
 [Warning]: tiling struct [ExpandIntoJaggedPermuteTilingData] is conflict with one in file expand_into_jagged_permute_tiling.h, line 21
 /usr/local/python3.11.13/lib/python3.11/site-packages/torch/_dynamo/pgo.py:465: UserWarning: dynamo_pgo force disabled by torch._inductor.config.force_disable_caches
@@ -155,6 +161,7 @@ inductor time cost 10 step: 1209.8092
 ```
 
 其中`/data/test_dir/triton/indirect_mem/embedding_sum/torch_compile_debug/run_2026_02_26_11_27_08_101286-pid_119301/torchinductor/model__1_inference_3.0`目录为dump融合算子的临时文件
+
 ``` bash
 ls -alh torch_compile_debug/run_2026_02_26_11_27_08_101286-pid_119301/torchinductor/model__1_inference_3.0
 total 44K
@@ -191,7 +198,9 @@ def call(args):
         del buf1
     return (buf2, )
 ```
+
 `export INDUCTOR_INDIRECT_MEMORY_MODE=simd_simt_mix`打开离散访存融合后，inductor算子侧时间降低到260us。
+
 ``` bash
 W0226 11:54:57.336000 142389 site-packages/torch/_inductor/debug.py:454] [0/0] model__1_inference_3 debug trace: /data/test_dir/triton/indirect_mem/embedding_sum/torch_compile_debug/run_2026_02_26_11_54_34_998561-pid_142389/torchinductor/model__1_inference_3.0
 [2026-02-26 11:54:57] [WARNING] [142389] profiler.py: Invalid parameter export_type: None, reset it to text.
@@ -213,7 +222,9 @@ profiling inductor, fn_path: ./result/inductor
 eager time cost 10 step: 441.92249999999996
 inductor time cost 10 step: 260.61800000000005
 ```
+
 观察生成的dump文件，triton kernel将embedding和sum算子融合后减少算子间的内存搬运，提高了算子执行效率。
+
 ``` python
 @triton.jit
 def triton_unk_fused_embedding_sum_0(in_ptr0, in_ptr1, out_ptr0, y0_numel, x1_numel, r2_numel, Y0BLOCK : tl.constexpr, Y0BLOCK_SUB : tl.constexpr, R2BLOCK_SUB : tl.constexpr):
