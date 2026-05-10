@@ -1,13 +1,37 @@
 diff --git a/test/nn/test_parametrization.py b/test/nn/test_parametrization.py
-index cbc2a14..590afdf 100644
+index cbc2a14..b455cde 100644
 --- a/test/nn/test_parametrization.py
 +++ b/test/nn/test_parametrization.py
-@@ -4,6 +4,8 @@ from copy import deepcopy
+@@ -4,6 +4,7 @@ from copy import deepcopy
  from itertools import product
  
  import torch
 +import torch_npu
-+from torch_npu.contrib import transfer_to_npu
  import torch.nn as nn
  import torch.nn.functional as F
  import torch.nn.init as init
+@@ -508,7 +509,7 @@ class TestNNParametrization(NNTestCase):
+     @swap([True, False])
+     def test_errors_unparametrized_tensor_parametrization(self):
+         # Test errors when registering a parametrization on an unparametrized tensor
+-        module = nn.Linear(3, 4)
++        module = nn.Linear(3, 4).npu()
+         weight_init = module.weight.clone()
+ 
+         class Identity(nn.Module):
+@@ -1078,13 +1079,13 @@ class TestNNParametrization(NNTestCase):
+             def right_inverse(self, x):
+                 return 0.5 * x
+ 
+-        model = nn.Linear(5, 5)
++        model = nn.Linear(5, 5).npu()
+         parametrize.register_parametrization(model, "weight", Double())
+         hold_weight = model.weight
+ 
+         to_model = torch.ao.nn.qat.Linear(
+             5, 5, qconfig=torch.ao.quantization.get_default_qconfig()
+-        )
++        ).npu()
+         parametrize.transfer_parametrizations_and_params(model, to_model)
+ 
+         # check that transfer occurs successfully
