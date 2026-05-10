@@ -339,11 +339,11 @@ class TorchBenchmarkRunner(BenchmarkRunner):
             for model_name in models_to_check:
                 if model_name in filtered_models:
                     models_to_remove.add(model_name)
-                    logging.warning(
+                    logging.warning(  # noqa: LOG015
                         "Model %s has been skipped because it requires numpy version < 2.0, but current version is %s.",
                         model_name,
                         numpy_version,
-                    )  # noqa: LOG015
+                    )
 
             # 从集合中移除不兼容的模型
             filtered_models -= models_to_remove
@@ -376,11 +376,11 @@ class TorchBenchmarkRunner(BenchmarkRunner):
         # Log models that are in file but not in torchbenchmark
         models_not_in_torchbench = file_model_names - torchbenchmark_model_names
         if models_not_in_torchbench:
-            logging.warning(
+            logging.warning(  # noqa: LOG015
                 "The following models from torchbench_models_list.txt are not available "
                 "in the torchbenchmark repository and will be skipped: %s",
                 ", ".join(sorted(models_not_in_torchbench)),
-            )  # noqa: LOG015
+            )
 
         # Get models from benchmarks/models directory
         models_dir = os.path.join(script_dir, "models")

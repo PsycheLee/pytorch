@@ -37,8 +37,8 @@ import contextlib
 import copy
 import csv
 import functools
-import logging
 import json
+import logging
 import os
 import random
 import subprocess
@@ -88,6 +88,7 @@ from benchmark.userbenchmark.dynamo.dynamobench.common import (
     randomize_input,
     Stats,
 )
+
 
 log = logging.getLogger(__name__)
 # We are primarily interested in TF32
@@ -597,14 +598,14 @@ class BenchmarkRunner:
                 level=prof_level,
                 warmup=10,
                 active=n,
-                save_path=prof_output_dir
+                save_path=prof_output_dir,
             )
         else:
             prof = CUDAProfiler(
                 enable=self.args.enable_profiler is not None,
                 warmup=10,
                 active=n,
-                save_path=prof_output_dir
+                save_path=prof_output_dir,
             )
 
         prof.start()
@@ -621,9 +622,7 @@ class BenchmarkRunner:
                     f"[{run_mode}] step: {i + 1} step_time: {elapsed_ms} ms loss: {output}"
                 )
             else:
-                print(
-                    f"[{run_mode}] step: {i + 1} step_time: {elapsed_ms} ms"
-                )
+                print(f"[{run_mode}] step: {i + 1} step_time: {elapsed_ms} ms")
         prof.stop()
 
         steps = step_times[start_step : end_step + 1]
@@ -1040,7 +1039,7 @@ class BenchmarkRunner:
                     if header == "PyCodeCache.load_by_key_path":
                         numbers = [
                             float(num.strip())
-                            for num in value.split(',')
+                            for num in value.split(",")
                             if num.strip()
                         ]
                         op_compile_time = sum(numbers)
@@ -1714,7 +1713,7 @@ def run(runner, args, original_dir=None):
             try:
                 subprocess.check_call(
                     [sys.executable] + sys.argv + [f"--only={name}"],
-                    timeout=args.timeout
+                    timeout=args.timeout,
                 )
             except subprocess.TimeoutExpired:
                 print("TIMEOUT", file=sys.stderr)

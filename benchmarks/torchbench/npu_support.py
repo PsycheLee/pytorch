@@ -402,9 +402,7 @@ def patch_remove_ops_from_generate_list(op_names=None):
 
             if op in anir_config.GENERATE_LIST:
                 anir_config.GENERATE_LIST.remove(op)
-                print(
-                    f"[patch] Successfully removed {name} from GENERATE_LIST."
-                )
+                print(f"[patch] Successfully removed {name} from GENERATE_LIST.")
             else:
                 print(
                     f"[patch] {name} not found in GENERATE_LIST (maybe already removed)."
