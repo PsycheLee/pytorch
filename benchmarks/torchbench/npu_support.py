@@ -7,6 +7,7 @@ import torch_npu
 import torch
 import torch.nn as nn
 
+
 log = logging.getLogger(__name__)
 _patch_table = {}
 
@@ -25,10 +26,10 @@ def _patch_environment_variables():
         if "TORCHBENCH_DATA_PATH" in os.environ:
             new_data_path = Path(os.environ["TORCHBENCH_DATA_PATH"])
             torchbenchmark_module.DATA_PATH = new_data_path
-            log.info(f"Updated DATA_PATH to: {new_data_path}")
+            log.info(f"Updated DATA_PATH to: {new_data_path}")  # noqa: G004
 
     except Exception as e:
-        log.warning(f"Failed to patch torchbenchmark environment variables: {e}")
+        log.warning(f"Failed to patch torchbenchmark environment variables: {e}")  # noqa: G004
 
 
 def register_patch(*model_names):
@@ -45,7 +46,7 @@ def check_transformers_version(required_version):
 
     if transformers.__version__ != required_version:
         log.warning(
-            f"transformers.__version__ is not equal to {required_version}, which may cause error patch."
+            f"transformers.__version__ is not equal to {required_version}, which may cause error patch."  # noqa: G004
         )
 
 
@@ -249,8 +250,8 @@ def _patch_model_10():
     try:
         import torch
         from torch._inductor import decomposition as inductor_decomp
-        from torch_npu.contrib import transfer_to_npu
-        import torch_npu._inductor
+        from torch_npu.contrib import transfer_to_npu  # noqa: F401
+        import torch_npu._inductor  # noqa: F401
     except ImportError:
         log.warning("NPU_FlAG is False!")
         return
@@ -349,7 +350,9 @@ def _patch_model_19():
     try:
         from torchmultimodal.models.clip.text_encoder import CLIPTextEncoder
     except ImportError:
-        log.warning("from torchmultimodal.models.clip.text_encoder import CLIPTextEncoder failed")
+        log.warning(
+            "from torchmultimodal.models.clip.text_encoder import CLIPTextEncoder failed"
+        )
         return
 
     def new_forward(self, text, return_hidden_state: bool = False):
@@ -365,12 +368,14 @@ def _patch_model_19():
         # [n_ctx, bs, transformer.width] -> [bs, n_ctx, transformer.width]
         embeddings = torch.permute(embeddings, (1, 0, 2))
         hidden_state = self.ln_final(embeddings)
-        hidden_state = hidden_state * 1 # pass
+        hidden_state = hidden_state * 1  # pass
         if return_hidden_state:
             return hidden_state
 
         projected_embeddings = self.projection(
-            hidden_state[torch.arange(hidden_state.shape[0], device="npu"), text.argmax(dim=-1)]
+            hidden_state[
+                torch.arange(hidden_state.shape[0], device="npu"), text.argmax(dim=-1)
+            ]
         )
         return projected_embeddings
 
@@ -397,9 +402,13 @@ def patch_remove_ops_from_generate_list(op_names=None):
 
             if op in anir_config.GENERATE_LIST:
                 anir_config.GENERATE_LIST.remove(op)
-                print(f"[patch] Successfully removed {name} from GENERATE_LIST.")
+                print(
+                    f"[patch] Successfully removed {name} from GENERATE_LIST."
+                )
             else:
-                print(f"[patch] {name} not found in GENERATE_LIST (maybe already removed).")
+                print(
+                    f"[patch] {name} not found in GENERATE_LIST (maybe already removed)."
+                )
 
     except Exception as e:
         print(f"[patch] Failed to modify GENERATE_LIST: {e}")

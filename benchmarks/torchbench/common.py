@@ -81,11 +81,12 @@ from benchmark.userbenchmark.dynamo.dynamobench.common import (
     cast_to_fp32,
     cast_to_fp64,
     DummyGradScaler,
-    load_model_from_path, 
+    load_model_from_path,
     maybe_fresh_cache,
     maybe_init_distributed,
     null_experiment,
     randomize_input,
+    Stats,
 )
 
 log = logging.getLogger(__name__)
@@ -587,22 +588,22 @@ class BenchmarkRunner:
         )
         if is_npu_available:
             prof_level = (
-                f"level{self.args.enable_profiler}" 
-                if self.args.enable_profiler is not None 
+                f"level{self.args.enable_profiler}"
+                if self.args.enable_profiler is not None
                 else "level0"
             )
             prof = NPUProfiler(
-                enable=self.args.enable_profiler is not None, 
-                level=prof_level, 
-                warmup=10, 
-                active=n, 
+                enable=self.args.enable_profiler is not None,
+                level=prof_level,
+                warmup=10,
+                active=n,
                 save_path=prof_output_dir
             )
         else:
             prof = CUDAProfiler(
-                enable=self.args.enable_profiler is not None, 
-                warmup=10, 
-                active=n, 
+                enable=self.args.enable_profiler is not None,
+                warmup=10,
+                active=n,
                 save_path=prof_output_dir
             )
 
@@ -617,11 +618,11 @@ class BenchmarkRunner:
             step_times.append(elapsed_ms)
             if i != n - 1:
                 print(
-                    f"[{run_mode}] step: {i+1} step_time: {elapsed_ms} ms loss: {output}"
+                    f"[{run_mode}] step: {i + 1} step_time: {elapsed_ms} ms loss: {output}"
                 )
             else:
                 print(
-                    f"[{run_mode}] step: {i+1} step_time: {elapsed_ms} ms"
+                    f"[{run_mode}] step: {i + 1} step_time: {elapsed_ms} ms"
                 )
         prof.stop()
 
@@ -630,7 +631,7 @@ class BenchmarkRunner:
             total_ms = sum(steps)
             avg_ms = total_ms / len(steps)
             print(
-                f"[{run_mode}] summary [{start_step+1}-{end_step+1}] "
+                f"[{run_mode}] summary [{start_step + 1}-{end_step + 1}] "
                 f"total steps time: {total_ms:.2f} ms, "
                 f"avg step time: {avg_ms:.2f} ms"
             )
@@ -746,7 +747,7 @@ class BenchmarkRunner:
                     if isinstance(e, torch.cuda.OutOfMemoryError)
                     else "eager_1st_run_fail"
                 )
-                log.exception(e)
+                log.exception(e)  # noqa: TRY401
                 return record_status(accuracy_status, dynamo_start_stats=start_stats)
 
             # Rerun native pytorch
@@ -798,7 +799,7 @@ class BenchmarkRunner:
                     optimized_model, example_inputs, "compile"
                 )
             except Exception as e:
-                log.exception(e)
+                log.exception(e)  # noqa: TRY401
                 print(
                     "TorchDynamo optimized model failed to run because of following error"
                 )
@@ -912,7 +913,6 @@ class BenchmarkRunner:
         }
         return dtype_map[self.args.precision_checker_cast_dtype]
 
-
     def run_precision_checker_test(
         self, name, model, example_inputs, optimize_ctx, experiment, tag=None
     ):
@@ -930,6 +930,7 @@ class BenchmarkRunner:
                 fields.insert(3, tag)
 
             if result is not None:
+
                 def diff_passed(diff):
                     if diff.note:
                         return diff.note.startswith("SKIP") or diff.note == "IGNORED"
@@ -999,7 +1000,7 @@ class BenchmarkRunner:
             with torch.enable_grad():
                 result = checker.compare(run_step, model)
         except Exception as e:
-            log.exception(e)
+            log.exception(e)  # noqa: TRY401
             status = (
                 "OOM" if isinstance(e, torch.cuda.OutOfMemoryError) else "fail_to_run"
             )
@@ -1010,7 +1011,6 @@ class BenchmarkRunner:
             "pass_precision_checker" if result.all_pass else "fail_precision_checker"
         )
         return record_status(status, result=result)
-
 
     def run_one_model(
         self,
@@ -1039,8 +1039,8 @@ class BenchmarkRunner:
                 for header, value in zip(headers, values):
                     if header == "PyCodeCache.load_by_key_path":
                         numbers = [
-                            float(num.strip()) 
-                            for num in value.split(',') 
+                            float(num.strip())
+                            for num in value.split(',')
                             if num.strip()
                         ]
                         op_compile_time = sum(numbers)
@@ -1441,9 +1441,7 @@ def run(runner, args, original_dir=None):
                 "DDP benchmark is currently only hooked up to --accuracy bench"
             )
         if not args.training:
-            raise AssertionError(
-                "DDP benchmark requires --training mode"
-            )
+            raise AssertionError("DDP benchmark requires --training mode")
     if args.accuracy or args.precision_checker:
         # Use small batch size. We use >1 batch size to ensure we test
         # batch_norm type of operators that work on batch dims.
@@ -1561,7 +1559,7 @@ def run(runner, args, original_dir=None):
                 # pytorch use torch._dynamo.config.base_dir originally,
                 # but the generated file will be saved under directory where pytorch was installed,
                 # change the default output saved directory.
-                os.path.dirname(os.path.abspath(__file__)), 
+                os.path.dirname(os.path.abspath(__file__)),
                 output_filename,
             )
 
@@ -1715,7 +1713,7 @@ def run(runner, args, original_dir=None):
 
             try:
                 subprocess.check_call(
-                    [sys.executable] + sys.argv + [f"--only={name}"], 
+                    [sys.executable] + sys.argv + [f"--only={name}"],
                     timeout=args.timeout
                 )
             except subprocess.TimeoutExpired:
@@ -1733,7 +1731,8 @@ def get_npu_backend(args):
                 get_npu_backend._config_cache = json.load(f)
         except (FileNotFoundError, json.JSONDecodeError) as e:
             log.warning(
-                "Failed to load npu_backend_config.json: %s, using default backend 'dvm'", e
+                "Failed to load npu_backend_config.json: %s, using default backend 'dvm'",
+                e,
             )
             get_npu_backend._config_cache = None
 

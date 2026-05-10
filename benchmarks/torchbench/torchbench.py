@@ -61,6 +61,7 @@ from benchmark.userbenchmark.dynamo.dynamobench.torchbench import (
     VERY_SLOW_BENCHMARKS,
 )
 
+
 # We are primarily interested in tf32 datatype
 torch.backends.cuda.matmul.allow_tf32 = True
 torch.npu.config.allow_internal_format = False
@@ -174,7 +175,6 @@ NPU_BATCH_SIZE = {
     "lennard_jones": 4096,
     "nvidia_deeprecommender": 256,
 }
-
 
 
 class TorchBenchmarkRunner(BenchmarkRunner):
@@ -341,8 +341,9 @@ class TorchBenchmarkRunner(BenchmarkRunner):
                     models_to_remove.add(model_name)
                     logging.warning(
                         "Model %s has been skipped because it requires numpy version < 2.0, but current version is %s.",
-                        model_name, numpy_version
-                    )
+                        model_name,
+                        numpy_version,
+                    )  # noqa: LOG015
 
             # 从集合中移除不兼容的模型
             filtered_models -= models_to_remove
@@ -379,7 +380,7 @@ class TorchBenchmarkRunner(BenchmarkRunner):
                 "The following models from torchbench_models_list.txt are not available "
                 "in the torchbenchmark repository and will be skipped: %s",
                 ", ".join(sorted(models_not_in_torchbench)),
-            )
+            )  # noqa: LOG015
 
         # Get models from benchmarks/models directory
         models_dir = os.path.join(script_dir, "models")
