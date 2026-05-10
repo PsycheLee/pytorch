@@ -1,5 +1,7 @@
 # Owner(s): ["oncall: jit"]
 
+import functools
+
 import torch
 import torch_npu
 import torch_npu.testing
@@ -16165,6 +16167,55 @@ for test in get_all_nn_module_tests():
 for test in criterion_tests:
     test['no_grad'] = True
     add_nn_module_test(**test)
+
+
+def _npu_device_test(fn):
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        with torch.device("npu"):
+            return fn(*args, **kwargs)
+    return wrapper
+
+
+def _wrap_npu_test_methods(test_cls, method_names):
+    if torch_npu is None or not torch.npu.is_available():
+        return
+    for method_name in method_names:
+        method = getattr(test_cls, method_name, None)
+        if method is not None:
+            setattr(test_cls, method_name, _npu_device_test(method))
+
+
+def _wrap_npu_test_class(test_cls):
+    if torch_npu is None or not torch.npu.is_available():
+        return
+    for method_name, method in list(test_cls.__dict__.items()):
+        if method_name.startswith("test") and callable(method):
+            setattr(test_cls, method_name, _npu_device_test(method))
+
+
+_wrap_npu_test_methods(TestScript, (
+    "test_cpp_module_iterator",
+    "test_parameter_order",
+    "test_inlined_graph",
+    "test_module_apis",
+    "test_module_parameters_and_buffers",
+    "test_named_buffers_are_iterable",
+    "test_unused_decorator",
+    "test_loop_unroll_unused_counter",
+))
+_wrap_npu_test_methods(TestGetDefaultAttr, ("test_getattr_with_default",))
+_wrap_npu_test_methods(TestTracer, (
+    "test_trace_module_argument_names_captured",
+    "test_trace_modulelist",
+))
+_wrap_npu_test_methods(TestClassType, ("test_unused_method",))
+_wrap_npu_test_methods(TestFreezing, (
+    "test_freeze_module_with_user_preserved_attribute_on_unused_submodule",
+))
+_wrap_npu_test_class(TestModuleAPIs)
+_wrap_npu_test_class(TestHooks)
+_wrap_npu_test_class(TestAsync)
 
 if __name__ == '__main__':
     TestCase._default_dtype_check_enabled = True
