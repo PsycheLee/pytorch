@@ -342,15 +342,13 @@ def dvm_graph_fusion(graph: Graph):
     fusion_part.partition_and_fuse()
 
 
-def _dvm_generate_fallback_kernel(self, fallback_kernel):
+def _dvm_generate_fallback_kernel(self, fallback_kernel, args):
     """
     Patch point: PythonWrapperCodegen.generate_fallback_kernel
     If it's our custom op, pop meta and emit dvm kernel code.
     """
-    args = [*fallback_kernel.codegen_args(), *fallback_kernel.codegen_kwargs()]
-
     if not fallback_kernel.op_overload._name.startswith("dvm::fused_graph_"):
-        DvmGraphFusionPatch._orig_generate_fallback_kernel(self, fallback_kernel)
+        self.generate_extern_kernel_alloc(fallback_kernel, args)
         return
 
     fused_id = int(args[-1])

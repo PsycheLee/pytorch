@@ -80,6 +80,17 @@ from torch_npu.asd.asd import _asd_patch
 from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
 from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
+from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_collect_env_methods, \
+    _add_storage_methods, _add_serialization_methods, add_dynamo_methods, add_perf_dump_patch, \
+    add_optim_method, _max_unpoolnd_patch, \
+    _apply_npu_show_warning, _apply_npugraph_tree_methods, _apply_dlpack_patch, npu_patch_meta
+from torch_npu.utils._dynamo_device import _dynamo_register_interface_for_device
+from torch_npu.npu._format import _apply_npu_format_patch
+import torch_npu.utils._afd_ops
+import torch_npu.utils.custom_ops
+import torch_npu.distributed.rpc
+import torch_npu.op_plugin
+from torch_npu.profiler._add_mstx_patch import _apply_mstx_patch
 from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
 from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
 from torch_npu.dynamo import _patch_npu_trace_rules
@@ -396,8 +407,6 @@ if "TORCH_NPU_SANITIZER" in os.environ:
 
     csan.enable_npu_sanitizer()
 
-# register npu device op overrides for inductor
-_inductor_register_device_op_overrides()
 
 # Support stream into Dynamo charts
 _patch_npu_trace_rules()
