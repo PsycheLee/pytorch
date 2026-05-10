@@ -746,7 +746,7 @@ class BenchmarkRunner:
                     if isinstance(e, torch.cuda.OutOfMemoryError)
                     else "eager_1st_run_fail"
                 )
-                log.exception(e)  # noqa: TRY401
+                log.exception(e)  # noqa: TRY401 G200
                 return record_status(accuracy_status, dynamo_start_stats=start_stats)
 
             # Rerun native pytorch
@@ -798,7 +798,7 @@ class BenchmarkRunner:
                     optimized_model, example_inputs, "compile"
                 )
             except Exception as e:
-                log.exception(e)  # noqa: TRY401
+                log.exception(e)  # noqa: TRY401 G200
                 print(
                     "TorchDynamo optimized model failed to run because of following error"
                 )
@@ -999,7 +999,7 @@ class BenchmarkRunner:
             with torch.enable_grad():
                 result = checker.compare(run_step, model)
         except Exception as e:
-            log.exception(e)  # noqa: TRY401
+            log.exception(e)  # noqa: TRY401 G200
             status = (
                 "OOM" if isinstance(e, torch.cuda.OutOfMemoryError) else "fail_to_run"
             )
@@ -1729,7 +1729,7 @@ def get_npu_backend(args):
             with open("./npu_backend_config.json") as f:
                 get_npu_backend._config_cache = json.load(f)
         except (FileNotFoundError, json.JSONDecodeError) as e:
-            log.warning(
+            log.warning(  # noqa: G200
                 "Failed to load npu_backend_config.json: %s, using default backend 'dvm'",
                 e,
             )
