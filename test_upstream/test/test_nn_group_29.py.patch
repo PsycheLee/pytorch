@@ -1,0 +1,56 @@
+diff --git a/test/test_nn.py b/test/test_nn.py
+index 0695b02..c46848d 100644
+--- a/test/test_nn.py
++++ b/test/test_nn.py
+@@ -874,15 +874,16 @@ class TestNN(NNTestCase):
+         )
+ 
+     def test_Sequential_append(self):
+-        l1 = nn.Linear(10, 20)
+-        l2 = nn.Linear(20, 30)
+-        l3 = nn.Linear(30, 40)
+-        l4 = nn.Linear(40, 50)
+-        n = nn.Sequential(l1, l2, l3)
+-        n2 = n.append(l4)
+-        self.assertEqual(n, nn.Sequential(l1, l2, l3, l4))
+-        self.assertEqual(n2, nn.Sequential(l1, l2, l3, l4))
+-        self.assertEqual(nn.Sequential(l1).append(l2).append(l4), nn.Sequential(l1, l2, l4))
++        with torch.device("npu"):
++            l1 = nn.Linear(10, 20)
++            l2 = nn.Linear(20, 30)
++            l3 = nn.Linear(30, 40)
++            l4 = nn.Linear(40, 50)
++            n = nn.Sequential(l1, l2, l3)
++            n2 = n.append(l4)
++            self.assertEqual(n, nn.Sequential(l1, l2, l3, l4))
++            self.assertEqual(n2, nn.Sequential(l1, l2, l3, l4))
++            self.assertEqual(nn.Sequential(l1).append(l2).append(l4), nn.Sequential(l1, l2, l4))
+ 
+     def test_Sequential_pop(self):
+         l1 = nn.Linear(1, 2)
+@@ -7448,6 +7449,25 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+         named_tensor_output = unflatten(named_tensor_input)
+         self.assertEqual(named_tensor_output.size(), torch.Size([2, 2, 5, 5]))
+ 
++    def test_unflatten_named_shape_on_npu(self):
++        device = torch.device("npu")
++        tensor_input = torch.randn(2, 50, device=device)
++
++        unflatten = nn.Unflatten(dim=1, unflattened_size=(2, 5, 5))
++        tensor_output = unflatten(tensor_input)
++        self.assertEqual(tensor_output.device.type, "npu")
++        self.assertEqual(tensor_output.size(), torch.Size([2, 2, 5, 5]))
++
++        named_unflatten = nn.Unflatten(
++            dim="features",
++            unflattened_size=(("C", 2), ("H", 5), ("W", 5)),
++        )
++        named_tensor_input = tensor_input.refine_names("N", "features")
++        named_tensor_output = named_unflatten(named_tensor_input)
++        self.assertEqual(named_tensor_output.device.type, "npu")
++        self.assertEqual(named_tensor_output.names, ("N", "C", "H", "W"))
++        self.assertEqual(named_tensor_output.size(), torch.Size([2, 2, 5, 5]))
++
+     def test_unflatten_invalid_arg(self):
+         # Wrong type for unflattened_size (tuple of floats)
+ 
