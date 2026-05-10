@@ -18,7 +18,6 @@ export USE_STORE_IN_CAT=False
 export USE_STORE_IN_CAT=True
 ```
 
-
 ## 使用约束
 
 当INDUCTOR_INDIRECT_MEMORY_MODE环境变量配置为"simt_only",或"simd_simt_mix"时，始终为True。

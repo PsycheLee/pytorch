@@ -44,7 +44,6 @@ Inductor-Ascend在继承Pytorch社区Inductor能力的基础上，针对昇腾As
 | FlexAttention | FlexAttentin是Pytorch-2.5+推出的灵活、高性能注意力编程模型，核心是：用几行Pytorch代码自定义任意注意力变体，同时获得极致性能，详细介绍可点击[link1](https://pytorch.org/blog/flexattention/) [link2](https://arxiv.org/abs/2412.05496)
 | 动态Shape | 是指算子输入Tensor的shape不固定，一般常见于变化的BatchSize和SeqLen。详细介绍可点击[link1](https://ianbarber.blog/2025/04/04/dynamic-shapes-in-pytorch/) [link2](http://docs.pytorch.org/docs/main/user_guide/torch_compiler/torch.compiler_dynamic_shapes.html)
 
-
 ## 使用说明
 
 首次阅读本文档时，建议先阅读下表，以帮助您快速获取Inductor-Ascend安装方法、快速上手示例、特性与调优配置、性能分析与优化等。

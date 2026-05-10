@@ -3,6 +3,7 @@
 ## 功能描述
 
 SHUT_DOWN_FX_PASS_LIST=xxx,yyy
+
 1. 环境变量默认为""， 即所有pass都生效。
 2. 如果设定了xxx,yyy，则表示关闭xxx和yyy pass (只要某个pass生效，日志会打印"[inductor_fx_pass] xxx works"； 通过关闭某几个pass，可以用来精确控制，排查问题)。
 3. 如果设定为all，则表示关闭所有pass。
@@ -11,11 +12,11 @@ SHUT_DOWN_FX_PASS_LIST=xxx,yyy
 
 ### 开启所有pass
 
-```
+```bash
 export SHUT_DOWN_FX_PASS_LIST=""
 ```
 
-```
+```python
 # 验证：观察日志所有pass均注册
 DEBUG - Registering function cat_slice_cat_fold_pass from module torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass with pass_type=PassType.PRE, fx_pass_level=FxPassLevel.LEVEL1
 DEBUG - Registering function pad_slice_fold from module torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass with pass_type=PassType.PRE, fx_pass_level=FxPassLevel.LEVEL1
@@ -38,21 +39,21 @@ DEBUG - Registering function dtype_optimal_pass from module torch_npu._inductor.
 
 ### 关闭所有pass
 
-```
+```bash
 export SHUT_DOWN_FX_PASS_LIST=all
 ```
 
-```
+```python
 # 验证：观察日志所有pass均未注册
 ```
 
 ### 关闭指定pass: dtype_optimal_pass
 
-```
+```bash
 export SHUT_DOWN_FX_PASS_LIST=dtype_optimal_pass
 ```
 
-```
+```python
 # 验证：观察日志dtype_optimal_pass未注册
 DEBUG - Registering function cat_slice_cat_fold_pass from module torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass with pass_type=PassType.PRE, fx_pass_level=FxPassLevel.LEVEL1
 DEBUG - Registering function pad_slice_fold from module torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass with pass_type=PassType.PRE, fx_pass_level=FxPassLevel.LEVEL1
@@ -74,11 +75,11 @@ DEBUG - Registering function fold_redundant_ops from module torch_npu._inductor.
 
 ### 关闭多个pass
 
-```
+```bash
 export SHUT_DOWN_FX_PASS_LIST=dtype_optimal_pass,fold_redundant_ops
 ```
 
-```
+```python
 # 验证：观察日志dtype_optimal_pass、fold_redundant_ops未注册
 DEBUG - Registering function cat_slice_cat_fold_pass from module torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass with pass_type=PassType.PRE, fx_pass_level=FxPassLevel.LEVEL1
 DEBUG - Registering function pad_slice_fold from module torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass with pass_type=PassType.PRE, fx_pass_level=FxPassLevel.LEVEL1
@@ -104,4 +105,3 @@ DEBUG - Registering function fold_where from module torch_npu._inductor.fx_passe
 ## 支持的型号
 
 - <term>Atlas A5 系列产品</term>
-

@@ -63,6 +63,7 @@ A = torch.randn(32, 128, device="npu")
 B = torch.randn(32, 128, device="npu")
 out = compiled_fn(A, B)
 ```
+
 ## 配置参数说明
 
 ### `torch.compile(..., options=...)` 新增字段
