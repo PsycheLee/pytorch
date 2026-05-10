@@ -91,3 +91,8 @@
 |torch.fx.Transformer.transform|是|-|
 |torch.fx.replace_pattern|是|-|
 |torch.fx.passes.regional_inductor.regional_inductor|是|-|
+|torch.fx.experimental.symbolic_shapes.compute_unbacked_bindings|是|-|
+|torch.fx.experimental.symbolic_shapes.constrain_range|是|需通过torch.compile获取SymInt|
+|torch.fx.experimental.symbolic_shapes.constrain_unify|是|需通过torch.compile获取SymInt|
+|torch.fx.experimental.symbolic_shapes.ConvertIntKey|是|-|
+|torch.fx.experimental.symbolic_shapes.ConvertIntKey.get|是|-|
