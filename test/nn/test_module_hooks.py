@@ -1,5 +1,5 @@
 # Owner(s): ["module: nn"]
-from functools import partial
+from functools import partial, wraps
 from typing import Any, Dict, List, Tuple
 import gc
 import unittest
@@ -1667,6 +1667,28 @@ class TestModuleHookNN(NNTestCase):
             finally:
                 handle.remove()
 
+
+
+def _npu_device_test(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        with torch.device("npu"):
+            return fn(*args, **kwargs)
+    return wrapper
+
+
+def _wrap_npu_test_class(test_cls):
+    if torch_npu is None or not torch.npu.is_available():
+        return
+    for method_name, method in list(test_cls.__dict__.items()):
+        if method_name.startswith("test") and callable(method):
+            setattr(test_cls, method_name, _npu_device_test(method))
+
+
+_wrap_npu_test_class(TestModuleHooks)
+_wrap_npu_test_class(TestStateDictHooks)
+_wrap_npu_test_class(TestModuleGlobalHooks)
+_wrap_npu_test_class(TestModuleHookNN)
 
 instantiate_parametrized_tests(TestModuleHooks)
 instantiate_parametrized_tests(TestStateDictHooks)
