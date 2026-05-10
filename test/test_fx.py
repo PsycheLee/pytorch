@@ -3687,7 +3687,7 @@ def forward(self, args_list: List[torch.Tensor]){maybe_return_annotation}:
                 return [('List', typing.List)]
 
             def process_inputs(self, *inputs):
-                assert(len(inputs) == 1)
+                assert len(inputs) == 1
                 return inputs[0]
 
         def f(a, b):
@@ -3722,7 +3722,7 @@ def forward(self, args_list: List[torch.Tensor]){maybe_return_annotation}:
                 return [('List', typing.List)]
 
             def process_inputs(self, *inputs):
-                assert(len(inputs) == 1)
+                assert len(inputs) == 1
                 return inputs[0]
 
         def f(a, b):
@@ -3751,7 +3751,7 @@ def forward(self, args_list: List[torch.Tensor]){maybe_return_annotation}:
                 return [('List', typing.List)]
 
             def process_inputs(self, *inputs):
-                assert(len(inputs) == 1)
+                assert len(inputs) == 1
                 return inputs[0]
 
             def generate_output(self, output_args):
@@ -4071,7 +4071,7 @@ class TestFXAPIBackwardCompatibility(JitTestCase):
                   f"unintended, please revert it. If it was intended, check with the FX " \
                   f"team to ensure that the proper deprecation protocols have been followed " \
                   f"and subsequently --accept the change."
-            raise AssertionError(msg)  # noqa: TRY200
+            raise AssertionError(msg) from e
 
     def test_class_member_back_compat(self):
         """
@@ -4573,6 +4573,24 @@ class TestFXNPU(TestCase):
         gm.graph.lint()
         test_outs = gm(*args, **kwargs)
         self.assertEqual(ref_outs, test_outs)
+
+    def test_graph_inserting_after(self):
+        graph = torch.fx.Graph()
+        x = graph.placeholder('x')
+        neg = graph.call_function(torch.neg, (x,))
+        with graph.inserting_after(neg):
+            relu = graph.call_function(torch.relu, (neg,))
+        graph.output(relu)
+        graph.lint()
+
+        nodes = list(graph.nodes)
+        self.assertEqual(nodes.index(relu), nodes.index(neg) + 1)
+
+        gm = GraphModule(torch.nn.Module(), graph)
+        inp = torch.randn(2, 3).npu()
+        out = gm(inp)
+        self.assertEqual(out, torch.relu(torch.neg(inp)))
+        self.assertEqual(out.device.type, 'npu')
 
     def test_graph_module(self):
         class MySub(torch.nn.Module):
