@@ -8,6 +8,7 @@
 | ------------------ | ------------------------------------------------------- |
 | load类(GM到UB为离散访存)  | aten.embedding、aten.index、aten.gather、aten.index_select |
 | store类(UB到GM为离散访存) | aten.index_put、aten.scatter                             |
+
 对于这些算子，在inductor中生成的算子将会存在离散访存类型的索引表达式；具体的以`aten.embedding`为例，先通过一次load将索引从gm(in_ptr0)搬运到ub中(tmp0)，再使用索引(tmp0)从gm(in_ptr1)搬运长度为128的向量组成新的ub上的tensor(tmp1)。
 
 ``` python
@@ -39,7 +40,7 @@ tmp1 = tl.load(in_ptr1 + (x1 + 128*tmp0), y0_mask & x1_mask)
 
 Inductor Autotune通过编译选项在生成不同的算子进行自动选择，将单测性能最优的算子作为整网中运行的算子。
 
-### fallback模式：
+### fallback模式
 
 关闭离散访存，离散访存类的算子进行fallback处理。
 

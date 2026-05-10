@@ -4,7 +4,7 @@
 
 接口原型：
 
-```
+```python
 def compile(model, *, fullgraph = False, dynamic = None, backend = "inductor", mode = None, options = None, disable = False)
 ```
 
