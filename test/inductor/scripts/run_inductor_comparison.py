@@ -384,7 +384,8 @@ def _worker_run_tests(args):
             status = "timeout"
             # Kill the orphaned process group
             try:
-                os.killpg(os.getpgid(e.pid), signal.SIGKILL)
+                if e.process is not None:
+                    os.killpg(os.getpgid(e.process.pid), signal.SIGKILL)
             except (ProcessLookupError, OSError):
                 pass
             stdout = e.stdout or ""
