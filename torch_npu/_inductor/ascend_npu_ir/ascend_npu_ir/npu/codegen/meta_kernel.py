@@ -318,7 +318,7 @@ class NpuMetaScheduling(SIMDScheduling):
             kernel_suffix = wrapper.next_kernel_suffix()
             prefix = self._get_kernel_prefix()
             kernel_name = "_".join([prefix, fused_name, kernel_suffix])
-        src_code, extra_kernel_meta = self._postprocess_src_code(src_code, mlir_kernel, kernel_name)
+        compile_src_code, extra_kernel_meta = self._postprocess_src_code(src_code, mlir_kernel, kernel_name)
 
         current_device = V.graph.get_current_device_or_throw()
         traced_graph_hash = code_hash(traced_graph.print_readable(print_output=False) + kernel_name)
@@ -328,7 +328,7 @@ class NpuMetaScheduling(SIMDScheduling):
             mode = "complete_fallback"
 
         kernel_meta = self._prepare_kernel_meta(
-            mlir_kernel, current_device, kernel_name, traced_graph_hash, num_call_functions, src_code
+            mlir_kernel, current_device, kernel_name, traced_graph_hash, num_call_functions, compile_src_code
         )
         kernel_meta.update(extra_kernel_meta)
 

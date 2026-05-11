@@ -18,6 +18,7 @@ from torch._inductor.runtime.cache_dir_utils import triton_cache_dir
 
 
 from .utils import (
+    MLIRProcessor,
     _build_npu_ext,
     replace_placeholders,
     do_bench,
@@ -74,8 +75,15 @@ class NpuMlirCompiler(MetaCompiler):
                 self.kernel_meta.get("device_index", 0)
             )
         self.cache = get_cache_manager(self.kernel_hash or self.traced_graph_hash)
+        self.mlir_text, self.kernel_info = self._to_named_op_mlir(module)
         self.prepare_launch(need_pickle=self.multiprocess_compile)
         self.get_named_op_path()
+
+    def _to_named_op_mlir(self, module):
+        mlir_processor = MLIRProcessor()
+        return mlir_processor.get_named_op_str(
+            module, self.kernel_name, dynamic=self.dynamic
+        )
 
     def register_fx_fallback(self, kernel_meta):
         model = self._load_traced_graph_model()
