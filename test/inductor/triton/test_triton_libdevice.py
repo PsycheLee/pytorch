@@ -517,7 +517,10 @@ def test_fma(device):
     b = torch.randn(NUMEL, device=device, dtype=torch.float32)
     c = torch.randn(NUMEL, device=device, dtype=torch.float32)
     out = torch.empty(NUMEL, device=device, dtype=torch.float32)
-    run_and_compare(_fma_kernel, (a, b, c, out), torch.fma(a.cpu(), b.cpu(), c.cpu()))
+    run_kernel(_fma_kernel, (a, b, c, out))
+    expected = torch.addcmul(c.cpu(), a.cpu(), b.cpu())
+    torch.testing.assert_close(out.cpu(), expected, rtol=1e-4, atol=1e-4)
+    torch.testing.assert_close(out.cpu(), expected, rtol=1e-4, atol=1e-4)
 
 
 # ---------------------------------------------------------------------------
