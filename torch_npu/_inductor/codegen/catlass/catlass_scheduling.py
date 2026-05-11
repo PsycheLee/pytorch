@@ -1,6 +1,6 @@
-import itertools
 import logging
-from typing import List, Optional, Sequence, Set, cast
+from typing import cast
+from collections.abc import Sequence
 
 import torch
 from torch._dynamo.utils import counters
@@ -12,13 +12,10 @@ from torch._inductor.scheduler import (
     BaseSchedulerNode,
     BaseScheduling,
     FusedSchedulerNode,
-    MemoryDep,
-    Scheduler,
     SchedulerNode,
     WhyNoFuse,
 )
 from torch._inductor.utils import (
-    Placeholder,
     get_fused_kernel_name,
     get_kernel_metadata,
     sympy_product,
@@ -30,10 +27,11 @@ from torch_npu._inductor.codegen.catlass.catlass_python_evg import (
     CatlassEVGCodegen,
     MockCatlassHandler,
 )
-from ...fx_passes.utils.schedule_node_utils import is_multi_stream
 from ...autotune_process import FusedCATLASSBenchmarkRequest
 from ...config import catlass as catlass_config
+from ...fx_passes.utils.schedule_node_utils import is_multi_stream
 from .catlass_kernel import CATLASSTemplateBuffer
+
 
 log = logging.getLogger("torch._inductor")
 
@@ -109,7 +107,9 @@ class CATLASSScheduling(BaseScheduling):
                 if config.triton.descriptive_names
                 else ""
             )
-            kernel_name = "_".join(["catlass", fused_name, wrapper.next_kernel_suffix()])
+            kernel_name = "_".join(
+                ["catlass", fused_name, wrapper.next_kernel_suffix()]
+            )
             # use the original src_code as the key
             wrapper.src_to_kernel[src_code] = kernel_name
             src_code = src_code.replace("KERNEL_NAME", kernel_name)
@@ -149,17 +149,17 @@ class CATLASSScheduling(BaseScheduling):
         Codegen a CATLASS template, possibly with fused epilogues
         """
         counters["inductor"]["catlass_epilogue_fusion_counter"] += len(epilogue_nodes)
-        assert self.is_catlass_template(
-            template_node
-        ), "Template node passed to CATLASSScheduler.codegen_template must be a SchedulerNode that wraps a CATLASSTemplateBuffer"
+        assert self.is_catlass_template(template_node), (
+            "Template node passed to CATLASSScheduler.codegen_template must be a SchedulerNode that wraps a CATLASSTemplateBuffer"
+        )
         template_node = cast(SchedulerNode, template_node)
         _, (numel, rnumel) = template_node.group
         assert rnumel == 1
         ctb: CATLASSTemplateBuffer = cast(CATLASSTemplateBuffer, template_node.node)
-        epilogue_ir_nodes: List[Buffer] = [n.node for n in epilogue_nodes]  # type: ignore[misc]
-        assert all(
-            isinstance(n, ComputedBuffer) for n in epilogue_ir_nodes
-        ), "Epilogue nodes must all be instances of ir.ComputedBuffer"
+        epilogue_ir_nodes: list[Buffer] = [n.node for n in epilogue_nodes]  # type: ignore[misc]
+        assert all(isinstance(n, ComputedBuffer) for n in epilogue_ir_nodes), (
+            "Epilogue nodes must all be instances of ir.ComputedBuffer"
+        )
         kernel, render = ctb.make_kernel_render(ctb, epilogue_nodes=epilogue_nodes)
         with kernel:
             for node in [template_node, *epilogue_nodes]:
@@ -220,12 +220,12 @@ class CATLASSScheduling(BaseScheduling):
     @staticmethod
     def _unwrap_epilogue_nodes(
         fused_node: FusedSchedulerNode,
-    ) -> List[BaseSchedulerNode]:
+    ) -> list[BaseSchedulerNode]:
         nodes = fused_node.get_nodes()
         template_node = fused_node.get_template_node()
-        assert all(
-            n.node is not None for n in nodes
-        ), "All epilogue nodes should have an IRNode"
+        assert all(n.node is not None for n in nodes), (
+            "All epilogue nodes should have an IRNode"
+        )
         return cast(
             list[BaseSchedulerNode], [n for n in nodes if n.node is not template_node]
         )
@@ -233,7 +233,7 @@ class CATLASSScheduling(BaseScheduling):
     def _can_fuse_epilogue_impl(
         self,
         catlass_template_buffer: CATLASSTemplateBuffer,
-        existing_epilogue_nodes: List[BaseSchedulerNode],
+        existing_epilogue_nodes: list[BaseSchedulerNode],
         node_to_fuse: BaseSchedulerNode,
     ) -> bool:
         """
@@ -242,13 +242,15 @@ class CATLASSScheduling(BaseScheduling):
 
         Args:
             catlass_template_buffer: A CATLASSTemplateBuffer object representing the CATLASS template and its result buffer
-            existing_epilogue_nodes: List[SchedulerNode]: The list of already fused epilogue nodes.
+            existing_epilogue_nodes: list[SchedulerNode]: The list of already fused epilogue nodes.
             node_to_fuse: The SchedulerNode node to be checked if it can be fused with the epilogue.
         Returns:
             - bool: True if the given node can be fused with the epilogue, False otherwise.
         """
 
-        why = WhyNoFuseNames(catlass_template_buffer.get_name(), node_to_fuse.get_name())
+        why = WhyNoFuseNames(
+            catlass_template_buffer.get_name(), node_to_fuse.get_name()
+        )
         scheduler_nodes_to_fuse = node_to_fuse.get_nodes()
 
         assert isinstance(catlass_template_buffer, CATLASSTemplateBuffer)
@@ -310,7 +312,7 @@ class CATLASSScheduling(BaseScheduling):
                 existing_epilogue_nodes + list(node_to_fuse.get_nodes()),
                 OrderedSet(),
             )
-        except NotImplementedError as e:
+        except NotImplementedError:
             why(
                 f"Cannot fuse epilogue node {node_to_fuse} into {catlass_template_buffer.name}"
             )
@@ -323,7 +325,7 @@ class CATLASSScheduling(BaseScheduling):
                 existing_epilogue_nodes + list(node_to_fuse.get_nodes()),
                 catlass_template_buffer.get_name(),
             )
-        except NotImplementedError as e:
+        except NotImplementedError:
             # so we need to check again if current gemm kind supports EVG
             if catlass_template_buffer.epilogue_fusion_type != 2:
                 why("Current CATLASS Gemm Template does not support EVG fusion")

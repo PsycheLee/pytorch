@@ -2,13 +2,16 @@ import math
 import warnings
 
 from catlass_cppgen.catlass.arch.arch import Arch
-from catlass_cppgen.catlass.gemm_coord import GemmShape
 from catlass_cppgen.catlass.gemm.dispatch_policy import MmadMultiBatch
+from catlass_cppgen.catlass.gemm_coord import GemmShape
 from torch_npu._inductor import config
 
 
 def _generate_tile_desc(Block_M, Block_N, Block_K_l1, Block_K_l0):
-    return [GemmShape(Block_M, Block_N, Block_K_l1), GemmShape(Block_M, Block_N, Block_K_l0)]
+    return [
+        GemmShape(Block_M, Block_N, Block_K_l1), 
+        GemmShape(Block_M, Block_N, Block_K_l0),
+    ]
 
 
 def _is_support_tile_autotune(kernel):
@@ -36,7 +39,6 @@ class Config:
 
 
 class TileAutotune:
-
     _supported_archs = [
         Arch.AtlasA2,
         Arch.AtlasA5,
@@ -79,9 +81,9 @@ class TileAutotune:
             return 1 << (n.bit_length() - 1)
         except AttributeError:
             import sympy
-            
+
             exp = sympy.floor(sympy.log(n, 2))
-            return 2 ** exp
+            return 2**exp
 
     @staticmethod
     def align_down(n, alignment=16):
@@ -288,7 +290,6 @@ class GemmAutotune:
         self.caches[key] = tile_cfgs
         return tile_cfgs
 
-
     def set_l1_tile(self, tile, new_l1_tile):
         # 1st element of tile is l1_tile, 2nd element of tile is l0_tile
         tile[0].m = new_l1_tile[0]
@@ -300,7 +301,6 @@ class GemmAutotune:
         if tile[1].k > tile[0].k:
             tile[1].k = tile[0].k
 
-    
     def may_adjust_l1_tile_for_bias(self, dtype_size, tile):
         # default l1 stages & size
         l1_stages = 2
@@ -311,7 +311,12 @@ class GemmAutotune:
 
         l1_tile = tile[0]
         new_l1_tile = may_adjust_l1_tileshape(
-            dtype_size, l1_tile.m, l1_tile.n, l1_tile.k, l1_stages=l1_stages, l1_size=l1_size
+            dtype_size, 
+            l1_tile.m, 
+            l1_tile.n, 
+            l1_tile.k, 
+            l1_stages=l1_stages, 
+            l1_size=l1_size,
         )
         self.set_l1_tile(tile, new_l1_tile)
 
@@ -343,7 +348,9 @@ def get_gemm_autotune(arch_type=None):
 
 def generate_configs(arch_type, kernel):
     autotune = get_gemm_autotune(arch_type)
-    dispatch_policy = kernel.get_dispatch_policy()[0] # currently using the first default policy, may expand in future.
+    dispatch_policy = kernel.get_dispatch_policy()[
+        0
+    ] # currently using the first default policy, may expand in future.
     data_type = kernel.element_A
     shape_desc = (kernel.M, kernel.N, kernel.K, kernel.layout_Bias)
     return autotune.gen_configs(kernel, dispatch_policy, data_type, shape_desc)
@@ -357,4 +364,6 @@ def may_adjust_l1_tile_for_bias(op, arch_type=None):
     autotune = get_gemm_autotune(arch_type)
     element = op.element_Bias if op.element_Bias != DataType.UNDEFINED else op.element_A
     dtype_size = op.element_A.data_size()
-    autotune.may_adjust_l1_tile_for_bias(dtype_size, [op.l1_tile_shape, op.l0_tile_shape])
+    autotune.may_adjust_l1_tile_for_bias(
+        dtype_size, [op.l1_tile_shape, op.l0_tile_shape]
+    )

@@ -1,13 +1,12 @@
 import copy
 import functools
-import math
-import os
 import sys
+
 from torch._inductor.runtime.runtime_utils import next_power_of_2
 from torch._inductor.runtime.triton_heuristics import Config
 
-from .triton_utils import get_byte_per_numel, NPUKernelType
 from .. import config
+from .triton_utils import get_byte_per_numel, NPUKernelType
 
 
 def aligned_numel_32byte(numel, dtype_bytes):
@@ -21,8 +20,20 @@ def aligned_numel_32byte(numel, dtype_bytes):
 # generate tiling configs
 class TileGenerator:
 
-    def __init__(self, numels, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims, persistent_reduction,
-                  dtype, npu_kernel_type=NPUKernelType.SIMD, input_ptr_num=0, dual_reduction=False):
+    def __init__(
+        self, 
+        numels, 
+        axis_names, 
+        tiling_axis, 
+        no_loop_axis, 
+        split_axis, 
+        low_dims, 
+        persistent_reduction,
+        dtype, 
+        npu_kernel_type=NPUKernelType.SIMD, 
+        input_ptr_num=0, 
+        dual_reduction=False
+    ):
         self.numels = copy.deepcopy(numels)
         self.blocks = [x for x in self.numels]
         self.candidate_blocks = []
@@ -43,9 +54,19 @@ class TileGenerator:
         self.tiny_kernel = self.max_total_numel < 128 * 1024
         self.input_ptr_num = 3 if input_ptr_num == 0 else min(input_ptr_num, 3)
 
-        local_mem_size = 128 * 1024 if self.npu_kernel_type == NPUKernelType.SIMT_ONLY else config.ub_size
+        local_mem_size = (
+            128 * 1024 
+            if self.npu_kernel_type == NPUKernelType.SIMT_ONLY 
+            else config.ub_size
+        )
         self.max_numel_threshold = local_mem_size // self.input_ptr_num // self.dtype_bytes
-        self.stop_numel = min(self.max_numel_threshold, self.max_total_numel // (config.num_vector_core * self.dtype_bytes)) // 8
+        self.stop_numel = (
+            min(
+                self.max_numel_threshold, 
+                self.max_total_numel // (config.num_vector_core * self.dtype_bytes),
+            ) 
+            // 8
+        )
         for axis, name in enumerate(self.axis_name):
             if axis not in tiling_axis and axis not in split_axis:
                 self.blocks[axis] = 1
@@ -65,7 +86,7 @@ class TileGenerator:
                 continue
             if self.axis_name[tiling_axis][0] == "r" and self.persistent_reduction:
                 continue
-            self.real_tiling_axis.append(tiling_axis)   
+            self.real_tiling_axis.append(tiling_axis)
         self.split_axis_num = len(self.split_axis)
 
     def reset_configs(self):
@@ -83,7 +104,7 @@ class TileGenerator:
                 continue
             if self.axis_name[tiling_axis][0] == "r" and self.persistent_reduction:
                 continue
-            self.real_tiling_axis.append(tiling_axis)   
+            self.real_tiling_axis.append(tiling_axis)
         self.split_axis_num = len(self.split_axis)
 
     def calcu_last_split_blocks(self, axis):
@@ -97,9 +118,6 @@ class TileGenerator:
         last_splits = config.num_vector_core // splits
         last_blocks = (self.numels[axis] + last_splits - 1) // last_splits
         return last_blocks
-
-
-
 
     def valid_tile_numel(self, total_numel):
         max_numel = self.max_numel_threshold
@@ -188,7 +206,10 @@ class TileGenerator:
             return False
 
         # This is tmp check for simt overflow, and will be removed latter
-        if self.npu_kernel_type == NPUKernelType.SIMT_ONLY and total_numel * self.dtype_bytes > 8 * 1024:
+        if (
+            self.npu_kernel_type == NPUKernelType.SIMT_ONLY 
+            and total_numel * self.dtype_bytes > 8 * 1024
+        ):
             return False
         self.configs.append(Config(newcfg, num_warps=1, num_stages=1))
         return True
@@ -305,7 +326,7 @@ class TileGenerator:
                 self.sub_blocks[axis] = self.blocks[axis]
 
             else:
-                step = numel // 4 if numel // 4 > 1 else 1
+                step = max(1, numel // 4)
                 self.blocks[axis] = numel - step
                 self.sub_blocks[axis] = self.blocks[axis]
 
@@ -326,11 +347,14 @@ class TileGenerator:
                     self.candidate_blocks.append(tuple(self.blocks))
                 if self.tiny_kernel:
                     self.add_to_configs(list(tuple(self.blocks)))
-                slow_decend_split = (total_programs > config.num_vector_core // 2)
+                slow_decend_split = total_programs > config.num_vector_core // 2
 
             total_programs = calc_total_programs()
-            if self.blocks[axis] == 1 and (total_programs > self.program_threshold or self.dual_reduction) and tuple(
-                    self.blocks) not in self.candidate_blocks:
+            if (
+                self.blocks[axis] == 1 
+                and (total_programs > self.program_threshold or self.dual_reduction) 
+                and tuple(self.blocks) not in self.candidate_blocks
+            ):
                 if total_programs > config.num_vector_core:
                     last_blocks = self.calcu_last_split_blocks(axis)
                     if last_blocks != self.blocks[axis]:
@@ -340,7 +364,6 @@ class TileGenerator:
                 break
 
         return reached_stop_numel
-
 
     def descend_all_low_dims(self):
         low_dim_numels = [self.sub_blocks[x] for x in self.low_dims]
@@ -364,7 +387,10 @@ class TileGenerator:
                 else:  # numel >4 and numel < 128 :
                     numel = self.sub_blocks[axis]
                     numel = numel // 2
-                    self.sub_blocks[axis] = min(aligned_numel_32byte(numel, self.dtype_bytes), next_power_of_2(numel))
+                    self.sub_blocks[axis] = min(
+                        aligned_numel_32byte(numel, self.dtype_bytes), 
+                        next_power_of_2(numel),
+                    )
 
         count = 0
         total_numel = self.calculate_total_numel()
@@ -386,9 +412,9 @@ class TileGenerator:
     def tune_multibuffer(self):
         new_cfg = []
         for self_config in self.configs:
-            self_config.kwargs['multibuffer'] = False
+            self_config.kwargs["multibuffer"] = False
             config_copied = copy.deepcopy(self_config)
-            config_copied.kwargs['multibuffer'] = True
+            config_copied.kwargs["multibuffer"] = True
             new_cfg.append(config_copied)
         self.configs.extend(new_cfg)
 
@@ -407,7 +433,7 @@ class TileGenerator:
             self.tune_multibuffer()
         if self.npu_kernel_type == NPUKernelType.SIMT_ONLY:
             self.tune_simt_num_warps()
-    
+
     def set_kernel_type(self, npu_kernel_type):
         self.npu_kernel_type = npu_kernel_type
 
@@ -416,7 +442,6 @@ class TileGenerator:
         tiling_not_low_dims = [x for x in self.tiling_axis if x not in self.low_dims]
 
         def descend_split_axis():
-
             for axis_index in range(len(self.split_axis)):
                 if self.descend_split_axis_inner(axis_index):
                     return True
@@ -451,13 +476,13 @@ class TileGenerator:
         self.add_extra_options()
         # do config filter for simt kernel, if there're configs with 0 remain programs others can be dropped because:
         # 1. for simt kernel, numels do not need to too detailed tiling
-        # 2. for kernel, loop with no mask which means numel can be divisible by tiling blocksub is preferrable
+        # 2. for kernel, loop with no mask which means numel can be divisible by tiling blocksub is preferable
         if self.npu_kernel_type == NPUKernelType.SIMT_ONLY and len(self.configs) > 0:
-            self.configs.sort(key=lambda x: x.kwargs['remain_programs'], reverse=False)
-            if self.configs[0].kwargs['remain_programs'] == 0:
+            self.configs.sort(key=lambda x: x.kwargs["remain_programs"], reverse=False)
+            if self.configs[0].kwargs["remain_programs"] == 0:
                 split_index = len(self.configs)
                 for i, conf in enumerate(self.configs):
-                    if conf.kwargs['remain_programs'] != 0:
+                    if conf.kwargs["remain_programs"] != 0:
                         split_index = i
                         break
                 self.configs = self.configs[:split_index]

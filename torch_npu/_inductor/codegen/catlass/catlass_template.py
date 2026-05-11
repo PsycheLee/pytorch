@@ -1,24 +1,20 @@
 import functools
 import itertools
 import logging
-from dataclasses import dataclass
-from typing import List, Optional
 from unittest.mock import patch
 
-import torch
-
 from torch._inductor.autotune_process import TensorMeta
-from torch._inductor.ir import Buffer, IRNode, Layout
-from torch._inductor.utils import IndentedBuffer, Placeholder, unique
-from torch._inductor.virtualized import V
 from torch._inductor.codegen.common import KernelTemplate
+from torch._inductor.ir import Buffer, IRNode, Layout
+from torch._inductor.utils import IndentedBuffer, unique
+from torch._inductor.virtualized import V
 
+from ...autotune_process import CATLASSBenchmarkRequest
 from .catlass_kernel import (
+    CATLASSTemplateBuffer,
     CATLASSTemplateCaller,
     CATLASSTemplateKernel,
-    CATLASSTemplateBuffer,
 )
-from ...autotune_process import CATLASSBenchmarkRequest
 
 
 log = logging.getLogger("torch._inductor")
@@ -35,9 +31,9 @@ class CATLASSTemplate(KernelTemplate):
     def __init__(
         self,
         name: str,
-        input_nodes: List[Buffer],
+        input_nodes: list[Buffer],
         layout: Layout,
-        input_reorder: Optional[List[int]] = None,
+        input_reorder: list[int] | None = None,
     ):
         super().__init__(name)
         self.input_nodes = input_nodes
@@ -69,11 +65,12 @@ class CATLASSTemplate(KernelTemplate):
             A CATLASSTemplateCaller object representing the generated CATLASS template caller.
         """
         kernel_name = self.name
-        with patch.object(
-            V.graph, "get_dtype", self._fake_get_dtype(self.output_node)
-        ), CATLASSTemplateKernel(
-            kernel_name=kernel_name,
-        ) as kernel:
+        with (
+            patch.object(V.graph, "get_dtype", self._fake_get_dtype(self.output_node)), 
+            CATLASSTemplateKernel(
+                kernel_name=kernel_name,
+            ) as kernel
+        ):
             code = self.render(kernel=kernel, **kwargs)
             _, call_args, _, _ = kernel.args.python_argdefs()
             log.debug("Generated Code:\n%s", code)
@@ -122,7 +119,7 @@ class CATLASSTemplate(KernelTemplate):
 
         def make_kernel_render(
             template_node: CATLASSTemplateBuffer,
-            epilogue_nodes: Optional[List[IRNode]] = None,
+            epilogue_nodes: list[IRNode] | None = None,
         ):
             assert epilogue_fusion_type or not epilogue_nodes, (
                 "epilogue fusion is not supported for this kernel"
@@ -226,7 +223,7 @@ class CATLASSTemplate(KernelTemplate):
             return ptr
         else:
             return f"(uint8_t*)({ptr})"
-    
+
 
     def render(self, **kwargs) -> str:
         raise NotImplementedError

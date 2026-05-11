@@ -2,13 +2,11 @@ from __future__ import annotations
 
 import copy
 import enum
-import math
 import logging
-import re
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional, Tuple, Union
 
 import sympy
+
 import torch
 from torch._inductor import ir
 from torch._inductor.codegen.common import IndentedBuffer
@@ -17,20 +15,19 @@ from torch._inductor.ir import (
     ChoiceCaller,
     ComputedBuffer,
     FixedLayout,
-    IRNode,
     Layout,
     Pointwise,
     ReinterpretView,
 )
 from torch._inductor.scheduler import BaseSchedulerNode
-from torch._inductor.utils import is_dynamic
 from torch._inductor.virtualized import V
 
 from ...config import catlass as catlass_config
 from . import catlass_utils
-from .catlass_python_evg import CatlassEVGCodegen
 from .catlass_kernel import CATLASSTemplateBuffer, CATLASSTemplateKernel
+from .catlass_python_evg import CatlassEVGCodegen
 from .catlass_template import CATLASSTemplate
+
 
 log = logging.getLogger("torch._inductor")
 
@@ -50,11 +47,11 @@ PT_EXPORT {{kernel_call_signature}} {
     uint8_t* deviceBias = {{template.catlass_type_cast(Bias, kernel.ptr(Bias))}};
     uint8_t* deviceC = {{template.catlass_type_cast(Y, kernel.ptr(Y))}};
     {% if template.is_group_mm %}
-    uint8_t* deviceGroupList = (uint8_t*) offsets;
+    uint8_t* deviceGrouplist = (uint8_t*) offsets;
     {% endif %}
 
     {{op.gen_input_template()}}
-    
+
     {{evg_ptr}}
 
     {{evg_template}}
@@ -122,9 +119,12 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         layout: Layout,
         alpha: float,
         beta: float,
-        input_reorder: Optional[List[int]] = None,
+        input_reorder: list[int] | None = None,
     ) -> None:
-        from .catlass_utils import _catlass_tensor_from_node, _catlass_tensor_from_node_for_bias
+        from .catlass_utils import (
+            _catlass_tensor_from_node, 
+            _catlass_tensor_from_node_for_bias,
+        )
 
         super().__init__("catlass_gemm", input_nodes, layout, input_reorder)
         self.alpha = alpha
@@ -140,7 +140,10 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
             )
         self.is_group_mm = len(input_nodes) == 4
         self.offsets_size = input_nodes[3].get_size()[0] if self.is_group_mm else None
-        self.is_batchmm = any(len(node.get_size()) == 3 for node in input_nodes) and not self.is_group_mm
+        self.is_batchmm = (
+            any(len(node.get_size()) == 3 for node in input_nodes) 
+            and not self.is_group_mm
+        )
         self.shape_desc = self.get_shape_desc(self.input_nodes)
         self.bias_shape = BiasShape.NO_BIAS
         if len(self.input_nodes) >= 3 and self.input_nodes[2]:
@@ -155,16 +158,22 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         self.shape_desc = self.shape_desc + (self.bias_shape,)
         if self.is_group_mm:
             self.input_nodes = [node for node in self.input_nodes if node]
-            self.op_tensors = [_catlass_tensor_from_node(node) for node in self.input_nodes]
+            self.op_tensors = [
+                _catlass_tensor_from_node(node) for node in self.input_nodes
+            ]
         elif self.bias_shape != BiasShape.NO_BIAS:
-            self.op_tensors = [_catlass_tensor_from_node(node) for node in self.input_nodes[:2]]
+            self.op_tensors = [
+                _catlass_tensor_from_node(node) for node in self.input_nodes[:2]
+            ]
             self.op_tensors.append(_catlass_tensor_from_node_for_bias(self.input_nodes[2]))
         else:
-            self.op_tensors = [_catlass_tensor_from_node(node) for node in self.input_nodes]
+            self.op_tensors = [
+                _catlass_tensor_from_node(node) for node in self.input_nodes
+            ]
 
 
     @staticmethod
-    def get_shape_desc(input_nodes) -> Tuple[int, int, int]:
+    def get_shape_desc(input_nodes) -> tuple[int, int, int]:
         X, W = input_nodes[0], input_nodes[1]
         M = X.get_size()[-2]
         K = X.get_size()[-1]
@@ -184,25 +193,25 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
     @staticmethod
     @abstractmethod
     def add_catlass_gemm_choices(
-        choices: List[ChoiceCaller],
+        choices: list[ChoiceCaller],
         layout: ir.Layout,
-        input_nodes: List[Buffer],
-        alpha: Union[float, int] = 1,
-        beta: Union[float, int] = 0,
-        input_reorder: Optional[List[int]] = None,
+        input_nodes: list[Buffer],
+        alpha: float | int = 1,
+        beta: float | int = 0,
+        input_reorder: list[int] | None = None,
         **extra_kwargs,
     ) -> None:
         raise NotImplementedError
 
     @abstractmethod
-    def _are_inputs_layout_compatible(self, layouts: List[Layout]) -> bool:
+    def _are_inputs_layout_compatible(self, layouts: list[Layout]) -> bool:
         raise NotImplementedError
 
     @abstractmethod
     def _get_extra_inputs_and_names(
         self,
-        op: "GemmKernelBase" = None,  # type: ignore[name-defined]  # noqa: F821
-    ) -> Tuple[Optional[Buffer], List[Optional[Buffer]], List[str]]:
+        op: GemmKernelBase = None,  # type: ignore[name-defined]  # noqa: F821
+    ) -> tuple[Buffer | None, list[Buffer | None], list[str]]:
         raise NotImplementedError
 
     def _is_standard_matmul(self) -> bool:
@@ -210,12 +219,12 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
 
     def _add_catlass_gemm_choices(
         self,
-        choices: List[ChoiceCaller],
+        choices: list[ChoiceCaller],
         layout: ir.Layout,
-        input_nodes: List[Buffer],
-        alpha: Union[float, int] = 1,
-        beta: Union[float, int] = 0,
-        input_reorder: Optional[List[int]] = None,
+        input_nodes: list[Buffer],
+        alpha: float | int = 1,
+        beta: float | int = 0,
+        input_reorder: list[int] | None = None,
         **extra_kwargs,
     ) -> None:
         """
@@ -251,10 +260,9 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
             len(ops),
         )
 
-
     def gen_ops(
         self,
-    ) -> "List[Tuple[str, GemmKernelBase]]":  # type: ignore[name-defined]  # noqa: F821
+    ) -> "list[tuple[str, GemmKernelBase]]":  # type: ignore[name-defined]  # noqa: F821
         """
         Creates a list of Catlass GemmKernelBase instances that match the operation this template is designed to represent.
         The matching is carried out with respect to the input and output specifications of the operation.
@@ -262,13 +270,13 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         No function arguments.
 
         Returns:
-            List[Tuple[str, GemmKernelBase]]: A list of (catlass_name, GemmKernelBase)
+            list[tuple[str, GemmKernelBase]]: A list of (catlass_name, GemmKernelBase)
             tuples that are compatible with the operation requirements of this template.
         """
         from catlass_cppgen.kernel.gemm.gemm_base import GemmKernelBase
 
         ops = catlass_utils.gen_ops(self.op_tensors, self.is_group_mm)
-        res: Dict[str, GemmKernelBase] = {op.gen_kernel_name(): op for op in ops}
+        res: dict[str, GemmKernelBase] = {op.gen_kernel_name(): op for op in ops}
 
         log.debug("Got catlass configs: total number of ops: %d, ", len(res))
         return list(res.items())[: catlass_config.catlass_max_profiling_configs]
@@ -299,7 +307,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                         return layout::RowMajor(layout.shape(0), layout.shape(1), RoundUp(layout.shape(1), align));
                     }
 
-                    
+
                     layout::ColumnMajor GetWorkspaceLayout(layout::ColumnMajor layout, uint32_t align)
                     {
                         if (align == 0) {
@@ -308,13 +316,13 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
                         return layout::ColumnMajor(layout.shape(0), layout.shape(1), RoundUp(layout.shape(0), align));
                     }
 
-                    
+
                     size_t GetWorkspaceLen(layout::RowMajor layout)
                     {
                         return layout.shape(0) * layout.stride(0);
                     }
 
-                    
+
                     size_t GetWorkspaceLen(layout::ColumnMajor layout)
                     {
                         return layout.shape(1) * layout.stride(1);
@@ -369,7 +377,9 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         return res
 
     @staticmethod
-    def catlass_layout(torch_layout: ir.Layout) -> "Optional[catlass_lib_layout.Layout]":  # type: ignore[name-defined]  # noqa: F821
+    def catlass_layout(
+        torch_layout: ir.Layout
+    ) -> catlass_lib_layout.Layout | None:  # type: ignore[name-defined]  # noqa: F821
         """
         Converts an ir.Layout instance into the corresponding catlass layout str
         (RowMajor, ColumnMajor, VectorLayout or None if no matching value is found ).
@@ -383,7 +393,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         """
         import catlass_cppgen.catlass.layout as catlass_lib_layout
 
-        # bias stride could be (0, 1), which indicates (n,) bias 
+        # bias stride could be (0, 1), which indicates (n,) bias
         if len(torch_layout.stride) == 1 or torch_layout.stride[0] == 0:
             return catlass_lib_layout.VectorLayout
 
@@ -397,17 +407,19 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
     @staticmethod
     def layout_match(
         torch_layout: ir.Layout,
-        catlass_layout: "catlass_lib_layout.Layout",  # type: ignore[name-defined] # noqa: F821
+        catlass_layout: catlass_lib_layout.Layout,  # type: ignore[name-defined] # noqa: F821
     ) -> bool:
         """Helper Method: Determines whether a given torch layout matches a given Catlass layout"""
-        return isinstance(catlass_layout, CATLASSGemmTemplate.catlass_layout(torch_layout))
+        return isinstance(
+            catlass_layout, CATLASSGemmTemplate.catlass_layout(torch_layout)
+        )
 
     def render(  # type: ignore[override]
         self,
         kernel: CATLASSTemplateKernel,
-        op: "GemmKernelBase" = None,  # type: ignore[name-defined]  # noqa: F821
-        template_buffer_node: Optional[CATLASSTemplateBuffer] = None,
-        epilogue_nodes: Optional[List[BaseSchedulerNode]] = None,
+        op: GemmKernelBase = None,  # type: ignore[name-defined]  # noqa: F821
+        template_buffer_node: CATLASSTemplateBuffer | None = None,
+        epilogue_nodes: list[BaseSchedulerNode] | None = None,
         **kwargs,
     ) -> str:
         """
@@ -429,12 +441,12 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
             All inputs and their corresponding buffer addresses and names take precedence over previously
             passed inputs to the template at construction time. However, they should be layout compatible.
         """
-        from catlass_cppgen.kernel.gemm.gemm_base import GemmKernelBase
         from catlass_cppgen.common.data_type import DataType
+        from catlass_cppgen.kernel.gemm.gemm_base import GemmKernelBase
 
-        assert isinstance(
-            op, GemmKernelBase
-        ), "op argument is required and has to be an instance of GemmKernelBase"
+        assert isinstance(op, GemmKernelBase), (
+            "op argument is required and has to be an instance of GemmKernelBase"
+        )
 
         assert len(self.input_nodes) >= 2 and self.output_node is not None
         # check if we can freeze FlexibleLayout
@@ -600,20 +612,18 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
             op=op,
         )
         options.update(dict(zip(extra_names, extra_inputs)))
-        res = self._template_from_string(CATLASS_TEMPLATE_1X).render(
-            **options
-        )
+        res = self._template_from_string(CATLASS_TEMPLATE_1X).render(**options)
 
         return res
 
     def fix_op_layout(
         self,
-        op: "GemmKernelBase",  # type: ignore[name-defined] # noqa: F821
+        op: GemmKernelBase,  # type: ignore[name-defined] # noqa: F821
         X: Buffer,
         W: Buffer,
-        Bias: Optional[Buffer],
-        Y: Union[Buffer, ReinterpretView],
-    ) -> "GemmKernelBase":  # type: ignore[name-defined]  # noqa: F821
+        Bias: Buffer | None,
+        Y: Buffer | ReinterpretView,
+    ) -> GemmKernelBase:  # type: ignore[name-defined]  # noqa: F821
         # This is a workaround to deal with cases where the input layouts have changed
         # between autotuning and rendering. This happens if the inputs layout
         # are FlexibleLayout instances. In this case, we need to update the
@@ -621,8 +631,8 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         # we benchmarked is not the same as the op we render,
         # but there is no simple way to fix this in the autotuner, since that would
         # potentially disable other optimizations.
-        from catlass_cppgen.common.utils import infer_layout_from_stride
         from catlass_cppgen.common.data_type import DataType
+        from catlass_cppgen.common.utils import infer_layout_from_stride
 
         a_layout = X.get_layout()
         b_layout = W.get_layout()
@@ -631,9 +641,9 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         c_layout = copy.deepcopy(Y.get_layout())
         match_list = []
         for buf, op_layout in zip(
-                (X, W, Bias, Y),
-                (op.layout_A, op.layout_B, op.layout_Bias, op.layout_C),
-            ):
+            (X, W, Bias, Y),
+            (op.layout_A, op.layout_B, op.layout_Bias, op.layout_C),
+        ):
             if buf is not None:
                 result = CATLASSGemmTemplate.layout_match(buf.get_layout(), op_layout)
                 match_list.append(result)
@@ -641,19 +651,31 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         if all_match:
             return op
         log.warning(
-            f"Catlass GEMM Layout change: Input and/or output layouts have changed between autotuning/retuning and call to render on {self}. Applying workaround. This can lead to suboptimal performance. Match List: {match_list}"  # noqa: G004, B950
+            f"Catlass GEMM Layout change: Input and/or output layouts have changed between autotuning/retuning and call to render on {self}. Applying workaround. This can lead to suboptimal performance. Match list: {match_list}"  # noqa: G004, B950
         )
         new_op = copy.deepcopy(op)
 
         if a_layout is not None:
-            new_op.layout_A = infer_layout_from_stride(a_layout.size, a_layout.stride)
+            new_op.layout_A = infer_layout_from_stride(
+                a_layout.size, 
+                a_layout.stride
+            )
         if b_layout is not None:
-            new_op.layout_B = infer_layout_from_stride(b_layout.size, b_layout.stride)
+            new_op.layout_B = infer_layout_from_stride(
+                b_layout.size, 
+                b_layout.stride
+            )
         if bias_layout is not None:
-            new_op.layout_Bias = infer_layout_from_stride(bias_layout.size, bias_layout.stride)
+            new_op.layout_Bias = infer_layout_from_stride(
+                bias_layout.size, 
+                bias_layout.stride
+            )
             new_op.element_Bias = DataType.from_dtype(bias_layout.dtype)
         if c_layout is not None:
-            new_op.layout_C = infer_layout_from_stride(c_layout.size, c_layout.stride)
+            new_op.layout_C = infer_layout_from_stride(
+                c_layout.size, 
+                c_layout.stride
+            )
         return new_op
 
     def test_call_statement(
@@ -681,7 +703,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
 
     @staticmethod
     def _try_fast_fusion(
-        epilogue_nodes: List[BaseSchedulerNode], template_output_name: str
+        epilogue_nodes: list[BaseSchedulerNode], template_output_name: str
     ):
         raise NotImplementedError(
             "_try_fast_fusion in CATLASSGemmTemplate not implemented"
@@ -689,7 +711,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
 
     def _render_evg(
         self,
-        op: "GemmKernelBase",
+        op: GemmKernelBase,
         evg_py_code: str,
         buffer_renames: dict[str, str],
         name_to_buffer: dict[str, Buffer],
@@ -702,51 +724,58 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
 class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
     def __init__(
         self,
-        input_nodes: List[Buffer],
+        input_nodes: list[Buffer],
         layout: Layout,
         alpha: float,
         beta: float,
-        input_reorder: Optional[List[int]] = None,
+        input_reorder: list[int] | None = None,
     ):
         super().__init__(input_nodes, layout, alpha, beta, input_reorder)
 
     @staticmethod
     def add_catlass_gemm_choices(
-        choices: List[ChoiceCaller],
+        choices: list[ChoiceCaller],
         layout: ir.Layout,
-        input_nodes: List[Buffer],
-        alpha: Union[float, int] = 1,
-        beta: Union[float, int] = 0,
-        input_reorder: Optional[List[int]] = None,
+        input_nodes: list[Buffer],
+        alpha: float | int = 1,
+        beta: float | int = 0,
+        input_reorder: list[int] | None = None,
         **extra_kwargs,
     ) -> None:
         template = CATLASS1xGemmTemplate(
-            input_nodes, layout, alpha, beta, input_reorder,
+            input_nodes, 
+            layout, 
+            alpha, 
+            beta, 
+            input_reorder,
         )
         template._add_catlass_gemm_choices(
             choices, layout, input_nodes, alpha, beta, input_reorder, **extra_kwargs
         )
 
-
     def _get_extra_inputs_and_names(
         self,
-        op: "GemmKernelBase" = None,  # type: ignore[name-defined]  # noqa: F821
-    ) -> Tuple[Optional[Buffer], List[Optional[Buffer]], List[str]]:
-        Bias = None if (len(self.input_nodes) == 2 or self.is_group_mm) else self.input_nodes[2]
+        op: GemmKernelBase = None,  # type: ignore[name-defined]  # noqa: F821
+    ) -> tuple[Buffer | None, list[Buffer | None], list[str]]:
+        Bias = (
+            None 
+            if (len(self.input_nodes) == 2 or self.is_group_mm) 
+            else self.input_nodes[2]
+        )
         if self.is_group_mm:
-            inputs: List[Optional[Buffer]] = [self.input_nodes[2]]
-            names: List[str] = ["offsets"]
+            inputs: list[Buffer | None] = [self.input_nodes[2]]
+            names: list[str] = ["offsets"]
         else:
-            inputs: List[Optional[Buffer]] = []
-            names: List[str] = []
+            inputs: list[Buffer | None] = []
+            names: list[str] = []
         return (Bias, inputs, names)
 
     @staticmethod
-    def is_mixed_template(op: "GemmKernelBase") -> bool:
+    def is_mixed_template(op: GemmKernelBase) -> bool:
         return getattr(op, "is_mix", False)
-    
+
     @staticmethod
-    def epilogue_fusion_type(op: "GemmKernelBase") -> int:
+    def epilogue_fusion_type(op: GemmKernelBase) -> int:
         fusion_type = 0
         if getattr(op, "is_support_relu", False):
             # support fast fusion
@@ -757,12 +786,12 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
 
         return fusion_type
 
-    def _are_inputs_layout_compatible(self, layouts: List[Layout]) -> bool:
+    def _are_inputs_layout_compatible(self, layouts: list[Layout]) -> bool:
         """
         Evaluates whether input layouts are compatible for set of operations supported by this class.
 
         Args:
-            layouts (List[Layout]): List containing Layout objects representing
+            layouts (list[Layout]): list containing Layout objects representing
                                     the input matrices
 
         Returns:
@@ -827,7 +856,7 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
 
     @staticmethod
     def _try_fast_fusion(
-        epilogue_nodes: List[BaseSchedulerNode], template_output_name: str
+        epilogue_nodes: list[BaseSchedulerNode], template_output_name: str
     ):
         if len(epilogue_nodes) > 1:
             raise NotImplementedError(
@@ -868,14 +897,16 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
                     buf = V.graph.graph_inputs.get(name)
                 else:
                     raise KeyError(
-                        f"Cound not resolve buffer for name {name} (maybe removed)."
+                        f"Could not resolve buffer for name {name} (maybe removed)."
                     )
 
                 buf_stride = buf.get_layout().stride
                 if len(buf_stride) > 1 or not V.graph.sizevars.statically_known_equals(
                     buf_stride[0], 1
                 ):
-                    raise NotImplementedError("Do not support matrix-Add for fast-fusion.")
+                    raise NotImplementedError(
+                        "Do not support matrix-Add for fast-fusion."
+                    )
                 assert bias_buffer is None
                 bias_buffer = buf
         if "relu" in used_ops:
@@ -887,11 +918,11 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
 
     def _render_evg(
         self,
-        op: "GemmKernelBase",
+        op: GemmKernelBase,
         evg_py_code: str,
         var_name_to_buffer_name: dict[str, str],
         name_to_buffer: dict[str, Buffer],
-    ) -> "GemmKernelBase":  # type: ignore[name-defined]  # noqa: F821
+    ) -> GemmKernelBase:  # type: ignore[name-defined]  # noqa: F821
         from .catlass_library.evg_extension import create_example_tensors
 
         examples = create_example_tensors(
@@ -900,9 +931,5 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
             V.graph.sizevars.size_hint,
         )
 
-        evg_config = {
-            "fn_src": evg_py_code,
-            "example_inputs": examples
-        }
-
+        evg_config = {"fn_src": evg_py_code, "example_inputs": examples}
         return op.to_evg(evg_config)

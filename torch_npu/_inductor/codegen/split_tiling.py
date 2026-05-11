@@ -1,16 +1,16 @@
 from functools import reduce
+
 import sympy as sympy
+
 import torch
-from torch._inductor.codegen.simd import EnableReduction, DisableReduction
+from torch._inductor.codegen.simd import DisableReduction, EnableReduction 
 from torch._inductor.codegen.triton import TritonKernel
 from torch._inductor.loop_body import MemoryUsageType
-from torch._inductor.runtime.runtime_utils import next_power_of_2
-from torch._inductor.utils import ModularIndexing, sympy_subs
+from torch._inductor.utils import ModularIndexing
 from torch._inductor.virtualized import V
 
-from .kernel_analysis import IndexAnalysis
-from .triton_utils import get_byte_per_numel
 from ..config import num_vector_core, log
+from .triton_utils import get_byte_per_numel
 
 
 # split and tiling axis selector
@@ -27,7 +27,6 @@ class SplitTiling:
         self.should_outer_reduce = False
         self.contiguous_reduction = self.is_contiguous_reduction()
 
-
     def is_contiguous_reduction(self):
         def is_contiguous_axis(axis_list):
             axis_set = set(axis_list)
@@ -39,9 +38,9 @@ class SplitTiling:
                 if not self.kernel.golden_var_list:
                     self.kernel.select_golden_varlist()
                 stride_sorted_var_list = list(self.kernel.golden_var_list) if self.kernel.golden_var_list else []
-            reduction_dim_list = [] 
+            reduction_dim_list = []
             for i, x in enumerate(reversed(stride_sorted_var_list)):
-                if x.name[0] == 'r':
+                if x.name[0] == "r":
                     reduction_dim_list.append(i)
             return is_contiguous_axis(reduction_dim_list)
         return False
@@ -49,7 +48,7 @@ class SplitTiling:
     @classmethod
     def key(cls, x):
         # to be higher than x and y
-        if x.name[0] == 'w' or x.name[0] == 'v' or x.name[0] == 't':
+        if x.name[0] == "w" or x.name[0] == "v" or x.name[0] == "t":
             return "zz" + x.name
         # to be lower than floor_dir
         elif isinstance(x.expr, ModularIndexing):
@@ -79,7 +78,7 @@ class SplitTiling:
         self.kernel.split_axis.clear()
 
         # total numel exceed aicore or total split axis exceed 3
-        def meet_stop_condition(): 
+        def meet_stop_condition():
             sv = V.graph.sizevars
             current_numels = self.total_split_numels(self.kernel.split_axis)
             try:
@@ -156,11 +155,15 @@ class SplitTiling:
 
             # currently, the maximum dim that triton-ascend support is 2
             def can_stop():
-                return self.kernel.numof_reduction_axis() > 1 and all(
-                    self.kernel.range_tree_nodes[var].is_tiling_axis
-                    for var in self.kernel.reduction_axis_list()
-                ) and not self.contiguous_reduction
-                    
+                return (
+                    self.kernel.numof_reduction_axis() > 1 
+                    and all(
+                        self.kernel.range_tree_nodes[var].is_tiling_axis
+                        for var in self.kernel.reduction_axis_list()
+                    ) 
+                    and not self.contiguous_reduction
+                )
+
             if can_stop():
                 return True
             return False
@@ -216,7 +219,7 @@ class SplitTiling:
         dtype_byte = get_byte_per_numel(axis_dtype)
 
         def stop_loop(axis, current_numels):
-            is_reduce_or_split_axis = (axis.prefix == 'r' or axis.is_split_axis)
+            is_reduce_or_split_axis = (axis.prefix == "r" or axis.is_split_axis)
             if (is_reduce_or_split_axis or
                 not axis.is_tiling_axis or
                 axis.is_no_loop_axis):
@@ -231,7 +234,7 @@ class SplitTiling:
 
         if self.kernel.persistent_reduction:
             for axis in self.kernel.sorted_axis:
-                if axis.prefix == 'r':
+                if axis.prefix == "r":
                     total_numels *= self.get_length_val(axis)
 
         for axis in sorted_low_dims:
@@ -248,7 +251,7 @@ class SplitTiling:
         self.select_split_axis()
         self.select_tiling_axis()
 
-    # the below logic doesn't work when there're two reduction axis, but only one need outer reduction
+    # the below logic doesn"t work when there"re two reduction axis, but only one need outer reduction
     def should_outer_reduce_me(self, x):
         should_outer = (
             self.kernel.is_higher_order_reduction(True)
@@ -314,7 +317,7 @@ class SplitTiling:
             for read in node._body.memory_usage[MemoryUsageType.LOAD]:
                 name = read.index_name
                 arg = read.buffer_name
-                read_is_inptr = False if arg[:3] != 'arg' and arg in buf_names else True
+                read_is_inptr = False if arg[:3] != "arg" and arg in buf_names else True
                 if read_is_inptr:
                     names.append(name)
             for key, index in node._body.indexing.items():

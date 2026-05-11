@@ -1,22 +1,22 @@
+import copy
 import functools
 import logging
-import copy
 import os
 import sys
-from typing import Any, List, Optional
+from typing import Any
 
 import sympy
-import torch
 from torch._inductor.runtime.runtime_utils import cache_dir
 from torch._inductor.virtualized import V
 from torch_npu.npu import matmul
 
 from ... import config as npu_config
 
+
 log = logging.getLogger("torch._inductor")
 
 
-def get_npu_arch() -> Optional[str]:
+def get_npu_arch() -> str | None:
     try:
         npu_arch = npu_config.prop.name
         return npu_arch
@@ -83,11 +83,10 @@ def try_import_catlass() -> bool:
                 os.symlink(catlass_py_full_path, dst_link)
             sys.path.append(dst_link)
         try:
-            import catlass_cppgen.op
-            import catlass_cppgen.common
             import catlass_cppgen.catlass
+            import catlass_cppgen.common
             import catlass_cppgen.kernel
-
+            import catlass_cppgen.op
             return True
         except ImportError as e:
             log.debug(
@@ -113,6 +112,7 @@ def _normalize_npu_arch(arch: str) -> str:
 
 def _normalize_npu_arch_to_atlas(arch: str) -> str:
     from catlass_cppgen.catlass.arch.arch import Arch
+
     if "910B" in arch or arch.startswith("Ascend910_93"):
         return Arch.AtlasA2
     elif arch.startswith("Ascend950"):
@@ -135,8 +135,8 @@ def _trans_sympy_to_int(input_tuple):
 
 
 def _catlass_tensor_from_node(node):
-    from catlass_cppgen.common.op_tensor import OpTensor
     from catlass_cppgen.common.data_type import DataType
+    from catlass_cppgen.common.op_tensor import OpTensor
 
     if not node:
         return None
@@ -151,14 +151,14 @@ def _catlass_tensor_from_node(node):
 
 
 def _catlass_tensor_from_node_for_bias(node):
-    from catlass_cppgen.common.op_tensor import OpTensor
     from catlass_cppgen.common.data_type import DataType
+    from catlass_cppgen.common.op_tensor import OpTensor
 
     # bias node is different to A B input tensors. Even (n,) bias, the shape of this bias at this step,
     # should already be the broadcasted shape (m, n); the difference between the (n,) bias and (m, n) bias
-    # is the stride. (n,) bias stride should be (0, 1), but (m, n) bias stride should not contain any zero. 
+    # is the stride. (n,) bias stride should be (0, 1), but (m, n) bias stride should not contain any zero.
 
-    if len(node.get_size()) == 1 and len(node.get_stride()) == 1:   
+    if len(node.get_size()) == 1 and len(node.get_stride()) == 1:
         shape = tuple(node.get_layout().size)
         stride = tuple(node.get_layout().stride)
     elif node.get_stride()[0] == 0:
@@ -178,10 +178,10 @@ def _catlass_tensor_from_node_for_bias(node):
 
 
 @functools.lru_cache(None)
-def _gen_ops_cached(arch: str, op_tensors=None, is_group_mm=False) -> List[Any]:
+def _gen_ops_cached(arch: str, op_tensors=None, is_group_mm=False) -> list[Any]:
+    from catlass_cppgen.common.data_type import DataType
     from catlass_cppgen.op.gemm import Gemm
     from catlass_cppgen.op.group_gemm import GroupGemm
-    from catlass_cppgen.common.data_type import DataType
     from .catlass_library.gemm_autotune import generate_configs
 
     arch = _normalize_npu_arch_to_atlas(arch)
@@ -189,21 +189,38 @@ def _gen_ops_cached(arch: str, op_tensors=None, is_group_mm=False) -> List[Any]:
     ops = []
 
     use_hf32 = False
-    if (matmul.allow_hf32 and op_tensors[0].dtype == DataType.FLOAT and op_tensors[1].dtype == DataType.FLOAT):
+    if (
+        matmul.allow_hf32 
+        and op_tensors[0].dtype == DataType.FLOAT 
+        and op_tensors[1].dtype == DataType.FLOAT
+    ):
         use_hf32 = True
 
     element_C = op_tensors[0].dtype
     if len(op_tensors) == 2:
-        gemm_plan = Gemm(atlas_arch=arch, element_C=element_C, A=op_tensors[0], B=op_tensors[1])
+        gemm_plan = Gemm(
+            atlas_arch=arch, element_C=element_C, A=op_tensors[0], B=op_tensors[1]
+        )
         kernels = gemm_plan.get_kernels()
     elif not is_group_mm: # mm with bias
-        gemm_plan = Gemm(atlas_arch=arch, element_C=element_C, A=op_tensors[0], B=op_tensors[1], Bias=op_tensors[2])
+        gemm_plan = Gemm(
+            atlas_arch=arch, 
+            element_C=element_C, 
+            A=op_tensors[0], 
+            B=op_tensors[1], 
+            Bias=op_tensors[2],
+        )
         kernels = gemm_plan.get_kernels()
     else: # group mm
-        gemm_plan = GroupGemm(atlas_arch=arch, element_C=element_C, A=op_tensors[0], B=op_tensors[1], 
-                              groupList=op_tensors[2])
+        gemm_plan = GroupGemm(
+            atlas_arch=arch, 
+            element_C=element_C, 
+            A=op_tensors[0], 
+            B=op_tensors[1], 
+            grouplist=op_tensors[2],
+        )
         kernels = gemm_plan.get_kernels()
-    
+
     for kernel in kernels:
         tilings = generate_configs(arch, kernel)
         if tilings:
@@ -226,7 +243,7 @@ def _gen_ops_cached(arch: str, op_tensors=None, is_group_mm=False) -> List[Any]:
     return ops
 
 
-def gen_ops(op_tensors=None, is_group_mm=False) -> List[Any]:
+def gen_ops(op_tensors=None, is_group_mm=False) -> list[Any]:
     """
     Generates all supported CATLASS Gemm operations for M, N, K
     """
