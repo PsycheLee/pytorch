@@ -3,6 +3,7 @@ import operator
 
 import torch
 import torch.fx
+from torch.utils._ordered_set import OrderedSet
 
 from ...config import log
 from ..utils.check_op_util import (
@@ -326,7 +327,7 @@ def fold_clone(graph: torch.fx.Graph) -> None:
     output_node: torch.fx.Node = list(graph.nodes)[-1]
     if output_node.op != "output":
         return
-    output_storages = set()
+    output_storages = OrderedSet()
     for n in output_node.all_input_nodes:
         identity = get_node_unique_id(n)
         if identity is not None:
@@ -559,10 +560,10 @@ def fold_slice(graph: torch.fx.Graph) -> None:
         if node.target == torch.ops.aten.slice.Tensor:
             if _fold_slice(node, graph):
                 changed = True
-                log.info("FoldSliceLike: Folded slice node %s", {node.name})
+                log.info("FoldSliceLike: Folded slice node %s", node.name)
         elif node.target == torch.ops.aten.slice_scatter.default:
             if _fold_slice_scatter(node, graph):
-                log.info("FoldSliceLike: Folded slice_scatter node %s", {node.name})
+                log.info("FoldSliceLike: Folded slice_scatter node %s", node.name)
                 changed = True
     eliminate_dead_code(graph, changed, fold_slice.__name__)
 
@@ -608,7 +609,7 @@ def fold_to_copy(graph: torch.fx.Graph) -> None:
     output_node: torch.fx.Node = list(graph.nodes)[-1]
     if output_node.op != "output":
         return
-    output_storages = set()
+    output_storages = OrderedSet()
     for n in output_node.all_input_nodes:
         identity = get_node_unique_id(n)
         if identity is not None:
@@ -1072,7 +1073,7 @@ def cat_to_view_pass(graph: torch.fx.Graph) -> None:
 
 
 _REPEAT_BROADCAST_FRIENDLY_OPS = frozenset(
-    {
+    (
         torch.ops.aten.mul.Tensor,
         torch.ops.aten.add.Tensor,
         torch.ops.aten.sub.Tensor,
@@ -1104,7 +1105,7 @@ _REPEAT_BROADCAST_FRIENDLY_OPS = frozenset(
         torch.ops.aten.pow.Tensor_Tensor,
         torch.ops.aten.masked_fill.Scalar,
         torch.ops.aten.masked_fill.Tensor,
-    }
+    )
 )
 
 
@@ -1195,7 +1196,7 @@ def repeat_to_expand_pass(graph: torch.fx.Graph) -> None:
 
 
 _IOTA_DTYPE_TRANSPARENT_OPS = frozenset(
-    {
+    (
         torch.ops.aten.view.default,
         torch.ops.aten.reshape.default,
         torch.ops.aten._unsafe_view.default,
@@ -1213,11 +1214,11 @@ _IOTA_DTYPE_TRANSPARENT_OPS = frozenset(
         torch.ops.aten.mul.Tensor,
         torch.ops.aten.neg.default,
         torch.ops.aten.abs.default,
-    }
+    )
 )
 
 _IOTA_DTYPE_CLOSING_OPS = frozenset(
-    {
+    (
         torch.ops.aten.ge.Scalar,
         torch.ops.aten.ge.Tensor,
         torch.ops.aten.gt.Scalar,
@@ -1232,7 +1233,7 @@ _IOTA_DTYPE_CLOSING_OPS = frozenset(
         torch.ops.aten.ne.Tensor,
         torch.ops.aten._to_copy.default,
         torch.ops.prims.convert_element_type.default,
-    }
+    )
 )
 
 
@@ -1263,7 +1264,7 @@ def _prims_iota_value_range(node):
 def _collect_iota_downcast_closure(iota_node):
     """收集从 iota 出发、只经过 dtype 透明算子直至遇到收尾算子的所有中间节点；
     若遇到不支持的算子则返回 None 表示无法降级。"""
-    middle_ids = set()
+    middle_ids = OrderedSet()
     queue = [iota_node]
     while queue:
         cur = queue.pop(0)
@@ -1285,6 +1286,7 @@ def _collect_iota_downcast_closure(iota_node):
 
 def _refresh_fake_meta(node, fake_mode):
     """基于当前 args/kwargs 在 fake_mode 下重新执行算子，刷新节点的 meta['val'] FakeTensor。"""
+
     def resolve(arg):
         if isinstance(arg, torch.fx.Node):
             return arg.meta.get("val", arg)
@@ -1699,7 +1701,7 @@ def masked_add_compose_pass(graph: torch.fx.Graph) -> None:
 
 
 _BCM_VIEW_CHAIN_OPS = frozenset(
-    {
+    (
         torch.ops.aten.unsqueeze.default,
         torch.ops.aten.squeeze.default,
         torch.ops.aten.squeeze.dim,
@@ -1710,7 +1712,7 @@ _BCM_VIEW_CHAIN_OPS = frozenset(
         torch.ops.aten.expand.default,
         torch.ops.aten.broadcast_to.default,
         torch.ops.aten.flatten.using_ints,
-    }
+    )
 )
 
 
@@ -1719,7 +1721,7 @@ def _walk_back_view_chain_to_cast(node):
     返回 (中间 view 链, cast 节点)，匹配失败则返回 (None, None)。"""
     chain = []
     cur = node
-    visited = set()
+    visited = OrderedSet()
     while True:
         if not isinstance(cur, torch.fx.Node) or cur.op != "call_function":
             return None, None
@@ -2295,7 +2297,7 @@ def _apply_pattern_c_reshape_first(
         return False
     dim_size = int(dim_size_raw)
 
-    lengths = set()
+    lengths = OrderedSet()
     starts = []
     for node in nodes:
         idx = node.args[1]
