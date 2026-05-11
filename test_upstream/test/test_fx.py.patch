@@ -1,0 +1,102 @@
+diff --git a/test/test_fx.py b/test/test_fx.py
+index a9bbf8c..1bfc954 100644
+--- a/test/test_fx.py
++++ b/test/test_fx.py
+@@ -250,7 +250,10 @@ class TestFX(JitTestCase):
+ 
+         if not (IS_FBCODE or IS_WINDOWS or IS_MACOS):
+             lib_file_path = find_library_location("libtorchbind_test.so")
+-            torch.ops.load_library(str(lib_file_path))
++            try:
++                torch.ops.load_library(str(lib_file_path))
++            except OSError:
++                pass
+ 
+     def tearDown(self):
+         super().tearDown()
+@@ -579,7 +582,7 @@ class TestFX(JitTestCase):
+         class M(torch.nn.Module):
+             def __init__(self) -> None:
+                 super().__init__()
+-                self.batchnorm1d = torch.nn.BatchNorm1d(2, affine=False)
++                self.batchnorm1d = torch.nn.BatchNorm1d(2, affine=False).to('npu')
+ 
+             def forward(self, x: torch.Tensor):
+                 return wrapped_with_submodule(x, self.batchnorm1d)
+@@ -588,8 +591,8 @@ class TestFX(JitTestCase):
+ 
+         self.assertIn("wrapped_with_submodule", m.code)
+ 
+-        input = torch.rand(3, 2)
+-        ref_batchnorm1d = torch.nn.BatchNorm1d(2, affine=False)
++        input = torch.rand(3, 2).npu()
++        ref_batchnorm1d = torch.nn.BatchNorm1d(2, affine=False).to('npu')
+         self.assertEqual(ref_batchnorm1d(input), m(input))
+ 
+     def test_wrapped_retrace(self):
+@@ -2139,7 +2142,7 @@ class TestFX(JitTestCase):
+         class M(torch.nn.Module):
+             def __init__(self) -> None:
+                 super().__init__()
+-                self.weight = torch.nn.Parameter(torch.ones(1, 1))
++                self.weight = torch.nn.Parameter(torch.ones(1, 1).npu())
+ 
+             def forward(self, x):
+                 return self.weight + x
+@@ -2355,8 +2358,8 @@ class TestFX(JitTestCase):
+         class MyModule(torch.nn.Module):
+             def __init__(self) -> None:
+                 super().__init__()
+-                self.param = torch.nn.Parameter(torch.rand(3, 4))
+-                self.linear = torch.nn.Linear(4, 5)
++                self.param = torch.nn.Parameter(torch.rand(3, 4).npu())
++                self.linear = torch.nn.Linear(4, 5).to('npu')
+ 
+             def forward(self, x):
+                 return self.linear(x + self.param).clamp(min=0.0, max=1.0)
+@@ -2366,7 +2369,7 @@ class TestFX(JitTestCase):
+ 
+         new_gm = Transformer(gm).transform()
+ 
+-        input = torch.randn(3, 4)
++        input = torch.randn(3, 4).npu()
+         self.assertEqual(new_gm(input), gm(input))
+ 
+     def test_transformer_op_swap(self):
+@@ -2388,15 +2391,15 @@ class TestFX(JitTestCase):
+                 return super().call_method(n)  # noqa: F821
+ 
+         transformed = NegSigmSwapXformer(gm).transform()
+-        input = torch.randn(3, 4)
++        input = torch.randn(3, 4).npu()
+         self.assertEqual(transformed(input), torch.neg(input).sigmoid())
+ 
+     def test_transformer_multi_outputs(self):
+         class MyModule(torch.nn.Module):
+             def __init__(self) -> None:
+                 super().__init__()
+-                self.param = torch.nn.Parameter(torch.rand(3, 4))
+-                self.linear = torch.nn.Linear(4, 5)
++                self.param = torch.nn.Parameter(torch.rand(3, 4).npu())
++                self.linear = torch.nn.Linear(4, 5).to('npu')
+ 
+             def forward(self, x):
+                 x = x + self.param
+@@ -2408,7 +2411,7 @@ class TestFX(JitTestCase):
+ 
+         new_gm = Transformer(gm).transform()
+ 
+-        input = torch.randn(3, 4)
++        input = torch.randn(3, 4).npu()
+         self.assertEqual(new_gm(input), gm(input))
+ 
+     def test_fn_type_annotations(self):
+@@ -2446,7 +2449,7 @@ class TestFX(JitTestCase):
+ 
+         f = Foo()
+         traced = symbolic_trace(f)
+-        x, w = torch.rand(3, 4), torch.rand(4, 4)
++        x, w = torch.rand(3, 4).npu(), torch.rand(4, 4).npu()
+         self.assertTrue(any(n.target == torch.relu for n in traced.graph.nodes))
+ 
+     def test_empty_graph_codegen(self):
