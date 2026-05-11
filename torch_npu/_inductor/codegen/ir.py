@@ -3,7 +3,6 @@ from math import gcd
 from typing import cast
 
 import sympy
-
 import torch
 from torch._inductor import sizevars
 from torch._inductor.ir import FloorDiv, ModularIndexing

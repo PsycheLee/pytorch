@@ -1,8 +1,9 @@
-from typing import Iterable, List, Tuple
+from collections.abc import Iterable
+from typing import List, Tuple
+
 import sympy
 from torch._inductor import ir
 from torch._inductor.codegen.common import free_symbol_is_type
-from torch._inductor.scheduler import SchedulerNode
 from torch._inductor.utils import sympy_index_symbol
 from torch._inductor.virtualized import V
 from torch.utils._sympy.symbol import SymT
@@ -10,7 +11,11 @@ from torch.utils._sympy.symbol import SymT
 
 def _append_stride_info(index, current_entry, symbol_stride_map):
     for var, stride in index.as_coefficients_dict().items():
-        if var.is_Symbol and var not in symbol_stride_map and not free_symbol_is_type(var, SymT.INDIRECT):
+        if (
+            var.is_Symbol
+            and var not in symbol_stride_map
+            and not free_symbol_is_type(var, SymT.INDIRECT)
+        ):
             symbol_stride_map[var] = stride
         if var.is_Symbol and not free_symbol_is_type(var, SymT.INDIRECT):
             current_entry["var_stride"].append((str(var), str(stride)))
@@ -33,7 +38,9 @@ def collect_stride_sorted_vars_from_indexings(indexings: Iterable):
     return _finalize_stride_collection(symbol_stride_map)
 
 
-def collect_stride_sorted_vars_from_nodes(node_schedule: Iterable, skipped_nodes: Tuple):
+def collect_stride_sorted_vars_from_nodes(
+    node_schedule: Iterable, skipped_nodes: Tuple
+):
     symbol_stride_map = {}
     for node in node_schedule:
         if node in skipped_nodes:
@@ -69,17 +76,23 @@ class IndexAnalysis:
         self.need_permute = False
         self.need_broadcast = False
         self.need_reshape = False
-        self.gold = kernel.golden_var_list  # tuple([x.symbol() for x in reversed(kernel.tiling_axis)])
+        self.gold = (
+            kernel.golden_var_list
+        )  # tuple([x.symbol() for x in reversed(kernel.tiling_axis)])
         self.var_stride = [
             (key, coeff)
             for key, coeff in self.index.as_coefficients_dict().items()
             if not isinstance(key, sympy.Integer)
         ]
-        # sort by stride 
+        # sort by stride
         self.var_stride.sort(key=lambda x: x[1])
         # only contains tiling axis var
-        self.var_list = tuple([x[0] for x in self.var_stride if x[0] in self.tiling_axis])
-        self.stride_list = tuple([x[1] for x in self.var_stride if x[0] in self.tiling_axis])
+        self.var_list = tuple(
+            [x[0] for x in self.var_stride if x[0] in self.tiling_axis]
+        )
+        self.stride_list = tuple(
+            [x[1] for x in self.var_stride if x[0] in self.tiling_axis]
+        )
         self.all_var_list = tuple([x[0] for x in self.var_stride])
         self.all_stride_list = tuple([x[1] for x in self.var_stride])
         self.is_store_index = is_store_index
@@ -173,7 +186,9 @@ class IndexAnalysis:
     def analyze_var_direction(self, nddma=False):
         if self.var_list == self.gold:
             return
-        var_list = self.var_list if len(self.var_list) == len(self.gold) else self.similar
+        var_list = (
+            self.var_list if len(self.var_list) == len(self.gold) else self.similar
+        )
         if var_list == self.gold:
             return
         if not var_list:
@@ -230,8 +245,12 @@ class IndexAnalysis:
             self.kernel.select_golden_varlist()
             self.gold = self.kernel.golden_var_list
             self.tiling_axis = [x.symbol() for x in self.kernel.tiling_axis]
-            self.var_list = tuple([x[0] for x in self.var_stride if x[0] in self.tiling_axis])
-            self.stride_list = tuple([x[1] for x in self.var_stride if x[0] in self.tiling_axis])
+            self.var_list = tuple(
+                [x[0] for x in self.var_stride if x[0] in self.tiling_axis]
+            )
+            self.stride_list = tuple(
+                [x[1] for x in self.var_stride if x[0] in self.tiling_axis]
+            )
 
         if self.gold is None:
             raise RuntimeError("assert gold must not be None")
@@ -240,6 +259,7 @@ class IndexAnalysis:
 
         def all_tiling_in_var_list():
             return all([x in self.var_list for x in self.tiling_axis])
+
         # 2 analyze permute shape for full_dim_len index
 
         if all_tiling_in_var_list():
@@ -301,13 +321,15 @@ class ReductionAnalysis:
     def dense_size_list(self) -> List[str]:
         sizes = ["1"] * len(self.kernel.golden_var_list)
         for i, axis in enumerate(self.kernel.golden_var_list):
-            if axis.name[0] != 'r' or self.kernel.inside_reduction:
+            if axis.name[0] != "r" or self.kernel.inside_reduction:
                 sizes[i] = f"{axis.name.upper()}BLOCK_SUB"
         sizes = list(reversed(sizes))
         return sizes
 
     def dense_reduction_list(self) -> List[str]:
-        reduction_sizes = [f"{x.name.upper()}BLOCK_SUB" for x in self.kernel.reduction_axis_list()]
+        reduction_sizes = [
+            f"{x.name.upper()}BLOCK_SUB" for x in self.kernel.reduction_axis_list()
+        ]
         reduction_sizes = list(reversed(reduction_sizes))
         return reduction_sizes
 
@@ -325,7 +347,7 @@ class ReductionAnalysis:
         sizes = self.dense_size_list()
         num_red = self.numof_reduction_axis()
         is_contig = self.contiguous_reduction
-        
+
         if num_red > 1:
             if is_contig:
                 result = f"[{', '.join(self.dense_post_reduction_list())}]"
@@ -333,7 +355,7 @@ class ReductionAnalysis:
                 result = f"[{'* '.join(sizes)}]"
         else:
             result = f"[{', '.join(sizes)}]"
-        
+
         return result
 
     def numof_reduction_axis(self):
@@ -351,22 +373,32 @@ class ReductionAnalysis:
         if self.numof_reduction_axis() == 1:
             if not self.kernel.golden_var_list:
                 self.kernel.select_golden_varlist()
-            reduction_layout_var_list = list(self.kernel.golden_var_list) if self.kernel.golden_var_list else []
+            reduction_layout_var_list = (
+                list(self.kernel.golden_var_list) if self.kernel.golden_var_list else []
+            )
             if not reduction_layout_var_list:
-                reduction_layout_var_list = self.kernel.parse_golden_from_load_store_index()
+                reduction_layout_var_list = (
+                    self.kernel.parse_golden_from_load_store_index()
+                )
         else:
             reduction_layout_var_list = self.kernel.parse_golden_from_load_store_index()
-            if not reduction_layout_var_list or not any(x.name[0] == 'r' for x in reduction_layout_var_list):
+            if not reduction_layout_var_list or not any(
+                x.name[0] == "r" for x in reduction_layout_var_list
+            ):
                 if not self.kernel.golden_var_list:
                     self.kernel.select_golden_varlist()
-                reduction_layout_var_list = list(self.kernel.golden_var_list) if self.kernel.golden_var_list else []
+                reduction_layout_var_list = (
+                    list(self.kernel.golden_var_list)
+                    if self.kernel.golden_var_list
+                    else []
+                )
 
         if not reduction_layout_var_list:
             raise RuntimeError("assert reduction_layout_var_list is not empty")
 
         dim = -1
         for i, x in enumerate(reversed(reduction_layout_var_list)):
-            if x.name[0] == 'r':
+            if x.name[0] == "r":
                 dim = i
                 break
         return dim
