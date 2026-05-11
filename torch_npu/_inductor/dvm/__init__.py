@@ -12,7 +12,7 @@ from torch_npu._C.dvm import (
     TorchKernel as Kernel,
 )
 
-from .fx_test import _accuracy_check_run
+from torch_npu._inductor.compare import check_accuracy_dvm
 
 
 debug_mode = False
@@ -115,7 +115,7 @@ def kernel(
 
         def run(*args, **kwargs):
             if fn._acc_meta is not None:
-                _accuracy_check_run(kobj, fn._acc_meta, kernel_name, args)
+                check_accuracy_dvm(kobj, fn._acc_meta, kernel_name, args)
             else:
                 kobj.run(*args)
             if debug_mode:
