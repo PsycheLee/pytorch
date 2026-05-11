@@ -1,0 +1,100 @@
+diff --git a/test/jit/test_class_type.py b/test/jit/test_class_type.py
+index 0ae1c3d..3b4cd6b 100644
+--- a/test/jit/test_class_type.py
++++ b/test/jit/test_class_type.py
+@@ -1064,56 +1064,57 @@ class TestClassType(JitTestCase):
+             test_fn(torch.rand(3, 4))
+ 
+     def test_unused_method(self):
+-        """
+-        Test unused methods on scripted classes.
+-        """
++        with torch.device("npu"):
++            """
++            Test unused methods on scripted classes.
++            """
+ 
+-        @torch.jit.script
+-        class Unused:
+-            def __init__(self) -> None:
+-                self.count: int = 0
+-                self.items: List[int] = []
++            @torch.jit.script
++            class Unused:
++                def __init__(self) -> None:
++                    self.count: int = 0
++                    self.items: List[int] = []
+ 
+-            def used(self):
+-                self.count += 1
+-                return self.count
++                def used(self):
++                    self.count += 1
++                    return self.count
+ 
+-            @torch.jit.unused
+-            def unused(self, x: int, y: Iterable[int], **kwargs) -> int:
+-                a = next(self.items)
+-                return a
++                @torch.jit.unused
++                def unused(self, x: int, y: Iterable[int], **kwargs) -> int:
++                    a = next(self.items)
++                    return a
+ 
+-            def uses_unused(self) -> int:
+-                return self.unused(y="hi", x=3)
++                def uses_unused(self) -> int:
++                    return self.unused(y="hi", x=3)
+ 
+-        class ModuleWithUnused(nn.Module):
+-            def __init__(self) -> None:
+-                super().__init__()
+-                self.obj = Unused()
++            class ModuleWithUnused(nn.Module):
++                def __init__(self) -> None:
++                    super().__init__()
++                    self.obj = Unused()
+ 
+-            def forward(self):
+-                return self.obj.used()
++                def forward(self):
++                    return self.obj.used()
+ 
+-            @torch.jit.export
+-            def calls_unused(self):
+-                return self.obj.unused(3, "hi")
++                @torch.jit.export
++                def calls_unused(self):
++                    return self.obj.unused(3, "hi")
+ 
+-            @torch.jit.export
+-            def calls_unused_indirectly(self):
+-                return self.obj.uses_unused()
++                @torch.jit.export
++                def calls_unused_indirectly(self):
++                    return self.obj.uses_unused()
+ 
+-        python_module = ModuleWithUnused()
+-        script_module = torch.jit.script(ModuleWithUnused())
++            python_module = ModuleWithUnused()
++            script_module = torch.jit.script(ModuleWithUnused())
+ 
+-        # Forward should work because it does not used any methods marked unused.
+-        self.assertEqual(python_module.forward(), script_module.forward())
++            # Forward should work because it does not used any methods marked unused.
++            self.assertEqual(python_module.forward(), script_module.forward())
+ 
+-        # Calling a method marked unused should throw.
+-        with self.assertRaises(torch.jit.Error):
+-            script_module.calls_unused()
++            # Calling a method marked unused should throw.
++            with self.assertRaises(torch.jit.Error):
++                script_module.calls_unused()
+ 
+-        with self.assertRaises(torch.jit.Error):
+-            script_module.calls_unused_indirectly()
++            with self.assertRaises(torch.jit.Error):
++                script_module.calls_unused_indirectly()
+ 
+     def test_self_referential_method(self):
+         """
