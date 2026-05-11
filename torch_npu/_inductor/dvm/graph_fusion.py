@@ -3,32 +3,32 @@ from collections import defaultdict
 from types import SimpleNamespace
 
 import torch
-from torch.fx import Graph, GraphModule, Node
-from torch.library import Library
-from torch.utils._pytree import tree_map
 from torch._inductor import config as inductor_config
 from torch._inductor.codegen.wrapper import PythonWrapperCodegen
 from torch._subclasses import FakeTensor
-
+from torch.fx import Graph, GraphModule, Node
 from torch.fx.passes.infra.partitioner import CapabilityBasedPartitioner
 from torch.fx.passes.operator_support import OperatorSupportBase
 from torch.fx.passes.tools_common import legalize_graph
 from torch.fx.passes.utils.fuser_utils import (
-    topo_sort,
-    fuse_as_graphmodule,
     erase_nodes,
+    fuse_as_graphmodule,
+    topo_sort,
 )
+from torch.library import Library
+from torch.utils._pytree import tree_map
 
-from .graph_build import DvmCodegenInterpreter
-from .fx_test import generate_dvm_fx_case
-from .op_emitter import DVM_OP_REGISTRY
 from .fx_pass import (
     decompose_k1_matmul_to_mul,
+    expand_to_reshape,
     insert_promote_cast_by_pos_prims,
     insert_sum_fp32_prepost_cast_prims,
-    expand_to_reshape,
     need_fallback_gm,
 )
+from .fx_test import generate_dvm_fx_case
+from .graph_build import DvmCodegenInterpreter
+from .op_emitter import DVM_OP_REGISTRY
+
 
 dump_fx_test = False
 
@@ -220,7 +220,7 @@ class GraphFusionPartitioner(CapabilityBasedPartitioner):
         if output_len == 1:
             output_schema = "Tensor"
         else:
-            output_schema = f'({", ".join(["Tensor"] * output_len)})'
+            output_schema = f"({', '.join(['Tensor'] * output_len)})"
         return f"({input_schema}) -> {output_schema}"
 
     def _get_or_create_custom_op(self, input_nodes: list[Node], output_len: int):

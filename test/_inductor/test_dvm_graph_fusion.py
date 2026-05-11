@@ -1,12 +1,13 @@
 from unittest import skip
-import torch
 
-from torch.testing._internal.common_utils import TestCase
+import torch
 from torch.testing._internal.common_utils import (
-    run_tests,
-    parametrize,
     instantiate_parametrized_tests,
+    parametrize,
+    run_tests,
+    TestCase,
 )
+
 from torch_npu._inductor.dvm.graph_fusion import DvmGraphFusionPatch
 
 

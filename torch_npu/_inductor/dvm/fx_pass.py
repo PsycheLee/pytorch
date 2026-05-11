@@ -1,9 +1,10 @@
 from dataclasses import dataclass
 
 import torch
-from torch.fx import GraphModule, Node
-from torch._subclasses import FakeTensor
 from torch._prims_common import elementwise_dtypes, ELEMENTWISE_TYPE_PROMOTION_KIND
+from torch._subclasses import FakeTensor
+from torch.fx import GraphModule, Node
+
 from .op_emitter import _is_last2_transpose_tensor
 
 
