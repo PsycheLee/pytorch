@@ -1,3 +1,91 @@
+<<<<<<< HEAD
+import functools
+import itertools
+import operator
+import os
+import re
+import textwrap
+from enum import Enum
+from typing import List, Set, Iterable, Callable, Sequence
+from typing import (
+    Optional,
+    Union,
+    Tuple,
+    Any,
+    cast,
+    Dict
+)
+import sympy
+import torch
+from torch._inductor import config, ir
+from torch._inductor.shape_propagation import BlockShapeType
+from torch.utils._ordered_set import OrderedSet
+from torch._inductor.codegen.common import (
+    IndentedBuffer,
+    SizeArg,
+    DeferredLine,
+    ArgName
+)
+from torch._inductor.codegen.common import free_symbol_is_type
+from torch._inductor.codegen.simd import CantSplit, DisableReduction, EnableReduction
+from torch._inductor.codegen.triton import (
+    IndexingOptions,
+    triton_reshape,
+    TritonCSEVariable,
+    low_precision_fp_var,
+    get_dtype_handler,
+)
+from torch._inductor.ops_handler import OpsHandler
+from torch._inductor.codegen.triton import (
+    TritonKernel,
+    TritonKernelOverrides,
+    IterationRangesRoot,
+    IterationRangesEntry,
+    CSEVariable,
+    BlockPtrOptions,
+    triton_acc_type,
+    constant_repr,
+    is_welford_reduction, FixedTritonConfig,
+    prefix_is_reduction, upcast_acc_dtype,
+    get_kernel_category_by_source_code,
+    get_fused_kernel_name
+)
+from torch._inductor.codegen.triton_utils import config_of, signature_of, signature_to_meta
+from torch._inductor.dtype_propagation import DtypePropagationOpsHandler
+from torch._inductor.runtime.hints import ReductionHint
+from torch._inductor.runtime.runtime_utils import next_power_of_2
+from torch._inductor.scheduler import SchedulerNode
+from torch._inductor.utils import (
+    Placeholder,
+    get_bounds_index_expr,
+    upcast_compute_type,
+    sympy_product
+)
+from torch._inductor.utils import sympy_index_symbol, generate_assert
+from torch._inductor.utils import sympy_subs
+from torch._inductor.virtualized import (
+    V,
+    StoreMode,
+    ReductionType,
+    _ops as ops,
+)
+from torch.utils import _pytree as pytree
+from torch.utils._sympy.functions import FloorDiv, Identity, ModularIndexing
+from torch.utils._sympy.numbers import int_oo
+from torch.utils._sympy.symbol import SymT, symbol_is_type
+from torch.utils._sympy.value_ranges import bound_sympy, ValueRanges
+from torch._inductor.bounds import ValueRangeAnalysis
+from torch._inductor.runtime import triton_heuristics
+
+from .. import config as inductor_npu_config
+
+from .kernel_analysis import IndexAnalysis, ReductionAnalysis
+from .npu_kernel_features import NumelList
+from ..runtime import NPUDeviceProperties
+from .. import npu_triton_heuristics
+from torch_npu._compat.inductor import get_sizevars_backed_var_to_val
+from torch_npu._compat.inductor import gen_common_triton_imports as _compat_gen_common_triton_imports
+=======
 import contextlib
 import functools
 import itertools
@@ -81,6 +169,7 @@ from .kernel_analysis import (
 from .npu_kernel_features import NumelList
 from .split_tiling import SplitTiling
 from .triton_utils import NPUKernelType
+>>>>>>> origin/v2.7.1
 
 
 def flatten(nums):
@@ -93,6 +182,9 @@ def flatten(nums):
     return res
 
 
+<<<<<<< HEAD
+class NPUTritonKernelOverrides(TritonKernelOverrides):
+=======
 origin_gen_common_triton_imports = (
     torch._inductor.codegen.triton.gen_common_triton_imports
 )
@@ -127,6 +219,7 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
     """
     Map element-wise ops to Triton within a NPUTritonKernel
     """
+>>>>>>> origin/v2.7.1
 
     @staticmethod
     def exp(x):
@@ -137,6 +230,8 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
         return f"tl_math.sqrt({x})"
 
     @staticmethod
+<<<<<<< HEAD
+=======
     def maximum(a, b):
         return f"tl.maximum({a}, {b}, tl.PropagateNan.ALL)"
 
@@ -145,6 +240,7 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
         return f"tl.minimum({a}, {b}, tl.PropagateNan.ALL)"
 
     @staticmethod
+>>>>>>> origin/v2.7.1
     def tanh(x):
         return f"tl_math.tanh({x})"
 
@@ -164,6 +260,8 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
     def ceil(x):
         return f"tl_math.ceil({x})"
 
+<<<<<<< HEAD
+=======
     @staticmethod
     def masked(mask, body, other):
         if mask is not None and torch.version.hip is not None:
@@ -218,6 +316,7 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
         ret.mask_vars.discard(new_mask)
         return ret
 
+>>>>>>> origin/v2.7.1
     @classmethod
     def index_expr(cls, expr, dtype):
         indexing = V.kernel.indexing(expr, block_ptr=False, is_index_expr=True)
@@ -263,6 +362,32 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
         var.mask_vars = indexing.mask_vars
         return var
 
+<<<<<<< HEAD
+
+@staticmethod
+def truediv(x, y):
+    from torch._inductor.codegen.triton import triton_type
+    out = f"({x} / {y})"
+    if low_precision_fp_var(x) or low_precision_fp_var(y):
+        out_dtype = get_dtype_handler().truediv(x, y)
+        if out_dtype in (torch.float16, torch.float32):
+            out = f"{out}.to({triton_type(out_dtype)})"
+
+    return out
+
+
+def patch_TritonCSEVariable__init__(
+    self,
+    name: str,
+    bounds: ValueRanges[Any],
+    dtype: torch.dtype,
+    shape: BlockShapeType = None,
+) -> None:
+    super(TritonCSEVariable, self).__init__(name, bounds, dtype, shape=shape)
+    self.mask_vars: OrderedSet[str] = OrderedSet()
+    assert dtype is not None, "TritonCSEVariable must have dtype"
+    
+=======
     @staticmethod
     def frexp(x):
         cache_key = f"frexp({x})"
@@ -295,12 +420,19 @@ def get_allow_dynamic():
         return len(shape_env.var_to_range) > 0
     return False
 
+>>>>>>> origin/v2.7.1
 
 @staticmethod
 def select_index_dtype(node_schedule, numel, reduction_numel):
     return "tl.int32"
 
 
+<<<<<<< HEAD
+class IterationRangesEntryNPUIndex(IterationRangesEntry):
+    def __init__(
+            self,
+            *args, **kwargs):
+=======
 def flatten_groups(nums):
     res = []
     for i in nums:
@@ -326,6 +458,7 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
     """
 
     def __init__(self, *args, **kwargs):
+>>>>>>> origin/v2.7.1
         super().__init__(*args, **kwargs)
         self.is_tiling_axis = False
         self.is_split_axis = False
@@ -335,6 +468,21 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
         self.split_order = None
         self.var_directions = {}
         self.directions = []
+<<<<<<< HEAD
+        # don't use functools.lru_cache(None), so that previous indexing_code produdec by previous index,
+        # could be overwritten
+        self.codegen = self._codegen
+
+    # axis mask
+    def _codegen_mask(self):
+
+        if self.is_tiling_axis:
+            BLOCK_NAME = f"{self.name.upper()}BLOCK"
+            upper = f"min({BLOCK_NAME}+{self.symbol()}_offset, {self.name}_numel)" if self.is_split_axis else f"{self.name}_numel"
+            line = f"{self.name}_mask = {self.name} < {upper}"
+            self.writeline(line)
+            for var in self.var_directions.keys():
+=======
         # don't use functools.lru_cache(None), so that previous indexing_code produced by previous index,
         # could be overwritten
         self.codegen = self._codegen
@@ -359,12 +507,17 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
             line = f"{self.name}_mask = {self.name} < {upper}"
             self.writeline(line)
             for var in self.var_directions:
+>>>>>>> origin/v2.7.1
                 line = f"{var.name}_mask = {var.name} < {upper}"
                 self.writeline(line)
         else:
             pass
 
     def get_axis_direction(self):
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/v2.7.1
         # assume self.golden_var_list is to be correct axis order
 
         if self.directions:
@@ -374,17 +527,26 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
         rev_orders = [x for x in self.kernel.golden_var_list if x in tiling_axis]
         self.directions = ["None"] * len(tiling_axis)
         if len(tiling_axis) != len(rev_orders):
+<<<<<<< HEAD
+            raise RuntimeError(f"assert tiling len={len(tiling_axis)}, not equal to golden varlist len ={len(rev_orders)}")
+        var_orders = list(reversed(rev_orders))
+=======
             raise RuntimeError(
                 f"assert tiling len={len(tiling_axis)}, not equal to golden varlist len ={len(rev_orders)}"
             )
 
         var_orders = list(reversed(rev_orders))
 
+>>>>>>> origin/v2.7.1
         index = var_orders.index(self.symbol())
         self.directions[index] = ":"
         return f"[{','.join(self.directions)}]"
 
+<<<<<<< HEAD
+    # axis var, need to define var with diffent direction
+=======
     # axis var, need to define var with different direction
+>>>>>>> origin/v2.7.1
     def _codegen(self):
         self.indexing_code.clear()
         index = None
@@ -398,6 +560,22 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
             line = f"{var.name} = {self.codegen_index(dir_index)}"
             self.writeline(line)
 
+<<<<<<< HEAD
+        # reduction axis 
+        if self.prefix == 'r':
+            if V.kernel.inside_reduction and V.kernel.current_node \
+                    and isinstance(V.kernel.current_node, SchedulerNode) \
+                    and V.kernel.current_node.node \
+                    and V.kernel.current_node.node.data \
+                    and isinstance(V.kernel.current_node.node.data, ir.Reduction):
+                reduction_type = V.kernel.current_node.node.data.reduction_type
+                if reduction_type in {"argmax", "argmin"}:
+                    self.writeline(f"{self.parent.prefix}index = "
+                                   f"{self.codegen_index(None)}")
+        if index:
+            self.writeline(index)
+            self._codegen_mask()
+=======
         # reduction axis
         if self.prefix == "r":
             if (
@@ -417,15 +595,34 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
             self.writeline(index)
             self._codegen_mask()
 
+>>>>>>> origin/v2.7.1
         return self.name
 
     def writeline(self, line):
         self.indexing_code.writeline(line)
 
+<<<<<<< HEAD
+    def is_1d_persisent_reduction(self):
+        return len(V.kernel.tiling_axis) == 1 and V.kernel.persistent_reduction
+
+=======
+>>>>>>> origin/v2.7.1
     def codegen_index(self, direction):
         BLOCK_NAME = f"{self.name.upper()}BLOCK"
         BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
         index = None
+<<<<<<< HEAD
+        if self.prefix == 'r':
+            if V.kernel.persistent_reduction:
+                if self.is_1d_persisent_reduction():
+                    index = f"tl.arange(0, {BLOCK_NAME_SUB})"
+                else:
+                    index = f"base_{self.name}"
+            else:
+                index = f"(loop_{self.name} * {BLOCK_NAME_SUB}) + base_{self.name}"
+        else:
+            if self.is_split_axis:
+=======
         if self.prefix == "r":
             if V.kernel.persistent_reduction:
                 index = f"base_{self.name}"
@@ -435,6 +632,7 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
             if self.is_no_loop_axis:
                 index = f"base_{self.name}"
             elif self.is_split_axis:
+>>>>>>> origin/v2.7.1
                 offset = f"{self.symbol()}_offset"
                 index = f"{offset} + (loop_{self.name} * {BLOCK_NAME_SUB}) + base_{self.name}"
             else:
@@ -451,6 +649,18 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
         BLOCK_NAME = f"{self.name.upper()}BLOCK"
         BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
 
+<<<<<<< HEAD
+        if self.is_1d_persisent_reduction():
+            return
+
+        if self.is_split_axis:
+            lines.append(f"{self.symbol()}_offset = tl.program_id({self.split_order}) * {BLOCK_NAME}")
+
+        if self.is_tiling_axis:
+            lines.append(f"base_{self.name}= tl.arange(0, {BLOCK_NAME_SUB})")
+            block = f"{BLOCK_NAME}" if self.is_split_axis else f"{self.symbol()}_numel"
+            lines.append(f"loops_{self.name} = ({block} + {BLOCK_NAME_SUB} - 1) // {BLOCK_NAME_SUB}")
+=======
         dtype_cast_str = ""
         if V.kernel.index_dtype == "tl.int64" and npu_config.is_ascend950:
             dtype_cast_str = ".to(tl.int64)"
@@ -477,6 +687,7 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
             lines.append(
                 f"loops_{self.name} = ({block} + {BLOCK_NAME_SUB} - 1) // {BLOCK_NAME_SUB}"
             )
+>>>>>>> origin/v2.7.1
 
         else:
             pass
@@ -485,19 +696,31 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
 
     def precomputed_args(self):
         # for dynamic shapes, find parts of indexing expressions that have to be precomputed
+<<<<<<< HEAD
+        precomputed_args: List[sympy.Expr] = []
+=======
         precomputed_args: list[sympy.Expr] = []
+>>>>>>> origin/v2.7.1
         if isinstance(self.expr, (sympy.Symbol, sympy.Integer)):
             return precomputed_args
 
         if not isinstance(self.expr, (FloorDiv, ModularIndexing)):
+<<<<<<< HEAD
+            raise RuntimeError("assert isinstance(self.expr, (FloorDiv, ModularIndexing)), type(self.expr)")
+=======
             raise RuntimeError(
                 "assert isinstance(self.expr, (FloorDiv, ModularIndexing)), type(self.expr)"
             )
+>>>>>>> origin/v2.7.1
         for arg in self.expr.args[1:]:
             if not isinstance(arg, (sympy.Integer, sympy.Symbol)):
                 symbols = arg.free_symbols
                 if len(symbols) > 0 and all(
+<<<<<<< HEAD
+                        symbol_is_type(s, SymT.SIZE) for s in symbols
+=======
                     symbol_is_type(s, SymT.SIZE) for s in symbols
+>>>>>>> origin/v2.7.1
                 ):
                     precomputed_args.append(arg)
         return precomputed_args
@@ -507,6 +730,23 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
 
 
 class IterationRangesRootNPUIndex(IterationRangesRoot):
+<<<<<<< HEAD
+    def __init__(
+            self,
+            name: str,
+            numel: sympy.Expr,
+            prefix: str,
+            index: int,
+            kernel: TritonKernel,
+            pid_cache=None,
+            *,
+            is_loop: bool,
+            tensor_dim: Optional[int],
+            grid_dim: Optional[int],
+    ):
+        super().__init__(name, numel, prefix, index, kernel, pid_cache, is_loop=is_loop, tensor_dim=tensor_dim,
+                         grid_dim=grid_dim, has_zdim=False)
+=======
     """
     NPU root index implement
     Each range tree represents multiple sets of iteration indexing
@@ -538,28 +778,39 @@ class IterationRangesRootNPUIndex(IterationRangesRoot):
             grid_dim=grid_dim,
             has_zdim=False,
         )
+>>>>>>> origin/v2.7.1
 
     def __repr__(self):
         return f"IterationRangesRootNPUIndex({self.name!r}, {self.numel}, ...)"
 
     def remove_entry(self, name):
+<<<<<<< HEAD
+=======
         """
         Remove an entry from the range tree.
 
         Args:
             name: sympy.Symbol representing the dimension to remove
         """
+>>>>>>> origin/v2.7.1
         if name in self.var_ranges:
             del self.var_ranges[name]
         if name in self.var_list:
             del self.var_list[self.var_list.index(name)]
         if name in V.kernel.range_tree_nodes:
+<<<<<<< HEAD
+            V.kernel.range_tree_nodes_removed[name] = V.kernel.range_tree_nodes[name]
+            del V.kernel.range_tree_nodes[name]
+        if name in self.nodes:
+            del self.nodes[name]
+=======
             node = V.kernel.range_tree_nodes[name]
             V.kernel.range_tree_nodes_removed[name] = node
             del V.kernel.range_tree_nodes[name]
             # nodes dict uses expr as key, not symbol
             if node.expr in self.nodes:
                 del self.nodes[node.expr]
+>>>>>>> origin/v2.7.1
 
     def duplicated_check(self, divisor, length):
         """
@@ -586,6 +837,70 @@ class IterationRangesRootNPUIndex(IterationRangesRoot):
             )
 
         if expr not in self.nodes:
+<<<<<<< HEAD
+            node = IterationRangesEntryNPUIndex(
+                f"{self.prefix}{next(V.kernel.iter_vars_count)}",
+                divisor,
+                length,
+                expr,
+                self,
+            )
+            V.kernel.range_tree_nodes[node.symbol()] = node
+            self.var_list.append(node.symbol())
+            self.var_ranges[node.symbol()] = length
+            self.nodes[expr] = node
+
+        return self.nodes[expr]
+
+
+@classmethod
+def is_compatible(
+    cls,
+    groups: Iterable[sympy.Expr],
+    lengths: Sequence[Sequence[sympy.Expr]],
+    reduction_numel: sympy.Expr = sympy.S.One
+):
+    # Fill in the reduction numel, in case the node is missing it.
+    sizevars = V.graph.sizevars
+    if len(lengths[1]) == 0 and (
+        sizevars.statically_known_equals(
+            sympy_product(groups),
+            sympy_product(lengths[0]) * reduction_numel,
+        )
+    ):
+        lengths = (lengths[0], [reduction_numel])
+
+    try:
+        groups = flatten(groups)
+        NPUIndexTritonKernel._split_iteration_ranges(groups, lengths)
+        return True
+    except CantSplit:
+        return False
+
+
+class NPUIndexTritonKernel(TritonKernel):
+    overrides = NPUTritonKernelOverrides
+
+    def __init__(
+            self,
+            tiling: Dict[str, sympy.Expr],
+            min_elem_per_thread=0,
+            optimize_mask=True,
+            fixed_config: Optional[FixedTritonConfig] = None,
+            **kwargs, ):
+
+        super().__init__(tiling=tiling,
+                         min_elem_per_thread=min_elem_per_thread,
+                         optimize_mask=optimize_mask,
+                         fixed_config=fixed_config,
+                         **kwargs)
+        self.first_node = True
+        self.inside_high_order_reduction = False
+        self.low_dims = set()
+        self.split_axis = []
+        self.tiling_axis = []
+        self.range_tree_nodes_removed: Dict[sympy.Symbol, IterationRangesEntry] = {}
+=======
             # Before creating a new node, check if a removed node with the
             # same divisor and length exists. This can happen when a parent
             # axis was split into sub-axes and then removed, but a later
@@ -1251,6 +1566,7 @@ class NPUIndexTritonKernel(TritonKernel):
         self.split_axis = []
         self.tiling_axis = []
         self.range_tree_nodes_removed: dict[sympy.Symbol, IterationRangesEntry] = {}
+>>>>>>> origin/v2.7.1
         self.range_tree_nodes_substituted = {}
         self.expr_substituted = {}
         self.sorted_axis = []
@@ -1259,6 +1575,9 @@ class NPUIndexTritonKernel(TritonKernel):
         self.golden_var_list = None
         self.reduce_analysis = None
         self.load_store_indexing = None
+<<<<<<< HEAD
+        self.inductor_meta = self.create_inductor_meta()
+=======
         self.npu_kernel_type = NPUKernelType.SIMD
         self.current_subblock_axis = set()  # noqa: set_linter
         self.node_schedule = self.features.node_schedule
@@ -1289,10 +1608,37 @@ class NPUIndexTritonKernel(TritonKernel):
         return V.graph.sizevars.statically_known_leq(
             self.features.reduction_numel, threshold
         )  # type: ignore[arg-types]
+>>>>>>> origin/v2.7.1
 
     def _get_grid_type(self) -> type[triton_heuristics.GridExpr]:
         return npu_triton_heuristics.GridNpu
 
+<<<<<<< HEAD
+    @staticmethod
+    def gen_triton_ext_imports():
+        imports = IndentedBuffer()
+        imports.splice(
+            """
+            from torch._inductor.runtime import triton_helpers
+            from torch_npu._inductor import npu_triton_heuristics
+            from torch_npu._inductor import npu_triton_helpers
+            from torch_npu._inductor.runtime import NPUDeviceProperties
+            from torch_npu._inductor.npu_triton_helpers import libdevice, math as tl_math
+            import torch
+            import torch_npu
+            """
+        )
+        return imports.getvalue()
+
+    def patch_triton_hash(self):
+        # remove this method once the original invocation is fixed
+        import hashlib
+        from triton.compiler.compiler import triton_key, make_backend
+        from triton.runtime.driver import driver
+        backend = make_backend(driver.active.get_current_target())
+        key = f"{triton_key()}-{backend.hash()}"
+        return hashlib.sha256(key.encode("utf-8")).hexdigest()
+=======
     @classmethod
     def is_compatible(
         cls,
@@ -1661,6 +2007,7 @@ class NPUIndexTritonKernel(TritonKernel):
             result_var.mask_vars = OrderedSet(masks)
 
         return tuple(result_vars)
+>>>>>>> origin/v2.7.1
 
     def numof_tiling_axis(self):
         return len(self.tiling_axis)
@@ -1670,9 +2017,20 @@ class NPUIndexTritonKernel(TritonKernel):
         pass
 
     def initialize_range_tree(self, pid_cache):
+<<<<<<< HEAD
+        for k, x in self.numels.items():
+            if not isinstance(x, sympy.Integer):
+                x = x.subs(get_sizevars_backed_var_to_val(V.graph.sizevars))
+                self.numels[k] = x
+
+        no_r_dim = not self.inside_reduction or self.numels["r"] == 1
+        prefixes = "wvtzyxr"
+        active_prefixes = prefixes[-len(self.numels):]
+=======
         no_r_dim = not self.inside_reduction or self.numels["r"] == 1
         prefixes = "wvtzyxr"
         active_prefixes = prefixes[-len(self.numels) :]
+>>>>>>> origin/v2.7.1
         # prefix can not be 's', 'u', 'ps' , 'i', 'z'
         # prefix can not be 'p' but can be 'z' since 2.6
         grid_dims = "xyztvw"
@@ -1698,22 +2056,33 @@ class NPUIndexTritonKernel(TritonKernel):
                     pid_cache=pid_cache,
                     is_loop=is_reduction and not self.persistent_reduction,
                     tensor_dim=tensor_dim,
+<<<<<<< HEAD
+                    grid_dim=grid_dim
+=======
                     grid_dim=grid_dim,
+>>>>>>> origin/v2.7.1
                 )
             )
 
     def codegen_reduction_numels(self, buffer) -> None:
         reduction_trees = [tree for tree in self.range_trees if tree.is_reduction]
         if len(reduction_trees) > 1:
+<<<<<<< HEAD
+            raise AssertionError("Currently npu don't support multi-reduction ranges trees, e.g, r0, r1.")
+=======
             raise AssertionError(
                 "Currently npu don't support multi-reduction ranges trees, e.g, r0, r1."
             )
+>>>>>>> origin/v2.7.1
 
     def get_axis_dtype(self, axis):
         dtype = None
         if axis is None:
             return None
+<<<<<<< HEAD
+=======
 
+>>>>>>> origin/v2.7.1
         def _lookup_dim(sym) -> Optional["IterationRangesEntryNPUIndex"]:
             dim = self.range_tree_nodes.get(sym)
             if dim is not None:
@@ -1725,7 +2094,11 @@ class NPUIndexTritonKernel(TritonKernel):
             # Try direct lookup first, then fall back to free_symbols for Expr.
             yield key
             if isinstance(key, sympy.Expr) and not isinstance(key, sympy.Symbol):
+<<<<<<< HEAD
+                for s in key.free_symbols:
+=======
                 for s in key.free_symbols:  # noqa: UP028
+>>>>>>> origin/v2.7.1
                     yield s
 
         for node in self.node_schedule:
@@ -1741,7 +2114,11 @@ class NPUIndexTritonKernel(TritonKernel):
                     break
                 if node in (EnableReduction, DisableReduction):
                     continue
+<<<<<<< HEAD
+                for key, _ in node._body.indexing_map.items():
+=======
                 for key in node._body.indexing_map:
+>>>>>>> origin/v2.7.1
                     dim = None
                     for cand in _iter_candidate_syms(key):
                         dim = _lookup_dim(cand)
@@ -1757,20 +2134,45 @@ class NPUIndexTritonKernel(TritonKernel):
         return dtype
 
     def create_inductor_meta(self):
+<<<<<<< HEAD
+        mutated_args = set()
+=======
         mutated_args = set()  # noqa: set_linter
+>>>>>>> origin/v2.7.1
         for mutation in self.mutations:
             if mutation in self.args.input_buffers:
                 mutated_args.add(self.args.input_buffers[mutation])
             if (
+<<<<<<< HEAD
+                    mutation in self.args.inplace_buffers
+                    and mutation not in V.graph.removed_buffers
+                    and mutation not in self.removed_buffers
+=======
                 mutation in self.args.inplace_buffers
                 and mutation not in V.graph.removed_buffers
                 and mutation not in self.removed_buffers
+>>>>>>> origin/v2.7.1
             ):
                 mutated_args.add(self.args.inplace_buffers[mutation].inner_name)
             if mutation in self.args.output_buffers:
                 mutated_args.add(self.args.output_buffers[mutation])
         mutated_args = sorted(mutated_args)
         tiling_axis = [x.sorted_order for x in self.tiling_axis]
+<<<<<<< HEAD
+        split_axis = [x.sorted_order for x in self.split_axis]
+        axis_names = [x.name for x in self.sorted_axis]
+        split_axis_dtype = self.get_axis_dtype(self.split_axis[0]) if self.split_axis else None
+        inductor_meta = {
+            "grid_type": self._get_grid_type().__name__,
+            "autotune_hints": set(self.autotune_hints),
+            "kernel_name": str(Placeholder.DESCRIPTIVE_NAME),
+            "mutated_arg_names": mutated_args,
+
+            # Due to breaking change of triton 3.0, the original invocation is broken
+            "backend_hash": self.patch_triton_hash(),  # torch.utils._triton.triton_hash_with_backend(),
+            "split_axis": split_axis,
+            "tiling_axis": tiling_axis,
+=======
         no_loop_axis = [x.sorted_order for x in self.tiling_axis if x.is_no_loop_axis]
         split_axis = [x.sorted_order for x in self.split_axis]
         axis_names = [x.name for x in self.sorted_axis]
@@ -1790,30 +2192,52 @@ class NPUIndexTritonKernel(TritonKernel):
             "split_axis": split_axis,
             "tiling_axis": tiling_axis,
             "no_loop_axis": no_loop_axis,
+>>>>>>> origin/v2.7.1
             "axis_names": axis_names,
             "low_dims": self.low_dims,
             "numof_reduction_axis": self.numof_reduction_axis(),
             "split_axis_dtype": split_axis_dtype,
             "dual_reduction": self.numof_reduction_axis() > 1,
+<<<<<<< HEAD
+            "traced_graph_hash": "TRACED_GRAPH_HASH",
+            "traced_graph_dir": "TRACED_GRAPH_DIR",
+            "store_cubin": config.triton.store_cubin,
+            "force_disable_caches": config.force_disable_caches,
+            "profile_bandwidth_with_do_bench_using_profiling": config.profile_bandwidth_with_do_bench_using_profiling,
+            "are_deterministic_algorithms_enabled": torch.are_deterministic_algorithms_enabled(),
+=======
             "npu_kernel_type": str(self.npu_kernel_type),
             "traced_graph_hash": "TRACED_GRAPH_HASH",
             "traced_graph_dir": "TRACED_GRAPH_DIR",
             "are_deterministic_algorithms_enabled": torch.are_deterministic_algorithms_enabled(),
             "inductor_ascend_linear_mode": inductor_ascend_linear_mode,
             **TritonKernel.inductor_meta_common(),
+>>>>>>> origin/v2.7.1
         }
         return inductor_meta
 
     # numels sent to autotune configs
     def get_size_hints(self):
+<<<<<<< HEAD
+        size_hints = []
+        if (len(self.range_tree_nodes.values()) == 0):
+=======
         size_hints = {}
         if len(self.range_tree_nodes.values()) == 0:
+>>>>>>> origin/v2.7.1
             return [v for _, v in self.numels.items()]
 
         for _, node in enumerate(self.sorted_axis):
             if isinstance(node.expr, ModularIndexing):
                 numel_expr = node.length
             else:
+<<<<<<< HEAD
+                numel_expr = node.expr.subs({sympy_index_symbol(r.name): r.numel for r in self.range_trees})
+
+            numel_expr = V.graph.sizevars.symbolic_hint(numel_expr)
+
+            size_hints.append(numel_expr)
+=======
                 numel_expr = node.expr.subs(
                     {sympy_index_symbol(r.name): r.numel for r in self.range_trees}
                 )
@@ -1825,6 +2249,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 hint_val = 32
 
             size_hints[node.name] = hint_val
+>>>>>>> origin/v2.7.1
         return size_hints
 
     def add_numel_to_call_args(self, name, call_args, arg_types):
@@ -1832,13 +2257,27 @@ class NPUIndexTritonKernel(TritonKernel):
             if isinstance(node.expr, ModularIndexing):
                 numel_expr = node.length
             else:
+<<<<<<< HEAD
+                numel_expr = node.expr.subs({sympy_index_symbol(r.name): r.numel for r in self.range_trees})
+=======
                 numel_expr = node.expr.subs(
                     {sympy_index_symbol(r.name): r.numel for r in self.range_trees}
                 )
+>>>>>>> origin/v2.7.1
 
             if isinstance(numel_expr, (sympy.Integer, sympy.Symbol)):
                 expr = numel_expr
             else:
+<<<<<<< HEAD
+                expr = V.graph.wrapper_code.generate_node_numel_expr(name, node, numel_expr)
+            call_args.append(expr)
+            arg_types.append(type(expr))
+
+    def gen_numel_args(self, signature, triton_meta_signature, argdefs):
+        for node in self.sorted_axis:
+            arg_name = f"{node.name}_numel"
+            if not inductor_npu_config.inductor_static_mode:
+=======
                 expr = V.graph.wrapper_code.generate_node_numel_expr(
                     name, node, numel_expr
                 )
@@ -1849,6 +2288,7 @@ class NPUIndexTritonKernel(TritonKernel):
         for node in self.sorted_axis:
             arg_name = f"{node.name}_numel"
             if not npu_config.inductor_static_mode:
+>>>>>>> origin/v2.7.1
                 sizearg = SizeArg(arg_name, node.length)
                 signature.append(sizearg)
                 triton_meta_signature[arg_name] = signature_of(
@@ -1857,7 +2297,11 @@ class NPUIndexTritonKernel(TritonKernel):
                 argdefs.append(ArgName(arg_name))
             else:
                 argdefs.append(ArgName(arg_name, is_constexpr=True))
+<<<<<<< HEAD
+                self.triton_meta["constants"][arg_name] = node.length
+=======
                 triton_meta["constants"][arg_name] = node.length
+>>>>>>> origin/v2.7.1
 
     # BLOCK and SUB_BLOCK definitions
     def add_autotune_args(self, argdefs):
@@ -1865,6 +2309,39 @@ class NPUIndexTritonKernel(TritonKernel):
             argdefs.append(ArgName(f"{axis.name.upper()}BLOCK", is_constexpr=True))
 
         for axis in self.tiling_axis:
+<<<<<<< HEAD
+            if axis.name[0] == 'r' and self.persistent_reduction:
+                continue
+            argdefs.append(ArgName(f"{axis.name.upper()}BLOCK_SUB", is_constexpr=True))
+
+    def _get_heuristic(self):
+        if self.persistent_reduction:
+            if not self.inside_reduction:
+                raise RuntimeError("assert self.inside_reduction to be true")
+            return "persistent_reduction_npu_index"
+        elif self.inside_reduction:
+            return "reduction_npu_index"
+        return "pointwise_npu_index"
+
+    def get_kernel_name(self, src_code, node_schedule, kernel):
+        wrapper = V.graph.wrapper_code
+        if src_code in wrapper.src_to_kernel:
+            kernel_name = wrapper.src_to_kernel[src_code]
+        else:
+            fused_name = (
+                get_fused_kernel_name(node_schedule, config.triton.descriptive_names)
+                if config.triton.descriptive_names
+                else ""
+            )
+            kernel_category = get_kernel_category_by_source_code(src_code)[:3]
+            kernel_name = "_".join(
+                ["triton", kernel_category, fused_name, wrapper.get_next_kernel_suffix()]
+            )
+        return kernel_name
+
+    # modify triton_meta, inductor_meta , etc.
+    def codegen_kernel(self, name=None):
+=======
             # Skip persistent_reduction reduction axis only if length is static (handled in codegen_static_numels)
             if axis.name[0] == "r" and self.persistent_reduction:
                 simplified = V.graph.sizevars.simplify(axis.length)
@@ -1894,11 +2371,18 @@ class NPUIndexTritonKernel(TritonKernel):
         codegen triton kernel with linear and loop
         """
 
+>>>>>>> origin/v2.7.1
         code = IndentedBuffer()
         size_hints = self.get_size_hints()
         heuristics = self._get_heuristic()
         if name is None:
+<<<<<<< HEAD
+            code.splice(_compat_gen_common_triton_imports(self))
+            # Note: add extra imports for extensions
+            code.splice(self.gen_triton_ext_imports())
+=======
             code.splice(gen_common_triton_imports())
+>>>>>>> origin/v2.7.1
 
             if config.benchmark_kernel:
                 code.splice(self.imports_for_benchmark_kernel())
@@ -1913,6 +2397,16 @@ class NPUIndexTritonKernel(TritonKernel):
                         arg.name, V.graph.sizevars.inv_precomputed_replacements[symbol]
                     )
 
+<<<<<<< HEAD
+        triton_meta_signature = signature_to_meta(signature, size_dtype=self.index_dtype, argdefs=argdefs)
+
+        triton_meta = {
+            "signature": triton_meta_signature,
+            "device":
+                NPUDeviceProperties.create(
+                    V.graph.get_current_device_or_throw()
+                ),
+=======
         triton_meta_signature = signature_to_meta(
             signature, size_dtype=self.index_dtype, argdefs=argdefs
         )
@@ -1920,6 +2414,7 @@ class NPUIndexTritonKernel(TritonKernel):
         triton_meta = {
             "signature": triton_meta_signature,
             "device": DeviceProperties.create(V.graph.get_current_device_or_throw()),
+>>>>>>> origin/v2.7.1
             "constants": {},
             # special config for NPU, specify compile target
             "mix_mode": "aiv",
@@ -1931,9 +2426,14 @@ class NPUIndexTritonKernel(TritonKernel):
             num_gb = self.estimate_kernel_num_bytes() / 1e9
             inductor_meta["kernel_num_gb"] = num_gb
 
+<<<<<<< HEAD
+        self.triton_meta = triton_meta
+        self.gen_numel_args(signature, triton_meta_signature, argdefs)
+=======
         self.gen_numel_args(signature, triton_meta, triton_meta_signature, argdefs)
         if self.is_unified_simt_kernel():
             triton_meta["configs"] = [config_of(signature)]
+>>>>>>> origin/v2.7.1
 
         # add in tiling args
         self.add_autotune_args(argdefs)
@@ -1951,7 +2451,11 @@ class NPUIndexTritonKernel(TritonKernel):
         if self.inside_reduction:
             reduction_hint = self.features.get_reduction_hint()
             heuristics_line = f"""
+<<<<<<< HEAD
+                @npu_triton_heuristics.{heuristics}(
+=======
                 @triton_heuristics.{heuristics}(
+>>>>>>> origin/v2.7.1
                     size_hints={size_hints},
                     reduction_hint={reduction_hint},
                     filename=__file__,
@@ -1968,7 +2472,11 @@ class NPUIndexTritonKernel(TritonKernel):
                 else:
                     tile_hint = "tile_hint=TileHint.DEFAULT,"
             heuristics_line = f"""
+<<<<<<< HEAD
+                @npu_triton_heuristics.{heuristics}(
+=======
                 @triton_heuristics.{heuristics}(
+>>>>>>> origin/v2.7.1
                     size_hints={size_hints!r}, {tile_hint}
                     filename=__file__,
                     triton_meta={triton_meta!r},
@@ -2003,6 +2511,11 @@ class NPUIndexTritonKernel(TritonKernel):
                 val = int(simplified_tree_numel)
             else:
                 continue
+<<<<<<< HEAD
+
+            code.writeline(f"{node.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
+
+=======
             if self.is_unified_simt_kernel():
                 val = next_power_of_2(val)
             code.writeline(f"{node.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
@@ -2024,15 +2537,22 @@ class NPUIndexTritonKernel(TritonKernel):
                         f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {val}"
                     )
 
+>>>>>>> origin/v2.7.1
     def lowest_axis_variable(self):
         if len(self.tiling_axis) == 0:
             return None
         return self.tiling_axis[-1]
 
     def is_isolated_symbol(self, input_str, range_val):
+<<<<<<< HEAD
+        patterns = [r'\b' + re.escape(range_val.name) + r'\b']
+        for var in range_val.var_directions.keys():
+            pattern = r'\b' + re.escape(var.name) + r'\b'
+=======
         patterns = [r"\b" + re.escape(range_val.name) + r"\b"]
         for var in range_val.var_directions:
             pattern = r"\b" + re.escape(var.name) + r"\b"
+>>>>>>> origin/v2.7.1
             patterns.append(pattern)
 
         for pattern in patterns:
@@ -2040,6 +2560,26 @@ class NPUIndexTritonKernel(TritonKernel):
                 return True
         return False
 
+<<<<<<< HEAD
+    def find_axis_in_load_store(self, range_val):
+        if not range_val:
+            return False
+        for line in self.loads._lines:
+            if line.find('tl.load') >= 0 and self.is_isolated_symbol(line, range_val):
+                return True
+        for line in self.compute._lines:
+            if line.find('tl.load') >= 0 and self.is_isolated_symbol(line, range_val):
+                return True
+        for line in self.post_loop_store._lines:
+            if line.find('tl.store') >= 0 and self.is_isolated_symbol(line, range_val):
+                return True
+        for line in self.stores._lines:
+            if isinstance(line, DeferredLine):
+                line = line.line
+            if line.find('tl.store') >= 0 and self.is_isolated_symbol(line, range_val):
+                return True
+        return False
+=======
     def _axis_used_in_coordinate_transforms(self, axis_name):
         if not hasattr(self, "coordinate_transforms") or not self.coordinate_transforms:
             return False
@@ -2089,6 +2629,7 @@ class NPUIndexTritonKernel(TritonKernel):
             self.is_isolated_symbol(line, range_val)
             for line in self._iter_codegen_lines()
         )
+>>>>>>> origin/v2.7.1
 
     def write_scalar(self):
         self.body.splice(self.indexing_code)
@@ -2102,6 +2643,17 @@ class NPUIndexTritonKernel(TritonKernel):
         self.prefix.clear()
 
     def codegen_body(self):
+<<<<<<< HEAD
+        if not (
+                self.loads
+                or self.stores
+                or self.compute
+                or self.post_loop_store
+        ):
+            return
+
+        def write_pointwise():
+=======
         """
         codegen triton kernel body
         """
@@ -2111,11 +2663,17 @@ class NPUIndexTritonKernel(TritonKernel):
 
         def write_pointwise():
             self._emit_coordinate_transforms()
+>>>>>>> origin/v2.7.1
             self.body.splice(self.indexing_code)
             self.body.splice(self.loads)
             self.body.splice(self.compute)
             self.body.splice(self.stores)
 
+<<<<<<< HEAD
+        def codegen_range(index):
+            def is_1d_reduction():
+                return self.numels["r"] > 1 and len(self.numels) == 1
+=======
         def collect_store_unified_vars():
             """
             Collect unified axis names that are directly referenced by Store indices.
@@ -2179,6 +2737,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     V.graph.sizevars.statically_known_gt(self.numels["r"], 1)
                     and len(self.numels) == 1
                 )
+>>>>>>> origin/v2.7.1
 
             def loop_body(index, indexing_code, is_last_axis, do_indent=True):
                 if do_indent:
@@ -2192,6 +2751,8 @@ class NPUIndexTritonKernel(TritonKernel):
                 if do_indent:
                     self.body.do_unindent()
 
+<<<<<<< HEAD
+=======
             def should_skip_loop_for_sub_axis(range_val):
                 """
                 Check if this axis is a sub-axis that should skip loop generation.
@@ -2206,10 +2767,39 @@ class NPUIndexTritonKernel(TritonKernel):
 
                 return True
 
+>>>>>>> origin/v2.7.1
             if index < 0 or index >= len(self.range_tree_nodes):
                 return
 
             range_val = self.sorted_axis[index]
+<<<<<<< HEAD
+            numof_tilings = len(self.tiling_axis)
+            last_tiling = range_val.is_tiling_axis and numof_tilings >= 1 and range_val.tiling_order == len(
+                self.tiling_axis) - 1
+            next_is_dual_reduction_tiling = index == len(
+                self.sorted_axis) - numof_tilings - 1 and self.numof_reduction_axis()
+
+            is_last_axis = index == len(self.sorted_axis) - 1
+            indexing_code = getattr(range_val, "indexing_code")
+            reduction_1d = is_1d_reduction()
+            do_indent = False
+            # do nothing except for writing porintwise
+            if len(self.loads._lines) == 0 and len(self.stores._lines) == 0:
+                do_indent = False
+                indexing_code = None
+            # tiling axis and last tiling
+            if range_val.is_tiling_axis and last_tiling:
+                do_indent = False
+                need_axis_loop = self.find_axis_in_load_store(range_val)
+                if not need_axis_loop:
+                    indexing_code = None
+                if (range_val.prefix != 'r' or not self.persistent_reduction) and need_axis_loop:
+                    self.body.splice(self.prefix)
+                    self.body.writeline(f"for loop_{range_val.name} in range(loops_{range_val.name}):")
+                    do_indent = True
+                loop_body(index, indexing_code, is_last_axis, do_indent)
+                self.body.splice(self.post_loop_store)
+=======
 
             if should_skip_loop_for_sub_axis(range_val):
                 # Skip loop generation, just process the next axis
@@ -2247,11 +2837,20 @@ class NPUIndexTritonKernel(TritonKernel):
                 self.body.splice(self.post_loop_combine)
                 self.body.splice(self.post_loop_store)
                 self.post_loop_combine.clear()
+>>>>>>> origin/v2.7.1
                 self.post_loop_store.clear()
 
             # tiling axis and but not last tiling
             elif range_val.is_tiling_axis:
                 do_indent = False
+<<<<<<< HEAD
+                if len(self.loads._lines) == 0 and len(self.stores._lines) == 0:
+                    do_indent = False
+                    indexing_code = None
+                if self.numof_reduction_axis() <= 1:
+                    do_indent = True
+                    self.body.writeline(f"for loop_{range_val.name} in range(loops_{range_val.name}):")
+=======
                 have_load_store = self.find_axis_in_load_store(range_val)
                 if not have_load_store:
                     do_indent = False
@@ -2261,12 +2860,19 @@ class NPUIndexTritonKernel(TritonKernel):
                     self.body.writeline(
                         f"for loop_{range_val.name} in range(loops_{range_val.name}):"
                     )
+>>>>>>> origin/v2.7.1
                 loop_body(index, indexing_code, is_last_axis, do_indent=do_indent)
 
             elif not is_last_axis:
                 do_indent = True
                 if range_val.is_split_axis:
                     offset = f"{range_val.name}_offset"
+<<<<<<< HEAD
+                    self.body.writeline(f"for {range_val.name} in range({offset}, "
+                                        f"min({offset} + {range_val.name.upper()}BLOCK, {range_val.name}_numel)):")
+                else:
+                    self.body.writeline(f"for {range_val.name} in range({range_val.name}_numel):")
+=======
                     self.body.writeline(
                         f"for {range_val.name} in range({offset}, "
                         f"min({offset} + {range_val.name.upper()}BLOCK, {range_val.name}_numel)):"
@@ -2275,6 +2881,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     self.body.writeline(
                         f"for {range_val.name} in range({range_val.name}_numel):"
                     )
+>>>>>>> origin/v2.7.1
 
                 if not reduction_1d and self.persistent_reduction:
                     self.body.do_indent()
@@ -2321,8 +2928,11 @@ class NPUIndexTritonKernel(TritonKernel):
     # for creat constant tensor, if have two axis, constant=tl.full([1,1]) else  tl.full([1])
     def triton_tensor_ndim(self):
         if self.numof_reduction_axis() > 1:
+<<<<<<< HEAD
+=======
             if self.is_contiguous_reduction():
                 return len(self.tiling_axis) - self.numof_reduction_axis() + 1
+>>>>>>> origin/v2.7.1
             return 1
 
         return len(self.tiling_axis)
@@ -2355,6 +2965,22 @@ class NPUIndexTritonKernel(TritonKernel):
             line = f"tl.store({var} + ({indexing.index_str} ), {value}, {indexing.mask_str})"
             if self.numof_reduction_axis() > 1:
                 line = f"tl.store({var} + ({indexing.index_str} + tl.arange(0,1) ), {value}, {indexing.mask_str})"
+<<<<<<< HEAD
+            self.post_loop_store.writeline(
+                DeferredLine(name, line)
+            )
+
+    # apply new var in case dim are permuted/broadcast
+    def store(
+            self, name: str, index: sympy.Expr, value: CSEVariable, mode: StoreMode = None
+    ) -> None:
+
+        var = self.args.output(name)
+        original_index = index
+        index_analyze = IndexAnalysis(self, index, is_store_index=True)
+        index_analyze.analyze_index()
+        indexing = self.indexing(index, dense_indexing=True, block_ptr=mode is None, index_analyze=index_analyze)
+=======
             self.post_loop_store.writeline(DeferredLine(name, line))
 
     # apply new var in case dim are permuted/broadcast
@@ -2370,14 +2996,19 @@ class NPUIndexTritonKernel(TritonKernel):
             block_ptr=mode is None,
             index_analyze=index_analyze,
         )
+>>>>>>> origin/v2.7.1
         index_str = indexing.index_str
         value_str = f"{value}"
         mask_str = indexing.mask_str
 
         if index_analyze.need_permute:
+<<<<<<< HEAD
+            value_str = value_str.replace(f"{value}", f"{value}{index_analyze.generate_statement()}")
+=======
             value_str = value_str.replace(
                 f"{value}", f"{value}{index_analyze.generate_statement()}"
             )
+>>>>>>> origin/v2.7.1
 
         advance_block_ptr = None
         if isinstance(indexing, BlockPtrOptions):
@@ -2421,6 +3052,38 @@ class NPUIndexTritonKernel(TritonKernel):
 
         return None
 
+<<<<<<< HEAD
+    # select the golden varlist, from to which to deduce permute, broadcast shape 
+    def select_golden_varlist(self):
+        longest = None
+        maximum_length = 0
+        self.golden_var_list = None
+
+        def all_tiling_in_var_list(var_list):
+            return all([x in var_list for x in self.tiling_axis])
+
+        # all are load indexings, select the longest as gold
+        for index in self.load_store_indexing:
+            index = index.subs(get_sizevars_backed_var_to_val(V.graph.sizevars))
+            analyze = IndexAnalysis(self, index)
+            if len(analyze.var_list) > maximum_length and all_tiling_in_var_list(analyze.var_list):
+                longest = analyze.var_list
+                maximum_length = len(longest)
+        # this may cause problems
+        if not longest:
+            self.golden_var_list = tuple([x.symbol() for x in self.tiling_axis]) if self.tiling_axis else []
+        else:
+            self.golden_var_list = tuple([x for x in longest if x in self.tiling_axis]) if self.tiling_axis else []
+        if self.golden_var_list is None:
+            raise RuntimeError("assert self.golden_var_list is None")
+
+        # to generate shape of the tile
+
+    def dense_size_list(self) -> List[str]:
+        if self.inside_reduction:
+            if not self.reduce_analysis:
+                self.reduce_analysis = ReductionAnalysis(self)
+=======
     def find_indirect_axis(self, indirect_var):
         indirect_key = sympy_index_symbol(indirect_var)
         for node in self.node_schedule:
@@ -3106,16 +3769,21 @@ class NPUIndexTritonKernel(TritonKernel):
                 self.reduce_analysis = ReductionAnalysis(self)
             if self.is_contiguous_reduction():
                 return self.reduce_analysis.dense_post_reduction_list()
+>>>>>>> origin/v2.7.1
             return self.reduce_analysis.dense_size_list()
 
         if not self.golden_var_list:
             self.select_golden_varlist()
 
+<<<<<<< HEAD
+        golden_var_list = self.golden_var_list if self.golden_var_list else [x.symbol() for x in self.tiling_axis]
+=======
         golden_var_list = (
             self.golden_var_list
             if self.golden_var_list
             else [x.symbol() for x in self.tiling_axis]
         )
+>>>>>>> origin/v2.7.1
         if golden_var_list is None:
             raise RuntimeError("assert golden_var_list is None")
         sizes = [None for _ in golden_var_list]
@@ -3124,6 +3792,13 @@ class NPUIndexTritonKernel(TritonKernel):
             sizes[i] = f"{axis.name.upper()}BLOCK_SUB"
         return sizes
 
+<<<<<<< HEAD
+    def dense_size_str(self):
+        if self.inside_reduction:
+            if not self.reduce_analysis:
+                self.reduce_analysis = ReductionAnalysis(self)
+            return self.reduce_analysis.dense_size_str()
+=======
     def is_contiguous_reduction(self):
         def is_contiguous_axis(axis_list):
             axis_set = set(axis_list)  # noqa: set_linter
@@ -3150,6 +3825,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 self.reduce_analysis = ReductionAnalysis(self)
             return self.reduce_analysis.dense_size_str()
         # Scan fallback: generate dense shape directly.
+>>>>>>> origin/v2.7.1
         sizes = self.dense_size_list()
         return f"[{', '.join(sizes)}]"
 
@@ -3160,11 +3836,14 @@ class NPUIndexTritonKernel(TritonKernel):
             return f"triton_helpers.promote_to_tensor({value})"
         dense_list = self.dense_size_list()
         dense_list[dim] = "1"
+<<<<<<< HEAD
+=======
         contiguous_reduction = self.is_contiguous_reduction()
         if contiguous_reduction:
             residual_shape_length = len(self.golden_var_list) - len(dense_list)
             for i in range(residual_shape_length):
                 dense_list.insert(dim + i + 1, "1")
+>>>>>>> origin/v2.7.1
         expand_str = ", ".join(dense_list)
         return f"{value}.reshape({expand_str})"
 
@@ -3174,6 +3853,12 @@ class NPUIndexTritonKernel(TritonKernel):
             self.reduce_analysis = ReductionAnalysis(self)
         return self.reduce_analysis.reduced_dim
 
+<<<<<<< HEAD
+    def filter_masks(self, mask_vars):
+        for node in self.sorted_axis:
+            if not (node.is_tiling_axis):
+                mask_vars.discard(f"{node.name}_mask")
+=======
     def is_unified_simt_kernel(self):
         return (
             self.npu_kernel_type == NPUKernelType.SIMT_ONLY
@@ -3242,14 +3927,19 @@ class NPUIndexTritonKernel(TritonKernel):
 
             if not valid_mask_var:
                 mask_vars.discard(mask_var)
+>>>>>>> origin/v2.7.1
 
     def numof_reduction_axis(self):
         root = self.range_trees[-1]
         if root is None:
             return 0
 
+<<<<<<< HEAD
+        return len(root.var_list)
+=======
         result = len(root.var_list)
         return result
+>>>>>>> origin/v2.7.1
 
     def reduction_axis_list(self):
         root = self.range_trees[-1]
@@ -3258,6 +3948,20 @@ class NPUIndexTritonKernel(TritonKernel):
         return root.var_list
 
     def reduction(
+<<<<<<< HEAD
+            self,
+            dtype: torch.dtype,
+            src_dtype: torch.dtype,
+            reduction_type: ReductionType,
+            value: Union[CSEVariable, Tuple[CSEVariable, ...]],
+    ) -> Union[CSEVariable, Tuple[CSEVariable, ...]]:
+        if not self.inside_reduction:
+            raise RuntimeError("assert self.inside_reduction")
+        if self.persistent_reduction and self.numof_reduction_axis() == 1:
+            masks = {f"{node.symbol()}_mask" for node in self.sorted_axis if node.name[0] != "r"}
+        else:
+            masks = {f"{node.symbol()}_mask" for node in self.sorted_axis}
+=======
         self,
         dtype: torch.dtype,
         src_dtype: torch.dtype,
@@ -3274,10 +3978,25 @@ class NPUIndexTritonKernel(TritonKernel):
             }
         else:
             masks = {f"{node.symbol()}_mask" for node in self.sorted_axis}  # noqa: set_linter
+>>>>>>> origin/v2.7.1
         self.filter_masks(masks)
         masks = sorted(masks)
         if self._load_mask:
             masks.append(self._load_mask)
+<<<<<<< HEAD
+        reduction_range_prefix = self.range_trees[-1].prefix
+        if not self.reduce_analysis:
+            self.reduce_analysis = ReductionAnalysis(self)
+        dense_size_str = self.dense_size_str()
+
+        if len(dense_size_str) > 2:
+            value = self._map_tuple_or_scalar(
+                lambda v: self.cse.generate(
+                    self.compute, f"tl.reshape({v}, {dense_size_str})", dtype=v.dtype,
+                ),
+                value,
+
+=======
         if not self.reduce_analysis:
             self.reduce_analysis = ReductionAnalysis(self)
 
@@ -3307,12 +4026,19 @@ class NPUIndexTritonKernel(TritonKernel):
                     dtype=v.dtype,
                 ),
                 value,
+>>>>>>> origin/v2.7.1
             )
 
         dim: int
         root_op: str
 
         def final_reduction(value):
+<<<<<<< HEAD
+            module = "tl"  # use tl
+            if reduction_type in {"max", "min"}:
+                return self.reduction_resize(f"{module}.{reduction_type}({value}, {dim})", dim)
+            return self.reduction_resize(f"{module}.{reduction_type}({value}, {dim})", dim)
+=======
             use_helper = reduction_type in {"any", "prod"}
             module = "triton_helpers" if use_helper else "tl"
             if reduction_type in {"max"}:
@@ -3323,20 +4049,29 @@ class NPUIndexTritonKernel(TritonKernel):
             return self.reduction_resize(
                 f"{module}.{reduction_type}({value}, {dim})", dim
             )
+>>>>>>> origin/v2.7.1
 
         def final_argreduce(buffer, result_var, value, index):
             buffer.splice(
                 f"""\
                 _, {result_var}_tmp = triton_helpers.{root_op}_with_index({value}, {index}, {dim})
+<<<<<<< HEAD
+                {result_var} = {self.reduction_resize(f'{result_var}_tmp', dim)}
+=======
                 {result_var} = {self.reduction_resize(f"{result_var}_tmp", dim)}
+>>>>>>> origin/v2.7.1
                 """
             )
 
         def get_reduction_axis():
+<<<<<<< HEAD
+            return list(self.range_tree_nodes.values())[-1]
+=======
             reduce_dim = self.reduction_dim()
             axis_key = self.golden_var_list[::-1][reduce_dim]
             reduced_axis = self.range_tree_nodes[axis_key]
             return reduced_axis
+>>>>>>> origin/v2.7.1
 
         cache_key = (src_dtype, reduction_type, value)
         if cache_key in self.cse.reduction_cache:
@@ -3346,8 +4081,13 @@ class NPUIndexTritonKernel(TritonKernel):
         acc_type = triton_acc_type(src_dtype)
         torch_acc_type = upcast_acc_dtype(src_dtype)
         result_var: Any = self.cse.newvar(dtype=torch_acc_type)
+<<<<<<< HEAD
+        result_var.mask_vars = {var for var in masks if var[0] != "r"}
+        cond = " & ".join(masks)
+=======
         result_var.mask_vars = {var for var in masks if var[0] != "r"}  # noqa: set_linter
         cond = f"({' & '.join(masks)}).reshape({dense_size_str})"
+>>>>>>> origin/v2.7.1
 
         def where_cond(tval, fval):
             if not cond:
@@ -3355,6 +4095,36 @@ class NPUIndexTritonKernel(TritonKernel):
             return TritonKernelOverrides.where(cond, tval, fval)
 
         if self.persistent_reduction:
+<<<<<<< HEAD
+            default = ir.Reduction.default_value(reduction_type, src_dtype)
+            default = self._map_tuple_or_scalar(constant_repr, default)
+
+            def _mask_value(value, default):
+                return self.cse.generate(self.compute, where_cond(value, default), dtype=value.dtype)
+
+            #  masked_value doesn't work dual reduction
+            if self.numof_reduction_axis() == 1:
+                if isinstance(value, tuple):
+                    masked_value = [_mask_value(v, d) for v, d in zip(value, default)]
+                else:
+                    masked_value = _mask_value(value, default)
+            else:
+                masked_value = value
+
+            if reduction_type in {"argmax", "argmin", "max", "min"}:
+                reduce_axis = get_reduction_axis()
+                broadcast_string: str
+                reshape_str = self.reduce_analysis.get_reduce_dim_reshape(reduce_axis)
+                broadcast_string = f"tl.broadcast_to({reduce_axis.symbol()}.reshape({reshape_str}), {masked_value}.shape)"
+                accumulator_index = str(
+                    self.cse.generate(
+                        self.compute,
+                        broadcast_string,
+                        dtype=torch.int64
+                    )
+                )
+                if reduction_type == "argmax" or reduction_type == "argmin":
+=======
             masked_value = value
 
             if reduction_type in {"argmax", "argmin", "max", "min"}:
@@ -3370,12 +4140,24 @@ class NPUIndexTritonKernel(TritonKernel):
                             self.compute, broadcast_string, dtype=torch.int64
                         )
                     )
+>>>>>>> origin/v2.7.1
                     root_op = {"argmax": "max", "argmin": "min"}[reduction_type]
                     final_argreduce(
                         self.compute, result_var, masked_value, accumulator_index
                     )
                 elif reduction_type == "max" or reduction_type == "min":
                     result_var = self.cse.generate(
+<<<<<<< HEAD
+                        self.compute, final_reduction(masked_value), dtype=masked_value.dtype,
+                    )
+            elif reduction_type == "welford_reduce":
+                raise RuntimeError("assert False, welford_reduction and is not supported now..")
+            elif reduction_type == "welford_combine":
+                raise RuntimeError("assert False, welford_combine and is not supported now..")
+            else:
+                result_var = self.cse.generate(
+                    self.compute, final_reduction(masked_value), dtype=masked_value.dtype,
+=======
                         self.compute,
                         final_reduction(masked_value),
                         dtype=masked_value.dtype,
@@ -3393,6 +4175,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     self.compute,
                     final_reduction(masked_value),
                     dtype=masked_value.dtype,
+>>>>>>> origin/v2.7.1
                 )
         else:
             accumulator = self.cse.namedvar(f"_{result_var}", dtype=torch_acc_type)
@@ -3414,6 +4197,17 @@ class NPUIndexTritonKernel(TritonKernel):
                 self.compute.splice(
                     f"""\
                 {accumulator}_next, {accumulator_index}_next = triton_helpers.{root_op}imum_with_index(
+<<<<<<< HEAD
+                    {accumulator}, {accumulator_index}, {value}, {reduction_range_prefix}index
+                )
+                {accumulator} = {where_cond(f'{accumulator}_next', accumulator)}
+                {accumulator_index} = {where_cond(f'{accumulator_index}_next', accumulator_index)}
+                """
+                )
+                final_argreduce(self.post_loop_store, result_var, accumulator, accumulator_index)
+            elif is_welford_reduction(reduction_type):
+                raise RuntimeError("assert False, welford_reduction and is not supported now..")
+=======
                     {accumulator}, {accumulator_index}, {value}, {get_reduction_axis().name}
                 )
                 {accumulator} = {where_cond(f"{accumulator}_next", accumulator)}
@@ -3427,6 +4221,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 raise RuntimeError(
                     "assert False, welford_reduction and is not supported now.."
                 )
+>>>>>>> origin/v2.7.1
             else:
                 combine_fn = ir.get_reduction_combine_fn(reduction_type, src_dtype)
                 updated = combine_fn(accumulator, value)
@@ -3437,18 +4232,30 @@ class NPUIndexTritonKernel(TritonKernel):
                 if src_dtype == torch.bool:
                     accumulator = f"{accumulator}.to(tl.int8)"
                     result_type = triton_compute_type(dtype)
+<<<<<<< HEAD
+                    self.post_loop_store.writeline(
+                        f"{result_var} = {final_reduction(accumulator)}.to({result_type})"
+                    )
+                else:
+                    self.post_loop_store.writeline(
+=======
                     self.post_loop_combine.writeline(
                         f"{result_var} = {final_reduction(accumulator)}.to({result_type})"
                     )
                 else:
                     self.post_loop_combine.writeline(
+>>>>>>> origin/v2.7.1
                         f"{result_var} = {final_reduction(accumulator)}"
                     )
 
         self.cse.reduction_cache[cache_key] = result_var
 
         if isinstance(result_var, tuple):
+<<<<<<< HEAD
+            self.outside_loop_vars |= set(result_var)
+=======
             self.outside_loop_vars |= set(result_var)  # noqa: set_linter
+>>>>>>> origin/v2.7.1
         else:
             self.outside_loop_vars.add(result_var)
 
@@ -3456,10 +4263,13 @@ class NPUIndexTritonKernel(TritonKernel):
 
     # broadcast, permute handling
     def load(self, name: str, index: sympy.Expr):
+<<<<<<< HEAD
+=======
         """
         NPU implement of load ops, add nddma feature
         """
 
+>>>>>>> origin/v2.7.1
         var = self.args.input(name)
         original_index = index
         store_cache = self.cse.store_cache
@@ -3468,6 +4278,21 @@ class NPUIndexTritonKernel(TritonKernel):
             return result_var
 
         index_analyze = IndexAnalysis(self, index)
+<<<<<<< HEAD
+        index_analyze.analyze_index()
+        indirect_indexing = self.is_indirect_indexing(index)
+        indexing = self.indexing(index, block_ptr=True)
+        has_rindex = indexing.has_rindex()
+        has_tmpmask = indexing.has_tmpmask()
+        is_coalesced = any(
+            i == 1 for i in self.get_strides_of_load(original_index).values()
+        )
+        ep = ""
+        if (
+                (has_tmpmask or has_rindex)
+                and V.graph.get_dtype(name) != torch.bool
+                and indexing.has_mask()
+=======
         nddma_switch = npu_config.nddma_switch
         index_analyze.analyze_index(nddma=nddma_switch)
         indirect_indexing = self.is_indirect_indexing(index)
@@ -3479,6 +4304,7 @@ class NPUIndexTritonKernel(TritonKernel):
             (has_tmpmask or has_rindex)
             and V.graph.get_dtype(name) != torch.bool
             and indexing.has_mask()
+>>>>>>> origin/v2.7.1
         ):
             other = ", other=0.0"
         else:
@@ -3508,7 +4334,11 @@ class NPUIndexTritonKernel(TritonKernel):
                 index_str = indexing.index_str
                 mask_str = indexing.mask_str
                 line = f"tl.load({var} + ({index_str}), {mask_str}{ep}{other})"
+<<<<<<< HEAD
+        
+=======
 
+>>>>>>> origin/v2.7.1
         if (
             dtype in (torch.float16, torch.bfloat16)
             and config.triton.codegen_upcast_to_fp32
@@ -3516,14 +4346,29 @@ class NPUIndexTritonKernel(TritonKernel):
             line += ".to(tl.float32)"
             dtype = torch.float32
 
+<<<<<<< HEAD
+            dtype = V.graph.get_dtype(name)
+            if dtype in (torch.bfloat16,):
+                line += ".to(tl.float32)"
+            if dtype == torch.bool and torch.version.hip is None:
+                line += ".to(tl.int1)"
+=======
+>>>>>>> origin/v2.7.1
         if has_tmpmask:
             # Masked loads must come after the mask is computed
             load_buffer = self.compute
         elif (
+<<<<<<< HEAD
+                self.inside_reduction
+                and self.range_trees[-1].is_loop
+                and not indirect_indexing
+                and not has_rindex
+=======
             self.inside_reduction
             and self.range_trees[-1].is_loop
             and not indirect_indexing
             and not has_rindex
+>>>>>>> origin/v2.7.1
         ):
             # can lift a common load outside of reduction loop
             # One exception is when this is an indirect_load.
@@ -3537,8 +4382,13 @@ class NPUIndexTritonKernel(TritonKernel):
             raise RuntimeError("assert isinstance(result_var, TritonCSEVariable)")
         result_var.mask_vars = indexing.mask_vars  # type: ignore[assignment]
 
+<<<<<<< HEAD
+        if append_broadcast and append_broadcast != '[]':
+            line = f"tl.broadcast_to({result_var}, {append_broadcast})"
+=======
         if append_broadcast and append_broadcast != "[]":
             line = f"tl.reshape({result_var}, {append_broadcast})"
+>>>>>>> origin/v2.7.1
             result_var = self.cse.generate(load_buffer, line, dtype=dtype)
         # triton can handle broadcast
         elif index_analyze.need_permute:
@@ -3555,7 +4405,14 @@ class NPUIndexTritonKernel(TritonKernel):
 
     # don't call symlify_indexing
     def prepare_indexing(
+<<<<<<< HEAD
+            self,
+            index: sympy.Expr,
+            index_analyze,
+            is_index_expr=False
+=======
         self, index: sympy.Expr, index_analyze, is_index_expr=False, nddma=False
+>>>>>>> origin/v2.7.1
     ):
         index = sympy_subs(index, V.graph.sizevars.precomputed_replacements)
         # if simple replacements didn't get rid of floor/ceil, try full subs
@@ -3568,8 +4425,13 @@ class NPUIndexTritonKernel(TritonKernel):
                 # so if everything goes fine, lower level replacements will come up empty
                 symbols = a.free_symbols
                 if len(symbols) > 0 and all(
+<<<<<<< HEAD
+                        symbol_is_type(s, (SymT.SIZE, SymT.PRECOMPUTED_SIZE))
+                        for s in symbols
+=======
                     symbol_is_type(s, (SymT.SIZE, SymT.PRECOMPUTED_SIZE))
                     for s in symbols
+>>>>>>> origin/v2.7.1
                 ):
                     replacements = {a: V.graph.sizevars.lookup_precomputed_size(a)}
                     index = sympy_subs(index, replacements)
@@ -3581,6 +4443,15 @@ class NPUIndexTritonKernel(TritonKernel):
         )
 
         # to generate range.var_directions for permuted axis
+<<<<<<< HEAD
+        index_analyze.analyze_index()
+        return self.codegen_indexing(simp_index)
+
+    def replace_index_vars(self, index, index_analyze):
+
+        new_index = index
+        if index_analyze.var_replacements:
+=======
         index_analyze.analyze_index(nddma)
         return self.codegen_indexing(simp_index)
 
@@ -3589,6 +4460,7 @@ class NPUIndexTritonKernel(TritonKernel):
         if index_analyze.nddma_var_replacements:
             new_index = sympy_subs(index, index_analyze.nddma_var_replacements)
         elif not index_analyze.processed_nddma and index_analyze.var_replacements:
+>>>>>>> origin/v2.7.1
             new_index = sympy_subs(index, index_analyze.var_replacements)
         return new_index
 
@@ -3604,6 +4476,18 @@ class NPUIndexTritonKernel(TritonKernel):
     #  dense_mask_vars should be generated from sorted_axis
     # upgraded to torch251
     def indexing(
+<<<<<<< HEAD
+            self,
+            index: sympy.Expr,
+            *,
+            copy_shape=None,
+            dense_indexing=False,
+            override_mask=None,
+            block_ptr=False,
+            index_analyze=None,
+            is_index_expr=False
+    ) -> Union[IndexingOptions, BlockPtrOptions]:
+=======
         self,
         index: sympy.Expr,
         *,
@@ -3615,14 +4499,21 @@ class NPUIndexTritonKernel(TritonKernel):
         index_analyze=None,
         is_index_expr=False,
     ) -> IndexingOptions | BlockPtrOptions:
+>>>>>>> origin/v2.7.1
         """
         Compute the index and mask to pass to tl.load() or tl.store()
         """
         if not index_analyze:
             index_analyze = IndexAnalysis(self, index, is_index_expr=is_index_expr)
+<<<<<<< HEAD
+        index_analyze.analyze_index()
+
+        index = self.prepare_indexing(index, index_analyze, is_index_expr)
+=======
         index_analyze.analyze_index(nddma)
 
         index = self.prepare_indexing(index, index_analyze, is_index_expr, nddma=nddma)
+>>>>>>> origin/v2.7.1
         index_vars = index.free_symbols
         has_rindex = False
         index = sympy_subs(index, V.graph.sizevars.precomputed_replacements)
@@ -3635,7 +4526,11 @@ class NPUIndexTritonKernel(TritonKernel):
                 # so if everything goes fine, lower level replacements will come up empty
                 symbols = a.free_symbols
                 if len(symbols) > 0 and all(
+<<<<<<< HEAD
+                        s.name.startswith("s") or s.name.startswith("ps") for s in symbols
+=======
                     s.name.startswith("s") or s.name.startswith("ps") for s in symbols
+>>>>>>> origin/v2.7.1
                 ):
                     replacements = {a: V.graph.sizevars.lookup_precomputed_size(a)}
                     index = sympy_subs(index, replacements)
@@ -3645,7 +4540,11 @@ class NPUIndexTritonKernel(TritonKernel):
         index_vars = index.free_symbols
         has_rindex = False
 
+<<<<<<< HEAD
+        mask_vars: Set[str] = set()
+=======
         mask_vars = OrderedSet()  # noqa: set_linter
+>>>>>>> origin/v2.7.1
         for var in index_vars:
             if not (isinstance(var, sympy.Symbol)):
                 raise RuntimeError("assert isinstance(var, sympy.Symbol)")
@@ -3663,11 +4562,43 @@ class NPUIndexTritonKernel(TritonKernel):
                 # var is one of xN, yN or rN
                 mask_vars.add(f"{var.name}_mask")
 
+<<<<<<< HEAD
+        expand_shape = None
+=======
+>>>>>>> origin/v2.7.1
         expand_str = None
         index_str = self.index_to_str(index)
 
         if isinstance(index, sympy.Integer):
             expand_str = f"{copy_shape}.shape" if copy_shape else self.dense_size_str()
+<<<<<<< HEAD
+            if (index != 0):
+                index_str = f"tl.full({expand_str}, {index_str}, tl.int32)"
+            else:
+                index_str = f"tl.arange(0,1)"
+            return IndexingOptions(
+                index_str,
+                OrderedSet(),
+                expand_str,
+                has_rindex,
+                index,
+                expand_shape=expand_shape,
+            )
+
+        if override_mask:
+            mask_vars = {override_mask}
+        if self._load_mask:
+            mask_vars.add(self._load_mask)
+        self.filter_masks(mask_vars)
+        return IndexingOptions(
+            index_str,
+            mask_vars,
+            expand_str,
+            has_rindex,
+            index,
+            expand_shape=expand_shape,
+        )  # type: ignore[arg-type]
+=======
             if index != 0:
                 if npu_config.is_ascend950:
                     index_str = (
@@ -3687,6 +4618,7 @@ class NPUIndexTritonKernel(TritonKernel):
             mask_vars.add(self._load_mask)
         self.filter_masks(mask_vars, index_vars)
         return IndexingOptions(index_str, mask_vars, expand_str, has_rindex, index)  # type: ignore[arg-type]
+>>>>>>> origin/v2.7.1
 
     def codegen_indexing(self, expr: sympy.Expr):
         expr = V.graph.sizevars.simplify_with_ranges(expr, self.var_ranges())
@@ -3699,8 +4631,12 @@ class NPUIndexTritonKernel(TritonKernel):
                     replacements[ps] = V.graph.sizevars.lookup_precomputed_size(ps)
                 if len(replacements) > 0:
                     self.range_tree_nodes[sym].expr = sympy_subs(  # type: ignore[index]
+<<<<<<< HEAD
+                        self.range_tree_nodes[sym].expr, replacements  # type: ignore[index]
+=======
                         self.range_tree_nodes[sym].expr,
                         replacements,  # type: ignore[index]
+>>>>>>> origin/v2.7.1
                     )
                 self.range_tree_nodes[sym].codegen()  # type: ignore[index]
         return expr
@@ -3716,10 +4652,17 @@ class NPUIndexTritonKernel(TritonKernel):
     # support split multiple ranges (instead of double) from one flatten range, triple-ranges are needed in mamba model
     @staticmethod
     def _split_iteration_ranges(
+<<<<<<< HEAD
+            groups: Iterable[sympy.Expr], lengths: Sequence[Sequence[sympy.Expr]]
+    ):
+        sv = V.graph.sizevars
+        new_ranges: List[List[sympy.Expr]] = [[] for _ in groups]
+=======
         groups: Iterable[sympy.Expr], lengths: Sequence[Sequence[sympy.Expr]]
     ):
         sv = V.graph.sizevars
         new_ranges: list[list[sympy.Expr]] = [[] for _ in groups]
+>>>>>>> origin/v2.7.1
         remaining = [sv.simplify(g) for g in groups]
         for i, group in enumerate(remaining):
             if isinstance(group, (list, tuple)):
@@ -3729,10 +4672,15 @@ class NPUIndexTritonKernel(TritonKernel):
 
         def add_range(i, expr):
             expr = sv.simplify(expr)
+<<<<<<< HEAD
+            if not sv.statically_known_multiple_of(remaining[i], expr):
+                raise CantSplit()
+=======
             if sv.statically_known_equals(remaining[i], expr):
                 pass
             elif not sv.statically_known_multiple_of(remaining[i], expr):
                 raise CantSplit
+>>>>>>> origin/v2.7.1
             # guard on the last item out
             remaining[i] = FloorDiv(remaining[i], expr)
             new_ranges[i].append(expr)
@@ -3761,6 +4709,13 @@ class NPUIndexTritonKernel(TritonKernel):
             # Two checks:
             # 1. remaining sizes to be merged
             # 2. remained_size is already divided to 1
+<<<<<<< HEAD
+            while (group < len(remaining) and remaining[group] > 1) and (remained_size > 1):
+                group_size = remaining[group]
+                # size should be divisible by group_size
+                if not sv.statically_known_multiple_of(remained_size, group_size):
+                    raise CantSplit()
+=======
             while (
                 group < len(remaining)
                 and sv.statically_known_gt(remaining[group], 1)
@@ -3770,11 +4725,17 @@ class NPUIndexTritonKernel(TritonKernel):
                 # size should be divisible by group_size
                 if not sv.statically_known_multiple_of(remained_size, group_size):
                     raise CantSplit
+>>>>>>> origin/v2.7.1
                 index_list.append(add_range(group, group_size))
                 remained_size = FloorDiv(remained_size, group_size)
                 stride_list.append(remained_size)
                 group = group + 1
             if remained_size != 1:
+<<<<<<< HEAD
+                raise CantSplit()
+            return_getters.append(make_combined(stride_list, index_list))
+
+=======
                 raise CantSplit
             return_getters.append(make_combined(stride_list, index_list))
 
@@ -3784,6 +4745,7 @@ class NPUIndexTritonKernel(TritonKernel):
             except (TypeError, ValueError):
                 return False
 
+>>>>>>> origin/v2.7.1
         return_getters_groups = []
         current_group = 0
 
@@ -3791,6 +4753,24 @@ class NPUIndexTritonKernel(TritonKernel):
             return_getters = []
             for size in length_group:
                 if sv.statically_known_equals(size, 1):  # type: ignore[arg-type]
+<<<<<<< HEAD
+                    return_getters.append(lambda _: sympy.Integer(0))
+                    continue
+
+                while (
+                        current_group < len(remaining)
+                        and size_hints(remaining[current_group]) == 1
+                ):
+                    # scroll to next group with remaining elements
+                    current_group += 1
+                size_hint = sv.size_hint(size)
+                if size_hint > size_hints(remaining[current_group]):
+                    # add multiple ranges (two or more) to the list, as well as the getter funcs
+                    add_multiple_range(size_hint, return_getters)
+                else:
+                    return_getters.append(
+                        operator.itemgetter(add_range(current_group, size_hint))
+=======
                     return_getters.append(lambda _: sympy.S.Zero)
                     continue
 
@@ -3808,13 +4788,18 @@ class NPUIndexTritonKernel(TritonKernel):
                         raise CantSplit
                     return_getters.append(
                         operator.itemgetter(add_range(current_group, size))
+>>>>>>> origin/v2.7.1
                     )
             return_getters_groups.append(return_getters)
 
         if not (all(V.graph.sizevars.size_hint(s) == 1 for s in remaining)):
+<<<<<<< HEAD
+            raise RuntimeError("assert all(V.graph.sizevars.size_hint(s) == 1 for s in remaining)")
+=======
             raise RuntimeError(
                 "assert all(V.graph.sizevars.size_hint(s) == 1 for s in remaining)"
             )
+>>>>>>> origin/v2.7.1
 
         return new_ranges, return_getters_groups
 
@@ -3837,7 +4822,11 @@ class NPUIndexTritonKernel(TritonKernel):
                     output_idx = 0
 
                     def do_cse(v):
+<<<<<<< HEAD
+                        # cpp backend doesnt set current device
+=======
                         # cpp backend doesn't set current device
+>>>>>>> origin/v2.7.1
                         if V.graph.current_device is not None:
                             device_str = V.graph.get_current_device_or_throw().type
                             triton_backend = (
@@ -3858,7 +4847,11 @@ class NPUIndexTritonKernel(TritonKernel):
                                     name,
                                 )(*args, **kwargs)
                         else:
+<<<<<<< HEAD
+                            # cpp backend doesnt track dtype yet
+=======
                             # cpp backend doesn't track dtype yet
+>>>>>>> origin/v2.7.1
                             output_dtype = None
 
                         csevar = V.kernel.cse.generate(
@@ -3870,8 +4863,13 @@ class NPUIndexTritonKernel(TritonKernel):
 
                         nonlocal output_idx
                         if (
+<<<<<<< HEAD
+                                config.test_configs.runtime_triton_dtype_assert
+                                and triton_backend
+=======
                             config.test_configs.runtime_triton_dtype_assert
                             and triton_backend
+>>>>>>> origin/v2.7.1
                         ):
                             from torch._inductor.codegen.triton import triton_type
 
@@ -3906,17 +4904,26 @@ class NPUIndexTritonKernel(TritonKernel):
                 fx_node = V.interpreter.current_node
                 if fx_node.target == name and self.node_to_bounds is not None:
                     if not (isinstance(self.node_to_bounds, dict)):
+<<<<<<< HEAD
+                        raise RuntimeError("assert isinstance(self.node_to_bounds, dict)")
+=======
                         raise RuntimeError(
                             "assert isinstance(self.node_to_bounds, dict)"
                         )
+>>>>>>> origin/v2.7.1
 
                     return self.node_to_bounds.get(fx_node, ValueRanges.unknown())
                 elif config.compute_all_bounds and hasattr(ValueRangeAnalysis, name):
                     # These create lots of inner strings. We would need to compute the bounds at the ops
                     # We will also likely not get much from computing VRs on these nodes
                     if any(
+<<<<<<< HEAD
+                            s in fx_node.target
+                            for s in ("set_indirect", "reduction", "scan")
+=======
                         s in fx_node.target
                         for s in ("set_indirect", "reduction", "scan")
+>>>>>>> origin/v2.7.1
                     ):
                         return ValueRanges.unknown()
 
@@ -3924,7 +4931,11 @@ class NPUIndexTritonKernel(TritonKernel):
                     # intermediary strings, wrap them in CSE variables with properly initialised bounds.
 
                     # If there is no FX bound but we know how to compute one we do so
+<<<<<<< HEAD
+                    if (kwargs):
+=======
                     if kwargs:
+>>>>>>> origin/v2.7.1
                         raise RuntimeError("assert not kwargs")
 
                     def arg_to_bound(x):
@@ -3941,10 +4952,17 @@ class NPUIndexTritonKernel(TritonKernel):
 
             @staticmethod
             def indirect_indexing(
+<<<<<<< HEAD
+                    var: CSEVariable,
+                    size: Union[sympy.Expr, int],
+                    check: bool = True,
+                    wrap_neg=True,
+=======
                 var: CSEVariable,
                 size: sympy.Expr | int,
                 check: bool = True,
                 wrap_neg=True,
+>>>>>>> origin/v2.7.1
             ):
                 if isinstance(size, int):
                     size = sympy.Integer(size)
@@ -3952,11 +4970,14 @@ class NPUIndexTritonKernel(TritonKernel):
                     raise RuntimeError("assert isinstance(size, sympy.Expr), size")
                 # Skip CSE since this doesn't return an expression
 
+<<<<<<< HEAD
+=======
                 current_node = V.interpreter.current_node
                 if current_node and current_node.meta.get("indirect_template", False):
                     sympy_var = sympy_index_symbol(str(var))
                     return sympy_var
 
+>>>>>>> origin/v2.7.1
                 if var.bounds.lower < 0:  # type: ignore[operator]
                     if wrap_neg:
                         stm = ops.add(var, ops.index_expr(size, torch.long))
@@ -3970,7 +4991,11 @@ class NPUIndexTritonKernel(TritonKernel):
                     # Propagate bounds as we know how to compute them properly
                     new_bounds = ValueRanges.unknown()
                     if var.bounds != ValueRanges.unknown() and isinstance(
+<<<<<<< HEAD
+                            size, sympy.Number
+=======
                         size, sympy.Number
+>>>>>>> origin/v2.7.1
                     ):
                         # Take the negative part of the bound and add size to it
                         # Then take union of that and the positive part
@@ -3990,16 +5015,25 @@ class NPUIndexTritonKernel(TritonKernel):
                 if generate_assert(check):
                     assert_lower = not (var.bounds.lower >= 0)
                     # value ranges cannot x < s when x and s are symbols
+<<<<<<< HEAD
+                    assert_upper = not isinstance(size, sympy.Number) or not (
+                            var.bounds.upper < size
+=======
                     assert_upper = (
                         not isinstance(size, sympy.Number)
                         or not var.bounds.upper < size
+>>>>>>> origin/v2.7.1
                     )
                     self.check_bounds(sympy_var, size, assert_lower, assert_upper)
                 return sympy_var
 
             @staticmethod
             def check_bounds(
+<<<<<<< HEAD
+                    expr: sympy.Expr, size: sympy.Expr, lower: bool, upper: bool
+=======
                 expr: sympy.Expr, size: sympy.Expr, lower: bool, upper: bool
+>>>>>>> origin/v2.7.1
             ):
                 return self.check_bounds(expr, size, lower, upper)
 
@@ -4031,7 +5065,11 @@ class NPUIndexTritonKernel(TritonKernel):
 
             @staticmethod
             def store(
+<<<<<<< HEAD
+                    name: str, index: sympy.Expr, value: CSEVariable, mode: StoreMode = None
+=======
                 name: str, index: sympy.Expr, value: CSEVariable, mode: StoreMode = None
+>>>>>>> origin/v2.7.1
             ) -> None:
                 self.store_buffer_names.add(name)
                 if mode is None:
@@ -4051,16 +5089,33 @@ class NPUIndexTritonKernel(TritonKernel):
 
             @staticmethod
             def reduction(
+<<<<<<< HEAD
+                    dtype: torch.dtype,
+                    src_dtype: torch.dtype,
+                    reduction_type: ReductionType,
+                    value: Union[CSEVariable, Tuple[CSEVariable, ...]],
+            ) -> Union[CSEVariable, Tuple[CSEVariable, ...]]:
+=======
                 dtype: torch.dtype,
                 src_dtype: torch.dtype,
                 reduction_type: ReductionType,
                 value: CSEVariable | tuple[CSEVariable, ...],
             ) -> CSEVariable | tuple[CSEVariable, ...]:
+>>>>>>> origin/v2.7.1
                 self.num_reduction += 1
                 return self.reduction(dtype, src_dtype, reduction_type, value)
 
             @staticmethod
             def scan(
+<<<<<<< HEAD
+                    dtypes: Tuple[torch.dtype, ...],
+                    combine_fn: Callable[
+                        [Tuple[CSEVariable, ...], Tuple[CSEVariable, ...]],
+                        Tuple[CSEVariable, ...],
+                    ],
+                    values: Tuple[CSEVariable, ...],
+            ) -> Tuple[CSEVariable, ...]:
+=======
                 dtypes: tuple[torch.dtype, ...],
                 combine_fn: Callable[
                     [tuple[CSEVariable, ...], tuple[CSEVariable, ...]],
@@ -4068,19 +5123,37 @@ class NPUIndexTritonKernel(TritonKernel):
                 ],
                 values: tuple[CSEVariable, ...],
             ) -> tuple[CSEVariable, ...]:
+>>>>>>> origin/v2.7.1
                 return self.scan(dtypes, combine_fn, values)
 
             @staticmethod
             def sort(
+<<<<<<< HEAD
+                    dtypes: Tuple[torch.dtype, ...],
+                    values: Tuple[CSEVariable, ...],
+                    stable: bool,
+                    descending: bool,
+            ) -> Tuple[CSEVariable, ...]:
+=======
                 dtypes: tuple[torch.dtype, ...],
                 values: tuple[CSEVariable, ...],
                 stable: bool,
                 descending: bool,
             ) -> tuple[CSEVariable, ...]:
+>>>>>>> origin/v2.7.1
                 return self.sort(dtypes, values, stable, descending)
 
             @staticmethod
             def bucketize(
+<<<<<<< HEAD
+                    values: CSEVariable,
+                    boundaries: Tuple[str, sympy.Expr, sympy.Expr, sympy.Expr],
+                    boundary_indices: CSEVariable,
+                    indexing_dtype: torch.dtype,
+                    right: bool,
+                    sorter: Optional[Tuple[str, sympy.Expr]] = None,
+                    sorter_indices: Optional[CSEVariable] = None,
+=======
                 values: CSEVariable,
                 boundaries: tuple[str, sympy.Expr, sympy.Expr, sympy.Expr],
                 boundary_indices: CSEVariable,
@@ -4088,6 +5161,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 right: bool,
                 sorter: tuple[str, sympy.Expr] | None = None,
                 sorter_indices: CSEVariable | None = None,
+>>>>>>> origin/v2.7.1
             ) -> CSEVariable:
                 return self.bucketize(
                     values,
@@ -4099,6 +5173,14 @@ class NPUIndexTritonKernel(TritonKernel):
                     sorter_indices,
                 )
 
+<<<<<<< HEAD
+        # Use mypy to check protocol implemented correctly
+        def _typecheck_CSEProxy(h: CSEProxy) -> OpsHandler[CSEVariable]:
+            return h
+
+        super().__enter__()
+        if not (self.overrides):
+=======
             @staticmethod
             def index_select(
                 src_name: str,
@@ -4420,11 +5502,14 @@ class NPUIndexTritonKernel(TritonKernel):
 
         super().__enter__()
         if not self.overrides:
+>>>>>>> origin/v2.7.1
             raise RuntimeError("assert self.overrides")
         parent_handler = self.overrides()
         self.exit_stack.enter_context(V.set_ops_handler(CSEProxy()))
         self.exit_stack.enter_context(V.set_kernel_handler(self))
         return self
+<<<<<<< HEAD
+=======
 
     def call_kernel(self, name: str, node: IRNode | None = None, origin_node=None):
         if is_multi_stream():
@@ -4448,3 +5533,4 @@ class NPUIndexTritonKernel(TritonKernel):
                 wrapper.generate_workspace_deallocation(ws, origin_node)
         else:
             super().call_kernel(name, node)
+>>>>>>> origin/v2.7.1

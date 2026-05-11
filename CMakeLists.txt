@@ -13,6 +13,12 @@ endif()
 project(TORCHNPU CXX C)
 add_compile_options(-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=)
 
+<<<<<<< HEAD
+find_program(MOLD_LINKER mold)
+if(MOLD_LINKER)
+  add_link_options(-fuse-ld=mold)
+  message(STATUS "Using mold linker: ${MOLD_LINKER}")
+=======
 # GCC 11.2 (used in v2.7.1) does not support -fuse-ld=mold
 find_program(MOLD_LINKER mold)
 if(MOLD_LINKER)
@@ -23,6 +29,7 @@ if(MOLD_LINKER)
   endif()
   add_link_options("-B${MOLD_WRAPPER_DIR}")
   message(STATUS "Using mold linker via -B wrapper: ${MOLD_LINKER}")
+>>>>>>> origin/v2.7.1
 else()
   message(STATUS "mold linker not found, using default linker")
 endif()
@@ -53,10 +60,16 @@ option(USE_NPU "Use NPU" ON)
 # LTO&PGO optimization in compile option
 SET(IF_APPEND FALSE)
 if ("${CMAKE_CXX_COMPILER_ID}" MATCHES "Clang")
+<<<<<<< HEAD
+  SET(APPEND_FLAGS "-fGNU-compatibility -Wno-non-pod-varargs")
+  if(NOT MOLD_LINKER)
+    add_link_options(-fuse-ld=lld)
+=======
   if(MOLD_LINKER)
     SET(APPEND_FLAGS "-fGNU-compatibility -Wno-non-pod-varargs")
   else()
     SET(APPEND_FLAGS "-fGNU-compatibility -fuse-ld=lld -Wno-non-pod-varargs")
+>>>>>>> origin/v2.7.1
   endif()
   if (DEFINED ENABLE_LTO)
     SET(IF_APPEND TRUE)
@@ -300,7 +313,14 @@ add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/op-plugin/op_plugin)
 if (DEFINED BUILD_TENSORPIPE)
   add_definitions(-DUSE_RPC_FRAMEWORK)
   set(BUILD_SHARED_LIBS ON)
+  if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0.0")
+    message(WARNING "tensorpipe forces CMake compatibility")
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+  endif()
   add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/Tensorpipe)
+  if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0.0")
+    unset(CMAKE_POLICY_VERSION_MINIMUM)
+  endif()
   set(BUILD_SHARED_LIBS OFF)
 endif()
 
@@ -327,10 +347,13 @@ endif()
 
 add_subdirectory(${TORCHNPU_THIRD_PARTY_ROOT}/fmt EXCLUDE_FROM_ALL)
 
+<<<<<<< HEAD
+=======
 add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/dvm)
 add_dependencies(${PLUGIN_NAME} dvm_build)
 target_link_libraries(${PLUGIN_NAME} PRIVATE ${PROJECT_SOURCE_DIR}/third_party/dvm/dvm/libdvm.a)
 
+>>>>>>> origin/v2.7.1
 link_directories(${PYTORCH_INSTALL_DIR}/lib)
 link_directories(${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs)
 

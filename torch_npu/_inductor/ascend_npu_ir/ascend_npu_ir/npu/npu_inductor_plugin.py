@@ -5,6 +5,20 @@ import functools
 import itertools
 import shutil
 import os
+<<<<<<< HEAD
+from torch.utils._ordered_set import OrderedSet
+
+import torch
+import torch.nn.functional as F
+from torch import Tensor
+
+from torch._dynamo.utils import set_current_node, UnsupportedFakeTensorException
+
+from torch.utils import  _triton
+_triton.has_triton = lambda: False
+
+=======
+>>>>>>> origin/v2.7.1
 from typing import (
     Set,
     Dict,
@@ -12,6 +26,9 @@ from typing import (
     Tuple,
     List
 )
+<<<<<<< HEAD
+from torch._dynamo.utils import dynamo_timed
+=======
 
 import torch
 import torch.nn.functional as F
@@ -25,10 +42,13 @@ from torch._dynamo.device_interface import register_interface_for_device
 from torch._dynamo.backends import common 
 from torch._dynamo.backends.common import AotAutograd
 from torch._inductor import config
+>>>>>>> origin/v2.7.1
 from torch._inductor.async_compile import shutdown_compile_workers
 from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
 from torch._inductor.virtualized import V
 from torch._inductor import decomposition as inductor_decomp
+<<<<<<< HEAD
+=======
 from torch._inductor import scheduler
 from torch._inductor.scheduler import (
     Dep,
@@ -51,6 +71,7 @@ try:
     from torch_npu.npu import device_count
 except:
     from torch_npu.npu.utils import device_count
+>>>>>>> origin/v2.7.1
 
 from ..npu.codegen.akg import AkgScheduling
 from ..npu.codegen.mlir import NpuMlirScheduling
@@ -61,6 +82,18 @@ from ..npu.utils import (
     run_once,
     logger,
 )
+<<<<<<< HEAD
+
+from .. import config as anir_config
+
+from torch._decomp import (
+    decomposition_table,
+)
+
+from . import npu_patch_deprecated, torch_mlir_patch
+from .npu_meta import npu_patch_meta
+
+=======
 from .. import config as anir_config
 from . import npu_patch_deprecated
 from .npu_meta import npu_patch_meta
@@ -68,14 +101,22 @@ from .npu_meta import npu_patch_meta
 _triton.has_triton = lambda: False
 _triton.has_triton_package = lambda: False
 
+>>>>>>> origin/v2.7.1
 # Fix Error: Exit earlier than child process.
 atexit.register(shutdown_compile_workers)
 
 # new npu meta registration.
 npu_patch_meta()
 
+<<<<<<< HEAD
+from torch._dynamo import config as dynamo_config
 dynamo_config.fake_tensor_cache_enabled = False
 
+from torch._inductor import config
+=======
+dynamo_config.fake_tensor_cache_enabled = False
+
+>>>>>>> origin/v2.7.1
 config.layout_optimization = False
 config.size_asserts = False
 config.fallback_random = True
@@ -87,6 +128,10 @@ if anir_config.online_acc_comp:
 aten = torch.ops.aten
 
 ## Override original dynamo device interface in torch_npu
+<<<<<<< HEAD
+from torch_npu.utils._dynamo_device import NpuInterface
+=======
+>>>>>>> origin/v2.7.1
 if os.getenv('TORCHINDUCTOR_USE_AKG', '0') == '1':
     try:
         import akg
@@ -98,6 +143,14 @@ if os.getenv('TORCHINDUCTOR_USE_AKG', '0') == '1':
 else:
     register_backend_for_device("npu", NpuMlirScheduling, NpuMlirWrapperCodeGen)
 
+<<<<<<< HEAD
+try:
+    from torch_npu.npu import device_count
+except:
+    from torch_npu.npu.utils import device_count
+from torch._dynamo.device_interface import register_interface_for_device
+=======
+>>>>>>> origin/v2.7.1
 
 class NewNpuInterface(NpuInterface):
 
@@ -118,6 +171,11 @@ def src_call(self, model_, inputs_):
 
     return compile_fx(model_, inputs_, config_patches=self.config)
 
+<<<<<<< HEAD
+from torch import _TorchCompileInductorWrapper
+
+=======
+>>>>>>> origin/v2.7.1
 _TorchCompileInductorWrapper.__call__ = src_call
 
 ## npu patch
@@ -142,7 +200,11 @@ def disable_implicit_decomposition():
                 op_override.py_kernels.pop(DispatchKey.Autograd)
             if DispatchKey.CompositeImplicitAutograd in op_override.py_kernels:
                 op_override.py_kernels.pop(DispatchKey.CompositeImplicitAutograd)
+<<<<<<< HEAD
+                
+=======
 
+>>>>>>> origin/v2.7.1
 
 def _patch_run_node(tracer, node, args, kwargs, nnmodule):
     op = node.op
@@ -195,10 +257,21 @@ def _patch_run_node(tracer, node, args, kwargs, nnmodule):
 def _register_npu_inductor_fallbacks_operation():
     from ..npu import inductor_patch
 
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/v2.7.1
 _register_npu_inductor_fallbacks_operation()
 disable_implicit_decomposition()
 torch._dynamo.utils.run_node = _patch_run_node
 
+<<<<<<< HEAD
+
+from torch._dynamo.backends import common 
+from torch._dynamo.backends.common import AotAutograd
+
+=======
+>>>>>>> origin/v2.7.1
 def wrap_compiler(fn):
     @functools.wraps(fn)
     def npu_compiler(gm: torch.fx.GraphModule, example_inputs, *args, **kwargs):
@@ -222,6 +295,24 @@ def wrap_aot_autograd(fn):
 AotAutograd.__call__ = wrap_aot_autograd(AotAutograd.__call__)
 
 # recompute last usage for inductor scheduler 
+<<<<<<< HEAD
+from torch._inductor import scheduler
+from torch._inductor.scheduler import (
+    Dep,
+    WeakDep,
+    Scheduler, 
+    SchedulerNode, 
+    SchedulerBuffer,
+    FusedSchedulerNode,
+    BaseSchedulerNode,
+    ForeachKernelSchedulerNode,
+    ExternKernelSchedulerNode,
+    NopKernelSchedulerNode,
+    WhyNoFuse,
+    MemoryDep
+    )
+=======
+>>>>>>> origin/v2.7.1
 
 def used_or_aliased_buffer_names(node) -> Set[str]:
     used_names: OrderedSet[str] = OrderedSet()
@@ -460,4 +551,8 @@ def patch_transfer_to_npu():
         transfer_to_npu._device_wrapper = new_device_wrapper
         transfer_to_npu._init()
     except:
+<<<<<<< HEAD
         pass
+=======
+        pass
+>>>>>>> origin/v2.7.1

@@ -15,6 +15,11 @@ from torch.utils.data import DataLoader, Dataset, TensorDataset
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 
+<<<<<<< HEAD
+os.environ["PYTORCH_NPU_ALLOC_CONF"] = "pinned_reserve_segment_size_mb:64"
+
+=======
+>>>>>>> origin/v2.7.1
 TEST_NPU = torch.npu.is_available()
 
 

@@ -1,5 +1,19 @@
 import logging
 import os  # noqa: C101
+<<<<<<< HEAD
+
+from triton.runtime.driver import driver
+
+import torch
+from torch._inductor import config
+
+
+enable_npu_indexing = True
+
+config.triton.unique_kernel_names = True
+# avoid test_opensora_cases_model_16_forward  reinterpre_tensor issue
+config.allow_buffer_reuse = False
+=======
 import re
 
 import torch
@@ -23,11 +37,50 @@ enable_inplace_buffers = os.environ.get("ENABLE_INPLACE_BUFFERS", "1").lower() i
 if not enable_inplace_buffers:
     inductor_config.inplace_buffers = False
 
+>>>>>>> origin/v2.7.1
 # inductor debug switch
 config.trace.enabled = True
 
 config.fallback_random = True
 
+<<<<<<< HEAD
+# npu hardware params from trion
+target = driver.active.get_current_target()
+device = driver.active.get_current_device()
+prop = driver.active.utils.get_device_properties(device)
+
+num_cube_core = prop["num_aicore"]
+num_vector_core = prop["num_aicore"]
+
+# unit byte
+npu_block = 32
+
+
+# For debug
+class aot_inductor:
+    # If debug_kernel is set, codegen in python wrapper (output_code.py) and cpp wrapper (model.pt2)
+    # will be modified to dump fx graph and weights. Meanwhile, generate repro func in output_code.py.
+    # Then, run aoti and output_code.py will dump tensor args before and after each triton kernel,
+    # which can be used to detect which kernel is incorrect.
+    debug_kernel = os.environ.get("AOTI_ASCEND_DEBUG_KERNEL", False)
+
+    # No need to set debug_kernel_in_run manually. It will be set in output_code.py
+    # by codegen if debug_kernel is set.
+    debug_kernel_in_run = False
+
+    # Path that to be used for dump weights in aoti to reproduce when debug_kernel is set.
+    repro_tensor_path = os.environ.get(
+        "AOTI_ASCEND_REPRO_TENSOR_PATH", "aoti_repro_tensors"
+    )
+
+    # Path that to be used for dump tensor args before and after triton kernel in aoti execute
+    # when debug_kernel is set.
+    dump_path_cpp = os.environ.get("AOTI_ASCEND_DUMP_PATH_CPP", "aoti_dump_cpp")
+
+    # Path that to be used for dump tensor args before and after triton kernel in output_code.py
+    # when debug_kernel_in_run is set.
+    dump_path_py = os.environ.get("AOTI_DUMP_PATH_PY", "aoti_dump_py")
+=======
 device = torch.npu.current_device()
 prop = torch.npu.get_device_properties(device)
 
@@ -83,6 +136,7 @@ class catlass:
     catlass_enabled_ops: str = os.environ.get(
         "TORCHINDUCTOR_CATLASS_ENABLED_OPS", "mm,addmm,bmm"
     )
+>>>>>>> origin/v2.7.1
 
 
 class _npugraph_trees:
@@ -115,6 +169,38 @@ auto_fallback = os.environ.get("INDUCTOR_ASCEND_AUTO_FALLBACK", True)
 fallback_warning = os.environ.get("INDUCTOR_ASCEND_FALLBACK_WARNING", False)
 
 # Trace fx graph when lowering and dump.
+<<<<<<< HEAD
+dump_fx_graph = (
+    os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False)
+    or check_accuracy
+    or aot_inductor.debug_kernel
+)
+# Specify kernel ids that to be force fallback to fx graph call.
+# Usage: `torch_npu._inductor.config.force_fallback_kernel_id = 'all' `
+#    or  `torch_npu._inductor.config.force_fallback_kernel_id = [1, 2, 10] `
+# (1) 'all' means try to fallback all kernel to fx graph call.
+# (2) [1, 2, 10] means try to fallback kernel like triton_xxx_1, triton_xxx_2 and triton_xxx_10
+force_fallback_kernel_id = []
+
+# Control whether to skip stride assertions for ops that may change stride
+# at runtime (like _to_copy on NPU forcing Contiguous memory format).
+#
+# Usage:
+#   - Skip specific ops: skip_specific_stride_asserts = [torch.ops.aten._to_copy.default, ...]
+#   - Disable skip: skip_specific_stride_asserts = [] (default)
+skip_specific_stride_asserts = []
+
+acc_comp_tol = {
+    torch.float32: {"rtol": 1.3e-6, "atol": 1e-5},
+    torch.float16: {"rtol": 1e-3, "atol": 1e-5},
+    torch.bfloat16: {"rtol": 1.6e-2, "atol": 1e-5},
+    "default": {"rtol": 1.3e-6, "atol": 1e-5},
+}
+
+if "Ascend910B" in target.arch:
+    num_vector_core = num_cube_core * 2
+
+=======
 dump_fx_graph = os.environ.get("INDUCTOR_ASCEND_DUMP_FX_GRAPH", False) or check_accuracy
 
 
@@ -210,6 +296,7 @@ simt_default_warp_stacksize = 256 * 32
 default_nddma_switch = "1" if is_ascend950 else "0"
 nddma_switch = os.getenv("TORCHINDUCTOR_NDDMA", default_nddma_switch) == "1"
 
+>>>>>>> origin/v2.7.1
 log_level_env = os.getenv("INDUCTOR_ASCEND_LOG_LEVEL", "WARNING").upper()
 log_level_mapping = {
     "DEBUG": logging.DEBUG,
@@ -232,6 +319,8 @@ inductor_static_mode = os.environ.get("INDUCTOR_STATIC_MODE", "0").lower() in (
     "true",
 )
 profile_path = "./profile_result/"
+<<<<<<< HEAD
+=======
 
 fasta_autotune = os.environ.get("FASTAUTOTUNE", "0") == "1"
 fasta_autotune_method = os.getenv("AUTOTUNE_METHOD", "Expert")
@@ -244,3 +333,4 @@ if "TORCHNPU_PRECOMPILE_THREADS" in os.environ:
 
 lowering_axis_count = None
 inductor_ascend_linear_mode = "linear"
+>>>>>>> origin/v2.7.1

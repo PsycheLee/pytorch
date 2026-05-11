@@ -1,3 +1,5 @@
+<<<<<<< HEAD
+=======
 # Copyright (c) Meta Platforms, Inc. and affiliates.
 # Copyright (c) 2026, Huawei Technologies Co., Ltd
 #
@@ -13,6 +15,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+>>>>>>> origin/v2.7.1
 import os
 import sympy
 from functools import reduce
@@ -21,20 +24,43 @@ import torch._ops
 from torch._inductor import ir
 from torch._inductor import lowering
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
+<<<<<<< HEAD
+from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper
+from torch._inductor.ir import Reduction
+from torch._inductor.lowering import sum_ as sum__pt, clone
+from torch._inductor.utils import sympy_product
+from torch._prims_common import (
+    is_boolean_dtype,
+    is_integer_dtype,
+    get_computation_dtype,
+    ELEMENTWISE_TYPE_PROMOTION_KIND,
+)
+=======
 from torch._inductor.ir import ExpandView, TensorBox, ops_wrapper, StorageBox, View
 from torch._inductor.ir import Reduction, Pointwise
+>>>>>>> origin/v2.7.1
 from torch._inductor.lowering import (
     lowerings,
     make_fallback,
     register_lowering,
     to_dtype,
     fallback_cumsum,
+<<<<<<< HEAD
+    _validate_reduction_axis,
+=======
+>>>>>>> origin/v2.7.1
     div as div_pt,
     squeeze as squeeze_pt,
     square as square_pt,
     sub as sub_pt,
+<<<<<<< HEAD
+    fallback_handler,
+    logical_and,
+    make_pointwise,
+=======
     sum_,
     fallback_handler,
+>>>>>>> origin/v2.7.1
     _make_reduction_inner,
     _validate_reduction_axis,
     add_needs_realized_inputs,
@@ -42,6 +68,12 @@ from torch._inductor.lowering import (
     require_channels_last,
     _validate_dim as _validate_dim_pt,
     get_promoted_dtype,
+<<<<<<< HEAD
+)
+from .. import npu_dtype_cast, _npu_dtype_cast
+from .config import log, enable_full_lowering_fallback
+from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
+=======
     add as add_pt,
     rsqrt as rsqrt_pt,
     mul as mul_pt,
@@ -74,6 +106,7 @@ from .config import inductor_indirect_memory_mode, log, is_ascend950, enable_ful
 
 from .lowering_fallback_list import FALLBACK_LIST, NPU_EXTRA_FALLBACK_LIST
 
+>>>>>>> origin/v2.7.1
 from . import config as npu_config
 from .lowering_fx import (
     fetch_graphs,
@@ -112,10 +145,24 @@ def npu_make_fallback(op, layout_constraint=None, warn=True, override_decomp=Fal
 
 make_fallback = npu_make_fallback
 
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/v2.7.1
 if npu_config.dump_fx_graph:
     from .lowering_fx import (
         _make_reduction_inner,
         reduction_type_to_aten_fn,
+<<<<<<< HEAD
+        clone,
+        to_dtype
+    )
+
+    LOWERING_OVERLOAD_OP = list(set(GENERATE_LIST) | set(LOWERING_OVERLOAD_OP))
+
+
+def make_reduction(reduction_type: str, override_return_dtype=None):
+=======
         npu_compute_ancestors,
         _npu_prune_redundant_deps,
         _npu_get_unmet_dep_nodes,
@@ -131,6 +178,7 @@ if npu_config.dump_fx_graph:
 
 
 def make_reduction(reduction_type: ReductionType, override_return_dtype=None):
+>>>>>>> origin/v2.7.1
     def inner(x, axis=None, keepdims=False, *, dtype=None):
         kwargs = _make_reduction_inner(
             x,
@@ -154,9 +202,27 @@ def make_reduction(reduction_type: ReductionType, override_return_dtype=None):
                                         input_node=x,
                                         **kwargs)
         if isinstance(
+<<<<<<< HEAD
+                result.data.data, Reduction
+        ):  # Only realize if reduction isn't unrolled
+            size = x.get_size()
+            axis = set(_validate_reduction_axis(x, axis))
+            kept_idx = []
+            reduced_idx = []
+            for i in range(len(size)):
+                if i in axis:
+                    reduced_idx.append(i)
+                else:
+                    kept_idx.append(i)
+
+            object.__setattr__(result.data.data, "kept_idx", kept_idx)
+            object.__setattr__(result.data.data, "reduced_idx", reduced_idx)
+
+=======
             result.data.data,  # type: ignore[attr-defined]
             Reduction,
         ):  # Only realize if reduction isn't unrolled
+>>>>>>> origin/v2.7.1
             result.realize()
         return result
 
@@ -167,10 +233,16 @@ lowering.make_reduction = make_reduction
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
+<<<<<<< HEAD
+
+
+def _init_set(input_list, output_set):
+=======
 npu = torch.ops.npu
 
 
 def _add_overload(input_list, output_set):
+>>>>>>> origin/v2.7.1
     for fn in input_list:
         output_set.add(fn)
         if isinstance(fn, torch._ops.OpOverloadPacket):
@@ -178,6 +250,10 @@ def _add_overload(input_list, output_set):
                 other_fn = getattr(fn, overload)
                 output_set.add(other_fn)
 
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/v2.7.1
 def _resolve_op_from_name(op_name: str):
     try:
         obj = torch.ops
@@ -188,7 +264,16 @@ def _resolve_op_from_name(op_name: str):
         log.warning(f"[npu|inductor|lowering|fallback] invalid identifier name: {op_name}")
         return None
 
+<<<<<<< HEAD
+
 def _register_npu_inductor_fallbacks():
+    gen_set = set()
+    _init_set(GENERATE_LIST, gen_set)
+    overload_op_set = set()
+    _init_set(LOWERING_OVERLOAD_OP, overload_op_set)
+=======
+def _register_npu_inductor_fallbacks():
+>>>>>>> origin/v2.7.1
 
     env_fallback_list = enable_full_lowering_fallback
     if env_fallback_list:
@@ -200,11 +285,42 @@ def _register_npu_inductor_fallbacks():
                 log.info(f"[npu|inductor|lowering|fallback] User specified fallback: {op_name}")
             else:
                 log.warning(f"[npu|inductor|lowering|fallback] Cannot resolve operator: {op_name}")
+<<<<<<< HEAD
+    # 算子fallback
+=======
     # fallback
+>>>>>>> origin/v2.7.1
     for op in lowering.lowerings:
         if op in FALLBACK_LIST and op not in decompositions \
             and isinstance(op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
             make_fallback(op)
+<<<<<<< HEAD
+            
+    # 把不在白名单的op fallback
+    for op in lowerings:
+        if op not in decompositions and op not in gen_set:
+            if isinstance(op, torch._ops.OpOverloadPacket) or \
+                    isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+                flag = False
+                for gens in GENERATE_LIST2:
+                    if str(op).find(gens) != -1:
+                        flag = True
+                if flag:
+                    continue
+                else:
+                    make_fallback(op)
+                    FALLBACK_LIST.append(op)
+    # 把需要overload的op在lowering里删除
+    for op in overload_op_set:
+        if op in lowerings:
+            del lowerings[op]
+            
+    if npu_config.dump_fx_graph:
+        from .lowering_fx import _register_npu_inductor_fallbacks_fx
+        (squeeze, _validate_dim, div, square, sub, sum_) = _register_npu_inductor_fallbacks_fx(make_reduction)
+    else:
+        (squeeze, _validate_dim, div, square, sub, sum_) = (squeeze_pt, _validate_dim_pt, div_pt, square_pt, sub_pt, sum__pt)
+=======
     log.info(f"[npu|inductor|lowering|fallback] with FALLBACK_LIST, len(lowerings): {len(lowerings)}, "
                 f"len(FALLBACK_LIST): {len(FALLBACK_LIST)}, make_fallback finished.")
     log.info(f"[npu|inductor|lowering|fallback] len(NPU_EXTRA_FALLBACK_LIST): {len(NPU_EXTRA_FALLBACK_LIST)}")
@@ -223,6 +339,7 @@ def _register_npu_inductor_fallbacks():
     else:
         (squeeze, expand, view, unsqueeze, _validate_dim, full_like, mul, div, rsqrt, add, square, sub) = (squeeze_pt, expand_pt, view_pt, unsqueeze_pt, _validate_dim_pt, full_like_pt, mul_pt, div_pt, rsqrt_pt, add_pt, square_pt, sub_pt)
 
+>>>>>>> origin/v2.7.1
     # register the reductions useing custom make_reduction
     reduce_amax = register_lowering(aten.amax)(make_reduction("max"))
     reduce_amin = register_lowering(aten.amin)(make_reduction("min"))
@@ -271,9 +388,17 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cumsum)
     def cumsum(x, axis=None, dtype=None):
+<<<<<<< HEAD
+        if (
+                is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())
+        ) and dtype is None:
+            # torch.int64->torch.int32
+            dtype = torch.int32
+=======
         if (is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())) and dtype is None:
             # torch.int64->torch.int32
             dtype = torch.int64 if is_ascend950 else torch.int32
+>>>>>>> origin/v2.7.1
         if len(x.get_size()) == 0:
             if axis not in [0, -1]:
                 raise ValueError("axis must be 0 or -1")
@@ -281,6 +406,16 @@ def _register_npu_inductor_fallbacks():
             return to_dtype(x, dtype, copy=True)
         return fallback_cumsum(x, dim=axis, dtype=dtype)
 
+<<<<<<< HEAD
+    @register_lowering(npu_dtype_cast, type_promotion_kind=None)
+    def _convert_npu_type(x: TensorBox, dtype: torch.dtype):
+        return to_dtype(x, dtype, copy=True)
+
+    @register_lowering(_npu_dtype_cast, type_promotion_kind=None)
+    def _convert__npu_type(x: TensorBox, dtype: torch.dtype):
+        return to_dtype(x, dtype, copy=True)
+
+=======
     @register_lowering(npu.npu_dtype_cast, type_promotion_kind=None)
     def _convert_npu_type(x: TensorBox, dtype: torch.dtype):
         return to_dtype(x, dtype, copy=True)
@@ -827,6 +962,7 @@ def _register_npu_inductor_fallbacks():
     def scatter(x, dim: int, index, src, **kwargs):
         return scatter_(clone(x), dim, index, src, **kwargs)
 
+>>>>>>> origin/v2.7.1
     def var_mean_sum_(x, axis, correction, keepdim, return_mean):
         if correction is None:
             correction = 1
@@ -862,7 +998,10 @@ def _register_npu_inductor_fallbacks():
             keepdim=keepdim,
             return_mean=return_mean,
         )
+<<<<<<< HEAD
+=======
         # todo: support welford var mean
+>>>>>>> origin/v2.7.1
         output = (
             var_mean_sum_(**kwargs)
         )
@@ -881,6 +1020,29 @@ def _register_npu_inductor_fallbacks():
             x, axis=axis, correction=correction, keepdim=keepdim, return_mean=False
         )
 
+<<<<<<< HEAD
+    @register_lowering(aten.embedding, type_promotion_kind=None)
+    def embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
+        return fallback_handler(aten.embedding.default)(weight, indices, padding_idx=-1, scale_grad_by_freq=False,
+                                                        sparse=False)
+
+    @register_lowering(aten.cat)
+    def cat(inputs, dim=0):
+        if len(inputs) == 1:
+            return clone(inputs[0])
+        dim = _validate_dim(inputs[0], dim, 0)
+        dtype = get_promoted_dtype(
+            *inputs,
+            type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT
+
+        )
+        inputs = [to_dtype(inp, dtype) for inp in inputs]
+        return TensorBox(ir.ConcatKernel.create(inputs, dim))
+
+    make_fallback(aten._log_softmax)
+    make_fallback(aten.gather)
+    make_fallback(aten.nll_loss_forward)
+=======
     @register_lowering(aten.index, type_promotion_kind=None)
     def index(x, indices):
         # check whether is high dim index_select
@@ -974,6 +1136,7 @@ def _register_npu_inductor_fallbacks():
         
         # native_layer_norm returns three values: output, mean, reciprocal of standard deviation
         return normalized, mean, inv_std
+>>>>>>> origin/v2.7.1
 
 
 def get_nested_attr(obj, attr_path, default=None):
@@ -981,7 +1144,11 @@ def get_nested_attr(obj, attr_path, default=None):
         return reduce(getattr, attr_path.split('.'), obj)
     except AttributeError:
         return default
+<<<<<<< HEAD
+    
+=======
 
+>>>>>>> origin/v2.7.1
 
 def _fallback_ops_with_meta():
     """
@@ -1005,7 +1172,11 @@ def _fallback_ops_with_meta():
             name, overload = name_with_overload.split(".", 1)
         else:
             name, overload = name_with_overload, "default"
+<<<<<<< HEAD
+            
+=======
 
+>>>>>>> origin/v2.7.1
         normalized_path = f"{namespace}.{name}.{overload}"
         op_overload = get_nested_attr(torch.ops, normalized_path)
         if not isinstance(op_overload, torch._ops.OpOverload):

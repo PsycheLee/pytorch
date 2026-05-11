@@ -2,7 +2,10 @@ import io
 import os
 import tempfile
 import argparse
+<<<<<<< HEAD
+=======
 from unittest.mock import patch
+>>>>>>> origin/v2.7.1
 
 import torch
 import torch.nn as nn

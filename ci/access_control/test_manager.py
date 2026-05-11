@@ -66,6 +66,8 @@ class TestMgr:
     def load_inductor_ut(self):
         self.test_files['ut_files'] += [str(i) for i in (BASE_DIR / 'test/_inductor').rglob('test_*.py')]
 
+<<<<<<< HEAD
+=======
     def load_inductor_a5_ut(self):
         """
         Load inductor A5 test files based on configuration file.
@@ -100,6 +102,7 @@ class TestMgr:
                 raise FileNotFoundError(f"Test file not found: {test_file}")
             self.test_files['ut_files'].append(str(test_file))
 
+>>>>>>> origin/v2.7.1
     def load_op_plugin_ut(self):
         if not os.path.exists(BASE_DIR / 'third_party/op-plugin/test'):
             raise Exception("The path of op-plugin did not exist, check whether it had been pulled.")

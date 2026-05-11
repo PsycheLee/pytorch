@@ -46,6 +46,18 @@ except ImportError as e:
     if "libhccl.so" in str(e):
         if "ASCEND_OPP_PATH" in os.environ:
             # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
+<<<<<<< HEAD
+            e.msg += ". Please check that the compiler package is installed. "\
+                       "Please run 'source set_env.sh' in the CANN installation path."
+        else:
+            # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
+            e.msg += ". Please check that the cann package is installed. "\
+                       "Please run 'source set_env.sh' in the CANN installation path."
+    elif "libascendcl.so" in str(e):
+        # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
+        e.msg += ". Please check that the runtime package is installed. "\
+                   "Please run 'source set_env.sh' in the CANN installation path."
+=======
             e.msg += (
                 ". Please check that the compiler package is installed. "
                 "Please run 'source set_env.sh' in the CANN installation path."
@@ -62,11 +74,44 @@ except ImportError as e:
             ". Please check that the runtime package is installed. "
             "Please run 'source set_env.sh' in the CANN installation path."
         )
+>>>>>>> origin/v2.7.1
     raise
 
 import torch_npu._afd
 import torch_npu._C
 import torch_npu._logging
+<<<<<<< HEAD
+from torch_npu.utils import patch_getenv
+from torch_npu.utils.utils import _is_interactive_command_line
+import torch_npu._afd
+from torch_npu import profiler
+from torch_npu.npu.amp.sharded_grad_scaler import _ShardedGradScaler
+from torch_npu.contrib.function import npu_functional
+from torch_npu.contrib.module import npu_modules
+from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_collect_env_methods, \
+    _add_storage_methods, _add_serialization_methods, add_dynamo_methods, add_perf_dump_patch, \
+    add_optim_method, _inductor_register_device_op_overrides, \
+    _apply_npu_show_warning, _apply_npugraph_tree_methods, _apply_dlpack_patch, npu_patch_meta
+from torch_npu.utils._dynamo_device import _dynamo_register_interface_for_device
+from torch_npu.npu._format import _apply_npu_format_patch
+import torch_npu.utils._afd_ops
+import torch_npu.utils.custom_ops
+import torch_npu.distributed.rpc
+import torch_npu.op_plugin
+from torch_npu.profiler._add_mstx_patch import _apply_mstx_patch
+from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
+from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
+from torch_npu.utils import _cann_package_check, _add_intercept_methods
+from torch_npu.utils.exposed_api import public_npu_functions
+from torch_npu.multiprocessing.reductions import _add_reductions_methods
+from torch_npu.npu.utils import _erase_stream as erase_stream
+from torch_npu.utils.hif8_tensor import _HiFloat8Tensor as HiFloat8Tensor
+from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
+from torch_npu.asd.asd import _asd_patch
+from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
+from torch_npu.dynamo import _patch_npu_trace_rules
+from torch_npu._C._distributed_c10d import ParallelStore
+=======
 import torch_npu.distributed._symmetric_memory
 import torch_npu.distributed.rpc
 import torch_npu.dynamo
@@ -89,6 +134,7 @@ from torch_npu.multiprocessing.reductions import _add_reductions_methods
 from torch_npu.npu._format import _apply_npu_format_patch
 from torch_npu.npu.amp.sharded_grad_scaler import _ShardedGradScaler
 from torch_npu.npu.utils import _erase_stream as erase_stream
+>>>>>>> origin/v2.7.1
 from torch_npu.op_plugin.meta import _meta_registrations
 from torch_npu.profiler._add_mstx_patch import _apply_mstx_patch
 from torch_npu.utils import (
@@ -142,7 +188,11 @@ for name in dir(torch.ops.npu):
     setattr(torch, name, _wrap_torch_error_func(getattr(torch.ops.npu, name)))
 
 for name in dir(torch_npu._C._cd.DType):
+<<<<<<< HEAD
+    if name.startswith('__') or name in ['_dir', 'name']:
+=======
     if name.startswith("__") or name in ["_dir", "name"]:
+>>>>>>> origin/v2.7.1
         continue
     setattr(torch_npu, name, getattr(torch_npu._C._cd.DType, name))
 
@@ -236,6 +286,13 @@ def _apply_distributed_methods_patch():
     )
     torch.distributed.is_hccl_available = torch_npu.distributed.is_hccl_available
     torch.distributed.reinit_process_group = torch_npu.distributed.reinit_process_group
+<<<<<<< HEAD
+    torch.distributed.distributed_c10d.rendezvous = torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(torch.distributed.distributed_c10d.rendezvous)    
+    torch.distributed.launcher.api._get_addr_and_port = torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(torch.distributed.launcher.api._get_addr_and_port)
+    torch._C._distributed_c10d.ProcessGroup._get_sequence_number_for_group = (
+        torch_npu.distributed.distributed_c10d._hccl_get_sequence_number_for_group)
+    torch.distributed.distributed_c10d._add_ephemeral_timeout_for_all_pgs = torch_npu.distributed.distributed_c10d._hccl_add_ephemeral_timeout_for_all_pgs
+=======
     torch.distributed.distributed_c10d.rendezvous = (
         torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(
             torch.distributed.distributed_c10d.rendezvous
@@ -258,11 +315,22 @@ def _apply_distributed_methods_patch():
     torch.distributed.distributed_c10d._add_ephemeral_timeout_for_all_pgs = (
         torch_npu.distributed.distributed_c10d._hccl_add_ephemeral_timeout_for_all_pgs
     )
+>>>>>>> origin/v2.7.1
 
 
 torch.serialization.add_safe_globals([torch_npu.npu._format.Format])
 torch.utils.rename_privateuse1_backend("npu")
 # rename device name to 'npu' and register funcs
+<<<<<<< HEAD
+torch._register_device_module('npu', torch_npu.npu)
+unsupported_dtype = [torch.quint8, torch.quint4x2, torch.quint2x4, torch.qint32, torch.qint8]
+torch.utils.generate_methods_for_privateuse1_backend(for_tensor=True, for_module=True, for_storage=True,
+                                                     unsupported_dtype=unsupported_dtype)
+torch.nn.parameter.UninitializedTensorMixin._allowed_methods.append(torch.Tensor.npu)
+
+# register npu device interface for dynamo
+_dynamo_register_interface_for_device()
+=======
 torch._register_device_module("npu", torch_npu.npu)
 unsupported_dtype = [
     torch.quint8,
@@ -278,6 +346,7 @@ torch.utils.generate_methods_for_privateuse1_backend(
     unsupported_dtype=unsupported_dtype,
 )
 torch.nn.parameter.UninitializedTensorMixin._allowed_methods.append(torch.Tensor.npu)
+>>>>>>> origin/v2.7.1
 
 # Apply monkey-patches.
 _apply_patches(all_monkey_patches)
@@ -328,9 +397,13 @@ def _new_process_group_hccl_helper(dist_backend_opts, pg_options):
     pg_options._timeout = dist_backend_opts.timeout
     pg_options.global_ranks_in_group = dist_backend_opts.global_ranks_in_group
     pg_options.group_id = dist_backend_opts.group_id
+<<<<<<< HEAD
+    return torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, pg_options)
+=======
     return torch_npu._C._distributed_c10d.ProcessGroupHCCL(
         store, group_rank, group_size, pg_options
     )
+>>>>>>> origin/v2.7.1
 
 
 def _new_process_group_lccl_helper(dist_backend_opts, pg_options):
@@ -343,6 +416,11 @@ def _new_process_group_lccl_helper(dist_backend_opts, pg_options):
 
 
 def _register_distributed_backend_for_npu():
+    # init and register hccl backend
+    # Note: Since torch 2.8, the hccl backend must be registered at first to keep a right default_device_backend_map
+    torch.distributed.Backend.register_backend("hccl", lambda dist_backend_opts, pg_options:
+        _new_process_group_hccl_helper(dist_backend_opts, pg_options), extended_api=True, devices=["npu"])
+
     # init and register lccl backend
     torch.distributed.Backend.register_backend(
         "lccl",
@@ -353,6 +431,8 @@ def _register_distributed_backend_for_npu():
         devices=["npu"],
     )
 
+<<<<<<< HEAD
+=======
     # init and register hccl backend
     # Note: The hccl backend must be registered last.
     # This is because the "Backend.default_device_backend_map" variable is refreshed during each registration process.
@@ -365,6 +445,7 @@ def _register_distributed_backend_for_npu():
         extended_api=True,
         devices=["npu"],
     )
+>>>>>>> origin/v2.7.1
 
 
 # init and register distributed backend
@@ -385,7 +466,10 @@ def _npu_shutdown():
     torch_npu.asd.asd.matmul_check._cleanup()
     if torch_npu.npu.aclnn._use_static_aclnn_kernel:
         from torch_npu._inductor.npu_static_kernel import uninstall_static_kernel
+<<<<<<< HEAD
+=======
 
+>>>>>>> origin/v2.7.1
         uninstall_static_kernel()
 
 
@@ -395,9 +479,12 @@ atexit.register(_npu_shutdown)
 # init and register rpc npu backend
 _rpc_backend_registry()
 
+<<<<<<< HEAD
+=======
 # register npu device interface for dynamo
 _dynamo_register_interface_for_device()
 
+>>>>>>> origin/v2.7.1
 # Enable NPU Sanitizer
 if "TORCH_NPU_SANITIZER" in os.environ:
     import torch_npu.npu._sanitizer as csan
@@ -407,6 +494,15 @@ if "TORCH_NPU_SANITIZER" in os.environ:
 # Support stream into Dynamo charts
 _patch_npu_trace_rules()
 
+<<<<<<< HEAD
+# Support stream into Dynamo charts
+_patch_npu_trace_rules()
+
+if _is_interactive_command_line():
+    os.environ["TASK_QUEUE_ENABLE"] = '0'
+    warnings.warn("On the interactive interface, the value of TASK_QUEUE_ENABLE is set to 0 by default. \
+                     Do not set it to 1 to prevent some unknown errors")
+=======
 if _is_interactive_command_line():
     os.environ["TASK_QUEUE_ENABLE"] = "0"
     warnings.warn(
@@ -422,6 +518,14 @@ elif _transfer_to_npu_env != "0":
     raise ValueError(
         f"Invalid value for TORCH_TRANSFER_TO_NPU: {_transfer_to_npu_env}. Only '0' or '1' is supported."
     )
+>>>>>>> origin/v2.7.1
+
+# Enable transfer_to_npu via environment variable
+_transfer_to_npu_env = os.getenv("TORCH_TRANSFER_TO_NPU", "0")
+if _transfer_to_npu_env == "1":
+    from torch_npu.contrib import transfer_to_npu
+elif _transfer_to_npu_env != "0":
+    raise ValueError(f"Invalid value for TORCH_TRANSFER_TO_NPU: {_transfer_to_npu_env}. Only '0' or '1' is supported.")
 
 
 # This function is an entrypoint called by PyTorch

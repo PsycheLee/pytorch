@@ -28,15 +28,24 @@ from torch.distributed.pipelining import (
     ScheduleZBVZeroBubble,
 )
 from torch.distributed.pipelining.schedules import _PipelineScheduleRuntime
+<<<<<<< HEAD
+from torch.testing._internal.common_distributed import (
+    MultiProcContinuousTest,
+=======
 from torch.testing._internal.common_cuda import TEST_MULTIGPU
 from torch.testing._internal.common_distributed import (
     MultiProcContinousTest,
+>>>>>>> origin/v2.7.1
     requires_nccl,
 )
 from torch.testing._internal.common_utils import (
     check_leaked_tensors,
     instantiate_parametrized_tests,
     parametrize,
+<<<<<<< HEAD
+    run_tests,
+=======
+>>>>>>> origin/v2.7.1
     skip_but_pass_in_sandcastle_if,
 )
 
@@ -45,11 +54,21 @@ logger = logging.getLogger(__name__)
 
 d_hid = 512
 batch_size = 256
+<<<<<<< HEAD
+device_type = "npu"
+=======
+>>>>>>> origin/v2.7.1
 
 torch.manual_seed(0)
 
 
+<<<<<<< HEAD
+class ScheduleTest(MultiProcContinuousTest):
+    world_size = int(os.getenv("WORLD_SIZE", 2))
+
+=======
 class ScheduleTest(MultiProcContinousTest):
+>>>>>>> origin/v2.7.1
     @classmethod
     def backend_str(cls) -> str:
         # Testing with HCCL backend
@@ -64,6 +83,13 @@ class ScheduleTest(MultiProcContinousTest):
         super().setUpClass()
         dev_id = cls.rank % torch.npu.device_count()
         cls.device = torch.device(f"npu:{dev_id}")
+<<<<<<< HEAD
+    
+    @property
+    def device(self) -> torch.device:
+        return torch.device(device_type, self.rank)
+=======
+>>>>>>> origin/v2.7.1
 
     @parametrize("ScheduleClass", [_ScheduleForwardOnly])
     def test_forward_only(self, ScheduleClass):
@@ -424,7 +450,11 @@ class ScheduleTest(MultiProcContinousTest):
                 loss_fn=loss_fn,
                 scale_grads=False,
             )
+<<<<<<< HEAD
+            tmp_schedule._prepare_schedule_with_comms(old_schedule.pipeline_order)
+=======
             tmp_schedule._load_actions(old_schedule.pipeline_order)
+>>>>>>> origin/v2.7.1
             # test that csv round-trip works for compute_comms schedule
             schedule = _PipelineScheduleRuntime(
                 stages,
@@ -442,7 +472,11 @@ class ScheduleTest(MultiProcContinousTest):
                 loss_fn=loss_fn,
                 scale_grads=False,
             )
+<<<<<<< HEAD
+            one_more_schedule._prepare_schedule_with_comms(
+=======
             one_more_schedule._load_actions(
+>>>>>>> origin/v2.7.1
                 schedule.pipeline_order_with_comms, format="compute_comms"
             )
             self.assertEqual(
@@ -769,7 +803,11 @@ class ScheduleTest(MultiProcContinousTest):
                 num_microbatches,
                 loss_fn=loss_fn,
             )
+<<<<<<< HEAD
+            schedule._prepare_schedule_with_comms(old_schedule.pipeline_order)
+=======
             schedule._load_actions(old_schedule.pipeline_order)
+>>>>>>> origin/v2.7.1
 
         # Run
         for _ in range(2):
@@ -941,6 +979,9 @@ if __name__ == "__main__":
         )
         sys.exit(0)
 
+<<<<<<< HEAD
+    run_tests()
+=======
     rank = int(os.getenv("RANK", -1))
     world_size = int(os.getenv("WORLD_SIZE", 2))
 
@@ -956,3 +997,4 @@ if __name__ == "__main__":
             nprocs=world_size,
             args=(world_size, rdvz_file),
         )
+>>>>>>> origin/v2.7.1

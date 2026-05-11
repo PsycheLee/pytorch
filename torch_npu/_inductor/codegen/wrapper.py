@@ -1,3 +1,27 @@
+<<<<<<< HEAD
+import copy
+import hashlib
+import os
+
+import sympy
+
+import torch
+import torch_npu.npu.aclnn
+from torch._inductor import config
+from torch._inductor.codegen.wrapper import (
+    PythonWrapperCodegen,
+    SubgraphPythonWrapperCodegen,
+    SymbolicCallArg,
+)
+from torch._inductor.ir import GraphPartitionSignature
+from torch._inductor.runtime import triton_heuristics
+from torch._inductor.utils import cache_on_self
+from torch._inductor.virtualized import V
+from torch._subclasses.fake_tensor import FakeTensor
+from torch.utils._sympy.singleton_int import SingletonInt
+from torch_npu._inductor import config as npu_config
+from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
+=======
 import os
 import copy
 from typing import Optional, Union
@@ -19,22 +43,63 @@ from torch._inductor.codegen.wrapper import BufferLike, WrapperLine
 from torch._inductor import ir
 import torch_npu.npu.aclnn
 from ..fx_passes.utils.schedule_node_utils import is_multi_stream
+>>>>>>> origin/v2.7.1
 
 
 class NPUWrapperCodeGen(PythonWrapperCodegen):
     def __init__(self):
         super().__init__()
+<<<<<<< HEAD
+=======
         self.buffer_args_multi_stream_intent = {}
         self.buffer_define_multi_stream = {}
         self.extern_node_intent_multi_stream = []
         self.pre_define_buffer = []
 
+>>>>>>> origin/v2.7.1
 
     @staticmethod
     def create(
         is_subgraph: bool,
         subgraph_name: str,
         parent_wrapper: PythonWrapperCodegen,
+<<<<<<< HEAD
+        partition_signatures: GraphPartitionSignature | None = None,
+    ):
+        if is_subgraph:
+            return SubgraphPythonWrapperCodegen(
+                subgraph_name, parent_wrapper, partition_signatures
+            )
+        return NPUWrapperCodeGen()
+
+    def write_header(self) -> None:
+        super().write_header()
+        self.imports.splice(
+            """
+                import torch_npu
+            """,
+            strip=True,
+        )
+
+    @cache_on_self
+    def write_triton_header_once(self) -> None:
+        import_str = f"""
+            import triton
+            import triton.language as tl
+            from {triton_heuristics.__name__} import start_graph, end_graph
+            import torch_npu
+            has_initialized = False
+            """
+        if config.triton.autotune_at_compile_time:
+            self.kernel_autotune_calls.splice(import_str)
+            self.kernel_autotune_calls.writeline(
+                V.graph.device_ops.import_get_raw_stream_as("get_raw_stream")
+            )
+        if not V.graph.cpp_wrapper:
+            self.imports.splice(import_str, strip=True)
+            self.imports.writeline(
+                V.graph.device_ops.import_get_raw_stream_as("get_raw_stream")
+=======
         partition_signatures: Optional[GraphPartitionSignature] = None,
     ):
         if is_subgraph:
@@ -57,12 +122,24 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
             self.imports.splice(import_str, strip=True)
             self.imports.splice(
                 "import torch_npu._inductor.runtime.triton_heuristics as triton_heuristics"
+>>>>>>> origin/v2.7.1
             )
 
     # generate numel expr for range_tree_node
     def generate_node_numel_expr(self, kernel_name: str, node, numel_expr):
         expr = f"{kernel_name}_{node.name}_numel"
+<<<<<<< HEAD
+        if (expr, V.graph) not in self.kernel_numel_expr:
+            # declare expr once in each graph (scope)
+            self.kernel_numel_expr.add((expr, V.graph))
+            self.writeline(
+                f"{self.declare}{expr} = {self.expr_printer(numel_expr)}{self.ending}"
+            )
+        else:
+            self.writeline(f"{expr} = {self.expr_printer(numel_expr)}{self.ending}")
+=======
         self.writeline(f"{expr} = {pexpr(numel_expr)}")
+>>>>>>> origin/v2.7.1
         # We can get symbolic expressions here, like s0*64
         # It is fine to have them here, but we need to handle them correctly as their own type
         # This is tricky to do, so we wrap in a custom type, distinct from scalars, but also from sympy*
@@ -80,6 +157,176 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
         iter_val = copy.copy(self._names_iter)
         return f"{next(iter_val)}"
 
+<<<<<<< HEAD
+    def add_benchmark_harness(self, output):
+        """
+        Override, add aot-inductor debug kernel support.
+        """
+        if not config.benchmark_harness:
+            return None
+
+        if npu_config.aot_inductor.debug_kernel:
+            return self.add_npu_repro(output)
+
+        return super().add_benchmark_harness(output)
+
+    def add_npu_repro(self, output):
+        self.add_repro_func(output)
+        self.add_benchmark_func(output)
+
+        output.writelines(["", "", 'if __name__ == "__main__":'])
+        with output.indent():
+            # List how to use. Read details in torch_npu/_inductor/config.py.
+            output.writelines(
+                [
+                    "# torch_npu._inductor.config.force_fallback_kernel_id = 'all'",
+                    "# or",
+                    "# torch_npu._inductor.config.force_fallback_kernel_id = [1, 2, 10]",
+                    "torch_npu._inductor.config.aot_inductor.debug_kernel_in_run = True",
+                    "result = benchmark_compiled_module()",
+                    "print(result)",
+                ]
+            )
+
+    def add_repro_func(self, output):
+        seen_constants = set()
+
+        def add_fake_input(name, shape, stride, device, dtype):
+            output.writeline(
+                f"{name} = rand_strided("
+                f"{self.codegen_python_shape_tuple(shape)}, "
+                f"{self.codegen_python_shape_tuple(stride)}, "
+                f"device='{device}', dtype={dtype})"
+            )
+
+        def get_hash(name):
+            byte = name.encode("utf-8")
+            sha1 = hashlib.sha1(usedforsecurity=False)
+            sha1.update(byte)
+            return sha1.hexdigest()
+
+        def save_tensor(tensor, path):
+            dirname = os.path.dirname(path)
+            if not os.path.exists(dirname):
+                os.makedirs(dirname)
+            torch.save(tensor, path)
+
+        def add_real_tensor(name, tensor):
+            tensor_dir = npu_config.aot_inductor.repro_tensor_path
+            if isinstance(tensor, FakeTensor):
+                raise RuntimeError(
+                    f"Could not generate repro func because detected {name} is FakeTensor "
+                    f"when trying to dump it. Set repro and debug_kernel false to avoid it."
+                )
+            hash_name = get_hash(name)
+            tensor_path = os.path.join(os.getcwd(), tensor_dir, f"{hash_name}.pt")
+            if name not in seen_constants:
+                save_tensor(tensor, tensor_path)
+                seen_constants.add(name)
+            output.writeline(f"{name} = torch.load('{tensor_path}')")
+
+        def add_torchbind_input(name, value):
+            import pickle
+
+            output.writeline(f"{name} = pickle.loads({pickle.dumps(value)!r})")
+
+        output.writelines(
+            ["", "", f"def repro_run({', '.join(V.graph.graph_inputs.keys())}):"]
+        )
+        with output.indent():
+            output.splice(
+                """
+                from torch._dynamo.testing import rand_strided
+                from torch._inductor.utils import print_performance
+                """,
+                strip=True,
+            )
+            for name, value in V.graph.constants.items():
+                # all the constants are global variables, that's why we need
+                # these 'global var_name' lines
+                output.writeline(f"global {name}")
+                add_real_tensor(name, value)
+
+            if len(V.graph.torchbind_constants) > 0:
+                output.writeline("import pickle")
+                for name, torchbind_obj in V.graph.torchbind_constants.items():
+                    # all the constants are global variables, that's why we need
+                    # these 'global var_name' lines
+                    output.writeline(f"global {name}")
+                    add_torchbind_input(name, torchbind_obj)
+
+            call_str = f"call([{', '.join(V.graph.graph_inputs.keys())}])"
+            output.writeline(f"fn = lambda: {call_str}")
+            output.writeline("return fn()")
+
+    def add_benchmark_func(self, output):
+        def add_fake_input(name, shape, stride, device, dtype):
+            output.writeline(
+                f"{name} = rand_strided("
+                f"{self.codegen_python_shape_tuple(shape)}, "
+                f"{self.codegen_python_shape_tuple(stride)}, "
+                f"device='{device}', dtype={dtype})"
+            )
+
+        def add_expr_input(name, val):
+            output.writeline(f"{name} = {val}")
+
+        output.writelines(
+            ["", "", "def benchmark_compiled_module(times=10, repeat=10):"]
+        )
+        with output.indent():
+            output.splice(
+                """
+                from torch._dynamo.testing import rand_strided
+                from torch._inductor.utils import print_performance
+                """,
+                strip=True,
+            )
+            for name, value in V.graph.graph_inputs.items():
+                if isinstance(value, sympy.Symbol) and isinstance(
+                    V.graph.sizevars.var_to_val.get(value, None), SingletonInt
+                ):
+                    continue
+                if isinstance(value, sympy.Expr):  # Don't need to add symbolic
+                    add_expr_input(name, V.graph.sizevars.size_hint(value, fallback=42))
+                else:
+                    shape = [
+                        V.graph.sizevars.size_hint(x, fallback=42)
+                        for x in value.get_size()
+                    ]
+                    stride = [
+                        V.graph.sizevars.size_hint(x, fallback=42)
+                        for x in value.get_stride()
+                    ]
+                    add_fake_input(
+                        name,
+                        shape,
+                        stride,
+                        value.get_device(),
+                        value.get_dtype(),
+                    )
+
+            call_str = f"repro_run({', '.join(V.graph.graph_inputs.keys())})"
+            output.writeline(f"fn = lambda: {call_str}")
+            output.writeline("return fn()")
+
+    def write_prefix(self) -> None:
+        super().write_prefix()
+        if torch_npu.npu.aclnn._use_static_aclnn_kernel:
+            self.prefix.do_indent()
+            with self.prefix.indent():
+                self.prefix.writeline("global has_initialized")
+                self.prefix.writeline("if not has_initialized:")
+            self.prefix.do_indent()
+            with self.prefix.indent():
+                self.prefix.writeline(
+                    "from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler"
+                )
+                self.prefix.writeline("static_kernel_compiler = StaticKernelCompiler()")
+                self.prefix.writeline("static_kernel_compiler.__enter__()")
+                self.prefix.writeline("has_initialized = True")
+            self.prefix.do_indent()
+=======
     def write_prefix(self) -> None:
         super().write_prefix()
         if torch_npu.npu.aclnn._use_static_aclnn_kernel:
@@ -93,11 +340,45 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
                 self.prefix.writeline('static_kernel_complier.__enter__()')
                 self.prefix.writeline('has_initialized = True')
             self.prefix.do_unindent()
+>>>>>>> origin/v2.7.1
 
     def generate_return(self, output_refs: list[str]) -> None:
         if torch_npu.npu.aclnn._use_static_aclnn_kernel:
             self.wrapper_call.do_unindent()
             with self.wrapper_call.indent():
+<<<<<<< HEAD
+                self.wrapper_call.writeline("if not has_initialized:")
+            self.wrapper_call.do_indent()
+            with self.wrapper_call.indent():
+                self.wrapper_call.writeline("exc_info=(None, None, None)")
+                self.wrapper_call.writeline(
+                    "static_kernel_compiler.__exit__(*exc_info)"
+                )
+        super().generate_return(output_refs)
+
+    def define_kernel(
+        self,
+        kernel_name: str,
+        kernel_body: str,
+        metadata: str | None = None,
+        gpu: bool = True,
+        cpp_definition: str | None = None,
+    ):
+        # 重写父类逻辑，将triton_heuristics.user_autotune替换为npu_triton_heuristics.user_autotune_npu，
+        # 将PrecomputedGrid替换为PrecomputedGridNpu，以适配NPU设备，避免core dump错误。
+        if "user_autotune" in kernel_body and "user_autotune_npu" not in kernel_body:
+            kernel_body = kernel_body.replace(
+                "triton_heuristics.user_autotune(",
+                "npu_triton_heuristics.user_autotune_npu(",
+            )
+            kernel_body = kernel_body.replace("PrecomputedGrid", "PrecomputedGridNpu")
+            kernel_body = kernel_body.replace("FixedGrid", "FixedGridNpu")
+            # import npu_triton_heuristicsd相关头文件
+            kernel_body = kernel_body.replace(
+                "'''\n", "'''\n" + NPUIndexTritonKernel.gen_triton_ext_imports() + "\n"
+            )
+        super().define_kernel(kernel_name, kernel_body, metadata, gpu, cpp_definition)
+=======
                 self.wrapper_call.writeline('if not has_initialized:')
             self.wrapper_call.do_indent()
             with self.wrapper_call.indent():
@@ -535,3 +816,4 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
                     continue
             i += 1
         return sub_streams_line_no
+>>>>>>> origin/v2.7.1

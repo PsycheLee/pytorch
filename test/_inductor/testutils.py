@@ -1,6 +1,9 @@
 from collections.abc import Sequence
 import os
+<<<<<<< HEAD
+=======
 import csv
+>>>>>>> origin/v2.7.1
 import time
 import numpy as np
 import torch
@@ -35,6 +38,8 @@ class TestUtils(TestCase):
             return torch.randint(low=0, high=2, size=shape, device=torch.device("npu")).bool()
         else:
             raise ValueError('Invalid parameter \"dtype\" is found : {}'.format(dtype))
+<<<<<<< HEAD
+=======
 
 
 class BenchmarkTestUtils(TestCase):
@@ -74,3 +79,4 @@ class BenchmarkTestUtils(TestCase):
 
             writer.writerow(perf_info)
 
+>>>>>>> origin/v2.7.1

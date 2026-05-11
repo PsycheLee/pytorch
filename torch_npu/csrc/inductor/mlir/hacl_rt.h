@@ -394,4 +394,8 @@ RTS_API rtError_t rtGetAiCpuCount(uint32_t *aiCpuCnt);
 }
 #endif
 
+<<<<<<< HEAD
 #endif  // __HACL_RT_H__
+=======
+#endif  // __HACL_RT_H__
+>>>>>>> origin/v2.7.1

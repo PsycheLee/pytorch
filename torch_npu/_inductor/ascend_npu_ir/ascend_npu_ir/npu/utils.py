@@ -40,7 +40,10 @@ except ImportError:
     print("Can NOT find torch_mlir, INSTALL it first.")
 
 from ..build_info import ABI_TAG
+<<<<<<< HEAD
+=======
 from .. import config as anir_config
+>>>>>>> origin/v2.7.1
 
 MLIR_DTYPE_MAPPING = {
     "f32": torch.float32,
@@ -101,6 +104,17 @@ def _build_npu_ext(obj_name: str, src_path, src_dir) -> str:
     py_include_dir = sysconfig.get_paths(scheme=scheme)["include"]
 
     cc_cmd += [f"-I{py_include_dir}"]
+<<<<<<< HEAD
+    torch_npu_root = Path(torch_npu.__file__).resolve().parent
+    
+    cpp_common_dir = (
+        torch_npu_root / "include" / "torch_npu" / "csrc" / "inductor" / "mlir"
+    )
+    
+    torch_npu_dir = torch_npu_root / "include"
+    torch_npu_lib_dir = torch_npu_root / "lib"
+
+=======
 
     torch_npu_root = Path(torch_npu.__file__).resolve().parent
     cpp_common_dir = (
@@ -108,6 +122,7 @@ def _build_npu_ext(obj_name: str, src_path, src_dir) -> str:
     )
     torch_npu_dir = torch_npu_root / "include"
     torch_npu_lib_dir = torch_npu_root / "lib"
+>>>>>>> origin/v2.7.1
     cc_cmd += [
         f"-I{torch_npu_dir}",
         f"-I{cpp_common_dir}",
@@ -360,6 +375,8 @@ def npu_optimize_fx_graph(gm: torch.fx.GraphModule):
                 
     gm.recompile()
 
+<<<<<<< HEAD
+=======
 
 def fold_expand(gm: torch.fx.GraphModule) -> None:
     changed = False
@@ -395,6 +412,7 @@ def fold_expand(gm: torch.fx.GraphModule) -> None:
     gm.recompile()
 
 
+>>>>>>> origin/v2.7.1
 def get_last_node(gm: torch.fx.GraphModule):
     last_node = None
     for node in gm.graph.nodes:
@@ -459,7 +477,10 @@ def get_num_call_functions(graph):
             break
     return num_call_functions
 
+<<<<<<< HEAD
+=======
 
+>>>>>>> origin/v2.7.1
 class MLIRProcessor:
     def __init__(self, bisheng_install_path: str = None):
         """
@@ -470,7 +491,11 @@ class MLIRProcessor:
         bisheng_install_path = os.getenv('BISHENG_INSTALL_PATH', '')
         self.bisheng_torch_mlir_path = os.path.join(bisheng_install_path, "bishengir-opt")
         
+<<<<<<< HEAD
+    def extract_function(self, module: ir.Module) -> func_dialect.FuncOp:
+=======
     def extract_function(self, module: Any) -> Any:
+>>>>>>> origin/v2.7.1
         """从MLIR模块中提取主函数并添加标记属性"""
         with module.context:
             for func in module.body.operations:
@@ -479,14 +504,22 @@ class MLIRProcessor:
                     return func
         raise ValueError("No valid FuncOp found in module")
     
+<<<<<<< HEAD
+    def rebuild_mlir_module(self, module_str: str) -> ir.Module:
+=======
     def rebuild_mlir_module(self, module_str: str) -> Any:
+>>>>>>> origin/v2.7.1
         """从字符串重新构建MLIR模块"""
         with ir.Context() as ctx:
             ctx.allow_unregistered_dialects = True
             torch_mlir.dialects.torch.register_dialect(ctx)
             return ir.Module.parse(module_str)
     
+<<<<<<< HEAD
+    def get_signature(self, func: func_dialect.FuncOp) -> tuple:
+=======
     def get_signature(self, func: Any) -> tuple:
+>>>>>>> origin/v2.7.1
         """获取函数的签名信息：类型签名、输出数量和张量维度"""
         func_type = func.type
         signature = {}
@@ -510,7 +543,11 @@ class MLIRProcessor:
         return signature, num_outputs, ranks
     
     def process_mlir(self, 
+<<<<<<< HEAD
+                    module: Union[str, ir.Module], 
+=======
                     module: Union[str, Any], 
+>>>>>>> origin/v2.7.1
                     get_sig: bool = True, 
                     dynamic: bool = False) -> tuple:
         """
@@ -542,7 +579,11 @@ class MLIRProcessor:
         return func_str, kernel_info
     
     def get_named_op_str(self,
+<<<<<<< HEAD
+                        module: Union[str, ir.Module],
+=======
                         module: Union[str, Any],
+>>>>>>> origin/v2.7.1
                         kernel_name: str,
                         dynamic: bool = False) -> Dict[str, Any]:
         """

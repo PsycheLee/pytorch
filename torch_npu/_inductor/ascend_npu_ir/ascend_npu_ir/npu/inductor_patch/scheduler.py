@@ -3,8 +3,12 @@ import sympy
 import collections
 from typing import (
     Union,
+<<<<<<< HEAD
+    Optional
+=======
     Optional,
     Sequence,
+>>>>>>> origin/v2.7.1
 )
 
 from torch._inductor import ir
@@ -19,6 +23,10 @@ from torch._inductor.scheduler import (
     MultiOutput,
     MultiOutputLayout,
     OrderedSet,
+<<<<<<< HEAD
+    Sequence,
+=======
+>>>>>>> origin/v2.7.1
     get_dtype_size,
     sympy_product,
     V,

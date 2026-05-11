@@ -1,4 +1,16 @@
 from typing import (
+<<<<<<< HEAD
+    Any,
+    List,
+    Tuple,
+    Union,
+)
+import itertools
+
+import torch
+from torch.fx.node import Node
+from torch._inductor import config, metrics
+=======
      Any,
      List,
      Tuple,
@@ -14,11 +26,14 @@ from torch.fx.experimental.symbolic_shapes import free_unbacked_symbols
 from torch.utils._sympy.numbers import int_oo
 from torch._inductor import config, metrics
 from torch._inductor import graph as inductor_graph
+>>>>>>> origin/v2.7.1
 from torch._subclasses.fake_tensor import FakeTensor
 from torch._dynamo.utils import defake, dynamo_timed
 from torch._inductor.virtualized import NullHandler, V
 
 
+<<<<<<< HEAD
+=======
 LazyString = inductor_graph.LazyString
 OrderedSet = inductor_graph.OrderedSet
 Pointwise = inductor_graph.Pointwise
@@ -39,6 +54,7 @@ resolve_unbacked_bindings = inductor_graph.resolve_unbacked_bindings
 GraphLowering = inductor_graph.GraphLowering
 
 
+>>>>>>> origin/v2.7.1
 def patch_codegen_with_cpp_wrapper():
     def npu_codegen_with_cpp_wrapper(self) -> Tuple[str, List[Tuple[int, Node]]]:
         # add "npu" support
@@ -136,6 +152,9 @@ def patch_codegen_with_cpp_wrapper():
             # cpu
             return self.codegen()
     from torch._inductor.graph import GraphLowering
+<<<<<<< HEAD
+    GraphLowering.codegen_with_cpp_wrapper = npu_codegen_with_cpp_wrapper
+=======
     GraphLowering.codegen_with_cpp_wrapper = npu_codegen_with_cpp_wrapper
 
 
@@ -537,3 +556,4 @@ def patch_run_node():
         return result
 
     torch._inductor.graph.GraphLowering.run_node = run_node_npu
+>>>>>>> origin/v2.7.1
