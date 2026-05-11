@@ -35,11 +35,12 @@ TEST_FILE = REPO_ROOT / "test" / "inductor" / "test_torchinductor.py"
 # Fallback to original repo if worktree doesn't have the test file
 if not TEST_FILE.exists():
     TEST_FILE = Path("/root/torch-npu-internal/test/inductor/test_torchinductor.py")
-DEBUG_DIR = Path("/tmp") / "torch_compile_debug"
+DEBUG_DIR = None
+CWD_DIR = None
 
 def worker_debug_dir(worker_id):
     """Return the per-worker debug directory for a given worker ID."""
-    return DEBUG_DIR.parent / f"torch_compile_debug_worker_{worker_id}"
+    return CWD_DIR / f"torch_compile_debug_worker_{worker_id}"
 
 # Locate the correct Python interpreter.
 # Must use the venv's Python that has torch_npu installed with _C.so,
@@ -105,6 +106,12 @@ def parse_args():
         default=None,
         help="Limit to the first N tests (applied after -k/--test-path filtering; affects both backends)",
     )
+    parser.add_argument(
+        "--debug-dir",
+        metavar="DIR",
+        default="/tmp",
+        help="Root directory for torch compile debug artifacts and subprocess CWD (default: /tmp)",
+    )
     args = parser.parse_args()
     # Validation
     if args.compare_with and not args.backend:
@@ -159,7 +166,7 @@ def collect_tests(test_file, patterns=None, test_paths=None):
         cmd,
         capture_output=True,
         text=True,
-        cwd="/tmp",
+        cwd=str(CWD_DIR),
         check=True,
         env=env,
     )
@@ -236,7 +243,7 @@ def run_single_test(test_id, backend_key, timeout, junit_xml_path, worker_id=Non
         cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        cwd="/tmp",
+        cwd=str(CWD_DIR),
         env=env,
         start_new_session=True,
     )
@@ -385,7 +392,7 @@ def _worker_run_tests(args):
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            cwd="/tmp",
+            cwd=str(CWD_DIR),
             env=w_env,
             start_new_session=True,
         )
@@ -671,6 +678,11 @@ def generate_report(old_results, new_results, output_dir):
 
 def main():
     args = parse_args()
+
+    global DEBUG_DIR, CWD_DIR
+    CWD_DIR = Path(args.debug_dir)
+    DEBUG_DIR = Path(args.debug_dir) / "torch_compile_debug"
+
     output_dir = Path(args.output) if args.output else Path(
         f"comparison_results_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
     )
