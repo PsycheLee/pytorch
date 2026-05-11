@@ -16,48 +16,52 @@ torch.compile\(\)包含如下核心组件：
 | NPUGraph_EX        |轻量化高性能图后端| 融合了ACLGraph的图下沉调度能力，在PyTorch FX图上叠加亲和NPU的图优化和编译缓存复用等能力，进一步加速大模型在NPU上编译运行。                                |
 | NPUGraph Tree      |动态形状路由与子图管理| 管理多个有关联的 NPUGraphs，让 NPUGraph的优化收益能覆盖动态形状场景，而非仅局限于固定形状，优化段图场景多个子图的内存使用。                                  |
 
-## 使用场景
+## 后端选择
 
-Inductor后端：通过torch.compile(backend="inductor")使能，以降低Python开销和kernel启动开销为核心，通过Dynamo+Inductor协同，在不改变模型逻辑的前提下，自动进行算子融合和生成，提升训练或推理的吞吐量，尤其适合迭代次数多、单步计算量中等的场景。
+torch.compile\(\)支持三种编译后端，可根据场景需求选择：
 
-- Triton模式：Inductor后端的默认模式，基于Triton-Ascend生成融合算子。关于Triton-Ascend的详细介绍，可以参考[Triton-Ascend官方仓库](https://gitcode.com/Ascend/triton-ascend);
-- MLIR模式：通过torch.compile(backend="inductor", options={"npu_backend": "mlir"})使能，基于Torch-MLIR生成融合算子。关于Torch-MLIR的详细介绍，可以参考[Torch-MLIR官方仓库](https://github.com/llvm/torch-mlir);
-- DVM模式：通过torch.compile(backend="inductor", options={"npu_backend": "dvm"})使能，基于DVM生成融合算子。关于DVM的详细介绍，可以参考[DVM官方仓库](https://gitcode.com/mindspore/dvm/tree/master)。
+| 后端                                         | 使能方式 | 适用场景 |
+|--------------------------------------------|----------|----------|
+| **[Inductor](./pytorch_inductor_desc.md)** | `backend=”inductor”`（默认） | 迭代次数多、单步计算量中等，支持Triton/MLIR/DVM三种算子编译器 |
+| **[NPUGraph](./pytorch_npugraph_desc.md)** | `backend=”npugraphs”` | 输入形状固定、kernel调用频繁，彻底消除启动开销 |
+| **[NPUGraph_EX](./pytorch_npugraph_ex_desc.md)**                          | `backend=”npugraph_ex”` | 大模型推理加速，与服务化框架无缝对接 |
 
-NPUGraph后端：通过torch.compile(backend="npugraphs")使能，利用NPUGraphs技术，彻底消除NPU任务的启动开销和CPU至NPU同步开销，适合eager模式存在host bound且kernel调用频繁但输入形状固定的场景，整体功能与backend="cudagraphs"一致。如需了解NPUGraph的工作原理、核心优势、API详解和更多使用示例，请参阅 [NPUGraph](pytorch_npugraph_desc.md)。
-
-NPUGraph_EX后端：通过torch.compile(backend="npugraph_ex")使能，基于ACLGraph调度和FX图优化，对大模型推理进行加速，并与主流服务化框架快速、无缝地对接。
-
-## 使用指导
+## 接口说明
 
 > [!NOTICE]
 >
 > Inductor后端需安装最新版本的Triton-Ascend依赖包，具体可参考[Triton-Ascend说明文档](https://gitcode.com/Ascend/triton-ascend/blob/master/docs/sources/getting-started/installation.md)。<br>
 > Inductor后端使用MLIR模式时需额外安装Torch-MLIR依赖包，可以在[Torch-MLIR归档地址](https://repo.oepkgs.net/ascend/pytorch/vllm/torch/)下载。
 
-接口原型：
+**接口原型：**
 
 ```python
-def compile(model, *, fullgraph = False, dynamic = None, backend = "inductor", mode = None, options = None, disable = False)
+def compile(model, *, fullgraph = False, dynamic = None, backend = “inductor”, mode = None, options = None, disable = False)
 ```
 
-参数说明：
+**参数说明：**
 
-- **model**: 必选参数，要编译的模型或者参数。
-- **fullgraph**：可选参数，是否强制整图编译，默认值为False。
-- **dynamic**：可选参数，是否需要动态shape编译，默认值为None。
-- **backend**：可选参数，编译后端，支持inductor、npugraphs和npugraph_ex，默认值为inductor。
-- **mode**：可选参数，编译模式，目前支持None（默认值）和"reduce-overhead"。
-- **options**：可选参数，编译选项。
+**表 2**  参数说明
 
-    - inductor和npugraphs支持以下参数：
-      - triton.cudagraphs
-      - trace.enabled
-      - enable\_shape\_handling
-      - npu\_backend
-    - npugraph_ex支持的参数和详细使用指导请参考《PyTorch图模式使用(TorchAir)》中的[npugraph_ex后端](https://gitcode.com/Ascend/torchair/blob/master/docs/zh/npugraph_ex/npugraph_ex.md)。
+| 参数 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| model | nn.Module | 必填 | 待编译的模型 |
+| fullgraph | bool | False | 是否强制整图编译 |
+| dynamic | bool | None | 是否启用动态shape编译 |
+| backend | str | “inductor” | 编译后端，支持`inductor`、`npugraphs`、`npugraph_ex` |
+| mode | str | None | 编译模式，支持`None`和`”reduce-overhead”` |
+| options | dict | None | 编译选项，详见下方说明 |
+| disable | bool | False | 是否关闭torch.compile能力 |
 
-- **disable**：可选参数，是否关闭torch.compile能力，默认值为False。
+**编译选项（options）：**
+
+| 选项 | 支持后端 | 说明 |
+|------|----------|------|
+| `triton.cudagraphs` | inductor, npugraphs | Triton相关配置 |
+| `trace.enabled` | inductor, npugraphs | 跟踪开关 |
+| `enable_shape_handling` | inductor, npugraphs | 形状处理配置 |
+| `npu_backend` | inductor, npugraphs | 指定算子编译器（`”mlir”` 或 `”dvm”`） |
+| npugraph_ex专属选项 | npugraph_ex | 参考 [npugraph_ex后端](https://gitcode.com/Ascend/torchair/blob/master/docs/zh/npugraph_ex/npugraph_ex.md) |
 
 该接口详情可参考原生[torch.compile](https://docs.pytorch.org/docs/stable/generated/torch.compile.html)。
 
@@ -88,7 +92,7 @@ def compile(model, *, fullgraph = False, dynamic = None, backend = "inductor", m
         backend="inductor",  # 指定后端为 Inductor
         mode="reduce-overhead"  # 优化策略：降低开销
     )
-    # 如果需要指定算子编译器，加上选项options={"npu_backend":"mlir"/“dvm"}
+    # 如果需要指定算子编译器，加上选项options={"npu_backend":"mlir"/"dvm"}
 
     # 3. 正常训练/推理（使用方式与原始模型完全一致）
     optimizer = torch.optim.Adam(compiled_model.parameters(), lr=1e-3)
