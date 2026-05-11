@@ -1,0 +1,39 @@
+diff --git a/test/test_nn.py b/test/test_nn.py
+index 0695b02..9c7ed76 100644
+--- a/test/test_nn.py
++++ b/test/test_nn.py
+@@ -874,15 +874,16 @@ class TestNN(NNTestCase):
+         )
+ 
+     def test_Sequential_append(self):
+-        l1 = nn.Linear(10, 20)
+-        l2 = nn.Linear(20, 30)
+-        l3 = nn.Linear(30, 40)
+-        l4 = nn.Linear(40, 50)
+-        n = nn.Sequential(l1, l2, l3)
+-        n2 = n.append(l4)
+-        self.assertEqual(n, nn.Sequential(l1, l2, l3, l4))
+-        self.assertEqual(n2, nn.Sequential(l1, l2, l3, l4))
+-        self.assertEqual(nn.Sequential(l1).append(l2).append(l4), nn.Sequential(l1, l2, l4))
++        with torch.device("npu"):
++            l1 = nn.Linear(10, 20)
++            l2 = nn.Linear(20, 30)
++            l3 = nn.Linear(30, 40)
++            l4 = nn.Linear(40, 50)
++            n = nn.Sequential(l1, l2, l3)
++            n2 = n.append(l4)
++            self.assertEqual(n, nn.Sequential(l1, l2, l3, l4))
++            self.assertEqual(n2, nn.Sequential(l1, l2, l3, l4))
++            self.assertEqual(nn.Sequential(l1).append(l2).append(l4), nn.Sequential(l1, l2, l4))
+ 
+     def test_Sequential_pop(self):
+         l1 = nn.Linear(1, 2)
+@@ -7432,7 +7433,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+         self.assertEqual(tensor_output.size(), torch.Size([2, 6]))
+ 
+     def test_unflatten(self):
+-        tensor_input = torch.randn(2, 50)
++        tensor_input = torch.randn(2, 50).npu()
+ 
+         # Unflatten Tensor (unflattened_size as a tuple of ints and list of ints)
+ 
