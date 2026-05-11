@@ -723,7 +723,10 @@ def _patch_model_22():
     try:
         import torch
         from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
+        from torch._inductor import decomposition as inductor_decomp
+        from torch._decomp import remove_decompositions
         
+        aten = torch.ops.aten
         ops_to_add = [
             aten.native_layer_norm,
             aten.native_layer_norm_backward,
@@ -733,6 +736,8 @@ def _patch_model_22():
             for op in ops_to_add:
                 if op not in anir_config.decomps_to_exclude_npu:
                     anir_config.decomps_to_exclude_npu.append(op)
+            # Re-apply exclusions in case npu_decomp has already run at import time.
+            remove_decompositions(inductor_decomp.decompositions, ops_to_add)
     except Exception as e:
         log.warning(f"import config failed for BartForCausalLM patch: {e}")
 
