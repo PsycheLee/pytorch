@@ -3,7 +3,11 @@
 #include <unordered_map>
 #include <map>
 #include <memory>
+<<<<<<< HEAD
 #include <torch/csrc/distributed/c10d/symm_mem/SymmetricMemory.hpp>
+=======
+#include <torch/csrc/distributed/c10d/SymmetricMemory.hpp>
+>>>>>>> origin/v2.7.1
 #include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 
@@ -46,20 +50,42 @@ public:
     void** get_buffer_ptrs_dev() override;
     void** get_signal_pad_ptrs_dev() override;
     size_t get_buffer_size() override;
+<<<<<<< HEAD
     size_t get_offset() override;
+=======
+    size_t get_signal_pad_size() override;
+>>>>>>> origin/v2.7.1
 
     bool has_multicast_support() override;
     void* get_multicast_ptr() override;
 
+<<<<<<< HEAD
+=======
+    at::Tensor get_buffer(
+        int rank,
+        c10::IntArrayRef sizes,
+        c10::ScalarType dtype,
+        int64_t storage_offset) override;
+
+    at::Tensor get_signal_pad(
+        int rank,
+        c10::IntArrayRef sizes,
+        std::optional<c10::ScalarType> dtype,
+        int64_t storage_offset) override;
+
+>>>>>>> origin/v2.7.1
     void barrier(int channel, size_t timeout_ms) override;
     void put_signal(int dst_rank, int channel, size_t timeout_ms) override;
     void wait_signal(int src_rank, int channel, size_t timeout_ms) override;
 
     int get_rank() override;
     int get_world_size() override;
+<<<<<<< HEAD
     c10::Device get_device() override;
 
     const std::vector<int>& get_rank_to_global_rank() override;
+=======
+>>>>>>> origin/v2.7.1
 
 private:
     std::shared_ptr<NPUSHMEMAllocation> allocation_;
@@ -72,6 +98,11 @@ private:
     void** buffers_dev_;
     void** signal_pads_dev_;
     std::string group_name_;
+<<<<<<< HEAD
+=======
+
+    std::vector<int> rank_to_global_rank_;
+>>>>>>> origin/v2.7.1
 };
 
 class NPUSHMEMSymmetricMemoryAllocator : public SymmetricMemoryAllocator {
@@ -91,10 +122,13 @@ public:
 
     bool has_multicast_support(int device_idx) override;
 
+<<<<<<< HEAD
     c10::DeviceType supported_device_type() override;
 
     std::string name() override;
 
+=======
+>>>>>>> origin/v2.7.1
 private:
     std::unordered_map<void*, std::shared_ptr<NPUSHMEMAllocation>> allocations_;
     std::map<std::tuple<void*, std::string>, c10::intrusive_ptr<SymmetricMemory>>

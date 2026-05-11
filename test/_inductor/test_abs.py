@@ -1,3 +1,7 @@
+<<<<<<< HEAD
+=======
+import unittest
+>>>>>>> origin/v2.7.1
 import torch
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
 from testutils import TestUtils
@@ -9,6 +13,10 @@ class TestAbs(TestUtils):
         result = torch.abs(first_element)
         return result
 
+<<<<<<< HEAD
+=======
+    @unittest.skip("it takes too long, not supported yet")
+>>>>>>> origin/v2.7.1
     @parametrize('shape', [(1024, 32), (256, 8)])
     @parametrize('dtype', ['float16', 'float32', 'bfloat16'])
     def test_pointwise_cases(self, shape, dtype):

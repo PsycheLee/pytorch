@@ -1,5 +1,6 @@
 import os.path
 import subprocess
+from unittest import skip
 import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
@@ -79,7 +80,11 @@ class TestMode(TestCase):
     @skipIfUnsupportMultiNPU(2)
     def test_diff_dtype(self):
         path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_diff_dtype.py')
+<<<<<<< HEAD
         process = subprocess.Popen(["torchrun", "--master_port=8080", "--nproc-per-node=2", f"{path}"], shell=False, stdout=subprocess.PIPE,
+=======
+        process = subprocess.Popen(["torchrun", "--nproc-per-node=2", f"{path}"], shell=False, stdout=subprocess.PIPE,
+>>>>>>> origin/v2.7.1
                                    stderr=subprocess.PIPE, text=True, errors='ignore')
         message = process.stderr.read()
         process.stderr.close()
@@ -169,6 +174,29 @@ class TestMode(TestCase):
             message
         )
         self.assertIn(
+<<<<<<< HEAD
+=======
+            "times out",
+            message
+        )
+
+    @skipIfUnsupportMultiNPU(2)
+    @SupportedDevices(['Ascend950'])
+    def test_hccl_timeout_950(self):
+        path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_hccl_timeout.py')
+        process = subprocess.Popen(["torchrun", "--nproc-per-node=2", f"{path}"], shell=False, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=True)
+        message = process.stderr.read()
+        process.stderr.close()
+        process.stdout.close()
+        process.terminate()
+        process.wait()
+        self.assertIn(
+            "wait for compute device to finish failed",
+            message
+        )
+        self.assertIn(
+>>>>>>> origin/v2.7.1
             "task timeout",
             message
         )

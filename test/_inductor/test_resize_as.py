@@ -28,4 +28,8 @@ instantiate_parametrized_tests(TestResizeAs)
 
 
 if __name__ == "__main__":
+<<<<<<< HEAD
     run_tests()
+=======
+    run_tests()
+>>>>>>> origin/v2.7.1

@@ -778,7 +778,11 @@ def broadcast_symbolic_shapes(a, b):
         ):
             output.append(y)
         else:
+<<<<<<< HEAD
             V.graph.sizevars.check_equals(x, y)
+=======
+            V.graph.sizevars.guard_equals(x, y)
+>>>>>>> origin/v2.7.1
             if len(sympy.expand(y).free_symbols) < len(sympy.expand(x).free_symbols):
                 output.append(y)  # prefer shorter formula
             else:
@@ -1295,9 +1299,15 @@ def squeeze(x, dim=None):
         return TensorBox(SqueezeView.create(x.data))
 
     dim = (
+<<<<<<< HEAD
         V.graph.sizevars.guard_int(dim)
         if isinstance(dim, (int, sympy.Expr))
         else tuple(V.graph.sizevars.guard_int(d) for d in dim)
+=======
+        V.graph.sizevars.evaluate_static_shape(dim)
+        if isinstance(dim, (int, sympy.Expr))
+        else tuple(V.graph.sizevars.evaluate_static_shape(d) for d in dim)
+>>>>>>> origin/v2.7.1
     )
     dim = canonicalize_dims(len(x.get_size()), dim)  # type: ignore[call-overload]
     dims = OrderedSet((dim,) if not isinstance(dim, tuple) else dim)
@@ -2111,7 +2121,11 @@ def split(x, sizes, dim=0):
     # by computing what the actual size of each chunk should be.
     if not isinstance(sizes, (list, tuple)):
         x_size = x.get_size()[dim]
+<<<<<<< HEAD
         chunks = V.graph.sizevars.guard_int(
+=======
+        chunks = V.graph.sizevars.evaluate_static_shape(
+>>>>>>> origin/v2.7.1
             FloorDiv(x_size + sizes - 1, sizes)
         )
         sizes_ = [sizes] * chunks
@@ -2139,7 +2153,11 @@ def split_with_sizes(x, sizes, dim=0):
 @register_lowering(aten.unbind, type_promotion_kind=None)
 def unbind(x, dim=0):
     dim = _validate_dim(x, dim, 0)
+<<<<<<< HEAD
     x_size = V.graph.sizevars.guard_int(x.get_size()[dim])
+=======
+    x_size = V.graph.sizevars.evaluate_static_shape(x.get_size()[dim])
+>>>>>>> origin/v2.7.1
     result = [select(x, dim, i) for i in range(x_size)]
     return result
 
@@ -2201,7 +2219,11 @@ def _validate_dim(x, dim, offset=0):
 def glu(x, dim=-1):
     dim = _validate_dim(x, dim, 0)
     # TODO: don't guard on static shape here
+<<<<<<< HEAD
     new_len = V.graph.sizevars.guard_int(x.get_size()[dim]) // 2
+=======
+    new_len = V.graph.sizevars.evaluate_static_shape(x.get_size()[dim]) // 2
+>>>>>>> origin/v2.7.1
     a = slice_(x, dim, 0, new_len)
     b = slice_(x, dim, new_len, new_len * 2)
     return mul(a, sigmoid(b))
@@ -4360,7 +4382,11 @@ def upsample_nearestnd(
     x_loader = x.make_loader()
     i_sizes = x.get_size()[-n:]
     batch = x.get_size()[:-n]
+<<<<<<< HEAD
     i_sizes = [V.graph.sizevars.guard_int(i) for i in i_sizes]
+=======
+    i_sizes = [V.graph.sizevars.evaluate_static_shape(i) for i in i_sizes]
+>>>>>>> origin/v2.7.1
 
     assert len(scales_x) == n
     o_sizes = output_size
@@ -4693,7 +4719,11 @@ def pooling_size(x, i, kernel_size, stride, padding, ceil_mode):
             V.graph.sizevars.guard_leq(0, x_alt * stride[i] - x - padding[i])  # type: ignore[arg-type]
         if V.graph.sizevars.size_hint(x_out - x_alt) == 0:
             # ceil mode is actually a no-op, lets guard on that
+<<<<<<< HEAD
             V.graph.sizevars.check_equals(x_out, x_alt)
+=======
+            V.graph.sizevars.guard_equals(x_out, x_alt)
+>>>>>>> origin/v2.7.1
             ceil_mode = False
         else:
             x_out = x_alt
@@ -4800,6 +4830,75 @@ def _max_pool2d_with_offsets(
     return result, offsets
 
 
+<<<<<<< HEAD
+=======
+@register_lowering(prims._low_memory_max_pool2d_with_offsets, type_promotion_kind=None)
+def _low_memory_max_pool2d_with_offsets(
+    x,
+    kernel_size,
+    stride,
+    padding,
+    dilation,
+    ceil_mode=False,
+):
+    # assert we are not on a fallback path, the inductor decomp should have guaranteed this
+    kernel_size, stride, padding, dilation, _ = max_pool2d_checks(
+        x,
+        kernel_size,
+        stride,
+        padding,
+        dilation,
+        assert_fallback=False,
+    )
+
+    with config.patch(unroll_reductions_threshold=25):
+        result, offsets = _max_pool2d_with_offsets(
+            x,
+            kernel_size,
+            stride,
+            padding,
+            dilation,
+            ceil_mode,
+        )
+        return result, to_dtype(offsets, torch.int8)
+
+
+@register_lowering(
+    prims._low_memory_max_pool2d_offsets_to_indices, type_promotion_kind=None
+)
+def _low_memory_max_pool2d_offsets_to_indices(
+    offsets, kernel_width, input_width, stride, padding
+):
+    # TODO: Generalize to other max pooling flavors, and arbitrary dim
+
+    offsets_loader = offsets.make_loader()
+
+    def increments_to_index(h_inc, w_inc, bh, bw):
+        w_in = ops.index_expr(input_width, torch.int64)
+        hbase = ops.index_expr(bh * stride[0] - padding[0], torch.int64)
+        wbase = ops.index_expr(bw * stride[1] - padding[1], torch.int64)
+        ih = hbase + h_inc
+        iw = wbase + w_inc
+        return ih * w_in + iw
+
+    def offsets_to_indices(idx):
+        *prefix, bh, bw = idx
+        offset = offsets_loader([*prefix, bh, bw])
+        kw_const = ops.constant(kernel_width, torch.int32)
+        h_inc = offset // kw_const
+        w_inc = offset - (h_inc * kw_const)
+        return increments_to_index(h_inc, w_inc, bh, bw)
+
+    indices = Pointwise.create(
+        device=offsets.get_device(),
+        dtype=torch.int64,
+        inner_fn=offsets_to_indices,
+        ranges=offsets.get_size(),
+    )
+    return indices
+
+
+>>>>>>> origin/v2.7.1
 fallback_max_pool2d_with_indices = fallback_handler(
     aten.max_pool2d_with_indices.default,
     add_to_fallback_set=False,
@@ -5134,8 +5233,13 @@ def _adaptive_avg_pool2d(x, output_size):
 
     *batch, h_in, w_in = x.get_size()
 
+<<<<<<< HEAD
     h_in = V.graph.sizevars.guard_int(h_in)
     w_in = V.graph.sizevars.guard_int(w_in)
+=======
+    h_in = V.graph.sizevars.evaluate_static_shape(h_in)
+    w_in = V.graph.sizevars.evaluate_static_shape(w_in)
+>>>>>>> origin/v2.7.1
 
     h_out, w_out = output_size
 
@@ -5209,8 +5313,13 @@ def adaptive_max_pool2d(x, output_size):
 
     *batch, h_in, w_in = x.get_size()
 
+<<<<<<< HEAD
     h_in = V.graph.sizevars.guard_int(h_in)
     w_in = V.graph.sizevars.guard_int(w_in)
+=======
+    h_in = V.graph.sizevars.evaluate_static_shape(h_in)
+    w_in = V.graph.sizevars.evaluate_static_shape(w_in)
+>>>>>>> origin/v2.7.1
 
     h_out, w_out = output_size
 
@@ -5388,8 +5497,13 @@ def upsample_nearest2d_backward(
     x.realize_hint()
 
     *_batch, inp_h, inp_w = x.get_size()
+<<<<<<< HEAD
     inp_h = V.graph.sizevars.guard_int(inp_h)
     inp_w = V.graph.sizevars.guard_int(inp_w)
+=======
+    inp_h = V.graph.sizevars.evaluate_static_shape(inp_h)
+    inp_w = V.graph.sizevars.evaluate_static_shape(inp_w)
+>>>>>>> origin/v2.7.1
 
     *_batch, out_h, out_w = input_size
 

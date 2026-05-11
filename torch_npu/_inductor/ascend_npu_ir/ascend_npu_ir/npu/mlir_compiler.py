@@ -25,8 +25,11 @@ from .. import config as anir_config
 from ..cache import get_cache_manager
 from .codegen.cpp_wrapper import cpp_launcher
 
+<<<<<<< HEAD
 os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
 
+=======
+>>>>>>> origin/v2.7.1
 
 reinterpret_tensor = torch.ops.inductor._reinterpret_tensor
 global_cache = set()
@@ -443,9 +446,15 @@ class NpuMlirCompiler:
                 if idx in self.mutated_indices:
                     cloned_arg = clone_preserve_strides(arg)
                     args[idx] = cloned_arg
+<<<<<<< HEAD
                     args_new = args_new + (cloned_arg, cloned_arg, 0) + tuple(arg.size()) + tuple(arg.stride())
                 else:
                     args_new = args_new + (arg, arg, 0) + tuple(arg.size()) + tuple(arg.stride())
+=======
+                    args_new = args_new + (cloned_arg, cloned_arg, 0) + arg.size() + arg.stride()
+                else:
+                    args_new = args_new + (arg, arg, 0) + arg.size() + arg.stride()
+>>>>>>> origin/v2.7.1
         else:
             for idx, arg in enumerate(args):
                 if torch.is_tensor(arg) and idx in self.mutated_indices:
@@ -552,7 +561,11 @@ class NpuMlirCompiler:
                 if not torch.is_tensor(arg):
                     args_new = args_new + (arg, )
                     continue
+<<<<<<< HEAD
                 args_new = args_new + (arg, arg, 0) + tuple(arg.size()) + tuple(arg.stride())
+=======
+                args_new = args_new + (arg, arg, 0) + arg.size() + arg.stride()
+>>>>>>> origin/v2.7.1
         else:
             args_new = args
         
@@ -592,7 +605,11 @@ class NpuMlirCompiler:
                 )
                 print(f"Kernel Name: {self.kernel_name}\n{msg}", flush=True)
                 has_acc_error = True
+<<<<<<< HEAD
                 args[idx + num_inputs].copy_(expected)
+=======
+
+>>>>>>> origin/v2.7.1
                 del abs_diff
                 del rel_diff
             del matches
@@ -675,8 +692,12 @@ class NpuMlirCompiler:
         (launcher,) = self.launchers
         (is_fallback_kernel, ) = self.is_fallback_kernels
 
+<<<<<<< HEAD
         if anir_config.fx_subgraph_dump_path and \
             anir_config.online_acc_comp and \
+=======
+        if anir_config.online_acc_comp and \
+>>>>>>> origin/v2.7.1
             not is_fallback_kernel:
             output = self.acc_compare_and_dump(*args, **kwargs)
             if self.non_contiguous_outputs:
@@ -690,7 +711,11 @@ class NpuMlirCompiler:
                 if not torch.is_tensor(arg):
                     args_new = args_new + (arg, )
                     continue
+<<<<<<< HEAD
                 args_new = args_new + (arg, arg, 0) + tuple(arg.size()) + tuple(arg.stride())
+=======
+                args_new = args_new + (arg, arg, 0) + arg.size() + arg.stride()
+>>>>>>> origin/v2.7.1
             args = args_new
 
         output = launcher(*args, **kwargs)
@@ -700,4 +725,8 @@ class NpuMlirCompiler:
                 original_outputs[i].copy_(args[idx])
 
         del contiguous_outputs
+<<<<<<< HEAD
         return output
+=======
+        return output
+>>>>>>> origin/v2.7.1

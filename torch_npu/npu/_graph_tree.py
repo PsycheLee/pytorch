@@ -312,8 +312,13 @@ def get_obj(thread_local: Any, attr_name: str) -> Any:
 
 
 def get_container(device_index: int) -> TreeManagerContainer:
+<<<<<<< HEAD
     container_dict = get_obj(local, "npu_tree_manager_containers")
     lock = get_obj(local, "npu_tree_manager_locks")[device_index]
+=======
+    container_dict = get_obj(local, "tree_manager_containers")
+    lock = get_obj(local, "tree_manager_locks")[device_index]
+>>>>>>> origin/v2.7.1
 
     with lock:
         if device_index not in container_dict:
@@ -443,7 +448,11 @@ class StorageWeakRefWrapper:
 
     @classmethod
     def from_weakref_and_data_ptr(
+<<<<<<< HEAD
         cls: type[StorageWeakRefWrapper],
+=======
+        cls: Type[S],
+>>>>>>> origin/v2.7.1
         cdata: Any,
         data_ptr: int,
         extra_ref_check: Optional[Callable[[], bool]] = None,
@@ -629,6 +638,7 @@ class NPUWarmupNode:
         ), get_history_recording():
             if torch_npu.npu.aclnn._use_static_aclnn_kernel:
                 from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler
+<<<<<<< HEAD
                 static_kernel_compiler = StaticKernelCompiler()
                 with static_kernel_compiler:
                     out = self.wrapped_function.model(new_inputs)
@@ -646,7 +656,26 @@ class NPUWarmupNode:
             s = storage()
             if s is not None:
                 non_npugraph_inps_storage_ptrs.add(s._cdata)
+=======
+                static_kernel_complier = StaticKernelCompiler()
+                with static_kernel_complier:
+                    out = self.wrapped_function.model(new_inputs)
+            else:
+                out = self.wrapped_function.model(new_inputs)
+>>>>>>> origin/v2.7.1
 
+        # We need to know which outputs are allocated within the cudagraph pool
+        # so that we can deallocate them at the beginning of the next cudagraph step,
+        # and set their access to error.
+        # We use a weakref to the inputs storage, in case a block which was previously
+        # allocated to the general caching allocator pool gets reallocated to a private pool.
+
+        non_npugraph_inps_storage_ptrs = set()
+        for storage in non_npugraph_inps_storages:
+            s = storage()
+            if s is not None:
+                non_npugraph_inps_storage_ptrs.add(s._cdata)
+    
         if not len(new_inputs) == 0:
             raise RuntimeError("check len(new_inputs) == 0 fail")
 
@@ -848,7 +877,11 @@ class NPUGraphNode:
         )
 
         self.non_static_input_idx: LevelList[int] = [
+<<<<<<< HEAD
             i
+=======
+            i 
+>>>>>>> origin/v2.7.1
             for i in range(len(inputs))
             if i not in self.static_input_idxs
         ]
@@ -1258,7 +1291,11 @@ class NPUGraphNode:
             static_outputs = model(inputs)
 
         if cpu_tensor is not None:
+<<<<<<< HEAD
             self.graph.update(cpu_update_input=[{"context_lens": cpu_tensor},
+=======
+            self.graph.update(cpu_update_input=[{"context_lens": cpu_tensor}, 
+>>>>>>> origin/v2.7.1
                                                 {"actual_seq_lengths_kv": cpu_tensor}])
 
         # running model should reclaim memory

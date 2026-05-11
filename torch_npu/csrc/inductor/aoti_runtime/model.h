@@ -43,6 +43,11 @@ using RAIIDataPtr = std::unique_ptr<void, std::function<void(void*)> >;
 
 #ifdef USE_NPU
 
+<<<<<<< HEAD
+=======
+using RAIIDataPtr = std::unique_ptr<void, std::function<void(void*)> >;
+
+>>>>>>> origin/v2.7.1
 RAIIDataPtr RAII_npuMalloc(size_t num_bytes)
 {
     void* data_ptr;
@@ -79,7 +84,11 @@ enum ConstantType : uint8_t {
     FoldedConstant = 4,
 };
 
+<<<<<<< HEAD
 using ConstantMap = std::unordered_map<std::string, MaybeOwningAtenTensorHandle>;
+=======
+using ConstantMap = std::unordered_map<std::string, RAIIAtenTensorHandle>;
+>>>>>>> origin/v2.7.1
 
 // valid device strs are: cpu, npu, npu:0, npu:1, ...
 // Update the list here if more devices are supported in the future
@@ -151,9 +160,15 @@ public:
 
     void run(AtenTensorHandle* input_handles,  // array of input AtenTensorHandle; handles
                                                // are stolen; the array itself is borrowed
+<<<<<<< HEAD
              AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle; handles
                                                // will be stolen by the caller; the array itself is
                                                // borrowed
+=======
+             AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle;
+                                               // handles will be stolen by the caller; the
+                                               // array itself is borrowed
+>>>>>>> origin/v2.7.1
              DeviceStreamType stream, AOTIProxyExecutorHandle proxy_executor)
     {
 #if defined(USE_NPU)
@@ -180,9 +195,15 @@ public:
     // environment :)
     void run_single_threaded(AtenTensorHandle* input_handles,  // array of input AtenTensorHandle; handles
                                                                // are stolen; the array itself is borrowed
+<<<<<<< HEAD
                              AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle; handles
                                                                // will be stolen by the caller; the array itself is
                                                                // borrowed
+=======
+                             AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle;
+                                                               // handles will be stolen by the caller; the array
+                                                               // itself is borrowed
+>>>>>>> origin/v2.7.1
                              DeviceStreamType stream, AOTIProxyExecutorHandle proxy_executor)
     {
         // don't bother with any of the run_finished stuff; this is unsafe to call
@@ -215,6 +236,7 @@ public:
         return folded_constants;
     }
 
+<<<<<<< HEAD
     void update_constants_from_blob(const uint8_t* weight_blob_ptr)
     {
 #if defined(USE_MMAP_EXTERNAL)
@@ -258,6 +280,26 @@ public:
         size_t main_blob_idx = 0;
         size_t secondary_cpu_blob_idx = 0;
 
+=======
+    void load_constants()
+    {
+        size_t num_constants = this->num_constants();
+        constants_map_->reserve(num_constants);
+
+        std::vector<size_t> constants_internal_offset(num_constants);
+        size_t blob_size = 0;
+        compute_constant_blob(blob_size, constants_internal_offset);
+#if defined(USE_NPU)
+        constant_blob_ = RAII_npuMalloc(blob_size);
+#else
+        constant_blob_ = RAII_cpuMalloc(blob_size);
+#endif
+        if (!include_weights) {
+            return;
+        }
+
+        size_t bytes_read = 0;
+>>>>>>> origin/v2.7.1
         for (size_t i = 0; i < num_constants; i++) {
             bool from_folded = this->constant_from_folded(i);
             if (from_folded) {
@@ -265,6 +307,7 @@ public:
             }
             std::string name = this->constant_name(i);
             size_t data_size = this->constant_data_size(i);
+<<<<<<< HEAD
             int32_t const_device_type = this->constant_device_type(i);
             bool device_type_matches = const_device_type == device_type_;
 
@@ -301,6 +344,11 @@ public:
                 secondary_cpu_blob_idx++;
             }
 
+=======
+            uint8_t* internal_ptr = (data_size != 0)
+                                        ? constant_ptr(constants_internal_offset[i], bytes_read, data_size, from_folded)
+                                        : nullptr;
+>>>>>>> origin/v2.7.1
             bytes_read += data_size;
 
             // Create at::Tensor from copied memory.
@@ -315,9 +363,14 @@ public:
 
             AtenTensorHandle tensor_handle = nullptr;
             AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_create_tensor_from_blob_npu_v2(
+<<<<<<< HEAD
                 internal_ptr, ndim, size, stride, offset, dtype, const_device_type,
                 device_type_matches ? device_idx_ : 0, &tensor_handle, layout, opaque_metadata_ptr,
                 opaque_metadata_size));
+=======
+                internal_ptr, ndim, size, stride, offset, dtype, device_type_, device_idx_, &tensor_handle, layout,
+                opaque_metadata_ptr, opaque_metadata_size));
+>>>>>>> origin/v2.7.1
             constants_map_->emplace(std::move(name), tensor_handle);
         }
         if (constants_map_) {
@@ -348,6 +401,7 @@ public:
         return internal_ptr;
     }
 
+<<<<<<< HEAD
     void compute_constant_blob(size_t& blob_size, std::vector<size_t>& constants_internal_offset,
                                size_t& secondary_cpu_blob_size,
                                std::vector<size_t>& secondary_cpu_constants_internal_offset)
@@ -362,10 +416,18 @@ public:
             if (this->constant_from_folded(i)) {
                 continue;
             }
+=======
+    void compute_constant_blob(size_t& blob_size, std::vector<size_t>& constants_internal_offset)
+    {
+        size_t num_constants = this->num_constants();
+        blob_size = 0;
+        for (size_t i = 0; i < num_constants; i++) {
+>>>>>>> origin/v2.7.1
             size_t data_size = this->constant_data_size(i);
             if (data_size % AOTI_CONST_ALIGNMENT) {
                 data_size = AOTI_CONST_ALIGNMENT + (data_size / AOTI_CONST_ALIGNMENT) * AOTI_CONST_ALIGNMENT;
             }
+<<<<<<< HEAD
 
             if (this->constant_device_type(i) == device_type_) {
                 constants_internal_offset[main_idx++] = blob_size;
@@ -374,6 +436,10 @@ public:
                 secondary_cpu_constants_internal_offset[secondary_idx++] = secondary_cpu_blob_size;
                 secondary_cpu_blob_size += data_size;
             }
+=======
+            constants_internal_offset[i] = blob_size;
+            blob_size += data_size;
+>>>>>>> origin/v2.7.1
         }
     }
 
@@ -383,6 +449,7 @@ public:
 
     size_t num_constants() const { return constants_info_.size(); }
 
+<<<<<<< HEAD
     size_t num_folded_constants() const
     {
         size_t total_consts = this->num_constants();
@@ -395,6 +462,8 @@ public:
         return folded_consts;
     }
 
+=======
+>>>>>>> origin/v2.7.1
     const char* input_name(int64_t idx) const { return inputs_info_.at(idx).name; }
 
     const char* output_name(int64_t idx) const { return outputs_info_.at(idx).name; }
@@ -425,12 +494,16 @@ public:
 
     int32_t constant_type(int64_t idx) const { return constants_info_.at(idx).type; }
 
+<<<<<<< HEAD
     int32_t constant_device_type(int64_t idx) const { return constants_info_.at(idx).device_type; }
 
+=======
+>>>>>>> origin/v2.7.1
     const char* get_in_spec() const { return in_spec_.c_str(); }
 
     const char* get_out_spec() const { return out_spec_.c_str(); }
 
+<<<<<<< HEAD
     uint64_t constant_blob_size() const
     {
 #if defined(USE_MMAP_SELF) || defined(USE_MMAP_EXTERNAL)
@@ -446,6 +519,13 @@ public:
         if (!constants_map_) {
             throw std::runtime_error{
                 "constants_map_ was not ready when constants_ is trying to be constructed from it!"};
+=======
+    void update_constants_array_from_map()
+    {
+        if (!constants_map_) {
+            throw std::runtime_error{"constants_map_ was not ready when constants_ is trying to be "
+                                     "constructed from it!"};
+>>>>>>> origin/v2.7.1
         }
         if (!constants_) {
             constants_ = std::make_shared<std::vector<ConstantHandle> >(constants_info_.size());
@@ -503,6 +583,7 @@ public:
 protected:
     uint8_t* _get_constants_start()
     {
+<<<<<<< HEAD
 #if defined(USE_MMAP_EXTERNAL)
         if (!user_managed_mmap) {
             throw std::runtime_error{
@@ -512,6 +593,8 @@ protected:
         return user_managed_mmap;
 #endif
 
+=======
+>>>>>>> origin/v2.7.1
 #ifndef USE_MMAP_SELF
         // NOLINTNEXTLINE(*const-cast*)
         return const_cast<uint8_t*>(_binary_constants_bin_start);
@@ -534,11 +617,18 @@ protected:
         AOTI_RUNTIME_CHECK(ptr != MAP_FAILED, "mmap() failed");
         self_mmap = static_cast<uint8_t*>(ptr);
         AOTI_RUNTIME_CHECK(reinterpret_cast<uint64_t*>(self_mmap + weights_size - sizeof(uint64_t))[0] == magic_number,
+<<<<<<< HEAD
                            "Weights data seems corrupt");
         return self_mmap;
 #endif
     }
 
+=======
+                           "Weigths data seems corrupt");
+        return self_mmap;
+#endif
+    }
+>>>>>>> origin/v2.7.1
     struct ParamInfo {
         const char* name = nullptr;
     };
@@ -548,7 +638,10 @@ protected:
         std::vector<int64_t> shape;
         std::vector<int64_t> stride;
         int32_t dtype{};
+<<<<<<< HEAD
         int32_t device_type{};
+=======
+>>>>>>> origin/v2.7.1
         int64_t offset{};
         size_t data_size{};
         int32_t layout{};
@@ -570,14 +663,21 @@ protected:
 
     // Holds the blob storage for constants' at::Tensor.
     RAIIDataPtr constant_blob_;
+<<<<<<< HEAD
     // For mixed-device models, secondary_cpu_constant_blob_ holds CPU constants
     RAIIDataPtr secondary_cpu_constant_blob_;
+=======
+>>>>>>> origin/v2.7.1
 
 #ifdef USE_MMAP_SELF
     uint8_t* self_mmap = NULL;
 #endif
 
+<<<<<<< HEAD
     // A directory with CUDA binary files, e.g. compiled kernels, etc.
+=======
+    // A directory with npu binary files, e.g. compiled kernels, etc.
+>>>>>>> origin/v2.7.1
     const std::optional<std::string> cubin_dir_;
 
     // This is the flag that implies whether the weight is included in the model.
@@ -593,7 +693,10 @@ protected:
     bool run_finished_{};
 #endif
 
+<<<<<<< HEAD
     // Generated model uses this device index to create CUDA guards.
+=======
+>>>>>>> origin/v2.7.1
     int32_t device_type_{};
     int32_t device_idx_{};
 };
@@ -608,7 +711,11 @@ class AOTInductorModel : public AOTInductorModelBase<AOTInductorModel> {
 public:
     AOTInductorModel(std::shared_ptr<ConstantMap> constants_map,
                      std::shared_ptr<std::vector<ConstantHandle> > constants_array, const std::string& device_str,
+<<<<<<< HEAD
                      std::optional<std::string> cubin_dir);
+=======
+                     std::optional<std::string> cubin_dir, bool include_weights = true);
+>>>>>>> origin/v2.7.1
 
     std::unordered_map<std::string, AtenTensorHandle>
     const_run_impl(DeviceStreamType stream, AOTIProxyExecutorHandle proxy_executor, bool initialization = false);
@@ -618,9 +725,15 @@ public:
 
     void run_impl(AtenTensorHandle* input_handles,  // array of input AtenTensorHandle; handles
                                                     // are stolen; the array itself is borrowed
+<<<<<<< HEAD
                   AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle; handles
                                                     // will be stolen by the caller; the array itself is
                                                     // borrowed
+=======
+                  AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle;
+                                                    // handles will be stolen by the caller; the array
+                                                    // itself is borrowed
+>>>>>>> origin/v2.7.1
                   DeviceStreamType stream, AOTIProxyExecutorHandle proxy_executor);
 
     template <typename Inputs, typename Outputs>

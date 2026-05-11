@@ -1,5 +1,16 @@
+<<<<<<< HEAD
 import torch
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
+=======
+import os
+import torch
+from torch.testing._internal.common_utils import (
+    run_tests,
+    parametrize,
+    instantiate_parametrized_tests,
+)
+from unittest import skip
+>>>>>>> origin/v2.7.1
 from testutils import TestUtils
 import torch_npu
 
@@ -30,4 +41,8 @@ class TestAdd(TestUtils):
 instantiate_parametrized_tests(TestAdd)
 
 if __name__ == "__main__":
+<<<<<<< HEAD
     run_tests()
+=======
+    run_tests()
+>>>>>>> origin/v2.7.1

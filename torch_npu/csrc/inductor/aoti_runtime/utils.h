@@ -125,6 +125,7 @@ private:
     std::unique_ptr<AtenTensorOpaque, DeleterFnPtr> handle_;
 };
 
+<<<<<<< HEAD
 class MaybeOwningAtenTensorHandle {
 public:
     MaybeOwningAtenTensorHandle() : handle_(nullptr), raii_handle_() {}
@@ -242,6 +243,8 @@ private:
     RAIIAtenTensorHandle raii_handle_;
 };
 
+=======
+>>>>>>> origin/v2.7.1
 // Steal the ownership from raw AtenTensorHandle to RAIIAtenTensorHandle
 inline std::vector<RAIIAtenTensorHandle> steal_from_raw_handles_to_raii_handles(AtenTensorHandle* handles, size_t size)
 {

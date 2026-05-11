@@ -143,7 +143,11 @@ def npugraphify_impl(
     Assumes inputs[static_input_idxs[i]] are always the same memory address
     """
     check_input_idxs = get_input_idxs_to_check(inputs, static_input_idxs)  # type: ignore[arg-type]
+<<<<<<< HEAD
     static_input_idxs = OrderedSet(
+=======
+    static_input_idxs= OrderedSet(
+>>>>>>> origin/v2.7.1
         remove_unaligned_input_idxs(inputs, static_input_idxs)  # type: ignore[arg-type]
     )
     copy_misaligned_inputs(inputs, check_input_idxs)  # type: ignore[arg-type]
@@ -178,8 +182,13 @@ def npugraphify_impl(
     # copy static_inputs because it will be cleared in model
     if torch_npu.npu.aclnn._use_static_aclnn_kernel:
         from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler
+<<<<<<< HEAD
         static_kernel_compiler = StaticKernelCompiler()
         with static_kernel_compiler:
+=======
+        static_kernel_complier = StaticKernelCompiler()
+        with static_kernel_complier:
+>>>>>>> origin/v2.7.1
             with torch.npu.stream(stream):
                 model(list(static_inputs))
     else:
@@ -238,11 +247,15 @@ def npugraphify_impl(
             graph.replay()
             return static_outputs
 
+<<<<<<< HEAD
     return align_inputs_from_check_idxs(
         run,
         inputs_to_check=check_input_idxs,
         mutated_input_idxs=OrderedSet(),
     )
+=======
+    return align_inputs_from_check_idxs(run, check_input_idxs)
+>>>>>>> origin/v2.7.1
 
 
 def check_for_skip(aot_model: torch.fx.GraphModule, num_fixed) -> Optional[str]:
@@ -301,7 +314,11 @@ def npugraphs(dynamo_model, dynamo_inputs):
             range(fixed),
             device_index=boxed_device_index.value,
             is_backward=False,
+<<<<<<< HEAD
             is_inference=is_inference,
+=======
+            is_inference=False,
+>>>>>>> origin/v2.7.1
             stack_traces=get_stack_traces(aot_model),
             placeholders=get_placeholder_info(aot_model.graph),
             mutated_input_idxs=find_input_mutations(aot_model.graph),
