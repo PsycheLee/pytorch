@@ -111,7 +111,6 @@ from torch_npu.utils import (
     _apply_npu_show_warning,
     _apply_npugraph_tree_methods,
     _cann_package_check,
-    _inductor_register_device_op_overrides,
     add_dynamo_methods,
     add_optim_method,
     add_perf_dump_patch,
