@@ -28,6 +28,7 @@ class TestNoNpuMemoryCaching(TestCase):
 
         s0 = torch_npu.npu.Stream()
         s0.wait_stream(torch_npu.npu.current_stream())
+        g.reset()
         with torch_npu.npu.stream(s0):
             g.capture_begin()
             z = x @ y
