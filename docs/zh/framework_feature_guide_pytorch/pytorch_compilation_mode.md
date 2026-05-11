@@ -63,52 +63,9 @@ def compile(model, *, fullgraph = False, dynamic = None, backend = "inductor", m
 
 ## 使用样例
 
-- Inductor后端`torch.compile(backend="inductor")`示例：
+- Inductor后端示例请参考 [Inductor后端文档](./pytorch_inductor_desc.md)。
 
-    ```Python
-    import torch
-    import torch_npu
-    import torch.nn as nn
-    
-    # 1. 定义简单模型（如 MLP）
-    class SimpleMLP(nn.Module):
-        def __init__(self):
-            super().__init__()
-            self.fc1 = nn.Linear(128, 256)
-            self.fc2 = nn.Linear(256, 10)
-    
-        def forward(self, x):
-            x = torch.relu(self.fc1(x))
-            return self.fc2(x)
-    
-    # 2. 编译模型（核心一行）
-    model = SimpleMLP().npu()
-    compiled_model = torch.compile(
-        model,
-        backend="inductor",  # 指定后端为 Inductor
-        mode="reduce-overhead"  # 优化策略：降低开销
-    )
-    # 如果需要指定算子编译器，加上选项options={"npu_backend":"mlir"/“dvm"}
-
-    # 3. 正常训练/推理（使用方式与原始模型完全一致）
-    optimizer = torch.optim.Adam(compiled_model.parameters(), lr=1e-3)
-    criterion = nn.CrossEntropyLoss()
-
-    x = torch.randn(32, 128).npu()  # 输入张量（batch_size=32）
-    y = torch.randint(0, 10, (32,)).npu()
-    
-
-    for _ in range(100):  # 迭代训练
-
-        output = compiled_model(x)
-        loss = criterion(output, y)
-    
-        optimizer.zero_grad()
-        loss.backward()
-        optimizer.step()   
-    ```
-
-- NPUGraph后端`torch.compile(backend="npugraphs")`示例：
+- NPUGraph后端通过 `torch.compile(backend=”npugraphs”)` 示例：
 
     ```Python
     # 运行
@@ -130,7 +87,7 @@ def compile(model, *, fullgraph = False, dynamic = None, backend = "inductor", m
     model = SimpleMLP().npu()
     compiled_model = torch.compile(
         model,
-        backend="npugraphs"  # 核心：启用 NPUGraph 优化
+        backend=”npugraphs”  # 核心：启用 NPUGraph 优化
     )
     
     # 3. 训练/推理（必须保证输入形状固定！）
@@ -149,37 +106,10 @@ def compile(model, *, fullgraph = False, dynamic = None, backend = "inductor", m
         loss.backward()
         optimizer.step()
     ```
-  
-- NPUGraph_EX后端`torch.compile(backend="npugraph_ex")`示例：
 
-    ```Python
-    import torch
-    import torch.nn as nn
-    
-    # 1. 定义模型
-    class SimpleMLP(nn.Module):
-        def __init__(self):
-            super().__init__()
-            self.fc1 = nn.Linear(128, 256)
-            self.fc2 = nn.Linear(256, 10)
-    
-        def forward(self, x):
-            x = torch.relu(self.fc1(x))
-            return self.fc2(x)
-    
-    # 2. 编译模型（指定 npugraph_ex 后端）
-    model = SimpleMLP().npu()
-    compiled_model = torch.compile(
-        model,
-        backend="npugraph_ex"  # 核心：启用 NPUGraph_EX 优化
-    )
-    
-    # 3. 训练/推理
-    input_data = torch.randn(32, 128).npu() 
-    
-    for _ in range(1000):  # 高迭代次数场景（复跑收益更明显）
-        output = compiled_model(input_data)
-    ```
+    如需了解NPUGraph的工作原理、核心优势、API详解和更多使用示例，请参阅 [NPUGraph](pytorch_npugraph_desc.md)。
+  
+- NPUGraph_EX后端示例请参考 [NPUGraph_EX后端文档](./pytorch_npugraph_ex_desc.md)。
 
 ## 约束说明
 
