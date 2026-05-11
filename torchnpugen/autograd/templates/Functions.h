@@ -28,7 +28,7 @@ using at::ScalarType;
 using c10::optional;
 using c10::fmap;
 
-inline std::vector<Tensor> unpack_list(at::ArrayRef<SavedVariable> xs, NPU_SAVED_FOR_PTR_TYPE saved_for = nullptr)
+inline std::vector<Tensor> unpack_list(at::ArrayRef<SavedVariable> xs, torch_npu::compat::SavedForPtr saved_for = nullptr)
 {
     // NB: we must explicitly do the conversion in the lambda, otherwise template
     // deduction will give a Tensor of Variable which is not convertible
@@ -37,7 +37,7 @@ inline std::vector<Tensor> unpack_list(at::ArrayRef<SavedVariable> xs, NPU_SAVED
     });
 }
 
-inline c10::List<c10::optional<Tensor>> unpack_opt_list(at::ArrayRef<SavedVariable> xs, NPU_SAVED_FOR_PTR_TYPE saved_for = nullptr)
+inline c10::List<c10::optional<Tensor>> unpack_opt_list(at::ArrayRef<SavedVariable> xs, torch_npu::compat::SavedForPtr saved_for = nullptr)
 {
     torch::List<c10::optional<Tensor>> result;
     result.reserve(xs.size());

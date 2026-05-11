@@ -6,14 +6,13 @@
 import re
 from typing import List
 
-from .utils import TORCH_VERSION
-
-# COMPAT(>= 2.13): torchgen packaged templates still emit std::shared_ptr<Node>
-# and deleteNode, but PyTorch 2.13 removed deleteNode and changed Node to
-# inherit from c10::intrusive_ptr_target instead of std::enable_shared_from_this.
-# Post-process emit_body output to replace the old patterns.
-# CAN REMOVE when MIN_SUPPORTED >= (2, 13)
-_NEEDS_INTRUSIVE_PTR = TORCH_VERSION >= (2, 13)
+# COMPAT(>= 2.13): torchgen packaged templates emit raw std::shared_ptr<Op>
+# allocations with torch::autograd::deleteNode, but PyTorch 2.13 removed
+# deleteNode and migrated Node to c10::intrusive_ptr_target.
+# Route generated code through torch_npu::compat helpers so the same emitted
+# source compiles against both 2.12 and 2.13.
+# CAN REMOVE the substitution (and Functions.h compat aliases) when
+# MIN_SUPPORTED >= (2, 13).
 
 from torchgen.api.autograd import NativeFunctionWithDifferentiabilityInfo
 from torchgen.api import cpp
@@ -46,22 +45,22 @@ use_count_pattern = (r'if \(\S+\.has_storage\(\) && !at::impl::dispatch_mode_ena
                      r'!at::impl::tensor_has_dispatch\(\S+\)\) {\s+TORCH_INTERNAL_ASSERT\('
                      r'\S+\.storage\(\)\.use_count\(\) == 1, "function: \S+"\);\s+}')
 
-# COMPAT(>= 2.13): packaged gen_variable_type still emits std::shared_ptr / deleteNode.
-# These patterns fix the generated body for PyTorch >= 2.13.
-# CAN REMOVE when MIN_SUPPORTED >= (2, 13)
-_intrusive_ptr_patterns = [
-    # std::shared_ptr<Op>(new Op(ctor), deleteNode)  →  c10::make_intrusive<Op>(ctor)
+# Substitutions that route emit_body() output through torch_npu::compat. They
+# are version-agnostic: in 2.12 the aliases expand back to std::shared_ptr +
+# deleteNode, in 2.13 to c10::intrusive_ptr + make_intrusive.
+_compat_grad_fn_patterns = [
+    # std::shared_ptr<Op>(new Op(ctor), deleteNode)  →  make_grad_fn<Op>(ctor)
     (re.compile(r'std::shared_ptr<(\w+)>\(new \1\((.*?)\), deleteNode\)'),
-     r'c10::make_intrusive<\1>(\2)'),
-    # std::shared_ptr<Op> grad_fn  →  c10::intrusive_ptr<Op> grad_fn
+     r'torch_npu::compat::make_grad_fn<\1>(\2)'),
+    # std::shared_ptr<Op> grad_fn  →  GradFnPtr<Op> grad_fn
     (re.compile(r'std::shared_ptr<(\w+)> grad_fn'),
-     r'c10::intrusive_ptr<\1> grad_fn'),
-    # std::vector<std::shared_ptr<Op>> grad_fns  →  std::vector<c10::intrusive_ptr<Op>> grad_fns
+     r'torch_npu::compat::GradFnPtr<\1> grad_fn'),
+    # std::vector<std::shared_ptr<Op>> grad_fns  →  std::vector<GradFnPtr<Op>> grad_fns
     (re.compile(r'std::vector<std::shared_ptr<(\w+)>> grad_fns'),
-     r'std::vector<c10::intrusive_ptr<\1>> grad_fns'),
-    # [&]() -> std::shared_ptr<Op>  →  [&]() -> c10::intrusive_ptr<Op>
+     r'std::vector<torch_npu::compat::GradFnPtr<\1>> grad_fns'),
+    # [&]() -> std::shared_ptr<Op>  →  [&]() -> GradFnPtr<Op>
     (re.compile(r'\[&\]\(\) -> std::shared_ptr<(\w+)>'),
-     r'[&]() -> c10::intrusive_ptr<\1>'),
+     r'[&]() -> torch_npu::compat::GradFnPtr<\1>'),
 ]
 
 METHOD_HEADER_DEFINITION = CodeTemplate("""\
@@ -152,9 +151,8 @@ def gen_variable_type_func(
         )
         type_definition = re.sub(try_jit_decomposition_pattern, r"\1", type_definition, flags=re.DOTALL)
         type_definition = re.sub(use_count_pattern, "", type_definition, flags=re.DOTALL)
-        if _NEEDS_INTRUSIVE_PTR:
-            for pattern, replacement in _intrusive_ptr_patterns:
-                type_definition = pattern.sub(replacement, type_definition)
+        for pattern, replacement in _compat_grad_fn_patterns:
+            type_definition = pattern.sub(replacement, type_definition)
 
         if str(f.func.name) in NPU_AUTOGRAD_FUNCTION:
             if f.func.is_out_fn():
