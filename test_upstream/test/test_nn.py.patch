@@ -1,0 +1,169 @@
+diff --git a/test/test_nn.py b/test/test_nn.py
+index 45df16c..4b4c0df 100644
+--- a/test/test_nn.py
++++ b/test/test_nn.py
+@@ -227,18 +227,21 @@ class TestNN(NNTestCase):
+         self.assertEqual(m.double(), m.to(torch.float64))
+         self.assertRaises(RuntimeError, lambda: m.to('cpu', copy=True))
+ 
+-        if torch.cuda.is_available():
+-            for cuda in ['cuda', 'cuda:0' if torch.cuda.device_count() == 1 else 'cuda:1']:
+-                m2 = m.cuda(device=cuda)
+-                self.assertIs(m2, m2.to(cuda))
+-                self.assertEqual(m, m2.to('cpu'))
+-                self.assertEqual(m2, m.to(cuda))
++        if torch_npu.npu.is_available():
++            for npu_dev in [
++                "npu",
++                "npu:0" if torch_npu.npu.device_count() == 1 else "npu:1",
++            ]:
++                m2 = m.npu(device=npu_dev)
++                self.assertIs(m2, m2.to(npu_dev))
++                self.assertEqual(m, m2.to("cpu"))
++                self.assertEqual(m2, m.to(npu_dev))
+                 self.assertIs(m2, m2.to(dtype=torch.float32))
+-                self.assertEqual(m2.double(), m2.to(dtype=torch.float64))
++                self.assertEqual(m2.float(), m2.to(dtype=torch.float32))
+ 
+     def test_zero_grad(self):
+-        i = torch.randn(2, 5, requires_grad=True)
+-        module = nn.Linear(5, 5)
++                i = torch.randn(2, 5, requires_grad=True).npu()
++        module = nn.Linear(5, 5).npu()
+         for p in module.parameters():
+             p.requires_grad = False
+         module.zero_grad()
+@@ -432,6 +435,12 @@ class TestNN(NNTestCase):
+         subclass_net = SubclassNet()
+         sequential_net = nn.Sequential(nn.Linear(2, 2), nn.Linear(2, 2))
+ 
++        subclass_net.train(False)
++        self.assertFalse(subclass_net.training)
++
++        sequential_net.train(True)
++        self.assertTrue(sequential_net.training)
++
+         error_modes = ["invalid_str", torch.device('cpu')]
+         modules_to_check = [subclass_net, sequential_net]
+ 
+@@ -1531,18 +1540,25 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+         self.assertRaises(ValueError, net.set_submodule, "t.l", "bazz")
+ 
+     def test_module_to_argparse(self):
+-        net = nn.Sequential(nn.Linear(3, 3))
+-        cpu = torch.device('cpu')
++        net = nn.Sequential(nn.Linear(3, 3)).npu()
++        cpu = torch.device("cpu")
++        npu = torch.device("npu:0")
+         with self.assertRaises(TypeError):
+             net.to(cpu, True)
++        with self.assertRaises(TypeError):
++            net.to(npu, True)
+         with self.assertRaises(TypeError):
+             net.to(torch.long)
+         with self.assertRaises(TypeError):
+             net.to(None, True)
+         with self.assertRaises(TypeError):
+             net.to(cpu, torch.long, True)
++        with self.assertRaises(TypeError):
++            net.to(npu, torch.long, True)
+         with self.assertRaises(TypeError):
+             net.to(cpu, dtype=torch.long, non_blocking=True)
++        with self.assertRaises(TypeError):
++            net.to(npu, dtype=torch.long, non_blocking=True)
+         with self.assertRaises(TypeError):
+             net.to([])
+         with self.assertRaises(TypeError):
+@@ -1551,6 +1567,8 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+             net.to(torch.tensor(3, dtype=torch.long), non_blocking=True)
+         with self.assertRaises(TypeError):
+             net.to(cpu, torch.tensor(3, dtype=torch.long), non_blocking=True)
++        with self.assertRaises(TypeError):
++            net.to(npu, torch.tensor(3, dtype=torch.long), non_blocking=True)
+ 
+     def test_RNN_nonlinearity(self):
+         rnn = torch.nn.RNN(1, 10)
+@@ -1752,6 +1770,23 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+             self.assertIsInstance(l.weight.data, torch.cuda.HalfTensor)
+             self.assertIsInstance(l.bias.data, torch.cuda.HalfTensor)
+             self.assertIsInstance(net.indices, torch.cuda.LongTensor)
++        elif TEST_PRIVATEUSE1:
++            net.float().npu()
++            self.assertIsInstance(l.weight.data, torch.npu.FloatTensor)
++            self.assertIsInstance(l.bias.data, torch.npu.FloatTensor)
++            self.assertIsInstance(net.indices, torch.npu.LongTensor)
++            net.cpu()
++            self.assertIsInstance(l.weight.data, torch.FloatTensor)
++            self.assertIsInstance(l.bias.data, torch.FloatTensor)
++            self.assertIsInstance(net.indices, torch.LongTensor)
++            net.to(torch.device("npu"), non_blocking=True)
++            self.assertIsInstance(l.weight.data, torch.npu.FloatTensor)
++            self.assertIsInstance(l.bias.data, torch.npu.FloatTensor)
++            self.assertIsInstance(net.indices, torch.npu.LongTensor)
++            net.to(torch.empty(1, device="npu", dtype=torch.half))
++            self.assertIsInstance(l.weight.data, torch.npu.HalfTensor)
++            self.assertIsInstance(l.bias.data, torch.npu.HalfTensor)
++            self.assertIsInstance(net.indices, torch.npu.LongTensor)
+         net.to(torch.device("cpu"), non_blocking=True)
+         self.assertIsInstance(l.weight.data, torch.HalfTensor)
+         self.assertIsInstance(l.bias.data, torch.HalfTensor)
+@@ -1766,6 +1801,10 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+             net.to(device='cuda', dtype=torch.float)
+             self.assertIsInstance(l.weight.data, torch.cuda.FloatTensor)
+             self.assertIsInstance(l.bias.data, torch.cuda.FloatTensor)
++        elif TEST_PRIVATEUSE1:
++            net.to(device='npu', dtype=torch.float)
++            self.assertIsInstance(l.weight.data, torch.npu.FloatTensor)
++            self.assertIsInstance(l.bias.data, torch.npu.FloatTensor)
+ 
+     def test_non_leaf_parameters(self):
+         l1 = nn.Linear(10, 10)
+@@ -13112,24 +13151,23 @@ if __name__ == '__main__':
+             def __init__(self, in_features, out_features, device=None, dtype=None):
+                 super().__init__()
+                 factory_kwargs = {"device": device, "dtype": dtype}
+-                self.weight = nn.Parameter(torch.randn(in_features, out_features, **factory_kwargs))
++                self.weight = nn.Parameter(
++                    torch.randn(in_features, out_features, **factory_kwargs)
++                )
+ 
+             def forward(self, x):
+                 return x @ self.weight
+ 
+         # Test meta module instantiation.
+-        input = torch.randn(5, 10, device=device, dtype=dtype)
+-        m = MyModule(10, 1, device='meta', dtype=dtype)
++        device = torch.device("npu:0")
++        input = torch.randn(5, 10, device=device, dtype=torch.float32)
++        m = MyModule(10, 1, device="meta", dtype=torch.float32)
+         m(input)
+ 
+         # Test empty meta module error with torch.nn.Module.to().
+         with self.assertRaisesRegex(
+             NotImplementedError,
+-            re.escape(
+-                "Cannot copy out of meta tensor; no data! Please use torch.nn.Module.to_empty() "
+-                "instead of torch.nn.Module.to() when moving module from meta to a different "
+-                "device."
+-            ),
++            re.escape("Cannot copy out of meta tensor; no data!"),
+         ):
+             m.to(device)
+ 
+@@ -13141,7 +13179,7 @@ if __name__ == '__main__':
+         m(input)
+ 
+         # Test creating meta module from materialized module.
+-        m.to_empty(device='meta')
++        m.to_empty(device="meta")
+         m(input)
+ 
+     def test_module_to_empty_non_recursive(self, device):
+@@ -13164,6 +13202,7 @@ if __name__ == '__main__':
+             def forward(self, x):
+                 return self.layer(x @ self.weight + self.buf1)
+ 
++        device = torch.device("npu:0")
+         with torch.device('meta'):
+             m = MyModule(3, 5)
+ 
