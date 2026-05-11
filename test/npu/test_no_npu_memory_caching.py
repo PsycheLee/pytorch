@@ -4,9 +4,9 @@ import os
 
 os.environ["PYTORCH_NO_NPU_MEMORY_CACHING"] = "1"
 
-import torch  # noqa: E402
+import torch
 
-import torch_npu  # noqa: E402
+import torch_npu
 from torch_npu.testing.testcase import run_tests, TestCase
 
 
