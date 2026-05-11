@@ -1,7 +1,9 @@
 import math
+
 import torch
-from torch._inductor import decomposition as inductor_decomp
 from torch._decomp import remove_decompositions
+from torch._inductor import decomposition as inductor_decomp
+
 
 aten = torch.ops.aten
 prims = torch.ops.prims
