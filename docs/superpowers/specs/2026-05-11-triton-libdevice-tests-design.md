@@ -1,28 +1,103 @@
 ---
 name: Triton libdevice support tracking tests
-description: Replace hand-written verbatim kernel tests with dedicated per-op tests for all pointwise_overrides_data triton-mapped functions
+description: Replace hand-written verbatim kernel tests with dedicated per-op tests for all libdevice functions used by PyTorch GPU triton codegen
 type: project
 ---
 
 ## Goal
 
-Create unit tests that track triton-ascend's support status for special math functions mapped to libdevice via PyTorch's `pointwise_overrides_data`. Each function gets a dedicated test method that passes when supported and fails when unsupported.
+Create unit tests that track triton-ascend's support status for **all** `libdevice.xxx()` functions used by PyTorch's GPU triton codegen (`torch/_inductor/codegen/triton.py`), plus the special math functions from `pointwise_overrides_data` (`torch/_inductor/codegen/common.py`) and the NPU helpers (`triton_helpers.py`). Each function gets a dedicated test method that passes when supported and fails when unsupported.
 
 ## Scope
 
-Only functions in `pointwise_overrides_data` (from `/root/inductor/pytorch/torch/_inductor/codegen/common.py`) that have a non-None `triton` lambda — i.e., functions that map to `libdevice.xxx()` calls.
+All `libdevice.xxx()` calls found in:
+- `torch/_inductor/codegen/triton.py` — main GPU triton codegen
+- `torch/_inductor/codegen/common.py` — `pointwise_overrides_data` triton lambdas
+- `torch_npu/_inductor_new/runtime/triton_helpers.py` — NPU-specific helpers
 
-Currently these functions are:
-- `bessel_j0` → `libdevice.j0`
-- `bessel_j1` → `libdevice.j1`
-- `bessel_y0` → `libdevice.y0`
-- `bessel_y1` → `libdevice.y1`
-- `erfcx` → `libdevice.erfcx`
-- `fma` → `libdevice.fma`
-- `i0` → `libdevice.cyl_bessel_i0`
-- `i1` → `libdevice.cyl_bessel_i1`
-- `modified_bessel_i0` → `libdevice.cyl_bessel_i0`
-- `modified_bessel_i1` → `libdevice.cyl_bessel_i1`
+## Complete Function List
+
+Deduplicated libdevice functions (~48 total), grouped by category with CPU reference mappings:
+
+### Basic math (single-arg)
+
+| libdevice function | PyTorch CPU reference |
+|---|---|
+| `abs` | `torch.abs` |
+| `exp` | `torch.exp` |
+| `exp2` | `torch.exp2` |
+| `expm1` | `torch.expm1` |
+| `log` | `torch.log` |
+| `log10` | `torch.log10` |
+| `log1p` | `torch.log1p` |
+| `log2` | `torch.log2` |
+| `sqrt` | `torch.sqrt` |
+| `rsqrt` | `torch.rsqrt` |
+| `lgamma` | `torch.lgamma` |
+| `floor` | `torch.floor` |
+| `ceil` | `torch.ceil` |
+| `trunc` | `torch.trunc` |
+| `nearbyint` | `torch.round` (nearest integer) |
+| `llrint` | `torch.round` (long long result) |
+| `erf` | `torch.erf` |
+| `erfc` | `torch.erfc` |
+| `erfinv` | `torch.erfinv` |
+| `cos` | `torch.cos` |
+| `cosh` | `torch.cosh` |
+| `sin` | `torch.sin` |
+| `sinh` | `torch.sinh` |
+| `tan` | `torch.tan` |
+| `tanh` | `torch.tanh` |
+| `acos` | `torch.acos` |
+| `acosh` | `torch.acosh` |
+| `asin` | `torch.asin` |
+| `asinh` | `torch.asinh` |
+| `atan` | `torch.atan` |
+| `atanh` | `torch.atanh` |
+
+### Multi-argument functions
+
+| libdevice function | Args | PyTorch CPU reference |
+|---|---|---|
+| `atan2` | (x, y) | `torch.atan2` |
+| `copysign` | (x, y) | `torch.copysign` |
+| `hypot` | (x, y) | `torch.hypot` |
+| `fmod` | (a, b) | `torch.fmod` |
+| `pow` | (a, b) | `torch.pow` |
+| `fma` | (x, y, z) | `torch.fma` |
+| `nextafter` | (x, y) | `torch.nextafter` |
+
+### Predicate functions
+
+| libdevice function | PyTorch CPU reference |
+|---|---|
+| `isinf` | `torch.isinf` |
+| `isnan` | `torch.isnan` |
+| `signbit` | `torch.signbit` |
+
+### Special math (from pointwise_overrides_data)
+
+| libdevice function | PyTorch CPU reference |
+|---|---|
+| `j0` | `torch.special.bessel_j0` |
+| `j1` | `torch.special.bessel_j1` |
+| `y0` | `torch.special.bessel_y0` |
+| `y1` | `torch.special.bessel_y1` |
+| `erfcx` | `torch.special.erfcx` |
+| `cyl_bessel_i0` | `torch.special.i0` |
+| `cyl_bessel_i1` | `torch.special.i1` |
+
+### NPU helper functions (from triton_helpers.py)
+
+| libdevice function | PyTorch CPU reference |
+|---|---|
+| `ilogb` | `math.frexp` exponent component |
+| `ldexp` | `torch.ldexp` |
+
+### Functions NOT tested here
+
+These are handled by `tl.math` (triton's built-in math) rather than `libdevice`, so they are tested separately:
+- `tl.math.exp`, `tl.math.floor`, `tl.math.erf`, etc. — these go through the triton language runtime, not the CANN libdevice wrapper.
 
 ## Design
 
@@ -35,7 +110,7 @@ All tests live in `test/inductor/triton/test_triton_libdevice.py`, replacing the
 Each libdevice function gets a **dedicated test method** named `test_<libdevice_func_name>`. No `@pytest.mark.parametrize`, no `@pytest.mark.xfail`, no `@pytest.mark.skipif`.
 
 Each test:
-1. Defines a minimal `@triton.jit` kernel that loads input → calls the libdevice function → stores output
+1. Defines a minimal `@triton.jit` kernel inline that loads input → calls the libdevice function → stores output
 2. Creates `torch.float32` input tensors (64 elements) on NPU
 3. Launches the kernel with grid `(1,)`, block size `64`
 4. Verifies numerical correctness against PyTorch's CPU reference
@@ -62,20 +137,17 @@ def test_j0(device):
 
 ### Multi-argument Functions
 
-`fma` takes 3 arguments — its test should pass 3 input tensors.
+Functions with 2+ args (atan2, copysign, hypot, fmod, pow, fma, nextafter) define kernels with corresponding extra input pointers.
 
-### Reference Mapping
+### Predicate Functions
 
-| libdevice function | PyTorch CPU reference |
-|---|---|
-| `j0` | `torch.special.bessel_j0` |
-| `j1` | `torch.special.bessel_j1` |
-| `y0` | `torch.special.bessel_y0` |
-| `y1` | `torch.special.bessel_y1` |
-| `erfcx` | `torch.special.erfcx` |
-| `fma` | `torch.fma` |
-| `cyl_bessel_i0` | `torch.special.i0` |
-| `cyl_bessel_i1` | `torch.special.i1` |
+`isinf`, `isnan`, `signbit` return bool/int1 — tests should compare against `torch.isinf`, `torch.isnan`, `torch.signbit` CPU references.
+
+### Input Data Considerations
+
+- Use inputs that avoid NaN/Inf/DomainError edge cases (e.g., `torch.abs(x) + 0.1` for log functions)
+- `acos`, `asin`, `atanh` need inputs in [-1, 1] (clamp to [-0.99, 0.99])
+- `nextafter` needs two distinct floats
 
 ### Cleanup
 
