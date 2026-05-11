@@ -1,27 +1,37 @@
-import json
-import os
-import re
+import json  # noqa: F401
+import os  # noqa: F401
+import re  # noqa: F401
+from configparser import ConfigParser  # noqa: F401
 from json import JSONDecodeError
-from configparser import ConfigParser
 from unittest.mock import patch
 
-from torch_npu.profiler.analysis.prof_common_func._file_manager import FileManager
-from torch_npu.profiler.analysis.prof_common_func._path_manager import ProfilerPathManager
-from torch_npu.profiler.analysis.prof_common_func._singleton import Singleton
-from torch_npu.profiler.analysis.prof_common_func._constant import Constant, print_warn_msg, print_error_msg
-
-from torch_npu.profiler.analysis.prof_bean._ai_cpu_bean import AiCpuBean
-from torch_npu.profiler.analysis.prof_bean._l2_cache_bean import L2CacheBean
-from torch_npu.profiler.analysis.prof_bean._api_statistic_bean import ApiStatisticBean
-from torch_npu.profiler.analysis.prof_bean._op_statistic_bean import OpStatisticBean
-from torch_npu.profiler.analysis.prof_bean._npu_module_mem_bean import NpuModuleMemoryBean
-from torch_npu.profiler.analysis.prof_bean._nic_bean import NicBean
-from torch_npu.profiler.analysis.prof_bean._roce_bean import RoCEBean
-from torch_npu.profiler.analysis.prof_bean._pcie_bean import PcieBean
-from torch_npu.profiler.analysis.prof_bean._hccs_bean import HccsBean
-
 import torch_npu.profiler.analysis._profiler_config as profiler_config
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.profiler.analysis.prof_bean._ai_cpu_bean import AiCpuBean  # noqa: F401
+from torch_npu.profiler.analysis.prof_bean._api_statistic_bean import (  # noqa: F401
+    ApiStatisticBean,
+)
+from torch_npu.profiler.analysis.prof_bean._hccs_bean import HccsBean  # noqa: F401
+from torch_npu.profiler.analysis.prof_bean._l2_cache_bean import (  # noqa: F401
+    L2CacheBean,
+)
+from torch_npu.profiler.analysis.prof_bean._nic_bean import NicBean  # noqa: F401
+from torch_npu.profiler.analysis.prof_bean._npu_module_mem_bean import (  # noqa: F401
+    NpuModuleMemoryBean,
+)
+from torch_npu.profiler.analysis.prof_bean._op_statistic_bean import (  # noqa: F401
+    OpStatisticBean,
+)
+from torch_npu.profiler.analysis.prof_bean._pcie_bean import PcieBean  # noqa: F401
+from torch_npu.profiler.analysis.prof_bean._roce_bean import RoCEBean  # noqa: F401
+from torch_npu.profiler.analysis.prof_common_func._constant import Constant
+from torch_npu.profiler.analysis.prof_common_func._file_manager import FileManager
+from torch_npu.profiler.analysis.prof_common_func._path_manager import (
+    ProfilerPathManager,
+)
+from torch_npu.profiler.analysis.prof_common_func._singleton import (  # noqa: F401
+    Singleton,
+)
+from torch_npu.testing.testcase import run_tests, TestCase
 
 
 class TestProfilerConfig(TestCase):
@@ -69,16 +79,19 @@ class TestProfilerConfig(TestCase):
         self.assertEqual(config._rank_id, -1)
         self.assertEqual(config._activities, [])
 
-
     def test_load_syscnt_info_json_decode_error(self):
         config = profiler_config.ProfilerConfig()
-        with patch.object(FileManager, 'file_read_all', side_effect=JSONDecodeError('error', 'doc', 0)):
-            with patch.object(ProfilerPathManager, 'get_info_path', return_value='/mock/info.json'):
-                with patch.object(ProfilerPathManager, 'get_host_start_log_path', return_value=None):
-                    config.load_syscnt_info('/mock/path', {})
-
+        with patch.object(
+            FileManager, "file_read_all", side_effect=JSONDecodeError("error", "doc", 0)
+        ):
+            with patch.object(
+                ProfilerPathManager, "get_info_path", return_value="/mock/info.json"
+            ):
+                with patch.object(
+                    ProfilerPathManager, "get_host_start_log_path", return_value=None
+                ):
+                    config.load_syscnt_info("/mock/path", {})
 
 
 if __name__ == "__main__":
     run_tests()
-

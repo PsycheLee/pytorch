@@ -1,7 +1,6 @@
 import os
 import setuptools
 
-import torch
 import torch.utils.cpp_extension as TorchExtension
 
 import torch_npu

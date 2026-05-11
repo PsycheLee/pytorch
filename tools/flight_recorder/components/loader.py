@@ -13,6 +13,7 @@ from collections import defaultdict
 from tools.flight_recorder.components.fr_logger import FlightRecorderLogger
 from tools.flight_recorder.components.utils import get_valid_read_path
 
+
 MAX_DEPTH = 3
 
 logger: FlightRecorderLogger = FlightRecorderLogger()
@@ -36,15 +37,17 @@ class SafeUnpickler(pickle.Unpickler):
 def read_dump(prefix, filename):
     basename = os.path.basename(filename)
     try:
-        rank = int(basename[len(prefix):])
+        rank = int(basename[len(prefix) :])
     except ValueError as e:
-        raise ValueError(f"Cannot extract rank from '{basename}' with prefix '{prefix}'.") from e
+        raise ValueError(
+            f"Cannot extract rank from '{basename}' with prefix '{prefix}'."
+        ) from e
     filename = get_valid_read_path(filename)
     try:
         with open(filename, "rb") as infile:
             dump = SafeUnpickler(infile).load()
     except Exception as e:
-        logger.error(f"Failed to load data from {filename}: {e}")
+        logger.error(f"Failed to load data from {filename}: {e}")  # noqa: G004
     return rank, dump
 
 
@@ -74,7 +77,9 @@ def read_dir(args):
     for root, _, files in os.walk(path):
         current_depth = root.count(os.sep) - path.count(os.sep)
         if current_depth > MAX_DEPTH:
-            logger.error("The current file depth has exceeded the maximum depth limit, which is set to {MAX_DEPTH}.")
+            logger.error(
+                "The current file depth has exceeded the maximum depth limit, which is set to {MAX_DEPTH}."
+            )
             break
         if prefix is None:
             prefix = determine_prefix(files)
