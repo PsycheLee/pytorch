@@ -1,29 +1,53 @@
 #pragma once
 
 #include "torch_npu/csrc/_compat/version.h"
+
 #include <c10/util/intrusive_ptr.h>
+#include <torch/csrc/autograd/function.h>
 
-// COMPAT(>= 2.13): SavedVariable::unpack parameter changed from
-//   std::shared_ptr<Node> to c10::intrusive_ptr<Node> in PyTorch 2.13 (#181782).
-// CAN REMOVE else branch when MIN_SUPPORTED >= (2, 13)
+#include <memory>
+#include <utility>
+
+// Compatibility layer for autograd Node smart-pointer changes introduced in
+// PyTorch 2.13 (#181782): grad_fn allocation was migrated from
+//   std::shared_ptr<Op>(new Op(...), torch::autograd::deleteNode)
+// to
+//   c10::make_intrusive<Op>(...)
+// and SavedVariable::unpack() takes c10::intrusive_ptr<Node> instead of
+// std::shared_ptr<Node>. deleteNode was removed entirely.
+//
+// CAN REMOVE the version branches below when MIN_SUPPORTED >= (2, 13).
+
+namespace torch_npu {
+namespace compat {
+
 #if TORCH_NPU_VERSION_GE(2, 13)
-#define NPU_SAVED_FOR_PTR_TYPE c10::intrusive_ptr<Node>
+
+template <typename T>
+using GradFnPtr = c10::intrusive_ptr<T>;
+
+template <typename Op, typename... Args>
+inline GradFnPtr<Op> make_grad_fn(Args&&... args)
+{
+    return c10::make_intrusive<Op>(std::forward<Args>(args)...);
+}
+
 #else
-#define NPU_SAVED_FOR_PTR_TYPE std::shared_ptr<Node>
+
+template <typename T>
+using GradFnPtr = std::shared_ptr<T>;
+
+template <typename Op, typename... Args>
+inline GradFnPtr<Op> make_grad_fn(Args&&... args)
+{
+    return std::shared_ptr<Op>(
+        new Op(std::forward<Args>(args)...), torch::autograd::deleteNode);
+}
+
 #endif
 
-// COMPAT(>= 2.13): grad_fn allocation changed from std::shared_ptr with
-//   deleteNode custom deleter to c10::intrusive_ptr with make_intrusive in
-//   PyTorch 2.13 (#181782). deleteNode was removed entirely.
-// Usage:
-//   NPU_GRAD_FN_TYPE(MyBackward) grad_fn;
-//   grad_fn = NPU_MAKE_GRAD_FN(MyBackward, ctor_args...);
-// CAN REMOVE else branch when MIN_SUPPORTED >= (2, 13)
-#if TORCH_NPU_VERSION_GE(2, 13)
-#define NPU_GRAD_FN_TYPE(Op) c10::intrusive_ptr<Op>
-#define NPU_MAKE_GRAD_FN(Op, ...) c10::make_intrusive<Op>(__VA_ARGS__)
-#else
-#define NPU_GRAD_FN_TYPE(Op) std::shared_ptr<Op>
-#define NPU_MAKE_GRAD_FN(Op, ...) \
-    std::shared_ptr<Op>(new Op(__VA_ARGS__), torch::autograd::deleteNode)
-#endif
+// Type used by SavedVariable::unpack() — see comment at top of file.
+using SavedForPtr = GradFnPtr<torch::autograd::Node>;
+
+}  // namespace compat
+}  // namespace torch_npu
