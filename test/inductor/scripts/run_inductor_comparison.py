@@ -211,7 +211,7 @@ def run_single_test(test_id, backend_key, timeout, junit_xml_path, worker_id=Non
         "TORCH_COMPILE_DEBUG": "1",
     })
     if worker_id is not None:
-        env["TORCH_COMPILE_DEBUG_RUN_DIR"] = str(worker_debug_dir(worker_id))
+        env["TORCH_COMPILE_DEBUG_DIR"] = str(worker_debug_dir(worker_id))
 
     cmd = [
         _DEFAULT_PYTHON, "-m", "pytest",
@@ -351,6 +351,7 @@ def _worker_run_tests(args):
         w_env = _build_env({
             "TORCHINDUCTOR_NPU_BACKEND": backend_val,
             "TORCH_COMPILE_DEBUG": "1",
+            "TORCH_COMPILE_DEBUG_DIR": str(worker_debug_dir(worker_id)),
             "ASCEND_RT_VISIBLE_DEVICES": str(device_id),
         })
 
