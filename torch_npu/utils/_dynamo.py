@@ -164,6 +164,8 @@ def patch_inductor_wrapper():
     from torch import _TorchCompileInductorWrapper
     from torch.utils._config_module import Config, ConfigModule
 
+    from torch_npu._compat.utils import make_config_entry
+
     src_call = _TorchCompileInductorWrapper.__call__
     src_init = _TorchCompileInductorWrapper.__init__
     src_get_config_copy = ConfigModule.get_config_copy
@@ -176,7 +178,6 @@ def patch_inductor_wrapper():
         ori_dict = src_get_config_copy(self)
         if "npu_backend" not in ori_dict:
             ori_dict["npu_backend"] = "default"
-            from torch_npu._compat.utils import make_config_entry
             self._config["npu_backend"] = make_config_entry(
                 Config(default="default", value_type=str),
                 name="npu_backend",
