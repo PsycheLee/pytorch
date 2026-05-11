@@ -89,11 +89,6 @@ class NpuMlirScheduling(NpuMetaScheduling):
         if config is not None and getattr(anir_config, "debug", False):
             pass
 
-    def _handle_complete_fallback_mode(self, compile_wrapper, name, meta, wrapper, metadata_comment, mlir_kernel):
-        compile_wrapper.writeline(f"async_compile.import_fx({name!r}, kernel_meta={meta})")
-        metadata_comment = f'"""\n{mlir_kernel._gm.print_readable(print_output=False)}\n"""'
-        wrapper.define_kernel(name, compile_wrapper.getvalue(), metadata_comment)
-
     def _handle_default_mode(self, compile_wrapper, src_code, name, subs_name, meta, wrapper, metadata_comment, mlir_kernel=None):
         compile_wrapper.writeline(f"async_compile.mlir({name!r}, '''")
         compile_wrapper.splice(src_code, strip=True)
