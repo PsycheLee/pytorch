@@ -3,7 +3,7 @@
 """
 Add validation cases for torch.nn APIs on NPU:
 1. test/test_nn.py from PyTorch community lacks sufficient API validations, so this file is added.
-2. This file validates torch.nn.Parameter, torch.nn.Buffer (extendable).
+2. This file validates torch.nn.Parameter, torch.nn.Buffer, torch.nn.Module.npu (extendable).
 """
 
 import torch
