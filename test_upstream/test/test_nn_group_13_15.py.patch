@@ -1,0 +1,195 @@
+diff --git a/test/test_nn.py b/test/test_nn.py
+index c17f7cb..671bb63 100644
+--- a/test/test_nn.py
++++ b/test/test_nn.py
+@@ -452,22 +452,23 @@ class TestNN(NNTestCase):
+             self.assertTrue(hasattr(linear, key))
+ 
+     def test_repr(self):
+-        # no extra information or sub-modules
+-        empty_sequential = nn.Sequential()
+-        expected_repr_empty = 'Sequential()'
+-        self.assertEqual(repr(empty_sequential), expected_repr_empty)
+-
+-        # one liner extra information
+-        linear = nn.Linear(1, 1)
+-        expected_repr_linear = 'Linear(in_features=1, out_features=1, bias=True)'
+-        self.assertEqual(repr(linear), expected_repr_linear)
+-
+-        # sub-modules repr
+-        sequential = nn.Sequential(linear)
+-        expected_repr_sequential = 'Sequential(\n' \
+-            '  (0): Linear(in_features=1, out_features=1, bias=True)\n' \
+-            ')'
+-        self.assertEqual(repr(sequential), expected_repr_sequential)
++        with torch.device("npu"):
++            # no extra information or sub-modules
++            empty_sequential = nn.Sequential()
++            expected_repr_empty = 'Sequential()'
++            self.assertEqual(repr(empty_sequential), expected_repr_empty)
++
++            # one liner extra information
++            linear = nn.Linear(1, 1)
++            expected_repr_linear = 'Linear(in_features=1, out_features=1, bias=True)'
++            self.assertEqual(repr(linear), expected_repr_linear)
++
++            # sub-modules repr
++            sequential = nn.Sequential(linear)
++            expected_repr_sequential = 'Sequential(\n' \
++                '  (0): Linear(in_features=1, out_features=1, bias=True)\n' \
++                ')'
++            self.assertEqual(repr(sequential), expected_repr_sequential)
+ 
+     def test_dir_digit(self):
+         model = nn.Sequential(nn.Linear(2, 2))
+@@ -493,45 +494,47 @@ class TestNN(NNTestCase):
+         self.assertEqual(list(s.named_children()), [('layer1', l1), ('layer2', l2), ('subnet', subnet)])
+ 
+     def test_modules(self):
+-        class Net(nn.Module):
+-            def __init__(self) -> None:
+-                super().__init__()
+-                self.l1 = l
+-                self.l2 = l
+-                self.param = torch.empty(3, 5)
++        with torch.device("npu"):
++            class Net(nn.Module):
++                def __init__(self) -> None:
++                    super().__init__()
++                    self.l1 = l
++                    self.l2 = l
++                    self.param = torch.empty(3, 5)
+ 
+-        l = nn.Linear(10, 20)
+-        n = Net()
+-        s = nn.Sequential(n, n, n, n)
+-        self.assertEqual(list(s.modules()), [s, n, l])
++            l = nn.Linear(10, 20)
++            n = Net()
++            s = nn.Sequential(n, n, n, n)
++            self.assertEqual(list(s.modules()), [s, n, l])
+ 
+     def test_named_modules(self):
+-        class Net(nn.Module):
+-            def __init__(self) -> None:
+-                super().__init__()
+-                self.l1 = l
+-                self.l2 = l
+-                self.param = torch.empty(3, 5)
+-                self.block = block
+-        l = nn.Linear(10, 20)
+-        l1 = nn.Linear(10, 20)
+-        l2 = nn.Linear(10, 20)
+-        block = nn.Sequential()
+-        block.add_module('linear1', l1)
+-        block.add_module('linear2', l2)
+-        n = Net()
+-        s = nn.Sequential(n, n)
+-        self.assertEqual(list(s.named_modules()), [('', s), ('0', n), ('0.l1', l),
+-                                                   ('0.block', block), ('0.block.linear1', l1),
+-                                                   ('0.block.linear2', l2)])
+-        # test the option to not remove duplicate module instances
+-        self.assertEqual(list(s.named_modules(remove_duplicate=False)), [
+-            ('', s), ('0', n), ('0.l1', l), ('0.l2', l),
+-            ('0.block', block), ('0.block.linear1', l1),
+-            ('0.block.linear2', l2),
+-            ('1', n), ('1.l1', l), ('1.l2', l),
+-            ('1.block', block), ('1.block.linear1', l1),
+-            ('1.block.linear2', l2)])
++        with torch.device("npu"):
++            class Net(nn.Module):
++                def __init__(self) -> None:
++                    super().__init__()
++                    self.l1 = l
++                    self.l2 = l
++                    self.param = torch.empty(3, 5)
++                    self.block = block
++            l = nn.Linear(10, 20)
++            l1 = nn.Linear(10, 20)
++            l2 = nn.Linear(10, 20)
++            block = nn.Sequential()
++            block.add_module('linear1', l1)
++            block.add_module('linear2', l2)
++            n = Net()
++            s = nn.Sequential(n, n)
++            self.assertEqual(list(s.named_modules()), [('', s), ('0', n), ('0.l1', l),
++                                                       ('0.block', block), ('0.block.linear1', l1),
++                                                       ('0.block.linear2', l2)])
++            # test the option to not remove duplicate module instances
++            self.assertEqual(list(s.named_modules(remove_duplicate=False)), [
++                ('', s), ('0', n), ('0.l1', l), ('0.l2', l),
++                ('0.block', block), ('0.block.linear1', l1),
++                ('0.block.linear2', l2),
++                ('1', n), ('1.l1', l), ('1.l2', l),
++                ('1.block', block), ('1.block.linear1', l1),
++                ('1.block.linear2', l2)])
+ 
+     def test_register_buffer_raises_error_if_name_is_not_string(self):
+         m = nn.Module()
+@@ -600,36 +603,38 @@ class TestNN(NNTestCase):
+         self.assertEqual(m.get_buffer('buffer_name'), buffer2)
+ 
+     def test_get_buffer(self):
+-        m = nn.Module()
+-        buffer1 = torch.randn(2, 3)
+-        buffer2 = torch.randn(4, 5)
+-        m.foo = Buffer(buffer1)
+-        m.register_buffer('bar', buffer2)
+-        self.assertEqual(buffer1, m.get_buffer('foo'))
+-        self.assertEqual(buffer2, m.get_buffer('bar'))
++        with torch.device("npu"):
++            m = nn.Module()
++            buffer1 = torch.randn(2, 3)
++            buffer2 = torch.randn(4, 5)
++            m.foo = Buffer(buffer1)
++            m.register_buffer('bar', buffer2)
++            self.assertEqual(buffer1, m.get_buffer('foo'))
++            self.assertEqual(buffer2, m.get_buffer('bar'))
+ 
+     def test_get_buffer_from_submodules(self):
+-        class MyModule(nn.Module):
+-            def __init__(self, foo, bar):
+-                super().__init__()
+-                self.sub = Sub(foo, bar)
+-
+-        class Sub(nn.Module):
+-            def __init__(self, foo, bar):
+-                super().__init__()
+-                self.foo = Buffer(foo)
+-                self.subsub = SubSub(bar)
+-
+-        class SubSub(nn.Module):
+-            def __init__(self, bar):
+-                super().__init__()
+-                self.bar = Buffer(bar)
+-
+-        foo = torch.randn(2, 3)
+-        bar = torch.randn(4, 5)
+-        m = MyModule(foo, bar)
+-        self.assertEqual(foo, m.get_buffer('sub.foo'))
+-        self.assertEqual(bar, m.get_buffer('sub.subsub.bar'))
++        with torch.device("npu"):
++            class MyModule(nn.Module):
++                def __init__(self, foo, bar):
++                    super().__init__()
++                    self.sub = Sub(foo, bar)
++
++            class Sub(nn.Module):
++                def __init__(self, foo, bar):
++                    super().__init__()
++                    self.foo = Buffer(foo)
++                    self.subsub = SubSub(bar)
++
++            class SubSub(nn.Module):
++                def __init__(self, bar):
++                    super().__init__()
++                    self.bar = Buffer(bar)
++
++            foo = torch.randn(2, 3)
++            bar = torch.randn(4, 5)
++            m = MyModule(foo, bar)
++            self.assertEqual(foo, m.get_buffer('sub.foo'))
++            self.assertEqual(bar, m.get_buffer('sub.subsub.bar'))
+ 
+     def test_buffer_not_persistent(self):
+         m = nn.Module()
