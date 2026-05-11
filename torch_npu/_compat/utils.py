@@ -8,4 +8,4 @@ def make_config_entry(config, *, name: str):
     from torch.utils._config_module import _ConfigEntry
     if CURRENT_VERSION >= (2, 12):
         return _ConfigEntry(config, name=name)
-    return _ConfigEntry(config)  # type: ignore[call-arg]
+    return _ConfigEntry(config)  # type: ignore[call-arg] - may missing `name` args for 2.13+ versions

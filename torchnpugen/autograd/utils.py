@@ -1,19 +1,7 @@
 import os
 from pathlib import Path
-from typing import List, Dict, Tuple
+from typing import List, Dict
 import yaml
-
-import torch
-
-
-def _parse_torch_version(version_str: str) -> Tuple[int, int]:
-    parts = version_str.split("+")[0].split(".")
-    return (int(parts[0]), int(parts[1]))
-
-
-# Current installed PyTorch version as (major, minor).
-# Mirrors the design of torch_npu/_compat/version.py.
-TORCH_VERSION: Tuple[int, int] = _parse_torch_version(torch.__version__)
 
 from torchgen.model import NativeFunction, FunctionSchema
 from torchgen.api.autograd import (
