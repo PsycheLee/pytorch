@@ -26,6 +26,7 @@ from .utils import (
     patch_tuning_process_pool,
     patch_triton_key,
     patch_debug_output_code,
+    patch_cache_hit_debug_output,
     get_backend_name,
 )
 
@@ -105,6 +106,7 @@ def register_backend():
     patch_tuning_process_pool()
     patch_triton_key()
     patch_debug_output_code()
+    patch_cache_hit_debug_output()
 
     # Patch GraphLowering to support NPU
     _patch_codegen_with_cpp_wrapper()

@@ -213,6 +213,35 @@ def patch_debug_output_code() -> None:
     debug.DebugContext.filename = safe_filename
 
 
+def patch_cache_hit_debug_output() -> None:
+    """
+    Ensure output_code.py is generated on FX graph cache hit.
+
+    On cache hit, PyTorch skips the entire codegen path (GraphLowering._compile_to_module()),
+    which normally calls V.debug.output_code() to copy the generated .py file to the debug
+    trace directory. The cache-hit path calls CompiledFxGraph.after_deserialization() instead,
+    which reconstructs the artifact file on disk but never calls V.debug.output_code().
+
+    This patch wraps after_deserialization() to also call V.debug.output_code() with the
+    artifact_path, so output_code.py is available in the debug directory regardless of
+    whether the cache is hit or missed.
+    """
+    from torch._inductor.output_code import CompiledFxGraph
+    from torch._inductor.debug import V
+
+    original_after_deserialization = CompiledFxGraph.after_deserialization
+
+    def after_deserialization_with_debug_output(self, constants):
+        artifact_path = original_after_deserialization(self, constants)
+        # On cache hit, V.debug.output_code() is not called by the upstream
+        # _compile_fx_inner() path. Call it here to ensure output_code.py
+        # is copied to the debug trace directory.
+        V.debug.output_code(artifact_path)
+        return artifact_path
+
+    CompiledFxGraph.after_deserialization = after_deserialization_with_debug_output
+
+
 def get_backend_name(device: str = "npu") -> str:
     """
     Get the name of the registered backend for a device.
