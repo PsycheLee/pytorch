@@ -1,0 +1,64 @@
+diff --git a/test/test_jit.py b/test/test_jit.py
+index c86fb11..6f2f359 100644
+--- a/test/test_jit.py
++++ b/test/test_jit.py
+@@ -3029,34 +3029,35 @@ class TestScript(JitTestCase):
+         FileCheck().check("interpolate").run(foo.code)
+ 
+     def test_inlined_graph(self):
+-        """
+-        Check that the `inlined_graph` property correctly returns an inlined
+-        graph, both through function calls and method calls.
+-        """
+-        @torch.jit.script
+-        def foo(x):
+-            return torch.add(x, x)
++        with torch.device("npu"):
++            """
++            Check that the `inlined_graph` property correctly returns an inlined
++            graph, both through function calls and method calls.
++            """
++            @torch.jit.script
++            def foo(x):
++                return torch.add(x, x)
+ 
+-        class MyNestedMod(torch.nn.Module):
+-            def forward(self, x):
+-                return torch.sub(x, x)
++            class MyNestedMod(torch.nn.Module):
++                def forward(self, x):
++                    return torch.sub(x, x)
+ 
+ 
+-        class MyMod(torch.nn.Module):
+-            def __init__(self) -> None:
+-                super().__init__()
+-                self.nested = MyNestedMod()
++            class MyMod(torch.nn.Module):
++                def __init__(self) -> None:
++                    super().__init__()
++                    self.nested = MyNestedMod()
+ 
+-            def forward(self, x):
+-                x = self.nested(x)  # sub
+-                x = foo(x)  # add
+-                return torch.mul(x, x)
+-
+-        m = torch.jit.script(MyMod())
+-        FileCheck().check("aten::sub") \
+-            .check("aten::add") \
+-            .check("aten::mul") \
+-            .run(m.inlined_graph)
++                def forward(self, x):
++                    x = self.nested(x)  # sub
++                    x = foo(x)  # add
++                    return torch.mul(x, x)
++
++            m = torch.jit.script(MyMod())
++            FileCheck().check("aten::sub") \
++                .check("aten::add") \
++                .check("aten::mul") \
++                .run(m.inlined_graph)
+ 
+     def test_static_method_on_module(self):
+         """

@@ -1,0 +1,64 @@
+diff --git a/test/jit/test_freezing.py b/test/jit/test_freezing.py
+index 8258124..52aa88e 100644
+--- a/test/jit/test_freezing.py
++++ b/test/jit/test_freezing.py
+@@ -1378,35 +1378,36 @@ class TestFreezing(JitTestCase):
+         self.assertEqual(m(), 7)
+ 
+     def test_freeze_module_with_user_preserved_attribute_on_unused_submodule(self):
+-        class SubModule(nn.Module):
+-            def __init__(self) -> None:
+-                super().__init__()
+-                self.a = 1
+-                self.b = 2
++        with torch.device("npu"):
++            class SubModule(nn.Module):
++                def __init__(self) -> None:
++                    super().__init__()
++                    self.a = 1
++                    self.b = 2
+ 
+-            def forward(self):
+-                return self.a + self.b
++                def forward(self):
++                    return self.a + self.b
+ 
+-            @torch.jit.export
+-            def method_a(self):
+-                return 42
++                @torch.jit.export
++                def method_a(self):
++                    return 42
+ 
+-        class Module(nn.Module):
+-            def __init__(self) -> None:
+-                super().__init__()
+-                self.sub = SubModule()
++            class Module(nn.Module):
++                def __init__(self) -> None:
++                    super().__init__()
++                    self.sub = SubModule()
+ 
+-            def forward(self):
+-                return 1
++                def forward(self):
++                    return 1
+ 
+-        m = torch.jit.script(Module())
+-        m.eval()
+-        fm = torch.jit.freeze(m, preserved_attrs=["sub.a", "sub.method_a"])._c
++            m = torch.jit.script(Module())
++            m.eval()
++            fm = torch.jit.freeze(m, preserved_attrs=["sub.a", "sub.method_a"])._c
+ 
+-        self.assertTrue(fm.hasattr("sub"))
+-        self.assertTrue(fm.sub.hasattr("a"))
+-        self.assertFalse(fm.sub.hasattr("b"))
+-        self.assertTrue(fm.sub._has_method("method_a"))
++            self.assertTrue(fm.hasattr("sub"))
++            self.assertTrue(fm.sub.hasattr("a"))
++            self.assertFalse(fm.sub.hasattr("b"))
++            self.assertTrue(fm.sub._has_method("method_a"))
+ 
+     def test_freeze_module_with_user_preserved_method_on_submodule(self):
+         class SubModule(nn.Module):
