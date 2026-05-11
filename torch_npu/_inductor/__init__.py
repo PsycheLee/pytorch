@@ -1,16 +1,22 @@
 import os
 
 from .codecache import patch_cache_base_get_system
+
+# All backends need npu/cpu/mps device_op_overrides.
 from .codegen.common import register_device_op_overrides_npu
+from .fx_passes.pattern_match.npu_fusion_attention_graph import register_fa_pass
+from .graph import patch_codegen_with_cpp_wrapper
 from .utils import patch_has_triton, patch_has_triton_tma, patch_is_gpu
 
 
 register_device_op_overrides_npu()
-
+# 必须提前注册
+register_fa_pass()
 patch_has_triton()
 patch_has_triton_tma()
 patch_is_gpu()
 patch_cache_base_get_system()
+patch_codegen_with_cpp_wrapper()
 
 
 def _get_backend() -> str:
@@ -58,7 +64,6 @@ def _load_default_backend():
     from .lowering import make_reduction, npu_make_fallback
     from .npu_choices import should_use_persistent_reduction
     from .npu_device import NewNPUDeviceOpOverrides
-    from .npu_fusion_attention_graph import register_fa_pass
     from .runtime import _load_cached_autotuning
     from .utils import (
         disable_foreach,
@@ -84,14 +89,12 @@ def _load_default_backend():
         from .codegen.cpp_utils import patch_device_to_aten
         from .cpp_builder import patch_get_cpp_torch_device_options
         from .fx_passes.joint_graph import patch_constant_fold_uniform_value
-        from .graph import patch_codegen_with_cpp_wrapper
         from .ir import (
             patch_extern_kernel_codegen_size_asserts,
             patch_fallback_kernel_codegen,
         )
         from .utils import patch_is_same_tensor
 
-        patch_codegen_with_cpp_wrapper()
         patch_get_cpp_torch_device_options()
         patch_device_to_aten()
         patch_is_same_tensor()
@@ -137,7 +140,6 @@ def _load_default_backend():
     InductorChoices.should_use_persistent_reduction = should_use_persistent_reduction
     autotune_cache._load_cached_autotuning = _load_cached_autotuning
 
-    register_fa_pass()
     disable_foreach()
     patch_get_optimization_cflags()
     patch_fx_node_is_input_dependent_cudagraph_unsafe()
