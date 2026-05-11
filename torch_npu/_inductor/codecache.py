@@ -4,41 +4,27 @@ import contextlib
 import hashlib
 import json
 import logging
-import subprocess
-import sys
+import subprocess 
 import sysconfig
-from time import time, time_ns
+from time import time
 from typing import (
     Any,
-    Callable,
-    cast,
-    Dict,
-    Generator,
-    List,
-    NoReturn,
-    Optional,
-    Sequence,
-    Tuple,
-    TYPE_CHECKING,
-    TypeVar,
-    Union,
 )
 
 import torch
 from torch._inductor import config
-from torch._inductor.exc import CppCompileError
 from torch._inductor.codecache import (
     CacheBase,
-    get_lock_dir,
-    write,
-    LOCK_TIMEOUT,
     DLLWrapper,
+    get_lock_dir,
+    LOCK_TIMEOUT,
+    write,
 )
+from torch._inductor.exc import CppCompileError
 from torch._inductor.graph import GraphLowering
 from torch._inductor.utils import (
     clear_on_fresh_inductor_cache,
     is_linux,
-    is_windows,
 )
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error
@@ -55,6 +41,7 @@ log = logging.getLogger("torch._inductor")
 @contextlib.contextmanager
 def lock_context(key):
     from filelock import FileLock
+
     lock_dir = get_lock_dir()
     lock = FileLock(os.path.join(lock_dir, key + ".lock"), timeout=LOCK_TIMEOUT)
     with lock:
@@ -75,7 +62,7 @@ def patch_cache_base_get_system():
             triton_version = None
 
         try:
-            system: Dict[str, Any] = {
+            system: dict[str, Any] = {
                 "device": {"name": None},
                 "version": {
                     "triton": triton_version,
@@ -120,11 +107,11 @@ def patch_aot_code_compiler_compile():
         graph: GraphLowering,
         wrapper_code: str,
         kernel_code: str,
-        serialized_extern_kernel_nodes: Optional[str],
+        serialized_extern_kernel_nodes: str | None,
         *,
         device_type: str,
         additional_files: list[str],
-    ) -> Union[List[str], str]:
+    ) -> list[str] | str:
         result = cls.src_compile(
             graph,
             wrapper_code,
@@ -163,7 +150,7 @@ def patch_aot_code_compiler_compile():
     AotCodeCompiler.compile = compile_npu
 
 
-def _catlass_include_paths() -> List[str]:
+def _catlass_include_paths() -> list[str]:
     from .cpp_builder import get_ascend_home
 
     ASCEND_HOME = get_ascend_home()
@@ -182,9 +169,9 @@ def _catlass_include_paths() -> List[str]:
     ]
 
 
-def _ascend_lib_options() -> List[str]:
+def _ascend_lib_options() -> list[str]:
     lpaths = library_paths(npu=True) + [sysconfig.get_config_var("LIBDIR")]
-    extra_ldflags: List[str] = []
+    extra_ldflags: list[str] = []
     if is_linux():
         for path in lpaths:
             # -rpath ensures the DLL can find its dependencies when loaded, even
@@ -207,7 +194,7 @@ def _ascend_lib_options() -> List[str]:
     return extra_ldflags
 
 
-def _bisheng_host_compiler_options() -> List[str]:
+def _bisheng_host_compiler_options() -> list[str]:
     return [
         "-fPIC",
         "-fno-strict-aliasing",
@@ -216,7 +203,7 @@ def _bisheng_host_compiler_options() -> List[str]:
     ]
 
 
-def _bisheng_compiler_options(is_mix: bool = False) -> List[str]:
+def _bisheng_compiler_options(is_mix: bool = False) -> list[str]:
     npu_arch = _normalize_npu_arch(get_npu_arch())
     if npu_arch == "910B":
         arch = "dav-c220"
@@ -227,7 +214,7 @@ def _bisheng_compiler_options(is_mix: bool = False) -> List[str]:
 
     if not is_mix:
         # pure cube kernel
-        arch += '-cube'
+        arch += "-cube"
 
     options = [
         f"--cce-aicore-arch={arch}",
@@ -247,7 +234,7 @@ def _bisheng_compiler_options(is_mix: bool = False) -> List[str]:
     return options
 
 
-def _bisheng_compiler() -> Optional[str]:
+def _bisheng_compiler() -> str | None:
     if os.path.exists(os.getenv("ASCEND_HOME_PATH")):
         return os.path.realpath(
             os.path.join(
@@ -258,10 +245,10 @@ def _bisheng_compiler() -> Optional[str]:
 
 
 def catlass_compile_command(
-    src_files: List[str],
+    src_files: list[str],
     dst_file: str,
     dst_file_ext: str,
-    extra_args: Optional[List[str]] = None,
+    extra_args: list[str] | None,
     is_mix: bool = False,
 ) -> str:
     if extra_args is None:
@@ -306,27 +293,37 @@ class CATLASSCodeCache:
         input_path: str
         output_path: str
 
-    cache: Dict[str, CacheEntry] = {}
+    cache: dict[str, CacheEntry] = {}
     cache_clear = staticmethod(cache.clear)
     _SOURCE_CODE_SUFFIX = "cpp"
 
     @classmethod
-    def write(cls, source_code: str, dst_file_ext: str, is_mix: bool) -> Tuple[str, str]:
+    def write(
+        cls, source_code: str, dst_file_ext: str, is_mix: bool
+    ) -> tuple[str, str]:
         """
         Writes source code into a file with dst_file_ext as the file extension.
         Returns the hash key of source code, and the path to the file.
         """
 
         catlass_command = repr(
-            catlass_compile_command(["dummy_input"], "dummy_output", dst_file_ext, is_mix=is_mix)
+            catlass_compile_command(
+                ["dummy_input"], "dummy_output", dst_file_ext, is_mix=is_mix
+            )
         )
-        key, input_path = write(source_code, cls._SOURCE_CODE_SUFFIX, extra=catlass_command)
+        key, input_path = write(
+            source_code, cls._SOURCE_CODE_SUFFIX, extra=catlass_command
+        )
         return key, input_path
 
     @classmethod
     def compile(
-        cls, source_code: str, dst_file_ext: str, extra_args: Optional[List[str]] = None, is_mix: bool = False
-    ) -> Tuple[str, str, str]:
+        cls, 
+        source_code: str, 
+        dst_file_ext: str, 
+        extra_args: list[str] | None = None, 
+        is_mix: bool = False,
+    ) -> tuple[str, str, str]:
         """
         Compiles CATLASS source_code into a file with dst_file_ext extension.
         Returns a tuple of dst_file_path, hash_key, source_code_path
@@ -365,7 +362,9 @@ class CATLASSCodeCache:
         return (cls.cache[key].output_path, key, input_path)
 
     @classmethod
-    def load(cls, source_code: str, dst_file_ext: str, is_mix: bool = False) -> Tuple[DLLWrapper, str, str]:
+    def load(
+        cls, source_code: str, dst_file_ext: str, is_mix: bool = False
+    ) -> tuple[DLLWrapper, str, str]:
         """
         Compiles source code and loads the generated .so file.
         Returns a tuple of DLLWrapper, hash_key, source_code_path

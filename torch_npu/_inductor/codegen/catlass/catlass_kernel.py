@@ -1,24 +1,38 @@
 import copy
 import logging
 from dataclasses import dataclass
-from typing import (TYPE_CHECKING, Any, Callable, Dict, List, Literal,
-                    Optional, Tuple, Union)
+from typing import (TYPE_CHECKING, Any, Literal)
+from collections.abc import Callable
 
 import torch
 from sympy import Expr, symbols
 from torch import dtype as torch_dtype
-from torch.utils._sympy.value_ranges import ValueRanges
-from torch._inductor.codegen.common import (CSEVariable, IndentedBuffer, Kernel, KernelArgs,
-                                            OpOverrides, WorkspaceArg,
-                                            WorkspaceZeroMode)
-from torch._inductor.codegen.cpp_utils import DTYPE_TO_CPP, CppPrinter
+from torch._inductor.codegen.common import (
+    CSEVariable, 
+    IndentedBuffer, 
+    Kernel, 
+    KernelArgs,
+    OpOverrides, WorkspaceArg,
+    WorkspaceZeroMode
+)
+from torch._inductor.codegen.cpp_utils import CppPrinter, DTYPE_TO_CPP
 from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
-from torch._inductor.ir import (Buffer, ChoiceCaller, IRNode, Layout,
-                                PrimitiveInfoType, TemplateBuffer, TensorBox)
+from torch._inductor.ir import (
+    Buffer, 
+    ChoiceCaller, 
+    IRNode, 
+    Layout,
+    PrimitiveInfoType, 
+    TemplateBuffer, 
+    TensorBox
+)
 from torch._inductor.utils import sympy_product
 from torch._inductor.virtualized import ops, V
-from ...fx_passes.utils.schedule_node_utils import is_multi_stream
+from torch.utils._sympy.value_ranges import ValueRanges
+
 from ...autotune_process import CATLASSBenchmarkRequest
+from ...fx_passes.utils.schedule_node_utils import is_multi_stream
+
 
 if TYPE_CHECKING:
     from .catlass_template import CATLASSTemplate
@@ -113,12 +127,12 @@ class CATLASSTemplateKernel(Kernel):
     ) -> None:
         catlass_args = CATLASSKernelArgs()
         super().__init__(args=catlass_args)
-        self.layout_args: Dict[str, LayoutArg] = {}
+        self.layout_args: dict[str, LayoutArg] = {}
         # Mapping from arg name to IRNode.
-        self.named_nodes: Dict[str, IRNode] = {}
+        self.named_nodes: dict[str, IRNode] = {}
         self.kernel_name = kernel_name
 
-    def arg_name(self, node: IRNode) -> Optional[str]:
+    def arg_name(self, node: IRNode) -> str | None:
         """
         Returns arg name of a given input or output node.
         """
@@ -161,14 +175,16 @@ class CATLASSTemplateKernel(Kernel):
 
     def find_symbol(
         self, node: IRNode, attr: ValidLayoutAttrs, dim: int
-    ) -> Optional[str]:
+    ) -> str | None:
         arg = self.find_layout_arg(node, attr, dim)
         return arg.symbol if arg else None
 
     def find_layout_arg(
         self, node: IRNode, attr: ValidLayoutAttrs, dim: int
-    ) -> Optional[LayoutArg]:
-        matches = [arg for arg in self.layout_args.values() if arg.matches(node, attr, dim)]
+    ) -> LayoutArg | None:
+        matches = [
+            arg for arg in self.layout_args.values() if arg.matches(node, attr, dim)
+        ]
         if len(matches) >= 1:
             # Verify all matches have the same node, attribute, and dimension
             # And if they come from the same node, whichever symbol we use is fine.
@@ -202,7 +218,7 @@ class CATLASSTemplateKernel(Kernel):
         self.add_layout_arg("N", W, "size", ndim)
         self.add_layout_arg("K", X, "size", kdim)
 
-    def get_layout_args(self) -> Tuple[Union[Expr, int], ...]:
+    def get_layout_args(self) -> tuple[Union[Expr, int], ...]:
         X = self.named_nodes["X"]
         W = self.named_nodes["W"]
         Y = self.named_nodes["Y"]
@@ -228,10 +244,10 @@ class CATLASSTemplateKernel(Kernel):
 
     def def_kernel(
         self,
-        inputs: List[IRNode],
-        outputs: List[IRNode],
+        inputs: list[IRNode],
+        outputs: list[IRNode],
         names_str: str = "",
-        input_reorder: Optional[List[int]] = None,
+        input_reorder: Optional[list[int]] = None,
     ) -> str:
         """
         Hook called from template code to generate function definition and
@@ -264,7 +280,7 @@ class CATLASSTemplateKernel(Kernel):
                 self.named_nodes[name] = node
                 self.args.input_buffers[node.get_name()] = name
 
-        for name, node in zip(names[len(inputs):len(inputs) + len(outputs)], outputs):
+        for name, node in zip(names[len(inputs) : len(inputs) + len(outputs)], outputs):
             if node is not None:
                 self.named_nodes[name] = node
                 self.args.output_buffers[node.get_name()] = name
@@ -372,7 +388,7 @@ class CATLASSTemplateKernel(Kernel):
             else:
                 wrapper.generate_workspace_deallocation(ws)
 
-    def dtype(self, node: IRNode) -> Optional[str]:
+    def dtype(self, node: IRNode) -> str | None:
         """
         Generates code which represents dtype of a given node.
         """
@@ -380,7 +396,6 @@ class CATLASSTemplateKernel(Kernel):
         if node is None:
             return "void"
         return _DTYPE_TO_CPP.get(node.get_layout().dtype)
-
 
     def max_valid_index(self, node: IRNode, default=-1):
         # Helper method, called into from CATLASSGemmTemplate
@@ -417,7 +432,7 @@ class CATLASSTemplateKernel(Kernel):
         self,
         node: IRNode,
         start_index: int,
-        end_index: Optional[int] = None,
+        end_index: int | None = None,
         default_value: int = 0,
     ) -> str:
         """
@@ -472,7 +487,7 @@ class CATLASSTemplateKernel(Kernel):
         Mock load function for memory planning to optimize allocations properly.
         """
         return self.create_cse_var(name, bounds=ValueRanges.unknown())
-    
+
     def store(self, name: str, index: Expr, value: Any, mode: Any = None) -> None:
         """
         Mock store function for memory planning to optimize allocations properly.
@@ -496,16 +511,16 @@ class CATLASSTemplateCaller(ChoiceCaller):
         self,
         name: str,
         category: str,
-        input_nodes: List[Buffer],
+        input_nodes: list[Buffer],
         layout: Layout,
-        make_kernel_render: Callable[[CATLASSTemplateBuffer, Optional[List[IRNode]]], str],
+        make_kernel_render: Callable[
+            [CATLASSTemplateBuffer, list[IRNode] | None], str
+        ],
         bmreq: CATLASSBenchmarkRequest,
         epilogue_fusion_type: int,
         template: "CATLASSTemplate",  # type: ignore[name-defined]
         is_mix: bool,
-        info_kwargs: Optional[
-            Dict[str, Union[PrimitiveInfoType, List[PrimitiveInfoType]]]
-        ],  # type: ignore[type-arg]
+        info_kwargs: dict[str, PrimitiveInfoType | list[PrimitiveInfoType]] | None,  # type: ignore[type-arg]
         description: str,
     ) -> None:
         super().__init__(name, input_nodes, layout, description)
@@ -524,9 +539,7 @@ class CATLASSTemplateCaller(ChoiceCaller):
 
     def benchmark(self, *args, out) -> float:
         assert self.bmreq is not None
-        return self.bmreq.benchmark(
-            *args, output_tensor=out
-        )
+        return self.bmreq.benchmark(*args, output_tensor=out)
 
     def __str__(self) -> str:
         return f"CATLASSTemplateCaller(source_file={self.bmreq.source_file})"
@@ -542,7 +555,7 @@ class CATLASSTemplateCaller(ChoiceCaller):
             ]
         )
 
-    def info_dict(self) -> Dict[str, Union[PrimitiveInfoType, List[PrimitiveInfoType]]]:
+    def info_dict(self) -> dict[str, PrimitiveInfoType | list[PrimitiveInfoType]]:
         """Information returned here is logged to the autotune log file when that is enabled."""
         if self.info_kwargs is not None and "op" in self.info_kwargs:
             op: Any = self.info_kwargs["op"]

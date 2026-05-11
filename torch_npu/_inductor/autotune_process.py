@@ -1,30 +1,21 @@
 from __future__ import annotations
 
-import contextlib
 import copy
-import ctypes
-import dataclasses
 import functools
 import logging
 import os
-import queue
-import time
-import warnings
-from concurrent.futures import ThreadPoolExecutor
-from ctypes import CDLL, byref, c_size_t, c_void_p
-from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List,
-                    Optional, Sequence, Union)
+from ctypes import byref, c_size_t, c_void_p
+from typing import Any
+from collections.abc import Callable, Iterable, Sequence
 
 import torch
 import torch._inductor.async_compile  # noqa: F401 required to warm up AsyncCompile pools
-from torch import multiprocessing
-from torch._dynamo.testing import rand_strided
-from torch._inductor import config, ir
+from torch._inductor import config
 from torch._inductor.autotune_process import (
-    BenchmarkRequest, NonzeroWorkspaceNotSupportedError, TensorMeta)
+    BenchmarkRequest, 
+    NonzeroWorkspaceNotSupportedError, 
+    TensorMeta)
 from torch._inductor.codecache import DLLWrapper
-from torch._inductor.runtime.benchmarking import benchmarker
-from torch._inductor.select_algorithm import AlgorithmSelectorCache
 from torch._inductor.virtualized import V
 
 from .codecache import CATLASSCodeCache
@@ -45,7 +36,7 @@ def patch_tuning_process():
 def patch_tuning_process_pool():
     from torch._inductor.autotune_process import TuningProcessPool
 
-    def get_device_list(self) -> Sequence[Optional[int]]:
+    def get_device_list(self) -> Sequence[int | None]:
         """
         Gather the list of devices to be used in the pool.
         """
@@ -59,7 +50,9 @@ def patch_tuning_process_pool():
         if ASCEND_VISIBLE_DEVICES in os.environ:
             devices = [int(d) for d in os.environ[ASCEND_VISIBLE_DEVICES].split(",")]
             if len(devices) > count:
-                raise ValueError(f"Specified visible devices exceed the number of total devices: {devices}")
+                raise ValueError(
+                    f"Specified visible devices exceed the number of total devices: {devices}"
+                )
             return devices
 
         return list(range(count))
@@ -72,7 +65,7 @@ class NPUDeviceBenchmarkMixin:
         self,
         fn,
         *input_tensors: torch.Tensor,
-        output_tensor: Optional[torch.Tensor] = None,
+        output_tensor: torch.Tensor | None = None,
     ) -> float:
         device_idx_set = {
             tensor.device.index
@@ -137,8 +130,8 @@ class CATLASSBenchmarkRequest(NPUDeviceBenchmarkMixin, BenchmarkRequest):
     def __init__(
         self,
         kernel_name: str,
-        input_tensor_meta: Union[TensorMeta, List[TensorMeta]],
-        output_tensor_meta: Union[TensorMeta, List[TensorMeta]],
+        input_tensor_meta: TensorMeta | list[TensorMeta],
+        output_tensor_meta: TensorMeta | list[TensorMeta],
         extra_args: Iterable[Any],
         source_code: str,
         is_mix: bool = False,
@@ -147,17 +140,19 @@ class CATLASSBenchmarkRequest(NPUDeviceBenchmarkMixin, BenchmarkRequest):
         self.source_code = source_code
         self.is_mix = is_mix
         self.workspace_size: int = 0
-        self.workspace: Optional[torch.Tensor] = None
-        self.DLL: Optional[DLLWrapper] = None
+        self.workspace: torch.Tensor | None = None
+        self.DLL: DLLWrapper | None = None
         self._workspace_size_updated = False
         self.hash_key: str = ""
         self.source_file: str = ""
-        self.hash_key, self.source_file = CATLASSCodeCache.write(self.source_code, "so", self.is_mix)
+        self.hash_key, self.source_file = CATLASSCodeCache.write(
+            self.source_code, "so", self.is_mix
+        )
 
     def benchmark(
         self,
         *input_tensors: torch.Tensor,
-        output_tensor: Optional[torch.Tensor] = None,
+        output_tensor: torch.Tensor | None = None,
     ) -> float:
         # create args and out tensor
         if output_tensor is None:
@@ -269,7 +264,7 @@ class CATLASSBenchmarkRequest(NPUDeviceBenchmarkMixin, BenchmarkRequest):
         return f"{self.kernel_name=}, {self.source_file=}, {self.hash_key=}"
 
 
-class FusedCATLASSBenchmarkRequest():
+class FusedCATLASSBenchmarkRequest:
     def __init__(
         self,
         kernel_name,
