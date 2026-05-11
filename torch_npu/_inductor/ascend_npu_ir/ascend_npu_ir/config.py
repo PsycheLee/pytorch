@@ -34,6 +34,7 @@ acc_check_during_tune = os.environ.get("ANIR_ACC_CHECK_DURING_TUNE", "0") == "1"
 online_acc_comp = os.environ.get("ANIR_ONLINE_ACC_COMP", "0") == "1"
 runtime_error_dump = os.environ.get("ANIR_RUNTIME_ERROR_DUMP", "0") == "1"
 fallback_dump = os.environ.get("ANIR_FALLBACK_DUMP", "0") == "1"
+fallback_fold_expand = os.environ.get("ANIR_FALLBACK_FOLD_EXPAND", "0") == "1"
 acc_comp_tol = {
     torch.float32: {'rtol': 1.3e-6, 'atol': 1e-5},
     torch.float16: {'rtol': 1e-3, 'atol': 1e-5},
@@ -138,6 +139,41 @@ REDUCTION_OPS = [
 ]
 
 # fall back to aten exclude GENERATE_LIST, all aten IR except 
+POINTWISE_OPS = [
+    aten.mul,
+    aten.add,
+    aten.sub,
+    aten.div,
+    aten.exp,
+    aten.pow,
+    aten.rsqrt,
+    aten.neg,
+    aten.lt,
+    aten.gt,
+    aten.ge,
+    aten.le,
+    aten.eq,
+    aten.sigmoid,
+    prims.convert_element_type,
+    torch.ops.npu.npu_dtype_cast,
+    torch.ops.npu.npu_dtype_cast_backward,
+    torch.ops.npu._npu_dtype_cast,
+    torch.ops.npu._npu_dtype_cast_backward,
+    aten.sin,
+    aten.cos,
+    aten.reciprocal,
+    aten.relu,
+    aten.where,
+    aten.log,
+    aten.sqrt,
+    aten.clamp_min,
+    aten.clamp_max,
+    aten.bitwise_not,
+    aten.tanh,
+    aten.copy,
+    aten.copy_,
+]
+
 GENERATE_LIST = [
     aten.mul,
     aten.add,
