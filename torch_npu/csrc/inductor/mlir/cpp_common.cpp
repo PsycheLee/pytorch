@@ -167,4 +167,8 @@ void TORCH_NPU_API opcommand_call(const char* name, std::function<int()> launch_
     at_npu::native::OpCommand cmd;
     cmd.Name(name).SetCustomHandler(launch_call).Run();
 }
+<<<<<<< HEAD
 #endif // BUILD_LIBTORCH
+=======
+#endif // BUILD_LIBTORCH
+>>>>>>> origin/v2.7.1

@@ -10,12 +10,18 @@ namespace symmetric_memory {
 
 /* Start of NPUSHMEMSymmetricMemory implementation */
 
+<<<<<<< HEAD
 
 static NPUStoreExchange storeExchange = NPUStoreExchange("NPUSHMEMSymmetricMemory");
 
 static std::mutex rank_map_mutex;
 static std::unordered_map<std::string, std::vector<int>> rank_to_global_rank_map{};
 
+=======
+constexpr size_t npu_signal_pad_size = 2048;
+static NPUStoreExchange storeExchange = NPUStoreExchange("NPUSHMEMSymmetricMemory");
+
+>>>>>>> origin/v2.7.1
 NPUSHMEMAllocation::~NPUSHMEMAllocation()
 {
     // Avoid calling NPU functions after driver shutting down
@@ -43,29 +49,45 @@ NPUSHMEMSymmetricMemory::NPUSHMEMSymmetricMemory(
     at::DeviceGuard device_guard(device);
 
     auto global_rank = get_group_info("0").rank;
+<<<<<<< HEAD
     GroupInfo& group_info = get_group_info(group_name_);
+=======
+    const GroupInfo& group_info = get_group_info(group_name_);
+>>>>>>> origin/v2.7.1
     auto store = group_info.store;
     rank_ = group_info.rank;
     world_size_ = group_info.world_size;
     // Exchange rank to global rank mapping for this group.
     // If it is already available, skip the exchange.
+<<<<<<< HEAD
     std::lock_guard<std::mutex> rank_map_lock(rank_map_mutex);
     auto it = rank_to_global_rank_map.find(group_name_);
     if (it == rank_to_global_rank_map.end()) {
         auto rank_to_global_rank =
+=======
+    if (rank_to_global_rank_.empty()) {
+        rank_to_global_rank_ =
+>>>>>>> origin/v2.7.1
             storeExchange.all_gather(store, rank_, world_size_, global_rank);
         exchanged_n_times++;
         if (rank_ == 0) {
             std::stringstream ss;
+<<<<<<< HEAD
             for (size_t i = 0; i < rank_to_global_rank.size(); ++i) {
                 ss << rank_to_global_rank[i];
                 if (i != rank_to_global_rank.size() - 1) {
+=======
+            for (size_t i = 0; i < rank_to_global_rank_.size(); ++i) {
+                ss << rank_to_global_rank_[i];
+                if (i != rank_to_global_rank_.size() - 1) {
+>>>>>>> origin/v2.7.1
                     ss << ", ";
                 }
             }
             TORCH_NPU_SYMMEM_LOGD("[rank %d] rank_to_global_rank: %s, group_name: %s, exchanged_n_times: %d.",
                 rank_, (ss.str()).c_str(), group_name_.c_str(), exchanged_n_times);
         }
+<<<<<<< HEAD
         it = rank_to_global_rank_map.emplace_hint(
             it, group_name_, rank_to_global_rank);
     }
@@ -76,6 +98,16 @@ NPUSHMEMSymmetricMemory::NPUSHMEMSymmetricMemory(
         buffers_.push_back(buffer);
         TORCH_NPU_SYMMEM_LOGD("[rank %d] NPUSHMEMSymmetricMemory shmem_ptr, r is %d, rank_to_global_rank is %d, ptr is %p, shmem_ptr is %p.",
             rank_, r, rank_to_global_rank[r], allocation->ptr, buffer);
+=======
+    }
+    TORCH_INTERNAL_ASSERT(!rank_to_global_rank_.empty());
+    for (int r = 0; r < world_size_; ++r) {
+        auto buffer = Aclshmem_ptr(allocation->ptr, rank_to_global_rank_[r]);
+        TORCH_CHECK(buffer != nullptr, "shmem_ptr return nullptr with ptr ", allocation->ptr, DIST_ERROR(ErrCode::MEMORY));
+        buffers_.push_back(buffer);
+        TORCH_NPU_SYMMEM_LOGD("[rank %d] NPUSHMEMSymmetricMemory shmem_ptr, r is %d, rank_to_global_rank is %d, ptr is %p, shmem_ptr is %p.",
+            rank_, r, rank_to_global_rank_[r], allocation->ptr, buffer);
+>>>>>>> origin/v2.7.1
     }
 
     // to be done
@@ -115,6 +147,14 @@ size_t NPUSHMEMSymmetricMemory::get_buffer_size()
     return buffer_size_;
 }
 
+<<<<<<< HEAD
+=======
+size_t NPUSHMEMSymmetricMemory::get_signal_pad_size()
+{
+    return npu_signal_pad_size;
+}
+
+>>>>>>> origin/v2.7.1
 bool NPUSHMEMSymmetricMemory::has_multicast_support()
 {
     return false;
@@ -125,10 +165,36 @@ void* NPUSHMEMSymmetricMemory::get_multicast_ptr()
     return nullptr;
 }
 
+<<<<<<< HEAD
 void NPUSHMEMSymmetricMemory::barrier(int channel, size_t timeout_ms)
 {
     // to be done
     throw std::runtime_error("NPUSHMEMSymmetricMemory does not support barrier" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+=======
+at::Tensor NPUSHMEMSymmetricMemory::get_buffer(
+    int rank,
+    c10::IntArrayRef sizes,
+    c10::ScalarType dtype,
+    int64_t storage_offset)
+{
+    // to be done
+    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support get_buffer" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+}
+
+at::Tensor NPUSHMEMSymmetricMemory::get_signal_pad(
+    int rank,
+    c10::IntArrayRef sizes,
+    std::optional<c10::ScalarType> dtype,
+    int64_t storage_offset)
+{
+    // to be done
+    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support get_signal_pad" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+}
+
+void NPUSHMEMSymmetricMemory::barrier(int channel, size_t timeout_ms)
+{
+    // to be done
+>>>>>>> origin/v2.7.1
 }
 
 void NPUSHMEMSymmetricMemory::put_signal(
@@ -137,7 +203,10 @@ void NPUSHMEMSymmetricMemory::put_signal(
     size_t timeout_ms)
 {
     // to be done
+<<<<<<< HEAD
     throw std::runtime_error("NPUSHMEMSymmetricMemory does not support put_signal" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+=======
+>>>>>>> origin/v2.7.1
 }
 
 void NPUSHMEMSymmetricMemory::wait_signal(
@@ -146,7 +215,10 @@ void NPUSHMEMSymmetricMemory::wait_signal(
     size_t timeout_ms)
 {
     // to be done
+<<<<<<< HEAD
     throw std::runtime_error("NPUSHMEMSymmetricMemory does not support wait_signal" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+=======
+>>>>>>> origin/v2.7.1
 }
 
 int NPUSHMEMSymmetricMemory::get_rank()
@@ -159,6 +231,7 @@ int NPUSHMEMSymmetricMemory::get_world_size()
     return world_size_;
 }
 
+<<<<<<< HEAD
 const std::vector<int>& NPUSHMEMSymmetricMemory::get_rank_to_global_rank()
 {
     std::lock_guard<std::mutex> lock(rank_map_mutex);
@@ -173,6 +246,8 @@ c10::Device NPUSHMEMSymmetricMemory::get_device()
     return c10::Device(at::DeviceType::PrivateUse1, device_idx_);
 }
 
+=======
+>>>>>>> origin/v2.7.1
 void* NPUSHMEMSymmetricMemoryAllocator::alloc(
     size_t size,
     int device_idx,
@@ -247,6 +322,7 @@ bool NPUSHMEMSymmetricMemoryAllocator::has_multicast_support(int device_idx)
     throw std::runtime_error("NPUSHMEMSymmetricMemoryAllocator does not support has_multicast_support" + DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
+<<<<<<< HEAD
 c10::DeviceType NPUSHMEMSymmetricMemoryAllocator::supported_device_type()
 {
     return c10::DeviceType::PrivateUse1;
@@ -262,6 +338,8 @@ size_t NPUSHMEMSymmetricMemory::get_offset()
     return 0;
 }
 
+=======
+>>>>>>> origin/v2.7.1
 struct RegisterNPUSHMEMSymmetricMemoryAllocator {
     RegisterNPUSHMEMSymmetricMemoryAllocator()
     {

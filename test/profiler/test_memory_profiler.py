@@ -1243,6 +1243,7 @@ class TestMemoryProfilerE2E(TestCase):
             aten::add_.Tensor                        3 (PARAMETER), 11 (OPTIMIZER_STATE)           -> 3 (PARAMETER)""",
         )
 
+    @unittest.skipIf(platform.machine().lower().startswith(('arm', 'aarch')), "Skip this test on ARM-based architectures")
     def test_categories_e2e_sequential_fwd(self) -> None:
         model = torch.nn.Sequential(
             torch.nn.Linear(2, 4, bias=True),
@@ -1264,6 +1265,7 @@ class TestMemoryProfilerE2E(TestCase):
             aten::detach                             8 (ACTIVATION)                                -> ???""",
         )
 
+    @unittest.skipIf(platform.machine().lower().startswith(('arm', 'aarch')), "Skip this test on ARM-based architectures")
     def test_categories_e2e_sequential_fwd_bwd(self) -> None:
         model = torch.nn.Sequential(
             torch.nn.Linear(2, 4, bias=True),
@@ -1339,6 +1341,7 @@ class TestMemoryProfilerE2E(TestCase):
             aten::detach                             29 (GRADIENT)                                 -> ???""",
         )
 
+    @unittest.skipIf(platform.machine().lower().startswith(('arm', 'aarch')), "Skip this test on ARM-based architectures")
     def test_memory_timeline(self) -> None:
         model = torch.nn.Sequential(
             torch.nn.Linear(64, 512, bias=True),

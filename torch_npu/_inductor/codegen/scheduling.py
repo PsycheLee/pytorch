@@ -3,6 +3,7 @@ import contextlib
 import itertools
 import functools
 import os
+<<<<<<< HEAD
 from typing import Dict, Sequence, List, Iterable, Any, Union
 import sympy
 import torch
@@ -36,6 +37,34 @@ from .kernel_analysis import ReductionAnalysis
 from .npu_kernel_features import NumelList, NPUKernelFeatures
 from .split_tiling import SplitTiling
 from .triton import NPUIndexTritonKernel
+=======
+from typing import Sequence, List, Any, Union, Iterable
+import sympy
+
+import torch
+from torch.fx.immutable_collections import immutable_dict
+from torch._dynamo.utils import counters, preserve_rng_state
+from torch._inductor import metrics
+from torch._inductor.codecache import code_hash, PyCodeCache
+from torch._inductor.codegen.multi_kernel import MultiKernel
+from torch._inductor.codegen.simd import DisableReduction, EnableReduction, SIMDKernelFeatures, SIMDKernel
+from torch._inductor.codegen.simd import schedule_log, scheduler, WhyNoFuse, TritonTemplateBuffer
+from torch._inductor.codegen.simd_kernel_features import NodeScheduleMarker
+from torch._inductor.codegen.triton import (
+    TritonScheduling, BaseSchedulerNode, config, schedule_log,
+    get_fused_kernel_name, get_kernel_category_by_source_code, Placeholder,
+    get_kernel_metadata, get_path, IndentedBuffer)
+from torch._inductor.runtime.benchmarking import benchmarker
+from torch._inductor.utils import sympy_product
+from torch._inductor.virtualized import V
+from torch._inductor.dependencies import MemoryDep, StarDep
+from torch.utils._ordered_set import OrderedSet
+from torch._inductor.codegen.simd import CandidateTiling
+
+from .npu_kernel_features import NumelList, NPUKernelFeatures
+from .triton import NPUIndexTritonKernel, NPUTritonKernel, NPUTritonKernelWithLoop, flatten
+from .triton_combo_kernel import NPUComboKernel
+>>>>>>> origin/v2.7.1
 from .. import config as npu_config
 from ..lowering import (
     create_fx_from_snodes_by_traced_graph,
@@ -43,7 +72,11 @@ from ..lowering import (
     generate_fx_graph_code,
     dump_fx_graph_code
 )
+<<<<<<< HEAD
 
+=======
+from ..fx_passes.utils.schedule_node_utils import is_multi_stream
+>>>>>>> origin/v2.7.1
 from ..config import log
 
 
@@ -57,6 +90,7 @@ def flatten_groups(nums):
             res.append(i)
     return res
 
+<<<<<<< HEAD
 
 @classmethod
 def create_tiling(
@@ -79,16 +113,62 @@ def create_tiling(
         + list(zip(reduction_prefixes, reduction_tiling)))
     return tiling
 
+=======
+class NPUNoLinearTritonScheduling(TritonScheduling):
+    def __init__(self, input_scheduler):
+        super().__init__(input_scheduler)
+        from ..config import inductor_ascend_linear_mode
+        self.kernel_type = NPUTritonKernelWithLoop
+        if inductor_ascend_linear_mode == 'no_linear':
+            self.kernel_type = NPUTritonKernel
+>>>>>>> origin/v2.7.1
 
 class NPUTritonScheduling(TritonScheduling):
     def __init__(self, input_scheduler):
         super().__init__(input_scheduler)
         self.kernel_type = NPUIndexTritonKernel
 
+<<<<<<< HEAD
+=======
+    def group_fn(self, sizes):
+        groups = list()
+        for s in sizes:
+            if not s:
+                groups.append(1)
+            elif isinstance(s, list):
+                group = flatten(s)
+                groups.append(NumelList(tuple(group)) if isinstance(group, list) else group)
+            else:
+                groups.append(s)
+        return tuple(groups)
+
+    @classmethod
+    def create_tiling(
+            cls, pw_tiling: Sequence[sympy.Expr], reduction_tiling: Sequence[sympy.Expr]
+    ) -> dict[str, sympy.Expr]:
+        """
+        Create a tiling dict from pointwise and reduction splits.
+        """
+
+        pw_tiling = flatten_groups(pw_tiling)
+        pw_prefixes = ["w", "v", "t", "z", "y", "x"][-len(pw_tiling):]
+        if len(reduction_tiling) == 0:
+            reduction_prefixes = []
+        else:
+            reduction_tiling = flatten_groups(reduction_tiling)
+            reduction_tiling = [NumelList(reduction_tiling).numels()]
+            reduction_prefixes = ["r"][: len(reduction_tiling)]
+        tiling = immutable_dict(
+            list(zip(pw_prefixes, pw_tiling))
+            + list(zip(reduction_prefixes, reduction_tiling)))
+        return tiling
+
+>>>>>>> origin/v2.7.1
     def create_kernel_choices(
             self, kernel_features: SIMDKernelFeatures, kernel_args, kernel_kwargs
     ) -> List[SIMDKernel]:
 
+<<<<<<< HEAD
         return [
             self.kernel_type(
                 *kernel_args,
@@ -98,6 +178,41 @@ class NPUTritonScheduling(TritonScheduling):
 
     # transform indexing before call codegen_node_schedule_with_kernel
     def codegen_node_schedule(self, kernel_features: SIMDKernelFeatures, nodes):
+=======
+        if kernel_features.contains_op("scan"):
+            kernel_kwargs = dict(kernel_kwargs)
+            kernel_kwargs["override_cooperative_reduction"] = False
+
+        return [self.kernel_type(*kernel_args, **kernel_kwargs)]
+
+    def make_ttir_for_check(self, src_code):
+        # 1. use triton_ as tmp kernel name
+        checker_src_code = src_code.replace(str(Placeholder.KERNEL_NAME),
+                                            "triton_")
+        # 2. find inductor_meta str
+        inductor_meta_str = next(
+            (line for line in checker_src_code.splitlines()
+             if "inductor_meta" in line),
+            None,
+        )
+        inductor_meta = eval(inductor_meta_str.strip().split("=", 1)[1].rstrip(','))
+        # 3. disable cache and limit configs count for precompile
+        inductor_meta["force_disable_caches"] = True
+        checker_src_code = checker_src_code.replace(
+            inductor_meta_str, f"    inductor_meta={inductor_meta},")
+        mod = PyCodeCache.load(checker_src_code)
+        # 4. precompile for dsl check
+        mod.triton_._triton_make_ttir()
+        # 5. remove tmp compile cache
+        try:
+            assert mod.__file__
+            os.remove(mod.__file__)
+        except FileNotFoundError:
+            pass
+
+    # transform indexing before call codegen_node_schedule_with_kernel
+    def codegen_node_schedule(self, kernel_features: SIMDKernelFeatures, nodes, origin_node=None):
+>>>>>>> origin/v2.7.1
         node_schedule = kernel_features.node_schedule
         tiling = self.select_tiling(
             node_schedule, kernel_features.numel, kernel_features.reduction_numel
@@ -106,9 +221,12 @@ class NPUTritonScheduling(TritonScheduling):
         kernels = self.create_kernel_choices(
             kernel_features, [tiling], {"features": kernel_features}
         )
+<<<<<<< HEAD
         kernel = kernels[0]
         setattr(kernel, "node_schedule", node_schedule)
         self.decide_codegen_dims_in_kernel(node_schedule, kernel)
+=======
+>>>>>>> origin/v2.7.1
 
         for kernel in kernels:
             self.codegen_node_schedule_with_kernel(node_schedule, kernel)
@@ -117,6 +235,10 @@ class NPUTritonScheduling(TritonScheduling):
         for kernel in kernels:
             with V.set_kernel_handler(kernel):
                 src_code = kernel.codegen_kernel()
+<<<<<<< HEAD
+=======
+                self.make_ttir_for_check(src_code)
+>>>>>>> origin/v2.7.1
 
             V.graph.removed_buffers |= kernel.removed_buffers
             V.graph.inplaced_to_remove |= kernel.inplaced_to_remove
@@ -150,7 +272,14 @@ class NPUTritonScheduling(TritonScheduling):
                 node.mark_run()
 
         self.codegen_comment(node_schedule)
+<<<<<<< HEAD
         final_kernel.call_kernel(final_kernel.kernel_name)
+=======
+        if is_multi_stream():
+            final_kernel.call_kernel(name=final_kernel.kernel_name, origin_node=origin_node)
+        else:
+            final_kernel.call_kernel(name=final_kernel.kernel_name, origin_node=None)
+>>>>>>> origin/v2.7.1
 
         if npu_config.dump_fx_graph and traced_graph is not None:
             new_compile_kwargs = create_compile_kwargs(final_kernel, fx_call_args, fx_args)
@@ -192,6 +321,140 @@ class NPUTritonScheduling(TritonScheduling):
 
         self.scheduler.free_buffers()
 
+<<<<<<< HEAD
+=======
+    def codegen_template(self, template_node, epilogue_nodes, only_gen_src_code=False):
+        _, (numel, rnumel) = template_node.group
+        assert rnumel == 1
+        kernel, render = template_node.node.make_kernel_render(template_node.node)
+        with kernel:
+            if not only_gen_src_code:
+                for node in [template_node, *epilogue_nodes]:
+                    node.mark_run()
+            partial_code = render()
+            with kernel.set_subgraph_body("<STORE_OUTPUT>"):
+                for node in epilogue_nodes:
+                    node.codegen(kernel.split_and_set_ranges(node.get_ranges()))
+
+        if not isinstance(partial_code, str):
+            partial_code.finalize_hook("<DEF_KERNEL>")
+            partial_code.finalize_hook("<ARGDEFS>", strict=False)
+        # finalize must be called after adding epilogue above
+        with V.set_kernel_handler(kernel):
+            with kernel.set_subgraph_body("<STORE_OUTPUT>"):
+                if isinstance(partial_code, str):
+                    src_code = partial_code
+                else:
+                    partial_code.finalize_hook("<STORE_OUTPUT>")
+                    src_code = partial_code.code
+            node_schedule = [template_node, *epilogue_nodes]
+
+            if config.benchmark_kernel:
+                num_gb = kernel.estimate_kernel_num_bytes() / 1e9
+                grid_args = V.graph.sizevars.size_hints(kernel.call_sizes)
+                assert kernel.meta is not None, "meta is None"
+                grid = kernel.grid_fn(*grid_args, kernel.meta)
+
+                src_code = (
+                    f"{kernel.imports_for_benchmark_kernel()}\n"
+                    f"{src_code}\n"
+                    f"{kernel.codegen_kernel_benchmark(num_gb, grid).getvalue()}"
+                )
+
+            if only_gen_src_code:
+                return src_code
+            traced_graph_hash = None
+            kernel_name, src_code = self.define_kernel(src_code, node_schedule, kernel, traced_graph_hash)
+
+        self.codegen_comment(node_schedule)
+        kernel.call_kernel(kernel_name, template_node.node, template_node)
+
+        V.graph.removed_buffers |= kernel.removed_buffers
+        V.graph.inplaced_to_remove |= kernel.inplaced_to_remove
+        self.scheduler.free_buffers()
+        return None
+
+    def codegen_combo_kernel(self, combo_kernel_node):
+        subkernel_nodes = combo_kernel_node.get_subkernel_nodes()
+        custom_part_algorithm = combo_kernel_node.use_custom_partition_algo
+        enable_autotune = combo_kernel_node.enable_autotune
+        mixed_sizes = config.combo_kernel_allow_mixed_sizes > 1 or (
+            config.combo_kernel_allow_mixed_sizes == 1 and custom_part_algorithm
+        )
+
+        kernel_code_list = self.generate_combo_kernel_code(
+            subkernel_nodes, custom_part_algorithm, enable_autotune, mixed_sizes
+        )
+
+        for src_code, kernel, _ in kernel_code_list:
+            kernel_name, _ = self.define_kernel(src_code, [combo_kernel_node], kernel, None)
+            self.codegen_comment([combo_kernel_node])
+            log.debug("ComboKernels: generated kernel %s.", kernel_name)
+            kernel.call_kernel(V.graph.wrapper_code, kernel_name)
+
+        self.free_buffers_in_scheduler()
+
+    def generate_combo_kernel_code(
+        self,
+        subkernel_nodes: list[BaseSchedulerNode],
+        custom_part_algorithm: bool,
+        enable_autotune: bool,
+        mixed_sizes: bool,
+        only_gen_src_code: bool = False,
+    ) -> list[tuple[str, Any, Any]]:
+
+        fused_node_lists = [node.get_nodes() for node in subkernel_nodes]
+        subkernel_map, node_schedule_map = {}, {}
+        for pn, nodes in zip(subkernel_nodes, fused_node_lists):
+            _, (numel, rnumel) = max(nodes, key=lambda x: int(x.is_reduction())).group
+            node_schedule = self.generate_node_schedule(nodes, numel, rnumel)
+            tiling = self.select_tiling(node_schedule, numel, rnumel)
+            node_schedule_map[pn] = node_schedule, tiling, numel, rnumel
+            subkernel_map[pn] = NPUComboKernel.create_triton_kernel(
+                tiling,
+                features=NPUKernelFeatures(node_schedule, numel, rnumel),
+                optimize_mask=not mixed_sizes,
+            )
+
+        partitions = NPUComboKernel.horizontal_partition(
+            nodes=subkernel_nodes,
+            triton_scheduling=self,
+            custom_algorithm=custom_part_algorithm,
+            kernel_map=subkernel_map,
+            node_info_map=node_schedule_map,
+        )
+        log.debug(
+            "ComboKernels: %d nodes partitioned into %s groups",
+            len(subkernel_nodes),
+            [len(p) for p in partitions],
+        )
+        kernel_code_list = []
+        for node_group in partitions:
+            fused_node_lists = [node.get_nodes() for node in node_group]
+            kernel = NPUComboKernel(
+                enable_autotune=enable_autotune,
+                mixed_sizes=mixed_sizes,
+            )
+
+            for pn, nodes in zip(node_group, fused_node_lists):
+                self.codegen_node_schedule_with_kernel(
+                    node_schedule_map[pn][0],
+                    kernel.create_sub_kernel(subkernel_map[pn]),
+                )
+                subkernel = subkernel_map[pn]
+                node_schedule = node_schedule_map[pn][0]
+                if not only_gen_src_code:
+                    with V.set_kernel_handler(subkernel):  # type: ignore[call-arg]
+                        for node in NodeScheduleMarker.only_nodes(node_schedule):
+                            node.mark_run()
+                V.graph.removed_buffers |= subkernel.removed_buffers
+                V.graph.inplaced_to_remove |= subkernel.inplaced_to_remove
+
+            src_code = kernel.codegen_kernel()
+            kernel_code_list.append((src_code, kernel, node_group))
+        return kernel_code_list
+
+>>>>>>> origin/v2.7.1
     def define_kernel(self, src_code, node_schedule, kernel, traced_graph_hash: str):
         wrapper = V.graph.wrapper_code
         if (src_code, traced_graph_hash) in wrapper.src_to_kernel:
@@ -209,6 +472,11 @@ class NPUTritonScheduling(TritonScheduling):
                 if config.triton.descriptive_names
                 else ""
             )
+<<<<<<< HEAD
+=======
+            if len(fused_name) > 35:
+                fused_name = fused_name[0:35]
+>>>>>>> origin/v2.7.1
             kernel_category = get_kernel_category_by_source_code(src_code)[:3]
             kernel_name = "_".join(
                 ["triton", kernel_category, fused_name, wrapper.next_kernel_suffix()]
@@ -263,6 +531,114 @@ class NPUTritonScheduling(TritonScheduling):
 
         return kernel_name, src_code
 
+<<<<<<< HEAD
+=======
+    def benchmark_fused_nodes(self, nodes):
+        with preserve_rng_state(), torch.npu.device(
+            V.graph.get_current_device_or_throw()
+        ):
+            src_code = self.generate_kernel_code_from_nodes(
+                nodes, benchmark_kernel=True
+            )
+            mod = PyCodeCache.load(src_code)
+
+            def cache_file_path():
+                assert mod.__file__ is not None
+                return os.path.splitext(mod.__file__)[0] + ".kernel_perf"
+
+            def load_cache():
+                path = cache_file_path()
+                if os.path.exists(path):
+                    with open(path) as fd:
+                        return float(fd.read())
+                return None
+
+            def store_cache():
+                path = cache_file_path()
+                with open(path, "w") as fd:
+                    fd.write(str(ms))
+
+            log.debug(
+                "kernel src code for %s written to: %s",
+                {n.get_name() for n in nodes},
+                mod.__file__,
+            )
+            ms = load_cache()
+            if ms is not None:
+                return ms, mod.__file__
+
+            args = mod.get_args()
+            call = mod.call
+            wrapped_jit_function = mod.triton_
+
+            # call once to trigger the compilation
+            try:
+                call(wrapped_jit_function.clone_args(*args)[0])
+            except Exception as e:
+                log.debug(
+                    "Exception (%s) in compiling fused nodes %s",
+                    e,
+                    {n.get_name() for n in nodes},
+                )
+                ms = float("inf")
+                store_cache()
+                return ms, mod.__file__
+
+            launchers = wrapped_jit_function.launchers
+            assert len(launchers) == 1
+            if launchers[0].n_spills > 0:
+                # skip benchmarking the kernel if there are register spills
+                ms = float("inf")
+            else:
+                # We have to clone the inplace updated arguments to avoid earlier calls
+                # generating out of range indices for later calls.
+                ms = benchmarker.benchmark_gpu(
+                    lambda: call(wrapped_jit_function.clone_args(*args)[0])
+                )
+
+                # overhead of cloning args gives bias for fusing the kernel
+                # in the case of mutating/in-placeable second fusion
+                # the input values between benchmarking
+                if len(wrapped_jit_function.mutated_arg_names) > 0:
+                    ms = ms - benchmarker.benchmark_gpu(
+                        lambda: wrapped_jit_function.clone_args(*args)
+                    )
+
+            log.debug(
+                "The fused kernel for %s took %.3f ms to run",
+                {n.get_name() for n in nodes},
+                ms,
+            )
+            store_cache()
+            return ms, mod.__file__
+
+    def generate_kernel_code_from_nodes(self, nodes, benchmark_kernel=False):
+        if not nodes[0].is_template():
+            _, (numel, rnumel) = max(nodes, key=lambda x: int(x.is_reduction())).group
+            node_schedule = self.generate_node_schedule(nodes, numel, rnumel)
+            tiling = self.select_tiling(node_schedule, numel, rnumel)
+            kernel = self.kernel_type(
+                tiling,
+                features=NPUKernelFeatures(node_schedule, numel, rnumel),
+            )
+            self.codegen_node_schedule_with_kernel(node_schedule, kernel)
+            with config.patch(
+                "benchmark_kernel", benchmark_kernel
+            ), V.set_kernel_handler(kernel):
+                src_code = kernel.codegen_kernel()
+        else:
+            template_node = nodes[0]
+            epilogue_nodes = nodes[1:]
+
+            with config.patch("benchmark_kernel", benchmark_kernel):
+                src_code = self.codegen_template(
+                    template_node, epilogue_nodes, only_gen_src_code=True
+                )
+
+        src_code = src_code.replace(str(Placeholder.KERNEL_NAME), "triton_")
+        return src_code
+
+>>>>>>> origin/v2.7.1
     def codegen_node(
             self, node: Union[scheduler.FusedSchedulerNode, scheduler.SchedulerNode]
     ):
@@ -275,10 +651,21 @@ class NPUTritonScheduling(TritonScheduling):
 
         node_schedule = self.generate_node_schedule(nodes, numel, rnumel)
         schedule_log.debug("Schedule:\n %s", node_schedule)
+<<<<<<< HEAD
 
         return self.codegen_node_schedule(
             NPUKernelFeatures(node_schedule, numel, rnumel), nodes
         )
+=======
+        if is_multi_stream():
+            return self.codegen_node_schedule(
+                NPUKernelFeatures(node_schedule, numel, rnumel), nodes, node
+            )
+        else:
+            return self.codegen_node_schedule(
+                NPUKernelFeatures(node_schedule, numel, rnumel), nodes
+            )
+>>>>>>> origin/v2.7.1
 
     def can_fuse(self, node1, node2):
         """
@@ -347,9 +734,22 @@ class NPUTritonScheduling(TritonScheduling):
                             )
                             return False
 
+<<<<<<< HEAD
             for n in (node1, node2):
                 if n.is_template():
                     return True
+=======
+            for n, node_name in zip((node1, node2), ("node1", "node2")):
+                if n.is_template():
+                    # Only allow fusion for TritonTemplates for now.
+                    # Fusion for CUDATemplates are not supported.
+                    is_triton_template = isinstance(
+                        n.get_template_node(), TritonTemplateBuffer
+                    )
+                    if not is_triton_template:
+                        why(f"{node_name} is not TritonTemplateBuffer")
+                    return is_triton_template
+>>>>>>> origin/v2.7.1
 
             # check for a bad combined tiling
             tiling1 = self.select_tiling(node1.get_nodes(), numel1, rnumel1)
@@ -382,7 +782,11 @@ class NPUTritonScheduling(TritonScheduling):
                 raise AssertionError
             if numel1 == numel2 * rnumel2:
                 if not all(
+<<<<<<< HEAD
                     SIMDKernel.is_compatible((numel2, rnumel2), n.get_ranges())
+=======
+                    NPUIndexTritonKernel.is_compatible((numel2, rnumel2), n.get_ranges())
+>>>>>>> origin/v2.7.1
                     for n in node1.get_nodes()
                 ):
                     why("nodes numel/rnumel incompatibility")
@@ -391,6 +795,7 @@ class NPUTritonScheduling(TritonScheduling):
                     config.triton.tiling_prevents_reduction_fusion
                     and not node1.is_template()
                 ):
+<<<<<<< HEAD
                     is_reduction_tiling_valid = tuple(
                         self.select_tiling(node1.get_nodes(), numel1).values()
                     ) in (
@@ -398,6 +803,17 @@ class NPUTritonScheduling(TritonScheduling):
                         (numel2, rnumel2, 1),
                         numel1,
                     )
+=======
+                    valid_tiling_group = set()
+                    valid_tiling_group.add((*numel1, 1) if isinstance(numel1, NumelList) else (numel1, 1))
+                    valid_tiling_group.add((*numel2, *rnumel2, 1)
+                        if isinstance(numel2, NumelList) and isinstance(rnumel2, NumelList) else (numel2, rnumel2, 1))
+                    valid_tiling_group.add(numel1)
+
+                    is_reduction_tiling_valid = tuple(
+                        self.select_tiling(node1.get_nodes(), numel1).values()
+                    ) in valid_tiling_group
+>>>>>>> origin/v2.7.1
                     if not is_reduction_tiling_valid:
                         why("invalid tiling for reduction")
                     return is_reduction_tiling_valid
@@ -415,6 +831,7 @@ class NPUTritonScheduling(TritonScheduling):
     can_fuse_vertical = can_fuse
     can_fuse_horizontal = can_fuse
 
+<<<<<<< HEAD
     def decide_codegen_dims_in_kernel(self, node_schedule, kernel):
         def current_reduction_nodes(nodes):
             return itertools.takewhile(lambda n: n is not DisableReduction, nodes)
@@ -473,6 +890,8 @@ class NPUTritonScheduling(TritonScheduling):
                 log.warning("sub nodes (expr%s, numel:%d) can not make up parent node(%s:%d)",
                             new_var_expr, numel, node.symbol(), node.length)
 
+=======
+>>>>>>> origin/v2.7.1
     @classmethod
     @functools.lru_cache(32)
     def candidate_tilings(cls, node, numel, reduction_numel) -> list[CandidateTiling]:
@@ -592,4 +1011,8 @@ class NPUTritonScheduling(TritonScheduling):
             for tiling in partial_tilings
         ]
 
+<<<<<<< HEAD
         return full_tilings
+=======
+        return full_tilings
+>>>>>>> origin/v2.7.1

@@ -1,7 +1,10 @@
 import os
 import subprocess
 import traceback
+<<<<<<< HEAD
 import unittest
+=======
+>>>>>>> origin/v2.7.1
 import torch
 from torch.testing._internal.common_utils import TestCase, run_tests
 from torch.utils.checkpoint import checkpoint
@@ -58,7 +61,11 @@ class TestMode(TestCase):
     def test_set_device(self):
         device_count = torch.npu.device_count()
         invalid_num = device_count + 1
+<<<<<<< HEAD
         with self.assertRaisesRegex(RuntimeError, r"Invalid device ID[\s\S]+Check whether the device ID is valid"):
+=======
+        with self.assertRaisesRegex(RuntimeError, "Invalid device ID[\s\S]+Check whether the device ID is valid"):
+>>>>>>> origin/v2.7.1
             torch.npu.set_device(invalid_num)
 
     def test_distributed_init_param(self):

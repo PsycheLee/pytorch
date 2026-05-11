@@ -12,6 +12,8 @@
 #include <c10/core/DeviceGuard.h>
 #include <ATen/DeviceGuard.h>
 #include <ATen/Utils.h>
+<<<<<<< HEAD
+=======
 
 #include <ATen/core/CachingHostAllocator.h>
 #include <c10/util/Deprecated.h>
@@ -22,7 +24,21 @@
 namespace at_npu::native {
 
 bool ptr_exist(void* ptr);
+>>>>>>> origin/v2.7.1
 
+#include <ATen/core/CachingHostAllocator.h>
+#include <c10/util/Deprecated.h>
+
+<<<<<<< HEAD
+#include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
+
+namespace at_npu::native {
+
+bool ptr_exist(void* ptr);
+
+=======
+>>>>>>> origin/v2.7.1
 // the host memory is not allocated by malloc
 aclError process_unregistered_mem_location_type(c10_npu::NPUStream stream, aclrtMemcpyKind kind);
 
@@ -32,6 +48,7 @@ void process_host_mem_location_type(const c10::Storage& storage, c10_npu::NPUStr
 // process non_blocking copy between host and device
 void process_non_blocking_copy(const c10::Storage& storage, void *currentPtr, c10_npu::NPUStream stream, aclrtMemcpyKind kind);
 
+<<<<<<< HEAD
 inline TORCH_NPU_API c10::Allocator* getCachingHostAllocator() {
     return at::getHostAllocator(at::kPrivateUse1);
 }
@@ -39,6 +56,9 @@ inline TORCH_NPU_API c10::Allocator* getCachingHostAllocator() {
 inline TORCH_NPU_API bool CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream) {
     return at::getHostAllocator(at::kPrivateUse1)->record_event(ptr, ctx, stream.unwrap());
 }
+=======
+TORCH_NPU_API bool CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream);
+>>>>>>> origin/v2.7.1
 
 // Releases cached pinned memory allocations via npuHostFree
 inline TORCH_NPU_API void CachingHostAllocator_emptyCache() {
@@ -68,6 +88,39 @@ inline at::DataPtr HostAlloc(size_t size)
     return at::getHostAllocator(at::kPrivateUse1)->allocate(size);
 }
 
+inline TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr) {
+    if (ptr == nullptr) {
+        return false;
+    }
+    if (c10_npu::acl::AclrtPointerGetAttributesExist()) {
+        if (!c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+            return false;
+        }
+        if (c10_npu::GetLocalDevice() < 0) {
+            c10_npu::SetCurrentDevice();
+        }
+        aclrtPtrAttributes attributes;
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtPointerGetAttributes(ptr, &attributes), "aclrtPointerGetAttributes");
+        return ACL_MEM_LOCATION_TYPE_HOST == attributes.location.type;
+    }
+    return at_npu::native::ptr_exist(ptr);
+}
+
+inline at::DataPtr HostAlloc(size_t size)
+{
+    return getCachingHostAllocator()->allocate(size);
+}
+
 c10::Allocator* getPinnedMemoryAllocator();
 
+<<<<<<< HEAD
 } // namespace at_npu::native
+=======
+TORCH_NPU_API at::HostStats CachingHostAllocator_getStats();
+
+TORCH_NPU_API void CachingHostAllocator_resetAccumulatedStats();
+
+TORCH_NPU_API void CachingHostAllocator_resetPeakStats();
+
+} // namespace at_npu::native
+>>>>>>> origin/v2.7.1

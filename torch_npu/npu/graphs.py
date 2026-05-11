@@ -352,7 +352,10 @@ class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
             if hasattr(handler_cls, 'should_handle'):
                 if not handler_cls.should_handle(func, args, kwargs):
                     return func(*args, **kwargs)
+<<<<<<< HEAD
 
+=======
+>>>>>>> origin/v2.7.1
             stream = torch_npu.npu.current_stream()
             event = torch.npu.ExternalEvent()
             event.wait(stream)

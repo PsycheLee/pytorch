@@ -94,7 +94,6 @@ constexpr size_t kSmallSize = 1048576;                // largest "small" allocat
 constexpr size_t kExtraLargeBuffer = 1073741824;      // "extra large" allocations may be packed in 1 GB blocks
 constexpr size_t kMinLargeAlloc = 10485760;           // allocations between 1 and 10 MiB may use kLargeBuffer
 constexpr size_t kRoundLarge = 2097152;               // round up large allocs to 2 MiB
-constexpr size_t kAlignRoundLarge = 16384;            // round up large allocs to 16 KB
 constexpr size_t kSmallPoolVirAddrSize = 2147483648;  // 2 GB
 constexpr size_t kLargePoolVirAddrSize = 10737418240; // 10 GB
 constexpr size_t k20MB = 20;                          // 20 MB for segmemt_size
@@ -197,7 +196,11 @@ size_t AddPadSize()
             add_size = 0;
         } else {
             TORCH_NPU_WARN_ONCE(
+<<<<<<< HEAD
                     "The current CANN and Soc versions require processing for 32 padding size, with memory allocation.");
+=======
+                    "The current CANN and Soc Version require processing for 32 padding size, with memory allocation.");
+>>>>>>> origin/v2.7.1
             add_size = 32;
         }
     }
@@ -1218,6 +1221,7 @@ public:
             // Trigger callbacks and retry search
             (trigger_free_memory_callbacks(params) && get_free_block(params));
         if (CachingAllocatorConfig::multi_stream_lazy_reclaim() && C10_LIKELY(captures_underway.empty())) {
+<<<<<<< HEAD
             // Lazy process events and free memory
             size_t sum = 0;
             for (auto it = npu_events.begin(); it != npu_events.end(); ++it) {
@@ -1230,6 +1234,20 @@ public:
                 block_found = get_free_block(params);
             }
         }
+=======
+             // Lazy process events and free memory
+             size_t sum = 0;
+             for (auto it = npu_events.begin(); it != npu_events.end(); ++it) {
+                 sum += it->second.size();
+             }
+             if (!block_found || sum > kLazyQuerySize) {
+                 process_events(context);
+             }
+             if (!block_found) {
+                 block_found = get_free_block(params);
+             }
+         }
+>>>>>>> origin/v2.7.1
         // Can't reuse an existing block; try to get a new one.
         if (!block_found) {
             TORCH_NPU_MEMORY_LOGD("No existing block found on device %d, attempting to allocate new block", device);

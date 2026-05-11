@@ -1,6 +1,11 @@
 import os
 import sys
 import time
+<<<<<<< HEAD
+=======
+import logging
+import re
+>>>>>>> origin/v2.7.1
 
 import torch
 from os.path import abspath, dirname
@@ -31,6 +36,7 @@ traced_graph_cache = os.environ.get("ANIR_TRACED_GRAPH_CACHE", None)
 torch_mlir_dump_path = os.environ.get("ANIR_TORCH_MLIR_DUMP", None)
 
 acc_check_during_tune = os.environ.get("ANIR_ACC_CHECK_DURING_TUNE", "0") == "1"
+<<<<<<< HEAD
 online_acc_comp = os.environ.get("ANIR_ONLINE_ACC_COMP", "0") == "1"
 runtime_error_dump = os.environ.get("ANIR_RUNTIME_ERROR_DUMP", "0") == "1"
 fallback_dump = os.environ.get("ANIR_FALLBACK_DUMP", "0") == "1"
@@ -39,6 +45,63 @@ acc_comp_tol = {
     torch.float16: {'rtol': 1e-3, 'atol': 1e-5},
     torch.bfloat16: {'rtol': 1.6e-2, 'atol': 1e-5},
     "default": {'rtol': 1.3e-6, 'atol': 1e-5},
+=======
+runtime_error_dump = os.environ.get("ANIR_RUNTIME_ERROR_DUMP", "0") == "1"
+fallback_dump = os.environ.get("ANIR_FALLBACK_DUMP", "0") == "1"
+fallback_folder_expand = os.environ.get("ANIR_FALLBACK_FOLD_EXPAND", "0") == "1"
+
+online_acc_comp = os.environ.get("INDUCTOR_ASCEND_CHECK_ACCURACY", "0") == "1"
+rtol_f32 = 1.3e-6
+rtol_f16 = 1e-3
+rtol_bf16 = 1.6e-2
+rtol_default = 1.3e-6
+atol_default = 1e-5
+
+
+def parse_rtol_atol(env_str: str):
+    rtol, atol = None, None
+    if not env_str.strip():
+        return rtol, atol
+    
+    parts = [p.strip() for p in env_str.split(",") if p.strip()]
+    for part in parts:
+        match = re.match(r"^(rtol|atol)\s*=s\*([0-9.eE+-]+)$", part, re.IGNORECASE)
+        if not match:
+            logging.warning(
+                f"INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL environment variable has invalid format: {part}. "
+                f"It should be like 'rtol=1e-6,atol=1e-5'. "
+            )
+            continue
+        
+        key, value_str = match.groups()
+        try:
+            value = float(value_str)
+            if key.lower() == "rtol":
+                rtol = value
+            elif key.lower() == "atol":
+                atol = value
+        except ValueError:
+            logging.warning(
+                f"INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL environment variable has invalid value for {key}: {value_str}. "
+                f"It should be a float number. "
+            )
+            continue
+    return rtol, atol
+
+if online_acc_comp:
+    ENV_TOL_STR = os.environ.get("INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL", "")
+    rtol_custom, atol_custom = parse_rtol_atol(ENV_TOL_STR)
+    if rtol_custom is not None:
+        rtol_f32 = rtol_f16 = rtol_bf16 = rtol_default = rtol_custom
+    if atol_custom is not None:
+        atol_default = atol_custom
+
+acc_comp_tol = {
+    torch.float32: {'rtol': rtol_f32, 'atol': atol_default},
+    torch.float16: {'rtol': rtol_f16, 'atol': atol_default},
+    torch.bfloat16: {'rtol': rtol_bf16, 'atol': atol_default},
+    "default": {'rtol': rtol_default, 'atol': atol_default},
+>>>>>>> origin/v2.7.1
 }
 tune_error_time = 99999.9
 
@@ -138,7 +201,11 @@ REDUCTION_OPS = [
 ]
 
 # fall back to aten exclude GENERATE_LIST, all aten IR except 
+<<<<<<< HEAD
 GENERATE_LIST = [
+=======
+POINTWISE_OPS = [
+>>>>>>> origin/v2.7.1
     aten.mul,
     aten.add,
     aten.sub,
@@ -158,13 +225,33 @@ GENERATE_LIST = [
     torch.ops.npu.npu_dtype_cast_backward,
     torch.ops.npu._npu_dtype_cast,
     torch.ops.npu._npu_dtype_cast_backward,
+<<<<<<< HEAD
 
+=======
+    aten.sin,
+    aten.cos,
+    aten.reciprocal,
+    aten.relu,
+    aten.where,
+    aten.log,
+    aten.sqrt,
+    aten.clamp_min,
+    aten.clamp_max,
+    aten.bitwise_not,
+    aten.tanh,
+    aten.copy,
+    aten.copy_,
+]
+
+NON_POINTWISE_OPS = [
+>>>>>>> origin/v2.7.1
     aten.squeeze,
     aten.unsqueeze,
     aten.expand,
     aten.repeat,
     aten.clone,
     aten.reshape,
+<<<<<<< HEAD
     aten.sin,
 	aten.cos,
     aten.var_mean,
@@ -188,10 +275,25 @@ GENERATE_LIST = [
     aten.clamp_max,
     aten.bitwise_not,
     aten.tanh,
+=======
+    aten.var_mean,
+    aten.sum,
+    aten.mean,
+    aten.full,
+    aten.slice,
+    aten.select,
+    aten.permute,
+    aten.amax,
+    aten.scalar_tensor,
+>>>>>>> origin/v2.7.1
     aten.unbind,
     aten.lift_fresh_copy,
 ]
 
+<<<<<<< HEAD
+=======
+GENERATE_LIST = POINTWISE_OPS + NON_POINTWISE_OPS
+>>>>>>> origin/v2.7.1
 
 FALLBACK_LIST = [
     aten.mm,
