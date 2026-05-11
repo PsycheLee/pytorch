@@ -2,7 +2,17 @@ diff --git a/test/fx/test_fx_param_shape_control_flow.py b/test/fx/test_fx_param
 index 3de8d5e5f..571350fee 100644
 --- a/test/fx/test_fx_param_shape_control_flow.py
 +++ b/test/fx/test_fx_param_shape_control_flow.py
-@@ -13,9 +13,9 @@ class MyModuleBase(torch.nn.Module):
+@@ -2,6 +2,9 @@
+ 
+ import torch
+ import torch.fx
++import torch_npu
++from torch_npu.contrib import transfer_to_npu
++
+ from torch.testing._internal.common_utils import raise_on_run_directly, TestCase
+ 
+ 
+@@ -10,9 +13,9 @@ class MyModuleBase(torch.nn.Module):
      def forward(self, x):
          matrx = self.get_mul_matrix()
          if self.no_relu():
@@ -14,7 +24,7 @@ index 3de8d5e5f..571350fee 100644
  
      def get_mul_matrix(self):
          return self.param
-@@ -27,7 +27,7 @@ class MyModuleBase(torch.nn.Module):
+@@ -24,7 +27,7 @@ class MyModuleBase(torch.nn.Module):
  class MyModuleParamShape(MyModuleBase):
      def __init__(self, in_channels):
          super().__init__()
@@ -23,7 +33,7 @@ index 3de8d5e5f..571350fee 100644
  
      def no_relu(self):
          return self.param.shape[0] < 10
-@@ -36,7 +36,7 @@ class MyModuleParamShape(MyModuleBase):
+@@ -33,7 +36,7 @@ class MyModuleParamShape(MyModuleBase):
  class MyModuleParamSize(MyModuleBase):
      def __init__(self, in_channels):
          super().__init__()
@@ -32,7 +42,7 @@ index 3de8d5e5f..571350fee 100644
  
      def no_relu(self):
          return self.param.size()[0] < 10
-@@ -69,7 +69,7 @@ class MyModuleParamNDim(MyModuleBase):
+@@ -66,7 +69,7 @@ class MyModuleParamNDim(MyModuleBase):
  class MyModuleParamNumEl(MyModuleBase):
      def __init__(self, in_channels):
          super().__init__()
@@ -41,7 +51,7 @@ index 3de8d5e5f..571350fee 100644
  
      def no_relu(self):
          return self.param.numel() < 10 * 3
-@@ -78,7 +78,7 @@ class MyModuleParamNumEl(MyModuleBase):
+@@ -75,7 +78,7 @@ class MyModuleParamNumEl(MyModuleBase):
  class MyModuleParamNElement(MyModuleBase):
      def __init__(self, in_channels):
          super().__init__()
@@ -50,40 +60,47 @@ index 3de8d5e5f..571350fee 100644
  
      def no_relu(self):
          return self.param.nelement() < 10 * 3
-@@ -91,26 +91,26 @@ class TestConstParamShapeInControlFlow(TestCase):
+@@ -86,33 +89,33 @@ class TestConstParamShapeInControlFlow(TestCase):
          Verify one module only does a mm op while the other
          performs both mm and relu ops in cascade
          """
 -        x = torch.randn(10, 5)
--        torch.testing.assert_close(mm_only_mod(x), torch.mm(x, mm_only_mod.get_mul_matrix()))
 +        x = torch.randn(10, 5).npu()
-+        torch.testing.assert_close(mm_only_mod(x), torch.mm(x, mm_only_mod.get_mul_matrix()).npu())
+         torch.testing.assert_close(
+-            mm_only_mod(x), torch.mm(x, mm_only_mod.get_mul_matrix())
++            mm_only_mod(x), torch.mm(x, mm_only_mod.get_mul_matrix()).npu()
+         )
          tracer = torch.fx.Tracer(param_shapes_constant=True)
          traced_graph = tracer.trace(mm_only_mod)
  
          # verify the graph module calculates the same result
          graph_mod_mm = torch.fx.GraphModule(mm_only_mod, traced_graph)
--        torch.testing.assert_close(graph_mod_mm(x), torch.mm(x, mm_only_mod.get_mul_matrix()))
-+        torch.testing.assert_close(graph_mod_mm(x), torch.mm(x, mm_only_mod.get_mul_matrix()).npu())
+         torch.testing.assert_close(
+-            graph_mod_mm(x), torch.mm(x, mm_only_mod.get_mul_matrix())
++            graph_mod_mm(x), torch.mm(x, mm_only_mod.get_mul_matrix()).npu()
+         )
  
          # Make a new module with different parameter shape to go down the different
          # code path
 -        x = torch.randn(10, 15)
--        torch.testing.assert_close(relu_mod(x), torch.relu(torch.mm(x, relu_mod.get_mul_matrix())))
 +        x = torch.randn(10, 15).npu()
-+        torch.testing.assert_close(relu_mod(x), torch.relu(torch.mm(x, relu_mod.get_mul_matrix())).npu())
+         torch.testing.assert_close(
+-            relu_mod(x), torch.relu(torch.mm(x, relu_mod.get_mul_matrix()))
++            relu_mod(x), torch.relu(torch.mm(x, relu_mod.get_mul_matrix())).npu()
+         )
  
          tracer2 = torch.fx.Tracer(param_shapes_constant=True)
          traced_graph2 = tracer2.trace(relu_mod)
  
          # verify the graph module calculates the same result
          graph_mod_relu = torch.fx.GraphModule(relu_mod, traced_graph2)
--        torch.testing.assert_close(graph_mod_relu(x), torch.relu(torch.mm(x, relu_mod.get_mul_matrix())))
-+        torch.testing.assert_close(graph_mod_relu(x), torch.relu(torch.mm(x, relu_mod.get_mul_matrix())).npu())
+         torch.testing.assert_close(
+-            graph_mod_relu(x), torch.relu(torch.mm(x, relu_mod.get_mul_matrix()))
++            graph_mod_relu(x), torch.relu(torch.mm(x, relu_mod.get_mul_matrix())).npu()
+         )
  
          graph1_node_targets = [n.target for n in traced_graph.nodes]
-         graph2_node_targets = [n.target for n in traced_graph2.nodes]
-@@ -130,13 +130,13 @@ class TestConstParamShapeInControlFlow(TestCase):
+@@ -139,13 +142,13 @@ class TestConstParamShapeInControlFlow(TestCase):
          self.verify_mm_relu_mods(mymod, mymod2)
  
      def test_param_dim_const(self):
@@ -101,3 +118,4 @@ index 3de8d5e5f..571350fee 100644
          self.verify_mm_relu_mods(mymod, mymod2)
  
      def test_param_numel_const(self):
+
