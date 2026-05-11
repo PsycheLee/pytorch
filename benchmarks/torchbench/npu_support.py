@@ -21,6 +21,7 @@ def _patch_environment_variables():
     from pathlib import Path
 
     try:
+        import torchbenchmark
         torchbenchmark_module = sys.modules["torchbenchmark"]
         # Update DATA_PATH if environment variable is set
         if "TORCHBENCH_DATA_PATH" in os.environ:

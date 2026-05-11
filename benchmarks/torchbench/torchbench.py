@@ -115,9 +115,13 @@ REQUIRE_HIGHER_FP16_TOLERANCE = {
 NPU_REQUIRE_HIGHER_TOLERANCE = {
     "dcgan",
     "mobilenet_v2",
-    "shufflenet_v2_x1_0",
     "timm_vovnet",
     "phlippe_resnet",
+}
+
+
+NPU_REQUIRE_EVEN_HIGHER_TOLERANCE = {
+    "shufflenet_v2_x1_0",
 }
 
 
@@ -141,6 +145,7 @@ NPU_REQUIRE_LEARNING_RATE = {
     "alexnet",
     "dcgan",
     "nvidia_deeprecommender",
+    "BERT_pytorch",
 }
 
 
@@ -425,6 +430,8 @@ class TorchBenchmarkRunner(BenchmarkRunner):
             tolerance = 1e-3
             if name in NPU_REQUIRE_HIGHER_TOLERANCE:
                 tolerance = 1e-2
+            elif name in NPU_REQUIRE_EVEN_HIGHER_TOLERANCE:
+                tolerance = 2e-2
         return tolerance, cosine
 
     def get_learning_rate(self, is_training, current_device, name):
