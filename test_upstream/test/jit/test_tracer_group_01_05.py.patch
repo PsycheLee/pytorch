@@ -1,0 +1,97 @@
+diff --git a/test/jit/test_tracer.py b/test/jit/test_tracer.py
+index a39542b..4023d8d 100644
+--- a/test/jit/test_tracer.py
++++ b/test/jit/test_tracer.py
+@@ -1843,25 +1843,26 @@ class TestTracer(JitTestCase):
+         self.assertEqual(foo_traced(eg), foo(eg))
+ 
+     def test_trace_modulelist(self):
+-        class MySubmod(torch.nn.Module):
+-            def __init__(self) -> None:
+-                super().__init__()
+-                self.relu = torch.nn.ReLU()
++        with torch.device("npu"):
++            class MySubmod(torch.nn.Module):
++                def __init__(self) -> None:
++                    super().__init__()
++                    self.relu = torch.nn.ReLU()
+ 
+-            def forward(self, x):
+-                return self.relu(x)
++                def forward(self, x):
++                    return self.relu(x)
+ 
+-        class MyMod(torch.nn.Module):
+-            def __init__(self) -> None:
+-                super().__init__()
+-                self.ml = torch.nn.ModuleList([MySubmod(), MySubmod()])
++            class MyMod(torch.nn.Module):
++                def __init__(self) -> None:
++                    super().__init__()
++                    self.ml = torch.nn.ModuleList([MySubmod(), MySubmod()])
+ 
+-            def forward(self, x):
+-                for mod in self.ml:
+-                    x = mod(x)
+-                return x
++                def forward(self, x):
++                    for mod in self.ml:
++                        x = mod(x)
++                    return x
+ 
+-        traced = torch.jit.trace(MyMod(), (torch.rand(3, 4),))
++            traced = torch.jit.trace(MyMod(), (torch.rand(3, 4),))
+ 
+     def test_trace_fork_join_and_module(self):
+         class MySubmod(torch.nn.Module):
+@@ -2120,28 +2121,29 @@ class TestTracer(JitTestCase):
+         FileCheck().check("first_arg").check_not("second_arg").run(str(traced_fn.graph))
+ 
+     def test_trace_module_argument_names_captured(self):
+-        class TestModule(nn.Module):
+-            def __init__(self) -> None:
+-                super().__init__()
+-                self.conv = nn.Conv2d(1, 1, 3)
+-
+-            def forward(self, first_arg: torch.Tensor, second_arg: torch.Tensor):
+-                return self.conv(first_arg) + second_arg
+-
+-        m = TestModule()
+-        example_input = (torch.ones(1, 1, 3, 3), torch.ones(1, 1, 3, 3))
+-
+-        # Explicitly tracing module's forward method
+-        traced_module_forward = torch.jit.trace(m.forward, example_input)
+-        FileCheck().check("first_arg").check_next("second_arg").run(
+-            str(traced_module_forward.graph)
+-        )
++        with torch.device("npu"):
++            class TestModule(nn.Module):
++                def __init__(self) -> None:
++                    super().__init__()
++                    self.conv = nn.Conv2d(1, 1, 3)
++
++                def forward(self, first_arg: torch.Tensor, second_arg: torch.Tensor):
++                    return self.conv(first_arg) + second_arg
++
++            m = TestModule()
++            example_input = (torch.ones(1, 1, 3, 3), torch.ones(1, 1, 3, 3))
++
++            # Explicitly tracing module's forward method
++            traced_module_forward = torch.jit.trace(m.forward, example_input)
++            FileCheck().check("first_arg").check_next("second_arg").run(
++                str(traced_module_forward.graph)
++            )
+ 
+-        # Tracing module's directly
+-        traced_module = torch.jit.trace(m, example_input)
+-        FileCheck().check("first_arg").check_next("second_arg").run(
+-            str(traced_module.graph)
+-        )
++            # Tracing module's directly
++            traced_module = torch.jit.trace(m, example_input)
++            FileCheck().check("first_arg").check_next("second_arg").run(
++                str(traced_module.graph)
++            )
+ 
+     def test_trace_checking_with_deprecated_name(self):
+         class MyClass(torch.nn.Module):
