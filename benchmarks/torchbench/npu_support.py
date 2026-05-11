@@ -2,10 +2,10 @@ import logging
 import os
 import sys
 
-import torch_npu
-
 import torch
 import torch.nn as nn
+
+import torch_npu
 
 
 log = logging.getLogger(__name__)
@@ -21,7 +21,8 @@ def _patch_environment_variables():
     from pathlib import Path
 
     try:
-        import torchbenchmark
+        import torchbenchmark  # noqa: F401
+
         torchbenchmark_module = sys.modules["torchbenchmark"]
         # Update DATA_PATH if environment variable is set
         if "TORCHBENCH_DATA_PATH" in os.environ:
@@ -217,13 +218,12 @@ def _patch_model_7():
     Solving the problem by adding  .contiguous() in soft_actor_critic/net.py line:242 SquashedNormal.__init__
     This patch would be removed in the near future.
     """
+    import torch.nn.functional as F
     from torchbenchmark.models.soft_actor_critic.nets import (
         BetaDist,
         SquashedNormal,
         StochasticActor,
     )
-
-    import torch.nn.functional as F
 
     def new_forward(self, state):
         x = F.relu(self.fc1(state))
@@ -251,8 +251,9 @@ def _patch_model_10():
     try:
         import torch
         from torch._inductor import decomposition as inductor_decomp
-        from torch_npu.contrib import transfer_to_npu  # noqa: F401
+
         import torch_npu._inductor  # noqa: F401
+        from torch_npu.contrib import transfer_to_npu  # noqa: F401
     except ImportError:
         log.warning("NPU_FlAG is False!")
         return
@@ -385,11 +386,11 @@ def _patch_model_19():
 
 def patch_remove_ops_from_generate_list(op_names=None):
     try:
+        import torch
+
         from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import (
             config as anir_config,
         )
-
-        import torch
 
         if not op_names:
             print("[patch] No op names provided, nothing to do.")

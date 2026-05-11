@@ -37,9 +37,8 @@ import sys
 import warnings
 from os.path import abspath, exists
 
-from common import BenchmarkRunner, main
-
 import torch
+from common import BenchmarkRunner, main
 from torch._dynamo.testing import collect_results, reduce_to_scalar_loss
 from torch._dynamo.utils import clone_inputs
 

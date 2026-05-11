@@ -49,8 +49,6 @@ import warnings
 import numpy as np
 import pandas as pd
 import psutil
-from tqdm.auto import tqdm, trange
-
 import torch
 import torch._dynamo
 import torch._dynamo.utils
@@ -61,6 +59,7 @@ from torch._dynamo.utils import clone_inputs, graph_break_reasons
 from torch._functorch.aot_autograd import set_model_name
 from torch._inductor import config as inductor_config
 from torch.utils._pytree import tree_map, tree_map_only
+from tqdm.auto import tqdm, trange
 
 
 try:
