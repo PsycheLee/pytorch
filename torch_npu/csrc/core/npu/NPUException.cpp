@@ -56,18 +56,14 @@ std::string formatDeviceErrorType(const aclrtErrorType error_type) {
   return std::to_string(static_cast<int>(error_type));
 }
 
-std::string getRecentAclErrorMessage() {
-  const char* recent_error_msg = c10_npu::acl::AclGetErrMsg();
-  return recent_error_msg == nullptr ? "" : std::string(recent_error_msg);
-}
-
 std::string formatDeviceErrorVerbose(
     const aclrtErrorInfo& deviceErrInfo,
     const std::string& device_error_msg) {
   std::string error_detail = device_error_msg;
   if (error_detail.empty() &&
-      deviceErrInfo.errorType == ACL_RT_ERROR_OTHERS) {
-    error_detail = getRecentAclErrorMessage();
+      (deviceErrInfo.errorType == ACL_RT_ERROR_OTHERS ||
+       deviceErrInfo.errorType == ACL_RT_NO_ERROR)) {
+    return "";
   }
   if (error_detail.empty()) {
     return "device error type " +
