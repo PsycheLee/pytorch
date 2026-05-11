@@ -21,9 +21,9 @@ from torch.futures import Future
 from torch.testing._internal.distributed._shard.sharded_tensor import (
     ShardedTensorTestBase,
 )
-
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU, with_comms
 from torch_npu.testing.testcase import run_tests, TestCase
+
 
 device_type = acc.type if (acc := torch.accelerator.current_accelerator()) else "cpu"
 
