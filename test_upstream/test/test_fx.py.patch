@@ -1,15 +1,36 @@
---- test/test_fx.py	2026-05-11 03:16:29.612000000 +0000
-+++ /data/xmd/api/test_fx_2.9.py	2026-05-11 02:04:11.220000000 +0000
-@@ -548,7 +548,7 @@
+diff --git a/test/test_fx.py b/test/test_fx.py
+index ba80f69828df..d930bbebc9be 100644
+--- a/test/test_fx.py
++++ b/test/test_fx.py
+@@ -38,6 +38,7 @@ from collections import namedtuple
+ from typing import Any, Callable, NamedTuple, Optional, Union
+ 
+ import torch
++import torch_npu
+ 
+ from functorch.experimental import control_flow
+ 
+@@ -539,7 +540,7 @@ class TestFX(JitTestCase):
+         class M(torch.nn.Module):
+             def __init__(self) -> None:
+                 super().__init__()
+-                self.batchnorm1d = torch.nn.BatchNorm1d(2, affine=False)
++                self.batchnorm1d = torch.nn.BatchNorm1d(2, affine=False).to('npu')
+ 
+             def forward(self, x: torch.Tensor):
+                 return wrapped_with_submodule(x, self.batchnorm1d)
+@@ -548,8 +549,8 @@ class TestFX(JitTestCase):
  
          self.assertIn("wrapped_with_submodule", m.code)
  
 -        input = torch.rand(3, 2)
+-        ref_batchnorm1d = torch.nn.BatchNorm1d(2, affine=False)
 +        input = torch.rand(3, 2).npu()
-         ref_batchnorm1d = torch.nn.BatchNorm1d(2, affine=False)
++        ref_batchnorm1d = torch.nn.BatchNorm1d(2, affine=False).to('npu')
          self.assertEqual(ref_batchnorm1d(input), m(input))
  
-@@ -1972,7 +1972,7 @@
+     def test_wrapped_retrace(self):
+@@ -1972,7 +1973,7 @@ class TestFX(JitTestCase):
          class M(torch.nn.Module):
              def __init__(self) -> None:
                  super().__init__()
@@ -18,16 +39,18 @@
  
              def forward(self, x):
                  return self.weight + x
-@@ -2159,7 +2159,7 @@
+@@ -2159,8 +2160,8 @@ class TestFX(JitTestCase):
          class MyModule(torch.nn.Module):
              def __init__(self) -> None:
                  super().__init__()
 -                self.param = torch.nn.Parameter(torch.rand(3, 4))
+-                self.linear = torch.nn.Linear(4, 5)
 +                self.param = torch.nn.Parameter(torch.rand(3, 4).npu())
-                 self.linear = torch.nn.Linear(4, 5)
++                self.linear = torch.nn.Linear(4, 5).to('npu')
  
              def forward(self, x):
-@@ -2170,7 +2170,7 @@
+                 return self.linear(x + self.param).clamp(min=0.0, max=1.0)
+@@ -2170,7 +2171,7 @@ class TestFX(JitTestCase):
  
          new_gm = Transformer(gm).transform()
  
@@ -36,7 +59,7 @@
          self.assertEqual(new_gm(input), gm(input))
  
      def test_transformer_op_swap(self):
-@@ -2192,14 +2192,14 @@
+@@ -2192,15 +2193,15 @@ class TestFX(JitTestCase):
                  return super().call_method(n)  # noqa: F821
  
          transformed = NegSigmSwapXformer(gm).transform()
@@ -49,11 +72,13 @@
              def __init__(self) -> None:
                  super().__init__()
 -                self.param = torch.nn.Parameter(torch.rand(3, 4))
+-                self.linear = torch.nn.Linear(4, 5)
 +                self.param = torch.nn.Parameter(torch.rand(3, 4).npu())
-                 self.linear = torch.nn.Linear(4, 5)
++                self.linear = torch.nn.Linear(4, 5).to('npu')
  
              def forward(self, x):
-@@ -2212,7 +2212,7 @@
+                 x = x + self.param
+@@ -2212,7 +2213,7 @@ class TestFX(JitTestCase):
  
          new_gm = Transformer(gm).transform()
  
@@ -62,7 +87,7 @@
          self.assertEqual(new_gm(input), gm(input))
  
      def test_fn_type_annotations(self):
-@@ -2250,7 +2250,7 @@
+@@ -2250,7 +2251,7 @@ class TestFX(JitTestCase):
  
          f = Foo()
          traced = symbolic_trace(f)
