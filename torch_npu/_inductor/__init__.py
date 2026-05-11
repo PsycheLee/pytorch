@@ -11,7 +11,15 @@ if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
         from torch_mlir import ir
     except ImportError as err:
         raise ImportError("torch_mlir is not installed, install it first.") from err
+    from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin, torch_mlir_patch
+    from .utils import patch_device_supports_tma, patch_has_triton, patch_is_gpu
+
+    patch_is_gpu()
+    patch_has_triton()
+    patch_device_supports_tma()
+elif os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "dvm":
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
+    from .dvm import mlir_fusion
     from .utils import patch_device_supports_tma, patch_has_triton, patch_is_gpu
 
     patch_is_gpu()
