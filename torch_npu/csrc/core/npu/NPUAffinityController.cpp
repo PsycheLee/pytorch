@@ -1,53 +1,21 @@
-#include "torch_npu/csrc/core/npu/NPUAffinityController.h"
-#include "torch_npu/csrc/core/npu/NPUFunctions.h"
-#include "torch_npu/csrc/core/npu/GetAffinityCPUInfo.h"
-#include "torch_npu/csrc/core/npu/NpuVariables.h"
-
-#include <pthread.h>
-#include <unistd.h>
-#include <sys/syscall.h>
-#include <sys/prctl.h>
+#include <set>
 #include <string>
-#include <unordered_map>
-#include <mutex>
+
+#include <c10/core/AllocatorConfig.h>
+#include <c10/util/Deprecated.h>
+
+#include "third_party/acl/inc/acl/acl_base.h"
+#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 
 namespace c10_npu {
+namespace NPUCachingAllocator {
+const std::string pinMemoryExpandableMinCannVersion = "8.5.0";
+const std::string pinMemoryExpandableMinDriverVersion = "25.5.0";
+const std::string cannModule = "CANN";
 
-static thread_local ThreadType local_thread = ThreadType::MAIN_THREAD;
-
-static pthread_t main_thread;
-static bool start_main_thread_bind = false;
-static std::mutex core_map_mutex;
-static bool lazy_bind = true;
-static bool force_bind = false;
-
-
-using ThreadCoreMap = std::unordered_map<ThreadType, CoreIdRange>;
-
-static uint32_t cpu_affinity_mode;
-static std::vector<CoreIdRange> device_ranges;
-static std::unordered_map<c10::DeviceIndex, ThreadCoreMap> device_thread_core_maps;
-
-const std::initializer_list<ThreadType> threadTypeList = {
-    MAIN_THREAD, ACL_THREAD, RELEASE_THREAD, WATCHDOG_THREAD, OTHER_THREAD};
-
-const std::unordered_map<ThreadType, std::string> threadTypeToNameMap = {
-    {MAIN_THREAD,       "main_thread"},
-    {ACL_THREAD,        "acl_thread"},
-    {RELEASE_THREAD,    "release_thread"},
-    {WATCHDOG_THREAD,   "hccl_watchdog_t"},
-    {OTHER_THREAD,      "other_thread"}};
-
-CoreIdRange getCPUDefaultRange(c10::DeviceIndex device_id)
-{
-    static int core_nums = sysconf(_SC_NPROCESSORS_ONLN);
-    int device_nums = device_count_ensure_non_zero();
-    int block_size = (core_nums > 0 && device_nums > 0) ? core_nums / device_nums : 0;
-    return CoreIdRange{static_cast<CoreId>(device_id * block_size),
-                       static_cast<CoreId>((device_id + 1) * block_size - 1)};
-}
-
-inline bool isAllDigits(const std::string &str)
+bool isDigit(std::string str)
 {
     if (str.empty()) {
         return false;
@@ -57,389 +25,411 @@ inline bool isAllDigits(const std::string &str)
     });
 }
 
-void parseCPUAffinityConf(uint32_t &mode, std::vector<CoreIdRange> &ranges)
+void NPUAllocatorConfig::parseArgs(const std::string& env)
 {
-    // init
-    int device_nums = device_count_ensure_non_zero();
-    ranges.clear();
-    ranges.resize(device_nums);
-    for (int i = 0; i < device_nums; ++i) {
-        ranges[i] = getCPUDefaultRange(i);
+    c10::CachingAllocator::ConfigTokenizer tokenizer(env);
+    for (size_t i = 0; i < tokenizer.size(); ++i) {
+        const auto& key = tokenizer[i];
+        if (key == "pinned_reserve_segment_size_mb") {
+            i = parsePinnedReserveSegmentSize(tokenizer, i);
+        } else {
+            // unrecognized token, we currently do not warn here until all NPUCachingAllocaotr config move here
+            i = tokenizer.skipKey(i);
+        }
+
+        if (i+1 < tokenizer.size()) {
+            tokenizer.checkToken(++i, ",");
+        }
     }
-    mode = 0;
+}
 
-    const char *input = c10_npu::option::OptionsManager::GetCpuAffinityConf();
-    if (input == nullptr || strlen(input) == 0) {
-        return;
-    }
+size_t NPUAllocatorConfig::parsePinnedReserveSegmentSize(
+    const c10::CachingAllocator::ConfigTokenizer& tokenizer,
+    size_t i)
+{
+    tokenizer.checkToken(++i, ":");
+    size_t val = tokenizer.toSizeT(++i);
+    m_pinned_reserve_segment_size_mb = val;
+    return i;
+}
 
-    std::string inputStr(input);
-    std::istringstream stream(inputStr);
-    std::string option;
+void CachingAllocatorConfig::lexArgs(const char *env, std::vector<std::string> &config)
+{
+    std::vector<char> buf;
 
-    std::regex pattern("npu_affine:(\\d)");
-    std::smatch match;
-    if (std::regex_search(inputStr, match, pattern)) {
-        int isAffinity = std::stoi(match[1].str());
-        if (isAffinity != 0) {
-            for (int i = 0; i < device_nums; i++) {
-                CoreIdRange getRange = GetAssignAffinityCPU(i);
-                if (getRange.start == 0 && getRange.end == 0) {
-                    break;
-                }
-                ranges[i] = getRange;
+    size_t env_length = strlen(env);
+    for (size_t i = 0; i < env_length; i++) {
+        if (env[i] == ',' || env[i] == ':' || env[i] == '[' || env[i] == ']') {
+            if (!buf.empty()) {
+                config.emplace_back(buf.begin(), buf.end());
+                buf.clear();
             }
+            config.emplace_back(1, env[i]);
+        } else if (env[i] != ' ') {
+            buf.emplace_back(static_cast<char>(env[i]));
         }
     }
-
-    std::regex pattern_for_lazy_bind("lazy_bind:(\\d)");
-    std::smatch match_for_lazy_bind;
-    if (std::regex_search(inputStr, match_for_lazy_bind, pattern_for_lazy_bind)) {
-        int lazy_bind_val = std::stoi(match_for_lazy_bind[1].str());
-        if (lazy_bind_val == 0) {
-            lazy_bind = false;
-        }
+    if (!buf.empty()) {
+        config.emplace_back(buf.begin(), buf.end());
     }
+}
 
-    std::regex pattern_for_force("force:(\\d)");
-    std::smatch match_for_force;
-    if (std::regex_search(inputStr, match_for_force, pattern_for_force)) {
-        int force_val = std::stoi(match_for_force[1].str());
-        if (force_val != 0 && force_val != 1) {
-            ASCEND_LOGE("force value must be 0 or 1, got: %d", force_val);
-        } else {
-            force_bind = (force_val != 0);
-        }
+void CachingAllocatorConfig::consumeToken(const std::vector<std::string> &config, size_t i, const char c)
+{
+    TORCH_CHECK(i < config.size() && config[i].compare(std::string(1, c)) == 0,
+        "Error parsing CachingAllocator settings, expected ", c, PTA_ERROR(ErrCode::PARAM));
+}
+
+size_t CachingAllocatorConfig::parseMaxSplitSize(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        TORCH_CHECK(isDigit(config[i]), "CachingAllocator option max_split_size_mb is invalid.");
+        size_t val1 = static_cast<size_t>(stoi(config[i]));
+        TORCH_CHECK(val1 > kLargeBuffer / (1024 * 1024),
+            "CachingAllocator option max_split_size_mb too small, must be > ", kLargeBuffer / (1024 * 1024),
+            PTA_ERROR(ErrCode::VALUE));
+        val1 = std::max(val1, kLargeBuffer / (1024 * 1024));
+        val1 = std::min(val1, (std::numeric_limits<size_t>::max() / (1024 * 1024)));
+        m_max_split_size = val1 * 1024 * 1024;
     } else {
-        std::regex pattern_for_force_check("force:([^,]+)");
-        std::smatch match_for_force_check;
-        if (std::regex_search(inputStr, match_for_force_check, pattern_for_force_check)) {
-            ASCEND_LOGE("force value must be 0 or 1, got: %s", match_for_force_check[1].str().c_str());
-        }
+        TORCH_CHECK(false, "Error, expecting max_split_size_mb value", PTA_ERROR(ErrCode::PARAM));
     }
-
-    // Handle cases where only `mode` is provided, or `mode:` without value
-    if (isAllDigits(inputStr)) {
-        mode = static_cast<uint32_t>(std::stoi(inputStr));
-        return; // Return directly, `mode` has already been processed
-    }
-
-    // Parse each option
-    while (std::getline(stream, option, ',')) {
-        // Split `option` based on colon
-        size_t colonPos = option.find(':');
-        if (colonPos != std::string::npos) {
-            std::string key = option.substr(0, colonPos);
-            std::string value = option.substr(colonPos + 1);
-
-            // Process `mode`
-            if (key == "mode") {
-                if (isAllDigits(value)) {
-                    mode = static_cast<uint32_t>(std::stoi(value));
-                } else {
-                    ASCEND_LOGW("mode is %s, should be all digits", value.c_str());
-                }
-            } else if (key.rfind("npu", 0) == 0) {
-                // Handle NPU core binding range
-                // The key is like 'npu:0', so skip first 3 chars.
-                if (isAllDigits(key.substr(3))) {
-                    int device_id = std::stoi(key.substr(3)); // Parse NPU device ID
-                    if (device_id < device_nums) {
-                        size_t dashPos = value.find('-');
-                        if (dashPos != std::string::npos) {
-                            std::string startStr = value.substr(0, dashPos);
-                            std::string endStr = value.substr(dashPos + 1);
-                            if (isAllDigits(startStr) && isAllDigits(endStr)) {
-                                CoreId start = static_cast<CoreId>(std::stoi(startStr));
-                                CoreId end = static_cast<CoreId>(std::stoi(endStr));
-                                ranges[device_id] = {start, end};
-                            } else {
-                                ASCEND_LOGW("core range is %s-%s, should be all digits", startStr.c_str(), endStr.c_str());
-                            }
-                        } else {
-                            if (isAllDigits(value)) {
-                                CoreId singleCore = static_cast<CoreId>(std::stoi(value));
-                                ranges[device_id] = {singleCore, singleCore};
-                            } else {
-                                ASCEND_LOGW("core range is string : %s, should be all digits", value.c_str());
-                            }
-                        }
-                    }
-                }
-            }
-        } else if (isAllDigits(option)) {
-            // If no colon and the value is a number, use it directly as `mode`
-            mode = static_cast<uint32_t>(std::stoi(option));
-        }
-    }
+    return i;
 }
 
-void printCoreRanges(const uint32_t mode, const std::vector<CoreIdRange> &ranges)
+size_t CachingAllocatorConfig::parseGarbageCollectionThreshold(const std::vector<std::string> &config, size_t i)
 {
-    std::ostringstream oss;
-    oss << "Mode: " << mode << ". Core range for each device ID: ";
-
-    for (size_t i = 0; i < ranges.size(); ++i) {
-        oss << "Device " << i << ": [" << ranges[i].start << ", " << ranges[i].end << "]";
-        if (i != ranges.size() - 1) {
-            oss << "; ";
-        } else {
-            oss << ".";
-        }
-    }
-
-    ASCEND_LOGD("Read CPU affinity config: %s", oss.str().c_str());
-}
-
-bool getThreadAffinityInfo()
-{
-    parseCPUAffinityConf(cpu_affinity_mode, device_ranges);
-    printCoreRanges(cpu_affinity_mode, device_ranges);
-
-    if (cpu_affinity_mode == 0) {
-        return false;
-    }
-
-    if (force_bind) {
-        ASCEND_LOGI("CPU affinity force mode enabled, skipping affinity conflict detection, applying CPU_AFFINITY_CONF binding."); 
-        return true;
-    }
-
-    cpu_set_t mask;
-    pthread_getaffinity_np(pthread_self(), sizeof(mask), &mask);
-
-    std::ostringstream affinity_oss;
-    affinity_oss << "[";
-    int cpu_count = sysconf(_SC_NPROCESSORS_ONLN);
-    int range_start = -1;
-    bool first_range = true;
-    for (int k = 0; k < cpu_count; ++k) {
-        if (CPU_ISSET(k, &mask)) {
-            if (range_start == -1) {
-                range_start = k;
-            }
-        } else {
-            if (range_start != -1) {
-                if (!first_range) affinity_oss << ", ";
-                if (range_start == k - 1) {
-                    affinity_oss << range_start;
-                } else {
-                    affinity_oss << range_start << "-" << (k - 1);
-                }
-                range_start = -1;
-                first_range = false;
-            }
-        }
-    }
-    if (range_start != -1) {
-        if (!first_range) affinity_oss << ", ";
-        if (range_start == cpu_count - 1) {
-            affinity_oss << range_start;
-        } else {
-            affinity_oss << range_start << "-" << (cpu_count - 1);
-        }
-    }
-    affinity_oss << "]";
-    ASCEND_LOGI("Current thread CPU affinity mask: %s", affinity_oss.str().c_str());
-    
-    for (auto &range : device_ranges) {
-        for (unsigned int i = range.start; i <= range.end; i++) {
-            if (!CPU_ISSET(i, &mask)) {
-                ASCEND_LOGW("Thread affinity conflict detected! Expected core %u (in config range [%u, %u]) is NOT in current thread affinity mask. %s",
-                            i, range.start, range.end, affinity_oss.str().c_str());
-                ASCEND_LOGW("Thread affinity is already set. Use force:1 to skip this check and force bind.");
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
-inline bool needToSetThreadAffinity()
-{
-    static bool need_to_set_affinity = getThreadAffinityInfo();
-    return need_to_set_affinity;
-}
-
-void SetThreadType(ThreadType type)
-{
-    // Called at the start of the thread's execution to avoid frequent triggering of this function.
-    local_thread = type;
-    if (type == ThreadType::OTHER_THREAD || type == ThreadType::MAIN_THREAD) {
-        return;
-    }
-    if (prctl(PR_SET_NAME, threadTypeToNameMap.at(type).c_str()) != 0) {
-        ASCEND_LOGW("Set thread name to %s failed!", threadTypeToNameMap.at(type).c_str());
-    }
-}
-
-std::string getAffinityMapAsString(c10::DeviceIndex device_id, const ThreadCoreMap &threadCoreMap)
-{
-    std::ostringstream oss;
-    for (auto thread_type : threadTypeList) {
-        oss << threadTypeToNameMap.at(thread_type) << ": ["
-            << threadCoreMap.at(thread_type).start << ", "
-            << threadCoreMap.at(thread_type).end << "]";
-        if (thread_type != OTHER_THREAD) {
-            oss << "; ";
-        } else {
-            oss << ".";
-        }
-    }
-    return oss.str();
-}
-
-ThreadCoreMap getCpuAffinityMap(c10::DeviceIndex device_id, const std::vector<CoreIdRange> &deviceRanges)
-{
-    ThreadCoreMap threadCoreMap;
-    CoreIdRange range = deviceRanges[device_id];
-    unsigned int core_nums = range.end - range.start + 1;
-    if (core_nums < threadTypeList.size()) {
-        ASCEND_LOGW("Device %d available core numbers (%d) are insufficient for all %zu thread types and will bind available cores to all threads.",
-                    device_id, core_nums, threadTypeList.size());
-        for (auto thread_type : threadTypeList) {
-            threadCoreMap[thread_type] = range;
-        }
-        return threadCoreMap;
-    }
-
-    CoreId now = range.start;
-    for (auto thread_type : threadTypeList) {
-        if (thread_type != ThreadType::OTHER_THREAD) {
-            threadCoreMap[thread_type] = CoreIdRange{now, now};
-        } else {
-            threadCoreMap[ThreadType::OTHER_THREAD] = CoreIdRange{now, range.end};
-        }
-        now++;
-    }
-
-    ASCEND_LOGD("Device %d thread affinity map: %s", device_id, getAffinityMapAsString(device_id, threadCoreMap).c_str());
-    return threadCoreMap;
-}
-
-bool setThreadAffinityImpl(pthread_t thread, CoreIdRange core_range)
-{
-    cpu_set_t mask;
-    CPU_ZERO(&mask);
-    for (auto i = core_range.start; i <= core_range.end; i++) {
-        CPU_SET(i, &mask);
-    }
-    if (!pthread_setaffinity_np(thread, sizeof(mask), &mask)) {
-        return true;
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        double val1 = stod(config[i]);
+        TORCH_CHECK(val1 > 0, "garbage_collect_threshold too small, set it 0.0~1.0", PTA_ERROR(ErrCode::VALUE));
+        TORCH_CHECK(val1 < 1.0, "garbage_collect_threshold too big, set it 0.0~1.0", PTA_ERROR(ErrCode::VALUE));
+        m_garbage_collection_threshold = val1;
     } else {
-        return false;
+        TORCH_CHECK(false, "Error, expecting garbage_collection_threshold value", PTA_ERROR(ErrCode::VALUE));
     }
+    return i;
 }
 
-CoreIdRange getCoreRange(c10::DeviceIndex device_id, ThreadType type)
+size_t CachingAllocatorConfig::parseExpandableSegments(const std::vector<std::string> &config, size_t i)
 {
-    CoreIdRange core_range;
-    if (cpu_affinity_mode == 0 || cpu_affinity_mode == 1) {
-        core_range = device_ranges[device_id];
-    } else {
-        std::lock_guard<std::mutex> lock(core_map_mutex);
-        if (device_thread_core_maps.find(device_id) == device_thread_core_maps.end()) {
-            device_thread_core_maps.emplace(device_id, getCpuAffinityMap(device_id, device_ranges));
-        }
-        core_range = device_thread_core_maps.at(device_id).at(type);
-    }
-    return core_range;
-}
-
-void SetThreadAffinity(c10::DeviceIndex device_id)
-{
-    if (!needToSetThreadAffinity() || local_thread == ThreadType::USER_THREAD) {
-        return;
-    }
-
-    CoreIdRange core_range = getCoreRange(device_id, local_thread);
-    if (setThreadAffinityImpl(pthread_self(), core_range)) {
-        ASCEND_LOGD("Device %d set %s affinity to %d-%d success.",
-                    device_id, threadTypeToNameMap.at(local_thread).c_str(), core_range.start, core_range.end);
-    } else {
-        ASCEND_LOGE("Device %d set %s affinity to %d-%d failed.",
-                    device_id, threadTypeToNameMap.at(local_thread).c_str(), core_range.start, core_range.end);
-    }
-}
-
-void SetThreadAffinity(ThreadType type)
-{
-    if (!needToSetThreadAffinity()) {
-        return;
-    }
-    int device_index;
-    NPU_CHECK_ERROR_WITHOUT_UCE(GetDevice(&device_index));
-    c10::DeviceIndex device = static_cast<c10::DeviceIndex>(device_index);
-    local_thread = type;
-    if (local_thread == ThreadType::MAIN_THREAD) {
-        start_main_thread_bind = true;
-    }
-    SetThreadAffinity(device);
-}
-
-void SetThreadAffinity(int core_start, int core_end)
-{
-    if (!needToSetThreadAffinity()) {
-        return;
-    }
-
-    static int core_nums = sysconf(_SC_NPROCESSORS_ONLN);
-    CoreIdRange core_range;
-    core_range.start = static_cast<CoreId>(std::min(core_start, core_nums));
-    core_range.end = static_cast<CoreId>(std::min(core_end, core_nums));
-    local_thread = ThreadType::USER_THREAD;
-
-    if (setThreadAffinityImpl(pthread_self(), core_range)) {
-        ASCEND_LOGD("Set thread affinity to user-defined range %d-%d success.", core_range.start, core_range.end);
-    } else {
-        ASCEND_LOGE("Set thread affinity to user-defined range %d-%d failed.", core_range.start, core_range.end);
-    }
-}
-
-void SetMainThread()
-{
-    main_thread = pthread_self();
-}
-
-bool NeedMainThreadBind()
-{
-    return start_main_thread_bind && (local_thread == ThreadType::MAIN_THREAD);
-}
-
-bool SetThreadAffinityInInitialize()
-{
-    if (needToSetThreadAffinity() && !lazy_bind) {
-        return true;
-    }
-    return false;
-}
-
-void StartMainThreadBind(c10::DeviceIndex device_id)
-{
-    if (!needToSetThreadAffinity() || local_thread == ThreadType::USER_THREAD) {
-        return;
-    }
-
-    static thread_local bool seted = false;
-    if (!seted) {
-        seted = true;
-        if (syscall(SYS_gettid) != getpid()) {
-            start_main_thread_bind = true;
-
-            SetThreadAffinity(device_id);
-
-            CoreIdRange core_range = getCoreRange(device_id, ThreadType::MAIN_THREAD);
-            if (setThreadAffinityImpl(main_thread, core_range)) {
-                ASCEND_LOGD("Device %d set %s affinity to %d-%d success.",
-                            device_id, threadTypeToNameMap.at(ThreadType::MAIN_THREAD).c_str(),
-                            core_range.start, core_range.end);
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+            "Expected a single True/False argument for expandable_segments", PTA_ERROR(ErrCode::PARAM));
+        m_expandable_segments = (config[i] == "True");
+        if (m_expandable_segments) {
+            void *ptr = nullptr;
+            auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, nullptr, 1);
+            if (status == ACL_ERROR_NONE && ptr != nullptr) {
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
             } else {
-                ASCEND_LOGE("Device %d set %s affinity to %d-%d failed.",
-                            device_id, threadTypeToNameMap.at(ThreadType::MAIN_THREAD).c_str(),
-                            core_range.start, core_range.end);
+                NPU_CHECK_ERROR(status, "aclrtReserveMemAddress");
+                TORCH_NPU_WARN_ONCE("expandable_segments setting failure, now change to `False`.");
+                m_expandable_segments = false;
             }
+        }
+    } else {
+        TORCH_CHECK(false, "Error, expecting expandable_segments value", PTA_ERROR(ErrCode::PARAM));
+    }
+    return i;
+}
+
+size_t CachingAllocatorConfig::parsePinMemoryExpandableSegments(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+            "Expected a single True/False argument for pin_memory_expandable_segments", OPS_ERROR(ErrCode::PARAM));
+        m_pin_memory_expandable_segments = (config[i] == "True");
+        if (m_pin_memory_expandable_segments) {
+            if (!IsGteCANNVersion(pinMemoryExpandableMinCannVersion, cannModule)) {
+                TORCH_NPU_WARN_ONCE("m_pin_memory_expandable_segments setting failure, the current cann version does not support this feature, now change to `False`."
+                "To use this feature, you need to upgrade to version " + pinMemoryExpandableMinCannVersion + " or higher");
+                m_pin_memory_expandable_segments = false;
+                return i;
+            }
+            if (!IsGteDriverVersion(pinMemoryExpandableMinDriverVersion)) {
+                TORCH_NPU_WARN_ONCE("m_pin_memory_expandable_segments setting failure, the current driver version does not support this feature, now change to `False`."
+                "To use this feature, you need to upgrade to version " + pinMemoryExpandableMinDriverVersion + " or higher");
+                m_pin_memory_expandable_segments = false;
+                return i;
+            }
+        }
+    } else {
+        TORCH_CHECK(false, "Error, expecting m_pin_memory_expandable_segments value", OPS_ERROR(ErrCode::VALUE));
+    }
+    return i;
+}
+
+size_t CachingAllocatorConfig::parsePinnedMemRegister(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+                    "Expected a single True/False argument for pinned_mem_register", OPS_ERROR(ErrCode::PARAM));
+        m_pinned_mem_register = (config[i] == "True");
+    } else {
+        TORCH_CHECK(false, "Error, expecting m_pinned_mem_register value", OPS_ERROR(ErrCode::VALUE));
+    }
+    return i;
+}
+
+size_t CachingAllocatorConfig::parseAddrAlignSize(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        TORCH_CHECK(isDigit(config[i]), "CachingAllocator option base_addr_aligned_kb is invalid.");
+        size_t val = static_cast<size_t>(stoi(config[i]));
+        TORCH_CHECK(config[i].length() == std::to_string(val).length(),
+            "CachingAllocator option base_addr_aligned_kb error, must be [0~16], dtype is int",
+            OPS_ERROR(ErrCode::VALUE));
+        TORCH_CHECK(val >= 0, "CachingAllocator option base_addr_aligned_kb error, must be [0~16], dtype is int",
+            OPS_ERROR(ErrCode::VALUE));
+        TORCH_CHECK(val <= kAlignRoundLarge / 1024,
+            "CachingAllocator option base_addr_aligned_kb error, must be [0~16], dtype is int",
+            OPS_ERROR(ErrCode::VALUE));
+        m_base_addr_aligned_size = val * 1024;
+    } else {
+        TORCH_CHECK(false, "Error, expecting base_addr_aligned_kb value", OPS_ERROR(ErrCode::VALUE));
+    }
+    return i;
+}
+
+size_t CachingAllocatorConfig::parseMultiStreamLazyReclaim(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+            "Expected a single True/False argument for multi_stream_lazy_reclaim", PTA_ERROR(ErrCode::PARAM));
+        m_multi_stream_lazy_reclaim = (config[i] == "True");
+    } else {
+        TORCH_CHECK(false, "Error, expecting multi_stream_lazy_reclaim value", PTA_ERROR(ErrCode::PARAM));
+    }
+    return i;
+}
+
+size_t CachingAllocatorConfig::parsePageSize(const std::vector<std::string> &config, size_t i)
+{
+    TORCH_CHECK(i + 2 < config.size(), "page_size requires format 'page_size:1g'", OPS_ERROR(ErrCode::VALUE));
+    TORCH_CHECK(config[i + 1] == ":", "Expected ':' after page_size", OPS_ERROR(ErrCode::VALUE));
+
+    if (config[i + 2] == "1g") {
+        m_page_size_1g = true;
+    } else {
+        TORCH_CHECK(false, "Unsupported page_size value: ", config[i + 2], OPS_ERROR(ErrCode::VALUE));
+    }
+    return i + 2; // 返回最后处理的索引位置
+}
+
+size_t CachingAllocatorConfig::parseSegmentSizeMb(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        TORCH_CHECK(isDigit(config[i]), "CachingAllocator option segment_size_mb is invalid.");
+        size_t val = static_cast<size_t>(stoi(config[i]));
+        TORCH_CHECK(val >= k20MB && val <= k512MB,
+                    "CachingAllocator option segment_size_mb error, must be [20, 512], dtype is int",
+                    OPS_ERROR(ErrCode::VALUE));
+        m_segment_size_mb = val * kMB;
+    } else {
+        TORCH_CHECK(false, "Error, expecting segment_size_mb value", OPS_ERROR(ErrCode::VALUE));
+    }
+    return i;
+}
+
+size_t CachingAllocatorConfig::parseRoundUpPower2Divisions(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    TORCH_CHECK(i + 1 < config.size(), "Error, expecting roundup_power2_divisions value",
+        OPS_ERROR(ErrCode::VALUE));
+    if (config[++i] == "[") {
+        bool first_value = true;
+        size_t last_index = 0;
+        // NOLINTNEXTLINE(bugprone-inc-dec-in-conditions)
+        while (++i < config.size()) {
+            if (config[i] == "]") {
+                break;
+            }
+
+            size_t value_index = i;
+            consumeToken(config, ++i, ':');
+            TORCH_CHECK(++i < config.size(), "Expected a value for roundup_power2_divisions entry",
+                OPS_ERROR(ErrCode::VALUE));
+            size_t value = static_cast<size_t>(stoull(config[i]));
+            TORCH_CHECK(value == 0 || c10::llvm::isPowerOf2_64(value),
+                "For roundups, the divisions has to be power of 2 or 0 to disable roundup ",
+                OPS_ERROR(ErrCode::VALUE));
+            if (config[value_index] == ">") {
+                std::fill(
+                    m_roundup_power2_divisions.begin() +
+                        static_cast<std::vector<size_t>::difference_type>(last_index + 1),
+                    m_roundup_power2_divisions.end(),
+                    value);
+            } else {
+                size_t boundary = static_cast<size_t>(stoull(config[value_index]));
+                TORCH_CHECK(c10::llvm::isPowerOf2_64(boundary),
+                    "For roundups, the intervals have to be power of 2 ",
+                    OPS_ERROR(ErrCode::VALUE));
+                size_t index = 63 - c10::llvm::countLeadingZeros(boundary);
+                index = std::clamp(index, size_t{0}, m_roundup_power2_divisions.size() - 1);
+
+                if (first_value) {
+                    std::fill(
+                        m_roundup_power2_divisions.begin(),
+                        m_roundup_power2_divisions.begin() +
+                            static_cast<std::vector<size_t>::difference_type>(index),
+                        value);
+                    first_value = false;
+                }
+                m_roundup_power2_divisions[index] = value;
+                last_index = index;
+            }
+
+            if (i + 1 < config.size() && config[i + 1] != "]") {
+                consumeToken(config, ++i, ',');
+            }
+        }
+        TORCH_INTERNAL_ASSERT(
+            i < config.size(),
+            "Expected closing bracket ']' while parsing roundup_power2_divisions");
+    } else {
+        size_t value = static_cast<size_t>(stoull(config[i]));
+        TORCH_CHECK(value == 0 || c10::llvm::isPowerOf2_64(value),
+            "For roundups, the divisions has to be power of 2 or 0 to disable roundup ",
+            OPS_ERROR(ErrCode::VALUE));
+        std::fill(
+            m_roundup_power2_divisions.begin(),
+            m_roundup_power2_divisions.end(),
+            value);
+    }
+    return i;
+}
+
+size_t CachingAllocatorConfig::roundup_power2_divisions(size_t size)
+{
+    if (size == 0 || instance().m_roundup_power2_divisions.empty()) {
+        return 0;
+    }
+
+    size_t log_size = 63 - c10::llvm::countLeadingZeros(size);
+
+    // Our intervals start at 1MB and end at 64GB
+    const size_t interval_start = 63 - c10::llvm::countLeadingZeros(kRoundUpPowerOfTwoStart);
+    const size_t interval_end = 63 - c10::llvm::countLeadingZeros(kRoundUpPowerOfTwoEnd);
+
+    TORCH_INTERNAL_ASSERT(
+        interval_end - interval_start == kRoundUpPowerOfTwoIntervals,
+        "kRoundUpPowerOfTwoIntervals mismatch");
+
+    size_t index = (log_size > interval_start) ? (log_size - interval_start) : 0ul;
+    index = std::min(index, kRoundUpPowerOfTwoIntervals - 1);
+    return instance().m_roundup_power2_divisions[index];
+}
+
+size_t CachingAllocatorConfig::parsePinnedUseBackgroundThreads(const std::vector<std::string> &config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+            "Expected a single True/False argument for pinned_use_background_threads", PTA_ERROR(ErrCode::PARAM));
+        m_pinned_use_background_threads = (config[i] == "True");
+    } else {
+        TORCH_CHECK(false, "Error, expecting pinned_use_background_threads value", PTA_ERROR(ErrCode::PARAM));
+    }
+    return i;
+}
+
+void CachingAllocatorConfig::parseArgs(const char *env, std::set<std::string> supported_settings)
+{
+    // If empty, set the default values
+    m_max_split_size = std::numeric_limits<size_t>::max();
+    m_garbage_collection_threshold = 0;
+    m_roundup_power2_divisions.assign(kRoundUpPowerOfTwoIntervals, 0);
+
+    if (env == nullptr) {
+        return;
+    }
+
+    std::vector<std::string> config;
+    lexArgs(env, config);
+
+    for (size_t i = 0; i < config.size(); i++) {
+        // If supported_settings is not empty,
+        // check if the setting is supported by torch_npu.npu.memory._set_allocator_settings().
+        if (!supported_settings.empty() && supported_settings.count(config[i]) == 0) {
+            TORCH_CHECK(false, "torch_npu.npu.memory._set_allocator_settings() unsupported setting: ", config[i],
+                OPS_ERROR(ErrCode::VALUE));
+        }
+        if (config[i].compare("max_split_size_mb") == 0) {
+            i = parseMaxSplitSize(config, i);
+        } else if (config[i].compare("garbage_collection_threshold") == 0) {
+            i = parseGarbageCollectionThreshold(config, i);
+        } else if (config[i] == "expandable_segments") {
+            set_expandable_segments_flag = true;
+            i = parseExpandableSegments(config, i);
+        } else if (config[i] == "pin_memory_expandable_segments") {
+            i = parsePinMemoryExpandableSegments(config, i);
+        } else if (config[i] == "pinned_mem_register") {
+            i = parsePinnedMemRegister(config, i);
+        } else if (config[i] == "base_addr_aligned_kb") {
+            i = parseAddrAlignSize(config, i);
+        } else if (config[i] == "page_size") {
+            i = parsePageSize(config, i);
+        } else if (config[i] == "segment_size_mb") {
+            i = parseSegmentSizeMb(config, i);
+        } else if (config[i] == "pinned_reserve_segment_size_mb") {
+            // note : this is handled in NPUAllocatorConfig.h (cuda)
+            consumeToken(config, ++i, ':');
+            if (++i < config.size()) {
+                (void)stoi(config[i]);
+                // we just skip this here
+            } else {
+                TORCH_CHECK(false, "Error, expecting host reserve_segment_size_mb value", OPS_ERROR(ErrCode::VALUE));
+            }
+        } else if (config[i] == "roundup_power2_divisions") {
+            i = parseRoundUpPower2Divisions(config, i);
+        } else if (config[i] == "pinned_use_background_threads") {
+            i = parsePinnedUseBackgroundThreads(config, i);
+        } else if (config[i] == "multi_stream_lazy_reclaim") {
+            i = parseMultiStreamLazyReclaim(config, i);
+        } else {
+            TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], PTA_ERROR(ErrCode::PARAM));
+        }
+
+        if (i + 1 < config.size()) {
+            consumeToken(config, ++i, ',');
+        }
+    }
+
+    if (m_expandable_segments) {
+        if (set_expandable_segments_flag) {
+            TORCH_CHECK(m_max_split_size == std::numeric_limits<size_t>::max() && m_garbage_collection_threshold == 0,
+                "`max_split_size_mb` or `garbage_collection_threshold`, cannot be enabled with "
+                "`expandable_segments`, please set `expandable_segments` to `False`.",
+                OPS_ERROR(ErrCode::PARAM));
+        } else if (m_max_split_size != std::numeric_limits<size_t>::max() || m_garbage_collection_threshold != 0) {
+            m_expandable_segments = false;
+            TORCH_NPU_WARN_ONCE("`max_split_size_mb` or `garbage_collection_threshold` is enabled, and the "
+                "`expandable_segments` is changed to `False` by default.");
+        }
+    }
+
+    if (m_pinned_mem_register) {
+        if (!c10_npu::acl::AclrtMallocHostWithCfgExist()) {
+            TORCH_NPU_WARN_ONCE("pinned_mem_register setting failure, the current cann version or driver version does not support this feature, now change to `False`."
+                                "To use this feature, you need to upgrade to cann version 8.5.0 or higher and driver version 26.0.rc1 or higher.");
+            m_pinned_mem_register = false;
+        }
+
+        if (m_pinned_mem_register && m_pin_memory_expandable_segments) {
+            m_pinned_mem_register = false;
+            TORCH_NPU_WARN_ONCE("pinned_mem_register setting failure, this feature is not supported when pin_memory_expandable_segments is set to `True`,"
+                " now change to `False`.");
         }
     }
 }
 
+} // namespace NPUCachingAllocator
 } // namespace c10_npu
