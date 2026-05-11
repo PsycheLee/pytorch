@@ -1,6 +1,7 @@
 import gc
 import os
 
+
 os.environ["PYTORCH_NO_NPU_MEMORY_CACHING"] = "1"
 
 import torch
