@@ -45,7 +45,7 @@ def worker_debug_dir(worker_id):
 # Must use the venv's Python that has torch_npu installed with _C.so,
 # NOT the system Python or the repo source tree.
 _DEFAULT_PYTHON = None
-_venv_python = Path("/root/inductor/torch-npu-test-venv/bin/python")
+_venv_python = Path("/home/pt-inductor-dev/Allen/.venv/bin/python")
 if _venv_python.exists():
     _DEFAULT_PYTHON = str(_venv_python)
 else:
@@ -319,7 +319,7 @@ def copy_debug_artifacts(test_safe_name, backend_key, output_dir, worker_id=None
     """Copy torch_compile_debug/run_*/torchinductor/ artifacts to staging area."""
     staging_base = output_dir / BACKENDS[backend_key]["label"] / "debug_staging" / test_safe_name
     if worker_id is not None:
-        source_debug = worker_debug_dir(worker_id)
+        source_debug = worker_debug_dir(worker_id) / "torch_compile_debug"
     else:
         source_debug = DEBUG_DIR
     if not source_debug.exists():
@@ -347,12 +347,13 @@ def _worker_run_tests(args):
     """Worker subprocess entry point.
 
     Args:
-        args: Tuple of (worker_id, device_id, test_ids, backend_key, timeout, junit_xml_path)
+        args: Tuple of (worker_id, device_id, test_ids, backend_key, timeout, junit_xml_path, output_dir)
 
     Returns:
         dict of test_id -> result dict
     """
-    worker_id, device_id, test_ids, backend_key, timeout, junit_xml_path = args
+    worker_id, device_id, test_ids, backend_key, timeout, junit_xml_path, output_dir = args
+    output_dir = Path(output_dir)
 
     results = {}
     for i, test_id in enumerate(test_ids, 1):
@@ -416,6 +417,18 @@ def _worker_run_tests(args):
         }
         print(f"{status} ({res['elapsed']}s)", flush=True)
         results[test_id] = res
+
+        # Immediately persist debug artifacts and logs for this test
+        # before the next iteration clears the debug directory.
+        test_safe = _sanitize_test_name(test_id)
+        staging_dir = output_dir / BACKENDS[backend_key]["label"] / "debug_staging" / test_safe
+        staging_dir.mkdir(parents=True, exist_ok=True)
+        with open(staging_dir / "test.log", "w") as f:
+            f.write("=== STDOUT ===\n")
+            f.write(stdout if isinstance(stdout, str) else stdout.decode() if stdout else "")
+            f.write("\n=== STDERR ===\n")
+            f.write(stderr if isinstance(stderr, str) else stderr.decode() if stderr else "")
+        copy_debug_artifacts(test_safe, backend_key, output_dir, worker_id=worker_id)
 
     return results
 
@@ -765,7 +778,7 @@ def main():
             junit_xml_base = backend_dir / f"_temp_junit"
 
             worker_args = [
-                (w_id, w_id, chunks[w_id], backend_key, args.timeout, str(junit_xml_base))
+                (w_id, w_id, chunks[w_id], backend_key, args.timeout, str(junit_xml_base), str(output_dir))
                 for w_id in range(args.workers)
             ]
 
@@ -776,25 +789,9 @@ def main():
                 for wr in worker_results:
                     results.update(wr)
             except Exception:
-                print(f"\nError: One or more workers failed during {backend_label}. Partial results: {len(results)}/{len(chunks[worker_args])} tests.")
+                total = sum(len(c) for c in chunks)
+                print(f"\nError: One or more workers failed during {backend_label}. Partial results: {len(results)}/{total} tests.")
                 raise
-
-            # Save logs from worker results
-            for test_id, result in results.items():
-                test_safe = _sanitize_test_name(test_id)
-                log_dir = backend_dir / "debug_staging" / test_safe
-                log_dir.mkdir(parents=True, exist_ok=True)
-                with open(log_dir / "test.log", "w") as f:
-                    f.write("=== STDOUT ===\n")
-                    f.write(result["stdout"])
-                    f.write("\n=== STDERR ===\n")
-                    f.write(result["stderr"])
-
-            # Copy debug artifacts from all workers
-            for w_id in range(args.workers):
-                for test_id in chunks[w_id]:
-                    test_safe = _sanitize_test_name(test_id)
-                    copy_debug_artifacts(test_safe, backend_key, output_dir, worker_id=w_id)
 
             _aggregate_junit_xml(results, backend_dir / "results.xml")
 
