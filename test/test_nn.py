@@ -32,7 +32,6 @@ from torch.types import _TensorOrTensors
 from url import get_url
 import torch_npu
 import torch_npu.testing
-from torch_npu.testing.common_utils import SupportedDevices
 from torch.testing._internal.common_dtype import integral_types, get_all_math_dtypes, floating_types
 from torch.testing._internal.common_utils import freeze_rng_state, run_tests, TestCase, skipIfNoLapack, skipIfRocm, \
     TEST_NUMPY, TEST_SCIPY, TEST_WITH_CROSSREF, TEST_WITH_ROCM, \
@@ -9599,7 +9598,6 @@ class TestNNDeviceType(NNTestCase):
 
     @parametrize_test("memory_format", [torch.contiguous_format, torch.channels_last])
     @parametrize_test("isize, osize", [(20, 11), (10, 15)])
-    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
     def test_upsamplingNearestExact2d_correctness(self, device, memory_format, isize, osize):
         in_t = torch.arange(isize * isize, dtype=torch.float, device=device).reshape(1, 1, isize, isize)
         in_t = in_t.contiguous(memory_format=memory_format)
@@ -9693,7 +9691,6 @@ class TestNNDeviceType(NNTestCase):
 
     @parametrize_test("memory_format", [torch.contiguous_format, torch.channels_last_3d])
     @parametrize_test("isize, osize", [(20, 11), (10, 15)])
-    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
     def test_upsamplingNearestExact3d_correctness(self, device, memory_format, isize, osize):
         in_t = torch.arange(isize * isize * isize, dtype=torch.float, device=device)
         in_t = in_t.reshape(1, 1, isize, isize, isize)
@@ -9791,7 +9788,6 @@ class TestNNDeviceType(NNTestCase):
     @parametrize_test("mode", ["nearest", "nearest-exact", "bilinear", "bicubic"])
     @parametrize_test("dtype", integral_types() + floating_types())
     @onlyNativeDeviceTypes
-    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
     def test_upsamplingBiMode2d_nonsupported_dtypes(self, device, antialias, num_channels, mode, dtype):
         x = torch.ones(1, num_channels, 32, 32, dtype=dtype, device=device)
 

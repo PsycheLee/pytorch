@@ -258,9 +258,8 @@ class _NPUDeformableConv2dOP(torch.autograd.Function):
 class _NPUFormatCastOP(torch.autograd.Function):
 
     @staticmethod
-    def forward(ctx, self, acl_format, customize_dtype=None):
-        return torch.ops.npu.npu_format_cast(
-            self, acl_format, customize_dtype=customize_dtype)
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_format_cast(*args, **kwargs)
 
     @staticmethod
     def symbolic(g, self: Tensor, acl_format: int, customize_dtype: int = None):
@@ -947,7 +946,7 @@ class _NPUMoeFinalizeRoutingV2OP(torch.autograd.Function):
         expanded_permuted_rows_dims = len(expanded_permuted_rows_sizes)
         if (expanded_permuted_rows_dims < 2):
             raise ValueError("expanded_permuted_rows dim must be larger than 2, but got ", expanded_permuted_rows_dims,
-                              pta_error(ErrCode.VALUE))
+                                pta_error(ErrCode.VALUE))
 
         rows_k, h, k = expanded_permuted_rows_sizes[0], expanded_permuted_rows_sizes[1], 1
         if scales is not None:
@@ -971,7 +970,7 @@ class _NPUMoeFinalizeRoutingV2OP(torch.autograd.Function):
             export_for_source_row = g.op("Constant", value_t=torch.zeros([rows, k], dtype=torch.int32))
         return g.op("npu::NPUMoeFinalizeRoutingV2", expanded_permuted_rows, expanded_src_to_dst_row, skip1, skip2, bias,
                  scales, export_for_source_row, drop_pad_mode_i=drop_pad_mode)
-    
+
 
 class _NPUGeluOP(torch.autograd.Function):
 
@@ -1066,7 +1065,7 @@ def _wrapper_npu_deformable_conv2d(inputs, weight, offset, bias, kernel_size, st
                                        padding, dilation, groups, deformable_groups, modulated)
 
 
-def _wrapper_npu_format_cast(self, acl_format, *, customize_dtype=None):
+def _wrapper_npu_format_cast(self, acl_format, customize_dtype=None):
     return _NPUFormatCastOP.apply(self, acl_format, customize_dtype)
 
 
@@ -1287,8 +1286,7 @@ def _wrapper_npu_group_quant(x, scale, group_index, offset=None, dst_dtype=None)
 def _wrapper_npu_moe_finalize_routing(expanded_permuted_rows, skip1, skip2, bias,
                                       scales, expanded_src_to_dst_row, export_for_source_row, drop_pad_mode=0):
     if skip1 is not None and bias is not None and scales is not None and \
-             export_for_source_row is not None and drop_pad_mode == 0 and \
-             "Ascend950" not in torch_npu.npu.get_device_name():
+             export_for_source_row is not None and drop_pad_mode == 0:
         return _NPUMoeFinalizeRoutingOP.apply(expanded_permuted_rows, skip1, skip2, bias,
                                           scales, expanded_src_to_dst_row, export_for_source_row)
     return _NPUMoeFinalizeRoutingV2OP.apply(expanded_permuted_rows, skip1, skip2, bias,

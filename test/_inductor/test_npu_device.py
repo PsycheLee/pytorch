@@ -1,4 +1,9 @@
-from torch_npu._inductor.codegen.npu.device_op_overrides import NewNPUDeviceOpOverrides
+import torch
+from torch_npu.npu import device_count
+from torch_npu.utils._dynamo_device import NpuInterface, current_device, set_device
+from torch_npu.utils._inductor import NPUDeviceOpOverrides
+from torch_npu._inductor.config import config as npu_config
+from torch_npu._inductor.npu_device import NewNPUDeviceOpOverrides
 from torch_npu.testing.testcase import TestCase, run_tests
 
 
@@ -6,7 +11,7 @@ class TestNpuDevice(TestCase):
     def test_aoti_get_stream(self):
         overrides = NewNPUDeviceOpOverrides()
         result = overrides.aoti_get_stream()
-        excepted = "aoti_torch_get_current_npu_stream"
+        excepted = "aoti_torch_get_current_cuda_stream"
         self.assertEqual(result, excepted)
 
     def test_cpp_stream_type(self):
@@ -36,14 +41,13 @@ class TestNpuDevice(TestCase):
     def test_cpp_aoti_stream_guard(self):
         overrides = NewNPUDeviceOpOverrides()
         result = overrides.cpp_aoti_stream_guard()
-        excepted = "AOTINpuStreamGuard"
+        excepted = "AOTICudaStreamGuard"
         self.assertEqual(result, excepted)
 
-    def test_cpp_aoti_device_guard(self):
+    def test_cpp_aoti_device_guard_not_implemented(self):
         overrides = NewNPUDeviceOpOverrides()
-        result = overrides.cpp_aoti_device_guard()
-        excepted = "AOTINpuGuard"
-        self.assertEqual(result, excepted)
+        with self.assertRaises(NotImplementedError):
+            overrides.cpp_aoti_device_guard()
 
     def test_device_guard(self):
         overrides = NewNPUDeviceOpOverrides()
@@ -69,7 +73,7 @@ class TestNpuDevice(TestCase):
     def test_import_get_raw_stream_as(self):
         overrides = NewNPUDeviceOpOverrides()
         result = overrides.import_get_raw_stream_as("test_name")
-        excepted = "from torch_npu._C import _npu_getCurrentRawStream as test_name"
+        excepted = "from torch_npu._inductor import get_current_raw_stream as test_name"
         self.assertEqual(result, excepted)
 
 

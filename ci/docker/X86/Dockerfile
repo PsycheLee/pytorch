@@ -1,19 +1,14 @@
-FROM pytorch/manylinux2_28-builder:cpu-2.7
+FROM pytorch/manylinux-builder:cpu-2.1
 
-ENV PATH /usr/local/bin:$PATH
-
-RUN echo "alias ll='ls -l --color=auto'" >> /root/.bashrc
-
-# Set pip&python
+# Install python
 RUN cd /usr/local/bin \
-    && ln -sf /opt/_internal/cpython-3.9.21/bin/pip3.9 pip3.9 \
-    && ln -sf /opt/_internal/cpython-3.10.16/bin/pip3.10 pip3.10 \
-    && ln -sf /opt/_internal/cpython-3.11.11/bin/pip3.11 pip3.11 \
-    && ln -sf /opt/_internal/cpython-3.9.21/bin/pip3.9 pip3 \
-    && ln -sf /opt/_internal/cpython-3.9.21/bin/python3.9 python3.9 \
-    && ln -sf /opt/_internal/cpython-3.10.16/bin/python3.10 python3.10 \
-    && ln -sf /opt/_internal/cpython-3.11.11/bin/python3.11 python3.11 \
-    && ln -sf /opt/_internal/cpython-3.9.21/bin/python3.9 python3
+    && ln -s /opt/_internal/cpython-3.9.0/bin/pip3.9 pip3.9 \
+    && ln -s /opt/_internal/cpython-3.10.1/bin/pip3.10 pip3.10 \
+    && ln -s /opt/_internal/cpython-3.11.0/bin/pip3.11 pip3.11 \
+    && ln -s /opt/_internal/cpython-3.9.0/bin/python3.9 python3.9 \
+    && ln -s /opt/_internal/cpython-3.10.1/bin/python3.10 python3.10 \
+    && ln -s /opt/_internal/cpython-3.11.0/bin/python3.11 python3.11 \
+    && ln -s python3.9 python3
 
 # Set pip source
 RUN mkdir /root/.pip \
@@ -39,19 +34,17 @@ RUN if [ "$CONFIG_FOR_LCOV" = "1" ]; then \
     yum install -y perl-CPAN*; \
     fi
 
-RUN yum install -y vim-common
-
 # Install pip package(build)
 RUN pip3.9 install pyyaml  \
-    && pip3.9 install torch==2.7.1+cpu --index-url https://download.pytorch.org/whl/cpu \
+    && pip3.9 install torch==2.1.0+cpu --index-url https://download.pytorch.org/whl/cpu \
     && pip3.9 install numpy==1.21.3
 
 RUN pip3.10 install pyyaml  \
-    && pip3.10 install torch==2.7.1+cpu --index-url https://download.pytorch.org/whl/cpu \
+    && pip3.10 install torch==2.1.0+cpu --index-url https://download.pytorch.org/whl/cpu \
     && pip3.10 install numpy==1.21.3
 
 RUN pip3.11 install pyyaml  \
-    && pip3.11 install torch==2.7.1+cpu --index-url https://download.pytorch.org/whl/cpu \
+    && pip3.11 install torch==2.1.0+cpu --index-url https://download.pytorch.org/whl/cpu \
     && pip3.11 install numpy==1.23.2
 
 WORKDIR /home

@@ -1,3 +1,4 @@
+// Licensed under the BSD 3-Clause License  (the "License");
 #pragma once
 
 #include <algorithm>
@@ -13,6 +14,30 @@
 #include <torch_npu/csrc/inductor/aoti_runtime/model.h>
 
 namespace torch::aot_inductor {
+// The state transition is done by:
+// (1) NONE state: The default state when created. This state should only exist
+// when model_container is created and no constants are being loaded or updated.
+// (2) INITIALIZED state: This state get set whenever we load the constants into
+// the buffer. This could be done by load_constants or update_constants_buffer.
+// (3) FOLDED state: This state should transition from INITIALIZED after
+// const_fold is being invoked.
+enum class ConstantState : uint8_t { NONE, INITIALIZED, FOLDED, UNKNOWN };
+
+inline std::string toStringConstantState(ConstantState state)
+{
+    switch (state) {
+        case ConstantState::NONE:
+            return "ConstantState::NONE";
+        case ConstantState::INITIALIZED:
+            return "ConstantState::INITIALIZED";
+        case ConstantState::FOLDED:
+            return "ConstantState::FOLDED";
+        case ConstantState::UNKNOWN:
+            return "ConstantState::UNKNOWN";
+        default:
+            return "Unknown enum class state for ConstantState";
+    }
+}
 
 class AOTInductorModelContainer {
 public:
@@ -51,8 +76,11 @@ public:
         }
         model->load_constants();
         constant_blob_ = model->release_constant_blob();
-        constants_internal_offset_.resize(model->num_constants());
-        model->compute_constant_blob(blob_size_, constants_internal_offset_);
+        constants_internal_offset_.resize(model->num_constants() - model->num_folded_constants());
+        secondary_cpu_constants_internal_offset_.resize(model->num_constants() - model->num_folded_constants());
+        model->compute_constant_blob(blob_size_, constants_internal_offset_, secondary_cpu_blob_size_,
+                                     secondary_cpu_constants_internal_offset_);
+        constant_folded_ = ConstantState::INITIALIZED;
 
         for (auto& model : models_) {
             model->update_constants_map(constants_map_);
@@ -64,28 +92,31 @@ public:
 
     void run(AtenTensorHandle* input_handles,  // array of input AtenTensorHandle; handles
                                                // are stolen; the array itself is borrowed
-             AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle;
-                                               // handles will be stolen by the caller; the
-                                               // array itself is borrowed
+             AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle; handles
+                                               // will be stolen by the caller; the array itself is
+                                               // borrowed
              DeviceStreamType stream, AOTIProxyExecutorHandle proxy_executor)
     {
         std::shared_lock model_lk(model_exec_mutex_);
         auto* model = get_available_model();
 
-        if (!constant_folded_) {
+        ConstantState& const_folded = use_secondary_ ? constant_folded_secondary_ : constant_folded_;
+        if (const_folded == ConstantState::INITIALIZED) {
             // At this point, constant is not ready yet. We need to call constant
             // folding before we execute the model. We obtain a unique lock at this
             // point to make sure constant is ready for all.
             model_lk.unlock();
             std::unique_lock constants_folding_lk(model_exec_mutex_);
             // Double locking to make sure constant folding is only ran once.
-            if (!constant_folded_) {
+            if (const_folded == ConstantState::INITIALIZED) {
                 auto folded_const_map = model->run_const_fold(stream, proxy_executor, true);
                 update_constant_buffer(std::move(folded_const_map), false, false);
-                constant_folded_ = true;
+                const_folded = ConstantState::FOLDED;
             }
             constants_folding_lk.unlock();
             model_lk.lock();
+        } else if (const_folded != ConstantState::FOLDED) {
+            throw std::runtime_error("Unknown constant state: " + toStringConstantState(constant_folded_));
         }
 
         try {
@@ -107,20 +138,49 @@ public:
     // environment :)
     void run_single_threaded(AtenTensorHandle* input_handles,  // array of input AtenTensorHandle; handles
                                                                // are stolen; the array itself is borrowed
-                             AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle;
-                                                               // handles will be stolen by the caller; the array
-                                                               // itself is borrowed
+                             AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle; handles
+                                                               // will be stolen by the caller; the array itself is
+                                                               // borrowed
                              DeviceStreamType stream, AOTIProxyExecutorHandle proxy_executor)
     {
         auto* model = available_models_[0];
 
-        if (!constant_folded_) {
+        ConstantState& const_folded = use_secondary_ ? constant_folded_secondary_ : constant_folded_;
+        if (const_folded == ConstantState::INITIALIZED) {
             auto folded_const_map = model->run_const_fold(stream, proxy_executor, true);
             update_constant_buffer(std::move(folded_const_map), false, false);
-            constant_folded_ = true;
+            const_folded = ConstantState::FOLDED;
+        } else if (constant_folded_ != ConstantState::FOLDED) {
+            throw std::runtime_error("Unknown constant state: " + toStringConstantState(constant_folded_));
         }
 
         model->run_single_threaded(input_handles, output_handles, stream, proxy_executor);
+    }
+
+    const std::unordered_map<std::string, AtenTensorHandle> extract_constants_map(bool use_inactive) const
+    {
+        size_t n_consts = this->num_constants();
+        std::unordered_map<std::string, AtenTensorHandle> ret;
+        ret.reserve(n_consts);
+
+        std::shared_ptr<ConstantMap> extract_map = constants_map_;
+        // Essentially a XOR
+        if (use_inactive != use_secondary_) {
+            extract_map = constants_map_secondary_;
+        }
+        for (size_t idx = 0; idx < n_consts; idx++) {
+            if (this->constant_from_folded(idx)) {
+                continue;
+            }
+
+            auto it = extract_map->find(this->constant_name(idx));
+            if (it != extract_map->end()) {
+                ret.emplace(this->constant_original_fqn(idx), it->second);
+                continue;
+            }
+        }
+
+        return ret;
     }
 
     size_t num_constants() const
@@ -158,6 +218,14 @@ public:
         return models_[0]->constant_from_folded(static_cast<int64_t>(idx));
     }
 
+    size_t constant_data_size(size_t idx) const
+    {
+        if (this->num_models() == 0) {
+            throw std::runtime_error("No available models in container!");
+        }
+        return models_[0]->constant_data_size(static_cast<int64_t>(idx));
+    }
+
     // retrieve type of constants_info_[idx]
     int32_t constant_type(size_t idx) const
     {
@@ -176,27 +244,45 @@ public:
         return models_[0]->constant_dtype(static_cast<int64_t>(idx));
     }
 
+    uint64_t constant_blob_size() const
+    {
+        if (this->num_models() == 0) {
+            throw std::runtime_error("No available models in container!");
+        }
+        return models_[0]->constant_blob_size();
+    }
+
+    void update_constants_from_blob(const uint8_t* weight_blob_ptr)
+    {
+        if (this->num_models() == 0) {
+            throw std::runtime_error("No available models in container!");
+        }
+        return models_[0]->update_constants_from_blob(weight_blob_ptr);
+    }
+
     void run_const_fold(bool inactive_buffer, DeviceStreamType stream, AOTIProxyExecutorHandle proxy_executor)
     {
-        std::shared_lock model_lk(model_exec_mutex_);
-        auto* model = get_available_model();
-
+        AOTInductorModel* model;
+        ConstantState& const_folded = inactive_buffer == use_secondary_ ? constant_folded_ : constant_folded_secondary_;
         if (!inactive_buffer) {
             // We would need to acquire a unique lock if we want to run constant
             // folding on the active buffer.
-            model_lk.unlock();
             std::unique_lock constants_folding_lk(model_exec_mutex_);
+            model = get_available_model();
             try {
                 auto folded_const_map = model->run_const_fold(stream, proxy_executor);
                 update_constant_buffer(std::move(folded_const_map), false, false);
+                const_folded = ConstantState::FOLDED;
             } catch (...) {
                 std::lock_guard lk(models_mutex_);
                 available_models_.push_back(model);
                 throw;
             }
-            constants_folding_lk.unlock();
-            model_lk.lock();
         } else {
+            std::shared_lock model_lk(model_exec_mutex_);
+            model = get_available_model();
+
+            // const run.
             auto constants_map = get_constants_map(true);
             auto constants_array = get_constants_array(true);
 
@@ -211,6 +297,7 @@ public:
                 constants_array = get_constants_array(false);
                 model->update_constants_map(constants_map, false);
                 model->update_constants_array(constants_array);
+                const_folded = ConstantState::FOLDED;
             } catch (...) {
                 std::lock_guard lk(models_mutex_);
                 available_models_.push_back(model);
@@ -225,19 +312,33 @@ public:
         pending_models_available_.notify_one();
     }
 
-    bool _should_skip_update(const size_t idx) const
+    bool _is_tensor_constant_type(const size_t idx) const
     {
         auto constant_type = models_[0]->constant_type(static_cast<int64_t>(idx));
         // We should skip constants
         return constant_type == ConstantType::TensorConstant;
     }
 
-    bool _could_skip_update(const size_t idx) const
+    bool _is_buffer_type(const size_t idx) const
     {
         auto constant_type = models_[0]->constant_type(static_cast<int64_t>(idx));
         // Buffer can be optionally skipped, so if it not provided by upstream
         // services, it is OK to relax the check.
         return constant_type == ConstantType::Buffer;
+    }
+
+    bool _is_empty_parameter_type(const size_t idx) const
+    {
+        auto constant_type = models_[0]->constant_type(static_cast<int64_t>(idx));
+        auto constant_data_size = models_[0]->constant_data_size(static_cast<int64_t>(idx));
+        // Empty parameters are skipped and not provided by the upstream services,
+        // it is OK to skip.
+        return constant_type == ConstantType::Parameter && constant_data_size == 0;
+    }
+
+    bool _is_tensor_constant_or_buffer_type_or_empty_parameter(const size_t idx) const
+    {
+        return _is_tensor_constant_type(idx) || _is_buffer_type(idx) || _is_empty_parameter_type(idx);
     }
 
     void assert_all_constants(const std::unordered_map<std::string, AtenTensorHandle>& constants_map)
@@ -251,10 +352,11 @@ public:
             auto constant_name = std::string(models_[0]->constant_name(static_cast<int64_t>(idx)));
             auto it = constants_map.find(constant_name);
             if (it == constants_map.end()) {
-                if (_should_skip_update(idx) || _could_skip_update(idx)) {
+                if (_is_tensor_constant_or_buffer_type_or_empty_parameter(idx)) {
                     // tracing sometimes creates tensors that are non-existent in
                     // original graph. We could skip those and do a direct copy.
-                    std::cerr << "[WARNING] Found constant or module state buffer " << constant_name
+                    std::cerr << "[WARNING] Found constant or module state buffer or "
+                              << "empty module state parameter " << constant_name
                               << " in model, but not provided by user!\n";
                     continue;
                 }
@@ -275,6 +377,9 @@ public:
             assert_all_constants(constants_map);
         }
 
+        ConstantState& const_folded = use_inactive == use_secondary_ ? constant_folded_ : constant_folded_secondary_;
+        const_folded = ConstantState::INITIALIZED;
+
         auto original_constants_map = get_constants_map(!use_inactive);
         auto constants_map_to_update = get_constants_map(use_inactive);
 
@@ -282,25 +387,26 @@ public:
         for (size_t idx = 0; idx < num_constants; idx++) {
             auto constant_name = std::string(models_[0]->constant_name(static_cast<int64_t>(idx)));
             auto it = constants_map.find(constant_name);
-            if (it == constants_map.end() && !use_inactive) {
+            if (it == constants_map.end() && !(use_inactive && _is_tensor_constant_type(idx))) {
                 continue;
             }
 
             AtenTensorHandle tensor;
-            if (it == constants_map.end() && use_inactive) {
+            if (it == constants_map.end()) {
                 aoti_torch_clone(original_constants_map->find(constant_name)->second.get(), &tensor);
             } else {
                 tensor = it->second;
             }
 
-            constants_map_to_update->insert_or_assign(constant_name, tensor);
+            constants_map_to_update->insert_or_assign(constant_name, RAIIAtenTensorHandle(tensor));
         }
         // Update the inactive constant array.
         update_array_from_map(get_constants_array(use_inactive), constants_map_to_update);
     }
 
+    // This function updates the buffer for storing constants.
     void update_constant_buffer(const std::unordered_map<std::string, AtenTensorHandle>& constants_map,
-                                bool use_inactive, bool validate_full_update)
+                                bool use_inactive, bool validate_full_update, bool user_managed = false)
     {
         if (this->num_models() == 0) {
             throw std::runtime_error("No model available in container!");
@@ -309,6 +415,22 @@ public:
             assert_all_constants(constants_map);
         }
 
+        // update_constant_buffer does not support mixed CPU/CUDA constants
+        int32_t model_device_type = models_[0]->get_device_type();
+        for (const auto& kv : constants_map) {
+            int32_t tensor_device_type = 0;
+            aoti_torch_get_device_type(kv.second, &tensor_device_type);
+            if (tensor_device_type != model_device_type) {
+                throw std::runtime_error("update_constant_buffer does not support mixed device constants. "
+                                         "Constant '" +
+                                         kv.first + "' has device type " + std::to_string(tensor_device_type) +
+                                         " but model expects device type " + std::to_string(model_device_type));
+            }
+        }
+
+        ConstantState& const_folded = use_inactive == use_secondary_ ? constant_folded_ : constant_folded_secondary_;
+        const_folded = ConstantState::INITIALIZED;
+
         auto original_constants_map = get_constants_map(!use_inactive);
         auto constants_map_to_update = get_constants_map(use_inactive);
 
@@ -316,24 +438,39 @@ public:
         for (size_t idx = 0; idx < num_constants; idx++) {
             auto constant_name = std::string(models_[0]->constant_name(static_cast<int64_t>(idx)));
             auto it = constants_map.find(constant_name);
-            if (it == constants_map.end() && !use_inactive) {
+            if (it == constants_map.end() &&
+                !(use_inactive && _is_tensor_constant_or_buffer_type_or_empty_parameter(idx))) {
                 continue;
             }
 
             AtenTensorHandle tensor;
-            if (it == constants_map.end() && use_inactive) {
+            if (it == constants_map.end()) {
                 tensor = original_constants_map->find(constant_name)->second.get();
             } else {
                 tensor = it->second;
             }
+
+            if (user_managed) {
+                // If user managed, we pass in the pointer directly, and skip the
+                // copy.
+                constants_map_to_update->insert_or_assign(constant_name, MaybeOwningAtenTensorHandle(tensor, true));
+                continue;
+            }
+
             auto* constants_blob_ptr = static_cast<uint8_t*>(get_constant_blob_ptr(use_inactive));
 
             // Move the data to container handled blob.
             uint8_t* internal_constants_ptr = constants_blob_ptr + constants_internal_offset_[idx];
             void* user_constant_ptr;
             int64_t constant_size;
+            int64_t* stride;
+            int64_t offset;
             aoti_torch_get_data_ptr(tensor, &user_constant_ptr);
             aoti_torch_get_storage_size(tensor, &constant_size);
+            AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_get_strides(tensor, &stride));
+            AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_get_storage_offset(tensor, &offset));
+            auto dtype = models_[0]->constant_dtype(idx);
+
 #if defined(USE_NPU)
             AOTI_RUNTIME_DEVICE_CHECK(aclrtMemcpy(internal_constants_ptr, constant_size, user_constant_ptr,
                                                   constant_size, ACL_MEMCPY_HOST_TO_DEVICE));
@@ -344,19 +481,15 @@ public:
             // We extract stride and offset from provided Tensor since we do not
             // guarantee that the tensor is contiguous.
             AtenTensorHandle tensor_handle;
-            int64_t* stride;
-            int64_t offset;
             int device_type = models_[0]->get_device_type();
             int device_idx = models_[0]->get_device_idx();
-            AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_get_strides(tensor, &stride));
-            AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_get_storage_offset(tensor, &offset));
-            AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_create_tensor_from_blob_npu(
+            AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_create_tensor_from_blob(
                 internal_constants_ptr, models_[0]->constant_ndim(idx), models_[0]->constant_shape(idx), stride, offset,
-                models_[0]->constant_dtype(idx), device_type, device_idx, &tensor_handle));
+                dtype, device_type, device_idx, &tensor_handle));
 
-            // Now place the tensor to constants_map. Note at this point the ownership
-            // of the tensor_handle will be taken over.
-            constants_map_to_update->insert_or_assign(constant_name, tensor_handle);
+            // Now place the tensor to constants_map. Note at this point the
+            // ownership of the tensor_handle will be taken over.
+            constants_map_to_update->insert_or_assign(constant_name, RAIIAtenTensorHandle(tensor_handle));
         }
         // Update the inactive constant array.
         update_array_from_map(get_constants_array(use_inactive), constants_map_to_update);
@@ -389,6 +522,29 @@ public:
         use_secondary_ = !use_secondary_;
     }
 
+    void free_inactive_constant_buffer()
+    {
+        if (use_secondary_) {
+            constant_folded_ = ConstantState::NONE;
+            constant_blob_.reset();
+        } else {
+            constant_folded_secondary_ = ConstantState::NONE;
+            constant_blob_secondary_.reset();
+        }
+        // Free the internally held constants
+        int num_constants = static_cast<int>(models_[0]->num_constants());
+        std::shared_ptr<ConstantMap> to_free_map = use_secondary_ ? constants_map_ : constants_map_secondary_;
+
+        for (int i = 0; i < num_constants; i++) {
+            if (models_[0]->constant_from_folded(i)) {
+                auto it = to_free_map->find(models_[0]->constant_name(i));
+                if (it != to_free_map->end()) {
+                    it->second.reset();
+                }
+            }
+        }
+    }
+
     size_t num_inputs() const { return input_names_.size(); }
 
     size_t num_outputs() const { return output_names_.size(); }
@@ -409,11 +565,15 @@ private:
     const char* in_spec_;
     const char* out_spec_;
 
+    // Holds the blob storage for constants' at::Tensor within the container.
+    // This blob of memory will be managed by the container.
     RAIIDataPtr constant_blob_;
     RAIIDataPtr constant_blob_secondary_;
 
     size_t blob_size_;
     std::vector<size_t> constants_internal_offset_;
+    size_t secondary_cpu_blob_size_;
+    std::vector<size_t> secondary_cpu_constants_internal_offset_;
 
     // Determine which constants is being used for the model.
     // If true,
@@ -422,8 +582,11 @@ private:
     bool use_secondary_{false};
 
     // Determine whether we have ran constant folding
-    bool constant_folded_{false};
+    ConstantState constant_folded_{ConstantState::NONE};
+    ConstantState constant_folded_secondary_{ConstantState::NONE};
 
+    // The underlying data of at::Tensor is in either constant_blob_ (for CUDA).
+    // or _binary_constants_bin_start (for CPU).
     std::shared_ptr<ConstantMap> constants_map_;
     std::shared_ptr<ConstantMap> constants_map_secondary_;
 
@@ -459,19 +622,31 @@ private:
         return result;
     }
 
+    // This mutex is used to protect execution of model.
+    // We acquire the mutex in shared mode if we allow concurrent execution.
+    // We acquire the mutex in unique mode when we want exclusive access of the
+    // make sure no one is executing the model.
     std::shared_mutex model_exec_mutex_;
+
+    RAIIDataPtr allocate_constant_blob()
+    {
+#if defined(USE_NPU)
+        return RAII_npuMalloc(blob_size_);
+#else
+        return RAII_cpuMalloc(blob_size_);
+#endif // USE_CUDA
+    }
 
     void* get_constant_blob_ptr(bool get_inactive)
     {
         if ((get_inactive && use_secondary_) || (!get_inactive && !use_secondary_)) {
+            if (!constant_blob_) {
+                constant_blob_ = allocate_constant_blob();
+            }
             return constant_blob_.get();
         } else {
             if (!constant_blob_secondary_) {
-#if defined(USE_NPU)
-                constant_blob_secondary_ = RAII_npuMalloc(blob_size_);
-#else
-                constant_blob_secondary_ = RAII_cpuMalloc(blob_size_);
-#endif // USE_NPU
+                constant_blob_secondary_ = allocate_constant_blob();
             }
             return constant_blob_secondary_.get();
         }
