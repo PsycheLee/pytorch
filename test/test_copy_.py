@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 测试目的：验证 torch.Tensor.copy_ 接口功能正确性
 API 名称：torch.Tensor.copy_
@@ -21,11 +20,16 @@ API 签名：copy_(src, non_blocking=False) -> Tensor
 注意：本测试仅验证功能正确性（调用不报错、tensor 结构属性符合预期），
      不做精度和数值正确性校验。
 """
+
+import time
+
 import torch
+
 import torch_npu  # noqa: F401
 
+
 try:
-    from torch_npu.testing.testcase import TestCase, run_tests
+    from torch_npu.testing.testcase import run_tests, TestCase
 except ImportError:
     import sys
     import unittest
@@ -65,14 +69,12 @@ class TestTensorCopy_(TestCase):
         dst.copy_(src)
         self.assertEqual(dst.shape, torch.Size([4, 3]))
 
-
     def test_copy_npu_from_cpu_src(self):
         dst = torch.empty(2, 5, device=self.device)
         src = torch.randn(2, 5)
         dst.copy_(src)
         self.assertEqual(dst.device.type, self.device_name)
         self.assertEqual(dst.shape, torch.Size([2, 5]))
-
 
     def test_copy_npu_non_blocking_false(self):
         dst = torch.empty(2, 2, device=self.device)
@@ -139,6 +141,32 @@ class TestTensorCopy_(TestCase):
         src = torch.randn(1, 4)
         dst.copy_(src)
         self.assertEqual(dst.shape, torch.Size([2, 4]))
+
+    def test_copy_slice_detach(self):
+        def _test_non_blocking(tensor_len):
+            cpu_tensor = torch.randn(tensor_len)
+            npu_tensor = torch.randn(tensor_len - 100, device="npu")
+            cpu_tensor_detach = cpu_tensor.pin_memory().detach()
+            cpu_tensor_slice = cpu_tensor_detach[100:].detach()
+            start_time = time.time()
+            cpu_tensor_slice.copy_(npu_tensor.detach().flatten(), non_blocking=True)
+            end_time = time.time()
+            return end_time - start_time
+
+        def _test_blocking(tensor_len):
+            cpu_tensor = torch.randn(tensor_len)
+            npu_tensor = torch.randn(tensor_len - 100, device="npu")
+            cpu_tensor_detach = cpu_tensor.pin_memory().detach()
+            cpu_tensor_slice = cpu_tensor_detach[100:].detach()
+            start_time = time.time()
+            cpu_tensor_slice.copy_(npu_tensor.detach().flatten(), non_blocking=False)
+            end_time = time.time()
+            return end_time - start_time
+
+        tensor_len = 20000000
+        non_blocking_time = _test_non_blocking(tensor_len)
+        blocking_time = _test_blocking(tensor_len)
+        self.assertLess(non_blocking_time * 3, blocking_time)
 
 
 if __name__ == "__main__":
