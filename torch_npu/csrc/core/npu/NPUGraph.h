@@ -11,6 +11,33 @@
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
+#include "torch_npu/csrc/logging/LogContext.h"
+
+namespace npu_logging {
+class Logger;
+}
+
+inline std::shared_ptr<npu_logging::Logger>& GetNPUGraphLogger()
+{
+    static std::shared_ptr<npu_logging::Logger> logger =
+        npu_logging::logging().getLogger("torch_npu.npugraph");
+    return logger;
+}
+
+#define NPUGRAPH_LOGD(format, ...)                                           \
+    do {                                                                      \
+        TORCH_NPU_LOGD(GetNPUGraphLogger(), format, ##__VA_ARGS__);           \
+    } while (0);
+
+#define NPUGRAPH_LOGI(format, ...)                                           \
+    do {                                                                      \
+        TORCH_NPU_LOGI(GetNPUGraphLogger(), format, ##__VA_ARGS__);           \
+    } while (0);
+
+#define NPUGRAPH_LOGE(format, ...)                                           \
+    do {                                                                      \
+        TORCH_NPU_LOGE(GetNPUGraphLogger(), format, ##__VA_ARGS__);           \
+    } while (0);
 
 namespace at {
     struct Generator;
@@ -39,6 +66,7 @@ TORCH_NPU_API void super_kernel_scope_begin(const char* scope_name);
 TORCH_NPU_API void super_kernel_scope_end(const char* scope_name);
 
 TORCH_NPU_API void launch_callback(c10_npu::NPUStream stream, NPUCallbackFunc func, void *fnData);
+TORCH_NPU_API void launch_host_func(c10_npu::NPUStream stream, NPUCallbackFunc func, void *fnData);
 TORCH_NPU_API void subscribe_report(uint64_t threadId, c10_npu::NPUStream stream);
 TORCH_NPU_API void unsubscribe_report(uint64_t threadId, c10_npu::NPUStream stream);
 

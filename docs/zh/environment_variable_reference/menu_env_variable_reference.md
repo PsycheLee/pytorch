@@ -23,6 +23,7 @@
   - [TORCH\_NPUGRAPH\_GC](TORCH_NPUGRAPH_GC.md)
 
 - [集合通信](collective_communication.md)
+  - [TORCH\_HCCL\_BLOCKING\_WAIT](TORCH_HCCL_BLOCKING_WAIT.md)
   - [HCCL\_ASYNC\_ERROR\_HANDLING](HCCL_ASYNC_ERROR_HANDLING.md)
   - [HCCL\_DESYNC\_DEBUG](HCCL_DESYNC_DEBUG.md)
   - [HCCL\_EVENT\_TIMEOUT](HCCL_EVENT_TIMEOUT.md)
@@ -58,6 +59,7 @@
 - [图模式](inductor.md)
   - [TORCHINDUCTOR\_NPU\_BACKEND](TORCHINDUCTOR_NPU_BACKEND.md)
   - [INDUCTOR\_ASCEND\_CHECK\_ACCURACY](INDUCTOR_ASCEND_CHECK_ACCURACY.md)
+  - [NPU\_INDUCTOR\_FALLBACK\_LIST](NPU_INDUCTOR_FALLBACK_LIST.md)
 
 - [附录](appendix.md)
   - [在进行模型分布式训练时遇到报错“RuntimeError: The Inner Error ...”](runtimeerror_Inner_Error.md)
