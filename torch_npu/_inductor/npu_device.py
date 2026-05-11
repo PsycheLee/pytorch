@@ -1,13 +1,14 @@
-import torch
 from torch._inductor.codegen.common import register_device_op_overrides
-from torch_npu.npu import device_count
-from torch_npu.utils._dynamo_device import NpuInterface, current_device, set_device
+
 from torch_npu.utils._inductor import NPUDeviceOpOverrides
+
 from . import config as npu_config
 
 
-## Override original inductor device overrides in torch_npu
+# Override original inductor device overrides in torch_npu
 class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
+    """NPU-specific overrides used by Inductor code generation paths."""
+
     def import_get_raw_stream_as(self, name):
         return f"from torch_npu._inductor import get_current_raw_stream as {name}"
 
@@ -24,12 +25,14 @@ class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
         return f"torch.npu.utils.device({device_idx})"
 
     def cpp_aoti_device_guard(self):
-        raise NotImplementedError
+        return "AOTINpuGuard"
 
     def cpp_aoti_stream_guard(self):
-        return "AOTICudaStreamGuard"
+        return "AOTINpuStreamGuard"
 
     def kernel_driver(self):
+        """Return C++ runtime snippets used to load and launch NPU kernels."""
+
         source_code = """
             namespace {
 
@@ -77,7 +80,7 @@ class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
         load_code = """
             static std::unordered_map<std::string, size_t> registered_names;
             static std::unordered_map<std::string, std::unique_ptr<size_t>> func_stubs;
-            
+
             static inline void * loadKernel(
                     std::string filePath,
                     const std::string &&nameFuncMode,
@@ -163,13 +166,16 @@ class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
 
         # Could not use OpCommand when debug_kernel, because we want to
         # use torch::save, which will cause dead lock in child thread.
-        launch_code = """
+        launch_code = (
+            """
             static inline void launchKernel(
                     std::function<int()> launch_call,
                     std::string&& kernel_name) {
                 launch_call();
             }
-        """ if npu_config.aot_inductor.debug_kernel else """
+        """
+            if npu_config.aot_inductor.debug_kernel
+            else """
             static inline void launchKernel(
                     std::function<int()> launch_call,
                     std::string&& kernel_name) {
@@ -179,6 +185,7 @@ class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
                     .Run();
             }
         """
+        )
         extra_code = ""
         source_codes = source_code + load_code + launch_code + extra_code
         return source_codes
@@ -206,7 +213,7 @@ class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
         return "aclrtStream"
 
     def aoti_get_stream(self):
-        return "aoti_torch_get_current_cuda_stream"
+        return "aoti_torch_get_current_npu_stream"
 
     def cpp_kernel_type(self):
         return "void *"
@@ -214,4 +221,5 @@ class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
     def cpp_device_ptr(self):
         return "void*"
 
-register_device_op_overrides('npu', NewNPUDeviceOpOverrides())
+
+register_device_op_overrides("npu", NewNPUDeviceOpOverrides())
