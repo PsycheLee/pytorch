@@ -553,7 +553,7 @@ class NPUTritonScheduling(TritonScheduling):
             self.codegen_node_schedule_with_kernel(node_schedule, kernel)
             with (
                 config.patch("benchmark_kernel", benchmark_kernel),
-                V.set_kernel_handler(kernel):
+                V.set_kernel_handler(kernel)
             ):
                 src_code = kernel.codegen_kernel()
         else:

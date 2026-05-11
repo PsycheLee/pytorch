@@ -210,7 +210,7 @@ class IndexAnalysis:
             use_nddma = nddma and self.need_permute
             target_idx = self.permute_shape.index(index) if use_nddma else index
             direction[target_idx] = ":"
-            direction_str = f"[{",".join(direction)}]"
+            direction_str = f"[{','.join(direction)}]"
 
             if use_nddma:
                 processed_nddma = True
@@ -274,10 +274,10 @@ class IndexAnalysis:
     def generate_statement(self):
         statement = ""
         if self.need_reshape:
-            reshape_sizes = f"[{",".join(self.reshape_sizes)}]"
+            reshape_sizes = f"[{','.join(self.reshape_sizes)}]"
             statement = f".reshape({reshape_sizes})"
         if self.need_broadcast:
-            broadcast_sizes = f"[{",".join(self.broadcast_sizes)}]"
+            broadcast_sizes = f"[{','.join(self.broadcast_sizes)}]"
             statement = f"{statement}.broadcast_to({broadcast_sizes})"
         if self.need_permute:
             statement = f"{statement}.permute({self.permute_shape})"
@@ -312,7 +312,7 @@ class ReductionAnalysis:
         else:
             shape = ["1"] * len(self.kernel.tiling_axis)
             shape[self.reduced_dim] = f"{reduce_axis.name.upper()}BLOCK_SUB"
-            shape_str = f"[{",".join(shape)}]"
+            shape_str = f"[{','.join(shape)}]"
         return shape_str
 
     def dense_size_list(self) -> list[str]:
@@ -347,11 +347,11 @@ class ReductionAnalysis:
 
         if num_red > 1:
             if is_contig:
-                result = f"[{", ".join(self.dense_post_reduction_list())}]"
+                result = f"[{', '.join(self.dense_post_reduction_list())}]"
             else:
-                result = f"[{"* ".join(sizes)}]"
+                result = f"[{'* '.join(sizes)}]"
         else:
-            result = f"[{", ".join(sizes)}]"
+            result = f"[{', '.join(sizes)}]"
 
         return result
 
