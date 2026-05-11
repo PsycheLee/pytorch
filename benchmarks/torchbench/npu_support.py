@@ -1,16 +1,17 @@
 import importlib
 import json
 import logging
+import math
 import os
 import sys
 from typing import Optional, Tuple, Type, Union
 
 import torch
 import torch.nn as nn
-import torchair
+# import torchair
 import common
 import torch_npu
-from torch_npu.dynamo.torchair._utils.path_manager import PathManager
+# from torch_npu.dynamo.torchair._utils.path_manager import PathManager
 
 log = logging.getLogger(__name__)
 _patch_table = {}
@@ -137,6 +138,54 @@ def _hf_t5_mt5_conditionalgeneration_forward_new(
     if output_attentions:
         outputs = outputs + (attn_weights,)
     return outputs
+
+
+def _hf_distilbert_multiheadselfattention_forward_new(
+    self,
+    query: torch.Tensor,
+    key: torch.Tensor,
+    value: torch.Tensor,
+    mask: torch.Tensor,
+    head_mask: Optional[torch.Tensor] = None,
+    output_attentions: bool = False,
+) -> Tuple[torch.Tensor, ...]:
+    bs, q_length, dim = query.size()
+    k_length = key.size(1)
+
+    dim_per_head = self.dim // self.n_heads
+    mask_reshp = (bs, 1, 1, k_length)
+
+    def shape(x: torch.Tensor) -> torch.Tensor:
+        return x.view(bs, -1, self.n_heads, dim_per_head).transpose(1, 2)
+
+    def unshape(x: torch.Tensor) -> torch.Tensor:
+        return x.transpose(1, 2).contiguous().view(bs, -1, self.n_heads * dim_per_head)
+
+    q = shape(self.q_lin(query))
+    k = shape(self.k_lin(key))
+    v = shape(self.v_lin(value))
+
+    q = q / math.sqrt(dim_per_head)
+    scores = torch.matmul(q, k.transpose(2, 3))
+    mask = (mask == 0).view(mask_reshp).expand_as(scores)
+    scores = scores.masked_fill(
+        mask, torch.tensor(torch.finfo(scores.dtype).min, device="npu")
+    )
+
+    weights = nn.functional.softmax(scores, dim=-1)
+    weights = self.dropout(weights)
+
+    if head_mask is not None:
+        weights = weights * head_mask
+
+    context = torch.matmul(weights, v)
+    context = unshape(context)
+    context = self.out_lin(context)
+
+    if output_attentions:
+        return (context, weights)
+    else:
+        return (context,)
 
 
 @register_patch("LearningToPaint")
@@ -651,6 +700,46 @@ def _patch_model_20():
     patch_remove_ops_from_generate_list(["aten.cat", "aten.full"])
 
 
+@register_patch("T5ForConditionalGeneration")
+def _patch_model_21():
+    try:
+        from transformers.models.distilbert.modeling_distilbert import MultiHeadSelfAttention
+
+        MultiHeadSelfAttention.forward = _hf_distilbert_multiheadselfattention_forward_new
+    except ImportError:
+        log.warning("Import transformers failed or could not get MultiHeadSelfAttention "
+                    "from module transformers.models.distilbert.modeling_distilbert")
+
+    try:
+        from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
+        
+        anir_config.force_fallback_kernel_names['mlir_fused_add_lt_neg_where_13'] = True
+    except ImportError:
+        log.warning("import config failed for T5ForConditionalGeneration patch")
+
+
+@register_patch("BartForCausalLM")
+def _patch_model_22():
+    try:
+        import torch
+        from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
+        from torch._inductor import decomposition as inductor_decomp
+        from torch._decomp import remove_decompositions
+        
+        aten = torch.ops.aten
+        ops_to_add = [
+            aten.native_layer_norm,
+            aten.native_layer_norm_backward,
+        ]
+        
+        if hasattr(anir_config, 'decomps_to_exclude_npu') and isinstance(anir_config.decomps_to_exclude_npu, list):
+            for op in ops_to_add:
+                if op not in anir_config.decomps_to_exclude_npu:
+                    anir_config.decomps_to_exclude_npu.append(op)
+            # Re-apply exclusions in case npu_decomp has already run at import time.
+            remove_decompositions(inductor_decomp.decompositions, ops_to_add)
+    except Exception as e:
+        log.warning(f"import config failed for BartForCausalLM patch: {e}")
 
 def patch_model(model_name):
     if model_name not in _patch_table.keys():
