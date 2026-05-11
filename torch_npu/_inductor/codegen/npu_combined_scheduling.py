@@ -1,7 +1,8 @@
 from __future__ import annotations
-from typing import Sequence, Union, TYPE_CHECKING
 
-import torch
+from typing import TYPE_CHECKING
+
+from torch._inductor.codegen.cuda_combined_scheduling import CUDACombinedScheduling
 from torch._inductor.scheduler import (
     BaseSchedulerNode,
     BaseScheduling,
@@ -10,17 +11,17 @@ from torch._inductor.scheduler import (
     SchedulerNode,
 )
 
-from .catlass.catlass_scheduling import CATLASSScheduling
-from .scheduling import NPUTritonScheduling, NPUNoLinearTritonScheduling
 from ..autotune_process import FusedCATLASSBenchmarkRequest
-from ..config import log, is_ascend950
+from ..config import is_ascend950, log
+from .catlass.catlass_scheduling import CATLASSScheduling
+from .scheduling import NPUNoLinearTritonScheduling, NPUTritonScheduling
+
 
 if TYPE_CHECKING:
-    from torch._inductor.common import BackendFeature
-    from torch.utils._ordered_set import OrderedSet
+    from collections.abc import Sequence
 
 
-class NPUCombinedScheduling(BaseScheduling):
+class NPUCombinedScheduling(CUDACombinedScheduling):
     """
     Scheduler for NPU Kernels, which delegates calls as appropriate
     to the CATLASS and Triton Schedulers, which both work for NPU devices
@@ -30,15 +31,11 @@ class NPUCombinedScheduling(BaseScheduling):
     this would also be the place to do it.
     """
 
-    def __init__(self, scheduler: Scheduler) -> None:
-        super().__init__(scheduler)
-        self._scheduler = scheduler
+    def __init__(self, scheduler: Scheduler | None) -> None:
+        BaseScheduling.__init__(self, scheduler)
         self._nolinear_triton_scheduling = NPUNoLinearTritonScheduling(scheduler)
         self._triton_scheduling = NPUTritonScheduling(scheduler)
         self._catlass_scheduling = CATLASSScheduling(scheduler)
-
-    def get_backend_features(self, device: torch.device) -> OrderedSet[BackendFeature]:
-        return self._triton_scheduling.get_backend_features(device)
 
     def choose_node_backend(self, node: BaseSchedulerNode) -> BaseScheduling:
         if self._catlass_scheduling.is_catlass_template(node):
@@ -58,15 +55,6 @@ class NPUCombinedScheduling(BaseScheduling):
                 )  # always False at the moment
         return self._triton_scheduling.can_fuse_horizontal(node1, node2)
 
-    def group_fn(self, sizes):
-        return self._triton_scheduling.group_fn(sizes)
-
-    def fuse(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode) -> FusedSchedulerNode:
-        """
-        Fuse two nodes
-        """
-        return super().fuse(node1, node2)
-
     def codegen_template(
         self,
         template_node: BaseSchedulerNode,
@@ -74,7 +62,7 @@ class NPUCombinedScheduling(BaseScheduling):
         prologue_nodes: Sequence[BaseSchedulerNode],
     ):
         if self._catlass_scheduling.is_catlass_template(template_node):
-            assert not prologue_nodes
+            assert not prologue_nodes  # noqa: S101
             return self._catlass_scheduling.codegen_template(
                 template_node, epilogue_nodes, prologue_nodes
             )
@@ -83,48 +71,31 @@ class NPUCombinedScheduling(BaseScheduling):
                 template_node, epilogue_nodes, prologue_nodes
             )
 
-    def node_can_linear(self, node: Union[FusedSchedulerNode, SchedulerNode]):
+    def node_can_linear(self):
         # user config use linear scheduling for ascend.
-        nodes = node.get_nodes()
-        cat_kernel = False
-        for n in nodes:
-            for body_index in n._body.indexing_exprs.values():
-                if 'cat_store' in str(body_index):
-                    cat_kernel = True
-        if cat_kernel:
-            return True
-
         from ..config import inductor_ascend_linear_mode
+
         if inductor_ascend_linear_mode != "linear":
             return False
         return True
 
-    def codegen_node(self, node: Union[FusedSchedulerNode, SchedulerNode]):
+    def codegen_node(self, node: FusedSchedulerNode | SchedulerNode):
         if not is_ascend950:
             return self._triton_scheduling.codegen_node(node)
 
-        if self.node_can_linear(node):
+        if self.node_can_linear():
             try:
                 return self._triton_scheduling.codegen_node(node)
-            except Exception as e:
-                log.exception(f"linear codegen for node {node} raise error: {e}, fallback to origin codegen")
+            except Exception:
+                log.exception(
+                    "linear codegen for node %s raise error, fallback to origin codegen",
+                    node,
+                )
         # regroup snode
         for snode in node.get_nodes():
             group_fn = self._nolinear_triton_scheduling.group_fn
             snode.group = (snode.group[0], group_fn(snode._sizes))
         return self._nolinear_triton_scheduling.codegen_node(node)
-
-    def codegen_sync(self):
-        return self._triton_scheduling.codegen_sync()
-
-    def flush(self):
-        return self._triton_scheduling.flush()
-
-    def codegen_combo_kernel(self, *args, **kwargs):
-        return self._triton_scheduling.codegen_combo_kernel(*args, **kwargs)
-
-    def benchmark_fused_nodes(self, nodes):
-        return self._triton_scheduling.benchmark_fused_nodes(nodes)
 
     def benchmark_codegened_module(self, module):
         if isinstance(module, FusedCATLASSBenchmarkRequest):
@@ -139,6 +110,3 @@ class NPUCombinedScheduling(BaseScheduling):
         return self._triton_scheduling.generate_kernel_code_from_nodes(
             nodes, benchmark_kernel
         )
-
-    def benchmark_combo_kernel(self, node_list):
-        return self._triton_scheduling.benchmark_combo_kernel(node_list)
