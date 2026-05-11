@@ -8,6 +8,7 @@ from torch._inductor.codegen.simd import code_hash, SIMDKernel
 from torch._inductor.scheduler import WhyNoFuse
 from torch._inductor.utils import get_fused_kernel_name
 from torch._inductor.virtualized import V
+
 from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
 from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.codegen.mlir import (
     NpuMlirKernel,
@@ -262,6 +263,7 @@ def _patch_lowering_type_checks():
     import torch._inductor.graph as inductor_graph
     import torch._inductor.lowering as inductor_lowering
     import torch._inductor.pattern_matcher as pattern_matcher
+
     import torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.inductor_patch.lowering as npu_lowering_mod
 
     fallback_node_due_to_unsupported_type = (
