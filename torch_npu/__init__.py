@@ -13,7 +13,6 @@ from functools import wraps
 # Disable autoloading before running 'import torch' to avoid circular dependencies
 ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
-os.environ["TORCH_WARM_POOL"] = "0"
 
 import torch
 from torch.distributed.fsdp import sharded_grad_scaler
@@ -71,20 +70,18 @@ from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_collect_env_methods, \
     _add_storage_methods, _add_serialization_methods, add_dynamo_methods, add_perf_dump_patch, \
-    add_optim_method, _max_unpoolnd_patch, \
+    add_optim_method, _inductor_register_device_op_overrides, \
     _apply_npu_show_warning, _apply_npugraph_tree_methods, _apply_dlpack_patch, npu_patch_meta
 from torch_npu.utils._dynamo_device import _dynamo_register_interface_for_device
 from torch_npu.npu._format import _apply_npu_format_patch
 import torch_npu.utils._afd_ops
 import torch_npu.utils.custom_ops
 import torch_npu.distributed.rpc
-import torch_npu.distributed._symmetric_memory
 import torch_npu.op_plugin
 from torch_npu.profiler._add_mstx_patch import _apply_mstx_patch
 from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
 from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
 from torch_npu.utils import _cann_package_check, _add_intercept_methods
-from torch_npu.utils import _register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
 from torch_npu.multiprocessing.reductions import _add_reductions_methods
 from torch_npu.npu.utils import _erase_stream as erase_stream
@@ -92,9 +89,9 @@ from torch_npu.utils.hif8_tensor import _HiFloat8Tensor as HiFloat8Tensor
 from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.asd.asd import _asd_patch
 from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
+from torch_npu.dynamo import _patch_npu_trace_rules
 from torch_npu._C._distributed_c10d import ParallelStore
 from torch_npu.op_plugin.meta import _meta_registrations
-from torch_npu.dynamo import _patch_npu_trace_rules
 from torch_npu.version import __version__ as __version__
 from torch_npu import _op_plugin_docs
 del _op_plugin_docs
@@ -203,12 +200,9 @@ def _apply_distributed_methods_patch():
     torch.distributed.launcher.api._get_addr_and_port = torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(torch.distributed.launcher.api._get_addr_and_port)
     torch._C._distributed_c10d.ProcessGroup._get_sequence_number_for_group = (
         torch_npu.distributed.distributed_c10d._hccl_get_sequence_number_for_group)
-    torch.distributed._symmetric_memory.enable_symm_mem_for_group = torch_npu.distributed._symmetric_memory._enable_symm_mem_for_group
-    torch.distributed.nn.functional._AllGatherBase.backward = torch_npu.distributed.nn.functional._allgather_base_backward_hccl
     torch.distributed.distributed_c10d._add_ephemeral_timeout_for_all_pgs = torch_npu.distributed.distributed_c10d._hccl_add_ephemeral_timeout_for_all_pgs
 
 
-torch.serialization.add_safe_globals([torch_npu.npu._format.Format])
 torch.utils.rename_privateuse1_backend("npu")
 # rename device name to 'npu' and register funcs
 torch._register_device_module('npu', torch_npu.npu)
@@ -216,6 +210,9 @@ unsupported_dtype = [torch.quint8, torch.quint4x2, torch.quint2x4, torch.qint32,
 torch.utils.generate_methods_for_privateuse1_backend(for_tensor=True, for_module=True, for_storage=True,
                                                      unsupported_dtype=unsupported_dtype)
 torch.nn.parameter.UninitializedTensorMixin._allowed_methods.append(torch.Tensor.npu)
+
+# register npu device interface for dynamo
+_dynamo_register_interface_for_device()
 
 # Apply monkey-patches.
 _apply_patches(all_monkey_patches)
@@ -261,18 +258,16 @@ def _new_process_group_lccl_helper(dist_backend_opts, pg_options):
     return torch_npu._C._distributed_c10d.ProcessGroupLCCL(store, group_rank, group_size)
 
 
-
 def _register_distributed_backend_for_npu():
+    # init and register hccl backend
+    # Note: Since torch 2.8, the hccl backend must be registered at first to keep a right default_device_backend_map
+    torch.distributed.Backend.register_backend("hccl", lambda dist_backend_opts, pg_options:
+        _new_process_group_hccl_helper(dist_backend_opts, pg_options), extended_api=True, devices=["npu"])
+
     # init and register lccl backend
     torch.distributed.Backend.register_backend("lccl", lambda dist_backend_opts, pg_options:
         _new_process_group_lccl_helper(dist_backend_opts, pg_options), extended_api=True, devices=["npu"])
 
-    # init and register hccl backend
-    # Note: The hccl backend must be registered last. 
-    # This is because the "Backend.default_device_backend_map" variable is refreshed during each registration process. 
-    # Therefore, it is essential to register the hccl backend last.
-    torch.distributed.Backend.register_backend("hccl", lambda dist_backend_opts, pg_options:
-        _new_process_group_hccl_helper(dist_backend_opts, pg_options), extended_api=True, devices=["npu"])
 
 
 # init and register distributed backend
@@ -302,17 +297,14 @@ atexit.register(_npu_shutdown)
 # init and register rpc npu backend
 _rpc_backend_registry()
 
-# register rules for ops in dtensor
-_register_ops_under_dtensor_rules()
-
-# register npu device interface for dynamo
-_dynamo_register_interface_for_device()
-
 # Enable NPU Sanitizer
 if 'TORCH_NPU_SANITIZER' in os.environ:
     import torch_npu.npu._sanitizer as csan
 
     csan.enable_npu_sanitizer()
+
+# register npu device op overrides for inductor
+_inductor_register_device_op_overrides()
 
 # Support stream into Dynamo charts
 _patch_npu_trace_rules()

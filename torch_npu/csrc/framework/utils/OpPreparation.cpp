@@ -524,6 +524,7 @@ bool OpPreparation::IsCPUScalar(const at::Tensor &tensor)
 
 int OpPreparation::GetAclDataTypeItemSize(aclDataType acl_type)
 {
+    // 数值映射,switch会生成跳转表比使用map更快
     switch (acl_type) {
         case ACL_INT8:
         case ACL_UINT8:

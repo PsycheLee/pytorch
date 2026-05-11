@@ -231,8 +231,8 @@ void NPUGeneratorState::replay_prologue(uint64_t wholegraph_increment)
  * NPUGeneratorImpl class implementation
  */
 NPUGeneratorImpl::NPUGeneratorImpl(c10::DeviceIndex device_index)
-  : c10::GeneratorImpl{c10::Device(c10::DeviceType::PrivateUse1, device_index),
-              c10::DispatchKeySet(c10::DispatchKey::PrivateUse1)}
+    : c10::GeneratorImpl{c10::Device(c10::DeviceType::PrivateUse1, device_index),
+               c10::DispatchKeySet(c10::DispatchKey::PrivateUse1)}
 {
     c10_npu::assertNotCapturing("Cannot construct a new NPUGeneratorImpl");
     state_ = c10::make_intrusive<NPUGeneratorState>();
