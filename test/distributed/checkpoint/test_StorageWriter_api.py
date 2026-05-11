@@ -25,6 +25,7 @@ from torch.testing._internal.distributed._shard.sharded_tensor import (
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU, with_comms
 from torch_npu.testing.testcase import run_tests, TestCase
 
+
 device_type = acc.type if (acc := torch.accelerator.current_accelerator()) else "cpu"
 
 
@@ -207,7 +208,7 @@ class TestStorageMetaDistributed(ShardedTensorTestBase):
         Rank 0 creates the directory and broadcasts its path; all ranks
         synchronize on teardown so rank 0 can safely remove it.
         """
-        
+
         class _SharedTempDirContext:
             def __init__(self):
                 self._temp_dir_ctx = None
