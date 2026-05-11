@@ -50,6 +50,8 @@ torch.library.define(
 
 @register_custom_pass(PassType.PRE)
 def cat_slice_cat_fold_pass(graph: torch.fx.Graph) -> None:
+    """折叠 cat -> slice -> cat 的冗余模式：当后一个 cat 的输入是前一个 cat 的连续切片
+    且切片范围完整覆盖原 cat 时，直接复用前一个 cat 的结果。"""
     changed = False
     for node in reversed(list(graph.nodes)):
         if node.op != "call_function" or node.target not in (torch.cat, torch.concat):
@@ -126,6 +128,8 @@ def cat_slice_cat_fold_pass(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.PRE)
 def pad_slice_fold(graph: torch.fx.Graph) -> None:
+    """折叠 pad -> slice 模式：当切片范围位于 pad 前的有效数据区域内时，
+    直接基于原输入做 slice，省去 pad 节点。"""
     # padding -> slice
     changed = False
     for node in reversed(list(graph.nodes)):
@@ -183,6 +187,8 @@ def pad_slice_fold(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def fold_four_op_pass(graph: torch.fx.Graph) -> None:
+    """消除四则运算中的恒等操作：如 x+0、x-0、0-x、x*1、x/1 等，
+    直接用非零/非一侧的输入替换整个二元运算节点。"""
     changed = False
     add_ops = (torch.add, torch.ops.aten.add.Tensor, torch.ops.aten.add.Scalar)
     sub_ops = (torch.sub, torch.ops.aten.sub.Tensor, torch.ops.aten.sub.Scalar)
@@ -229,6 +235,8 @@ def fold_four_op_pass(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def fold_cast(graph: torch.fx.Graph) -> None:
+    """消除恒等 cast：当 cast 的目标 dtype 与输入 dtype 相同时，
+    直接用输入替换 cast 节点。"""
     changed = False
 
     for node in list(graph.nodes):
@@ -255,6 +263,8 @@ def fold_cast(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def fold_cat(graph: torch.fx.Graph) -> None:
+    """合并嵌套 cat：当某个 cat 的输入也是同维度的 cat 且只被使用一次时，
+    将内层 cat 的输入展平到外层，减少一次拼接开销。"""
     changed = False
     flag = True
     while flag:
@@ -310,6 +320,8 @@ def fold_cat(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def fold_clone(graph: torch.fx.Graph) -> None:
+    """消除非输出且 memory_format 不变的 clone：当 clone 不影响存储语义且其结果
+    并非图输出时，直接用输入替换。"""
     changed = False
     output_node: torch.fx.Node = list(graph.nodes)[-1]
     if output_node.op != "output":
@@ -346,6 +358,8 @@ def fold_clone(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def fold_detach(graph: torch.fx.Graph) -> None:
+    """消除推理图中的 detach 节点：detach 在前向不影响数值结果，
+    可直接用其输入替换。"""
     changed = False
     candidates = [
         node
@@ -363,6 +377,8 @@ def fold_detach(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def fold_expand(graph: torch.fx.Graph) -> None:
+    """消除恒等 expand：当目标 shape 与输入 shape 一致（-1 视为相同）时，
+    直接用输入替换 expand 节点。"""
     changed = False
     candidates = [
         node
@@ -371,6 +387,7 @@ def fold_expand(graph: torch.fx.Graph) -> None:
     ]
 
     def _same_shape(org_shape, target_shape) -> bool:
+        """判断两个 shape 是否等价（目标 shape 中的 -1 视为与原 shape 同维度）。"""
         if len(org_shape) != len(target_shape):
             return False
         for os, ts in zip(org_shape, target_shape):
@@ -397,6 +414,8 @@ def fold_expand(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def fold_reduce(graph: torch.fx.Graph) -> None:
+    """消除作用在 size 为 1 的维度上的 reduce（如 sum）：这种 reduce 不改变数值，
+    可直接用对应的视图操作替换。"""
     changed = False
     reduce_tup = (torch.ops.aten.sum.dim_IntList,)
     candidates = [
@@ -426,6 +445,8 @@ def fold_reduce(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def fold_sink_view(graph: torch.fx.Graph) -> None:
+    """将 view 操作下沉到其后续的激活/逐元素算子之后：先在原 shape 上执行计算，
+    再做 view，从而便于后续融合且不影响数值结果。"""
     changed = False
     for node in reversed(graph.nodes):
         if not check_view(node):
@@ -528,6 +549,8 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def fold_slice(graph: torch.fx.Graph) -> None:
+    """折叠无效的 slice / slice_scatter：当切片范围等同于完整范围时，
+    用输入直接替换以消除冗余切片。"""
     changed = False
     for node in graph.nodes:
         if node.op != "call_function":
@@ -546,6 +569,8 @@ def fold_slice(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def fold_squeeze(graph: torch.fx.Graph) -> None:
+    """合并相邻的 squeeze/unsqueeze：处理 squeeze→squeeze 串联以及
+    squeeze→unsqueeze 互逆这两类冗余形变。"""
     changed = False
     for node in reversed(graph.nodes):
         if not check_squeeze_op(node):
@@ -577,6 +602,8 @@ def fold_squeeze(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def fold_to_copy(graph: torch.fx.Graph) -> None:
+    """消除无副作用的 _to_copy：当 dtype/device/memory_format 等都未发生改变，
+    且其结果非图输出时，直接用输入替换。"""
     changed = False
     output_node: torch.fx.Node = list(graph.nodes)[-1]
     if output_node.op != "output":
@@ -598,6 +625,8 @@ def fold_to_copy(graph: torch.fx.Graph) -> None:
     ]
 
     def _useless_to_copy(copy: torch.fx.Node) -> bool:
+        """判断一个 _to_copy 节点是否为无效拷贝：所有可观察属性
+        （dtype、device、layout、memory_format 等）与输入完全一致。"""
         inp = copy.args[0]
         copy_dtype = copy.kwargs.get("dtype", None)
         copy_meta = get_node_meta(copy)
@@ -637,6 +666,8 @@ def fold_to_copy(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def view_fold_pass(graph) -> None:
+    """折叠连续的 view 类操作：将多个 view/reshape/squeeze/unsqueeze 链合并为一次形变，
+    同时消除目标 shape 与输入 shape 相同的恒等 view。"""
     changed = False
     view_tup = (
         torch.ops.aten.view.default,
@@ -682,6 +713,8 @@ def view_fold_pass(graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def fold_where(graph: torch.fx.Graph) -> None:
+    """折叠 where 中两个分支恒等的情况：当 true / false 分支取值相同（或同为全 0/全 1）时，
+    用其中一支直接替换 where 节点。"""
     changed = False
 
     for where in reversed(graph.nodes):
@@ -706,6 +739,8 @@ def fold_where(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def fold_redundant_ops(graph: torch.fx.Graph):
+    """消除冗余的 view→squeeze 组合：当 view 后的 squeeze 输出 shape/dtype 与
+    view 输入完全一致时，整段链路可直接被 view 的输入替换。"""
     changed = False
     while True:
         any_removed = False
@@ -769,6 +804,8 @@ def fold_redundant_ops(graph: torch.fx.Graph):
 
 @register_custom_pass(PassType.PRE)
 def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
+    """将不必要的 int64 优化为 int32：若 torch.arange 或 to(int64) 的取值
+    可被 int32 安全表示，则降级 dtype 以减少访存与计算开销。"""
     int32_min, int32_max = -(2**31), 2**31 - 1
     cast_dtype_limit = [torch.float32, torch.int32, torch.bool, torch.int16, torch.int8]
     changed = False
@@ -846,6 +883,8 @@ def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.PRE)
 def fusion_attention_v3_pass(graph: torch.fx.Graph) -> None:
+    """将 npu_fusion_attention 升级为 v3 版本：以等价的 v3 算子替换原节点，
+    保留全部参数与元数据，从而启用更高性能的实现。"""
     changed = False
     for node in list(graph.nodes):  # 使用list避免迭代时修改图结构
         if (
@@ -868,6 +907,8 @@ def fusion_attention_v3_pass(graph: torch.fx.Graph) -> None:
 
 @register_custom_pass(PassType.POST)
 def cat_to_view_pass(graph: torch.fx.Graph) -> None:
+    """将拼接来自同一父张量切片的 cat 转换为 view 或 roll：当多个 slice 完整覆盖
+    某一维度时，cat 等价于恒等视图或循环位移，从而避免实际数据搬运。"""
     target_cat = torch.ops.aten.cat.default
     target_slice = torch.ops.aten.slice.Tensor
     changed = False
@@ -1069,6 +1110,8 @@ _REPEAT_BROADCAST_FRIENDLY_OPS = frozenset(
 
 @register_custom_pass(PassType.POST)
 def repeat_to_expand_pass(graph: torch.fx.Graph) -> None:
+    """将仅用于广播的 repeat 改写为 expand：在所有使用者都支持广播的前提下，
+    用零拷贝的 expand 替代物理拷贝的 repeat。"""
     target_repeat = torch.ops.aten.repeat.default
     changed = False
 
@@ -1194,6 +1237,8 @@ _IOTA_DTYPE_CLOSING_OPS = frozenset(
 
 
 def _prims_iota_value_range(node):
+    """计算 prims.iota 节点产生序列的 [lo, hi) 取值范围；
+    若参数非常量整数则返回 None。"""
     if not (
         node.op == "call_function"
         and node.target is torch.ops.prims.iota.default
@@ -1216,6 +1261,8 @@ def _prims_iota_value_range(node):
 
 
 def _collect_iota_downcast_closure(iota_node):
+    """收集从 iota 出发、只经过 dtype 透明算子直至遇到收尾算子的所有中间节点；
+    若遇到不支持的算子则返回 None 表示无法降级。"""
     middle_ids = set()
     queue = [iota_node]
     while queue:
@@ -1237,6 +1284,7 @@ def _collect_iota_downcast_closure(iota_node):
 
 
 def _refresh_fake_meta(node, fake_mode):
+    """基于当前 args/kwargs 在 fake_mode 下重新执行算子，刷新节点的 meta['val'] FakeTensor。"""
     def resolve(arg):
         if isinstance(arg, torch.fx.Node):
             return arg.meta.get("val", arg)
@@ -1260,6 +1308,7 @@ _INT32_MAX = (1 << 31) - 1
 
 
 def _hashable_const_key(value):
+    """将常量参数（含嵌套 list/tuple/dict）转为可哈希的 key，便于做常量折叠的 CSE 比较。"""
     if isinstance(value, list):
         return ("__list__",) + tuple(_hashable_const_key(v) for v in value)
     if isinstance(value, tuple):
@@ -1273,6 +1322,8 @@ def _hashable_const_key(value):
 
 
 def _cse_constant_call(graph, target):
+    """对指定 target 的常量参数调用做公共子表达式消除：
+    相同 args/kwargs 的重复调用只保留首次，其余复用结果。"""
     seen = {}
     changed = False
     for n in list(graph.nodes):
@@ -1295,6 +1346,8 @@ def _cse_constant_call(graph, target):
 
 @register_custom_pass(PassType.POST)
 def fold_iota_arithmetic_pass(graph: torch.fx.Graph) -> None:
+    """对 iota/arange/full 做常量 CSE，并尝试将取值范围在 int32 内的 int64 iota
+    降级为 int32；同时将 cmp(sub(a,b),0) 简化为 cmp(a,b)。"""
     changed = False
 
     iota_target = torch.ops.prims.iota.default
@@ -1406,6 +1459,8 @@ def fold_iota_arithmetic_pass(graph: torch.fx.Graph) -> None:
 
 
 def _extract_const_full_scalar(node):
+    """从 aten.full 节点中提取其常量填充标量；
+    若节点不是 full 或填充值非标量则返回 None。"""
     if not (
         isinstance(node, torch.fx.Node)
         and node.op == "call_function"
@@ -1420,6 +1475,8 @@ def _extract_const_full_scalar(node):
 
 @register_custom_pass(PassType.POST)
 def broadcast_const_mask_compress(graph: torch.fx.Graph) -> None:
+    """压缩 cast(where(bool_mask, full(c1), full(c2))) 模式：当两路常量构成 0/1 选择时，
+    用 mask 自身（或 logical_not(mask)）替代该 where+cast，消除显式广播。"""
     changed = False
 
     for node in list(graph.nodes):
@@ -1510,6 +1567,7 @@ def broadcast_const_mask_compress(graph: torch.fx.Graph) -> None:
 
 
 def _is_zero_tensor_source(node):
+    """判断节点是否为「全 0 张量来源」：标量 0，或 zeros / zeros_like / full(0) 调用。"""
     if isinstance(node, (int, float)) and node == 0:
         return True
     if not isinstance(node, torch.fx.Node):
@@ -1528,6 +1586,8 @@ def _is_zero_tensor_source(node):
 
 
 def _strip_logical_not(node):
+    """剥离最外层的逻辑/按位取反算子，返回 (内部节点, 是否被取反)；
+    若不是取反则原样返回并标记为 False。"""
     if not isinstance(node, torch.fx.Node) or node.op != "call_function":
         return node, False
     if node.target is torch.ops.aten.logical_not.default:
@@ -1541,6 +1601,7 @@ def _strip_logical_not(node):
 
 
 def _are_logically_negated_masks(m1, m2):
+    """判断两个 mask 是否恰好互为逻辑取反：底层节点相同，且仅有一边被 not 包裹。"""
     if m1 is m2:
         return False
     s1, neg1 = _strip_logical_not(m1)
@@ -1549,6 +1610,7 @@ def _are_logically_negated_masks(m1, m2):
 
 
 def _match_masked_zero_where(node):
+    """匹配形如 where(mask, val, 0) 的模式：返回 (mask, val)，否则返回 None。"""
     if not (
         isinstance(node, torch.fx.Node)
         and node.op == "call_function"
@@ -1568,6 +1630,8 @@ def _match_masked_zero_where(node):
 
 @register_custom_pass(PassType.POST)
 def masked_add_compose_pass(graph: torch.fx.Graph) -> None:
+    """将 where(m, a, 0) + where(~m, b, 0) 合成单个 where(m, a, b)：
+    两个互补的掩码加法等价于一次三目选择，可节省一次加法与一次 where。"""
     changed = False
 
     for add in list(graph.nodes):
@@ -1651,6 +1715,8 @@ _BCM_VIEW_CHAIN_OPS = frozenset(
 
 
 def _walk_back_view_chain_to_cast(node):
+    """从 node 出发反向走单一使用者的 view 类链，直到遇到 cast 节点：
+    返回 (中间 view 链, cast 节点)，匹配失败则返回 (None, None)。"""
     chain = []
     cur = node
     visited = set()
@@ -1673,6 +1739,8 @@ def _walk_back_view_chain_to_cast(node):
 
 
 def _replay_view_chain(graph, fake_mode, base_node, chain):
+    """以 base_node 为起点，按相同顺序重放给定的 view 链，
+    在图中创建对等的新节点链并刷新其 fake meta。"""
     cur = base_node
     for view in reversed(chain):
         new_args = (cur,) + tuple(view.args[1:])
@@ -1706,6 +1774,8 @@ def _replay_view_chain(graph, fake_mode, base_node, chain):
 
 @register_custom_pass(PassType.POST)
 def bool_cast_mul_to_where_pass(graph: torch.fx.Graph) -> None:
+    """将 cast[dtype](bool_mask) * x 改写为 where(bool_mask, x, 0)：
+    避免显式的 bool→numeric 类型转换与广播乘法，让后端有更多融合机会。"""
     changed = False
 
     for mul in list(graph.nodes):
@@ -1815,6 +1885,7 @@ def bool_cast_mul_to_where_pass(graph: torch.fx.Graph) -> None:
 
 
 def _peel_single_user_relu_sign(node):
+    """匹配并剥离单使用者的 relu(sign(x)) 串联结构，返回内部的 x；不匹配时返回 None。"""
     if not (
         isinstance(node, torch.fx.Node)
         and node.op == "call_function"
@@ -1837,6 +1908,8 @@ def _peel_single_user_relu_sign(node):
 
 @register_custom_pass(PassType.POST)
 def sign_diff_hamming_fuse_pass(graph: torch.fx.Graph) -> None:
+    """将 sum(abs(relu(sign(x)) - relu(sign(y)))) 融合为符号位的汉明距离：
+    用 sum(ne(gt(x,0), gt(y,0))) 等价替换，简化算子链并降低中间张量成本。"""
     changed = False
     for sum_node in list(graph.nodes):
         if (
@@ -1923,6 +1996,8 @@ def sign_diff_hamming_fuse_pass(graph: torch.fx.Graph) -> None:
 
 
 def _has_default_embedding_args(node):
+    """判断 aten.embedding 调用是否使用全部默认参数
+    （padding_idx=-1、未启用 scale_grad_by_freq 与 sparse）。"""
     if len(node.args) > 2 and node.args[2] != -1:
         return False
     if len(node.args) > 3 and node.args[3]:
@@ -1938,10 +2013,12 @@ def _has_default_embedding_args(node):
 
 
 def _symbolic_shape_key(shape):
+    """生成可哈希的 shape key：SymInt 维度转字符串，其它维度转 int，便于 embedding 分组。"""
     return tuple(str(d) if isinstance(d, torch.SymInt) else int(d) for d in shape)
 
 
 def _weight_node_key(w):
+    """生成 embedding 权重节点的标识 key：参数/常量按 (op, target) 共享，其余按 id 区分。"""
     if w.op in ("get_attr", "placeholder"):
         return (w.op, w.target)
     return id(w)
@@ -1960,12 +2037,15 @@ _REDUCE_OPS_DIM_INT = {
 
 
 def _reduce_call_args(target, input_node, reduce_dim):
+    """根据 reduce 算子签名，构造其规约维度参数：dim_int 版本传单个 int，dim_list 版本传列表。"""
     if target in _REDUCE_OPS_DIM_INT:
         return (input_node, reduce_dim)
     return (input_node, [reduce_dim])
 
 
 def _detect_reduce_pattern(nodes, cat_dim):
+    """检查每个 embedding 节点的唯一使用者是否都是同一种沿 cat_dim 规约且 keepdim=False 的 reduce；
+    若一致则返回 (reduce_target, reduce_nodes)，否则返回 None。"""
     reduce_target = None
     reduce_nodes = []
     for node in nodes:
@@ -2009,6 +2089,8 @@ def _detect_reduce_pattern(nodes, cat_dim):
 
 
 def _detect_indices_parent(nodes):
+    """检测一组 embedding 节点的 indices 是否来自同一父张量的同维度连续 slice，
+    并且这些 slice 完整无重叠地覆盖该维度；满足时返回 (parent, slice_dim)。"""
     if not nodes:
         return None, None
 
@@ -2066,6 +2148,8 @@ def _detect_indices_parent(nodes):
 
 
 def _fuse_embedding_subgroup(graph, nodes, node_order, D):
+    """对一组共享权重的 embedding 调用进行批量融合：校验索引来源与下游 reduce 模式后，
+    转发到 Pattern C 的 reshape-first 实现去合并为单个 embedding+reduce。"""
     if len(nodes) < 2:
         return False
 
@@ -2115,6 +2199,8 @@ def _try_collapse_select_chain_into_cat_reshape(
     source_axis,
     fake_mode,
 ):
+    """尝试将「N 个 select + 同一 cat」的下游链折叠成一次 reshape：
+    当所有 select 在 cat 的末维按序连续出现时，可用 flatten 的 reshape 直接接入 cat。"""
     src_shape = get_node_shape(source_node)
     if src_shape is None:
         return False
@@ -2195,6 +2281,8 @@ def _apply_pattern_c_reshape_first(
     V,
     D,
 ):
+    """实现 Pattern C 的批量 embedding 融合：先对父 indices reshape 出额外的 N 维，
+    再做一次 embedding + reduce，最后用 select（或 cat 折叠）接回原下游使用者。"""
     N = len(nodes)
 
     parent_shape = get_node_shape(parent_node)
@@ -2338,6 +2426,8 @@ def _apply_pattern_c_reshape_first(
 
 @register_custom_pass(PassType.POST)
 def batch_embedding_fusion_pass(graph: torch.fx.Graph) -> None:
+    """批量融合 embedding 调用：按权重和索引 shape 分组，对同组的多次 embedding+reduce
+    合并为单次 reshape→embedding→reduce，从而显著降低调度与访存开销。"""
     changed = False
 
     emb_nodes = [
@@ -2383,6 +2473,7 @@ def batch_embedding_fusion_pass(graph: torch.fx.Graph) -> None:
 
 
 def eliminate_dead_code(graph, changed, fn_name, POST=True):
+    """所有 pass 共用的收尾工具：如本次产生过改动，则按需执行 lint 与死代码消除并记录日志。"""
     if changed:
         if POST:
             graph.lint()

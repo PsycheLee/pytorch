@@ -10,18 +10,38 @@ ASCEND_CUSTOME_PASS_REGISTER = {
 }
 
 
+# 默认关闭的 pass 列表：新增/调试中的 pass 暂时默认关闭，
+# 待功能/精度验证完成后，将对应名字从此列表中移除即可启用。
+# 用户可通过环境变量 SHUT_DOWN_FX_PASS_LIST 追加更多需要关闭的 pass。
+_DEFAULT_SHUT_DOWN_FX_PASSES = (
+    "cat_to_view_pass",
+    "repeat_to_expand_pass",
+    "fold_iota_arithmetic_pass",
+    "broadcast_const_mask_compress",
+    "masked_add_compose_pass",
+    "bool_cast_mul_to_where_pass",
+    "sign_diff_hamming_fuse_pass",
+    "batch_embedding_fusion_pass",
+)
+
+
+def _get_shut_down_pass_set():
+    """汇总当前生效的 pass 关闭集合：默认关闭列表 ∪ 环境变量 SHUT_DOWN_FX_PASS_LIST 指定的 pass。"""
+    shut_down_str = os.environ.get('SHUT_DOWN_FX_PASS_LIST', '')
+    env_list = [p.strip() for p in shut_down_str.split(',') if p.strip()]
+    return set(_DEFAULT_SHUT_DOWN_FX_PASSES) | set(env_list)
+
+
 def register_custom_pass(pass_type: int = PassType.PRE, fx_pass_level: int = FxPassLevel.LEVEL1):
     def decorator(fn: Callable) -> Callable:
         # 默认 pass 不会出现重名的情况
-        # 获取环境变量 SHUT_DOWN_FX_PASS_LIST，默认空字符串（表示未设置）
-        shut_down_str = os.environ.get('SHUT_DOWN_FX_PASS_LIST', '')
-        # 解析为列表，忽略空项
-        shut_down_list = [p.strip() for p in shut_down_str.split(',') if p.strip()]
+        # 合并「内置默认关闭列表」与环境变量 SHUT_DOWN_FX_PASS_LIST
+        shut_down_set = _get_shut_down_pass_set()
         # 如果函数名在关闭列表中，则跳过注册（关闭该 pass）
-        if "all" in shut_down_list:
+        if "all" in shut_down_set:
             log.debug(f"Ingnoring all registration in graph optimizer.")
             return fn
-        elif fn.__name__ in shut_down_list:
+        elif fn.__name__ in shut_down_set:
             log.debug(f"Ingnoring registration of {fn.__name__}")
             return fn  # 返回原函数，不注册
         else:
