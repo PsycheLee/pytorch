@@ -1,16 +1,24 @@
-from typing import Iterable, Union
 import torch
 
 import torch_npu
-from . import _lazy_init, _lazy_call, device_count, current_device
 
-__all__ = ['get_rng_state', 'set_rng_state',
-           'get_rng_state_all', 'set_rng_state_all',
-           'manual_seed', 'manual_seed_all',
-           'seed', 'seed_all', 'initial_seed']
+from . import _lazy_call, _lazy_init, current_device, device_count, is_initialized
 
 
-def get_rng_state(device: Union[int, str, torch.device] = 'npu') -> torch.Tensor:
+__all__ = [
+    "get_rng_state",
+    "set_rng_state",
+    "get_rng_state_all",
+    "set_rng_state_all",
+    "manual_seed",
+    "manual_seed_all",
+    "seed",
+    "seed_all",
+    "initial_seed",
+]
+
+
+def get_rng_state(device: int | str | torch.device = "npu") -> torch.Tensor:
     r"""Returns the random number generator state of the specified NPU as a ByteTensor.
 
     Args:
@@ -24,7 +32,7 @@ def get_rng_state(device: Union[int, str, torch.device] = 'npu') -> torch.Tensor
     if isinstance(device, str):
         device = torch.device(device)
     elif isinstance(device, int):
-        device = torch.device('npu', device)
+        device = torch.device("npu", device)
     idx = device.index
     if idx is None:
         idx = current_device()
@@ -41,7 +49,9 @@ def get_rng_state_all():
     return results
 
 
-def set_rng_state(new_state: torch.Tensor, device: Union[int, str, torch.device] = 'npu') -> None:
+def set_rng_state(
+    new_state: torch.Tensor, device: int | str | torch.device = "npu"
+) -> None:
     r"""Sets the random number generator state of the specified NPU.
 
     Args:
@@ -49,19 +59,20 @@ def set_rng_state(new_state: torch.Tensor, device: Union[int, str, torch.device]
         device (torch.device or int, optional): The device to set the RNG state.
             Default: ``'npu'`` (i.e., ``torch.device('npu')``, the current NPU device).
     """
-    with torch._C._DisableFuncTorch():
-        new_state_copy = new_state.clone(memory_format=torch.contiguous_format)
+    if not is_initialized():
+        with torch._C._DisableFuncTorch():
+            new_state = new_state.clone(memory_format=torch.contiguous_format)
     if isinstance(device, str):
         device = torch.device(device)
     elif isinstance(device, int):
-        device = torch.device('npu', device)
+        device = torch.device("npu", device)
 
     def cb():
         idx = device.index
         if idx is None:
             idx = current_device()
         default_generator = torch_npu.npu.default_generators[idx]
-        default_generator.set_state(new_state_copy)
+        default_generator.set_state(new_state)
 
     _lazy_call(cb)
 
@@ -95,7 +106,7 @@ def manual_seed(seed):
         default_generator = torch_npu.npu.default_generators[idx]
         default_generator.manual_seed(seed)
 
-    _lazy_call(cb)
+    _lazy_call(cb, seed=True)
 
 
 def manual_seed_all(seed):
@@ -113,7 +124,7 @@ def manual_seed_all(seed):
             default_generator = torch_npu.npu.default_generators[i]
             default_generator.manual_seed(seed)
 
-    _lazy_call(cb)
+    _lazy_call(cb, seed_all=True)
 
 
 def seed():
