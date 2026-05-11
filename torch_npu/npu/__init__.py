@@ -142,57 +142,83 @@ __all__ = [
     "super_kernel_scope_end",
 ]
 
-from typing import Tuple, Union, List, cast, Optional
-from multiprocessing.util import register_after_fork as _register_after_fork
-import traceback
-import threading
+import collections
 import os
 import re
+import threading
+import traceback
+from multiprocessing.util import register_after_fork as _register_after_fork
+from typing import cast
+
 import torch
-from torch.storage import _LegacyStorage, _warn_typed_storage_removal
 from torch._utils import classproperty
-from torch_npu.utils import _should_print_warning
+from torch.storage import _LegacyStorage, _warn_typed_storage_removal
 
 import torch_npu
-from torch_npu.utils._error_code import ErrCode, pta_error, prof_error
-from .utils import (obfuscation_initialize, obfuscation_calculate, obfuscation_finalize, 
-                    synchronize, set_device, current_device, _get_device_index,
-                    device, device_of, StreamContext, stream, set_stream, current_stream, default_stream, set_sync_debug_mode,
-                    get_sync_debug_mode, init_dump, current_blas_handle, is_bf16_supported,
-                    finalize_dump, set_dump, get_npu_overflow_flag, clear_npu_overflow_flag,
-                    check_uce_in_memory, stress_detect, _get_uce_addr, ipc_collect, set_op_timeout_ms)
+from torch_npu.utils import _should_print_warning
+from torch_npu.utils._error_code import ErrCode, prof_error, pta_error
+
+from . import npugraph_ex
+from ._backends import *  # noqa: F403
+from ._npugraph_handlers import NpuGraphOpHandler, register_npu_graph_handler
 from ._recovery import restart_device, stop_device
-from .streams import Stream, Event, SyncLaunchStream, ExternalEvent
-from .mstx import mstx
-from .npu_config import *  # noqa: F403
 from .autocast_utils import *  # noqa: F403
 from .backends import *  # noqa: F403
-from ._backends import *  # noqa: F403
-from .deterministic import enable_deterministic_with_backward, disable_deterministic_with_backward # noqa: F403
-from . import npugraph_ex
-
+from .deterministic import (  # noqa: F403
+    disable_deterministic_with_backward,
+    enable_deterministic_with_backward,
+)
 from .graphs import (
-    NPUGraph,
     graph,
     graph_pool_handle,
-    is_current_stream_capturing,
-    make_graphed_callables,
     graph_task_group_begin,
     graph_task_group_end,
     graph_task_update_begin,
     graph_task_update_end,
+    is_current_stream_capturing,
+    make_graphed_callables,
+    NPUGraph,
     super_kernel_scope_begin,
     super_kernel_scope_end,
 )
-
-from ._npugraph_handlers import (
-    NpuGraphOpHandler,
-    register_npu_graph_handler,
+from .mstx import mstx
+from .npu_config import *  # noqa: F403
+from .streams import Event, ExternalEvent, Stream, SyncLaunchStream
+from .utils import (
+    _get_device_index,
+    _get_uce_addr,
+    check_uce_in_memory,
+    clear_npu_overflow_flag,
+    current_blas_handle,
+    current_device,
+    current_stream,
+    default_stream,
+    device,
+    device_of,
+    finalize_dump,
+    get_npu_overflow_flag,
+    get_sync_debug_mode,
+    init_dump,
+    ipc_collect,
+    is_bf16_supported,
+    obfuscation_calculate,
+    obfuscation_finalize,
+    obfuscation_initialize,
+    set_device,
+    set_dump,
+    set_op_timeout_ms,
+    set_stream,
+    set_sync_debug_mode,
+    stream,
+    StreamContext,
+    stress_detect,
+    synchronize,
 )
+
 
 # init profiler
 if not torch_npu._C._profiler_init():
-    raise RuntimeError("proflier initialization failed" + prof_error(ErrCode.UNAVAIL))
+    raise RuntimeError("profiler initialization failed" + prof_error(ErrCode.UNAVAIL))
 
 config = npu_config._npuConfig()
 
@@ -200,7 +226,7 @@ matmul = npu_config._allowHF32Matmul()
 conv = npu_config._allowHF32Conv()
 CubeMathType = npu_config._CubeMathType
 
-default_generators: Tuple[torch._C.Generator] = ()  # type: ignore[assignment]
+default_generators: tuple[torch._C.Generator] = ()  # type: ignore[assignment]
 
 _is_internal_in_bad_fork = False
 _initialized = False
@@ -250,12 +276,14 @@ def _lazy_init():
             try:
                 queued_call()
             except Exception as e:
-                msg = (f"NPU call failed lazily at initialization with error: {str(e)}\n\n"
-                       f"NPU call was originally invoked at:\n\n{orig_traceback}")
+                msg = (
+                    f"NPU call failed lazily at initialization with error: {str(e)}\n\n"
+                    f"NPU call was originally invoked at:\n\n{orig_traceback}"
+                )
                 raise DeferredNpuCallError(msg + pta_error(ErrCode.INTERNAL)) from e
 
     global _initialized, _original_pid, _queued_calls
-    if _initialized or hasattr(_tls, 'is_initializing'):
+    if _initialized or hasattr(_tls, "is_initializing"):
         return
     with _initialization_lock:
         # We be double-checked locking, boys!  This is OK because
@@ -271,7 +299,8 @@ def _lazy_init():
         if _is_internal_in_bad_fork:
             raise RuntimeError(
                 "Cannot re-initialize NPU in forked subprocess. To use NPU with "
-                "multiprocessing, you must use the 'spawn' start method")
+                "multiprocessing, you must use the 'spawn' start method"
+            )
 
         torch_npu._C._npu_init()
 
@@ -283,7 +312,7 @@ def _lazy_init():
         try:
             _queue_call(_queued_calls)
         finally:
-            delattr(_tls, 'is_initializing')
+            delattr(_tls, "is_initializing")
         _initialized = True
 
 
@@ -298,7 +327,7 @@ def _after_fork(arg):
 _register_after_fork(_after_fork, _after_fork)
 
 
-def _get_device(device: Union[int, str, torch.device]) -> torch.device:
+def _get_device(device: int | str | torch.device) -> torch.device:
     r"""Return the torch.device type object from the passed in device.
 
     Args:
@@ -307,7 +336,7 @@ def _get_device(device: Union[int, str, torch.device]) -> torch.device:
     if isinstance(device, str):
         return torch.device(device)
     elif isinstance(device, int):
-        return torch.device('npu', device)
+        return torch.device("npu", device)
     return device
 
 
@@ -324,7 +353,9 @@ def _get_generator(device: torch.device) -> torch._C.Generator:
     return torch.npu.default_generators[idx]
 
 
-def _set_rng_state_offset(offset: int, device: Union[int, str, torch.device] = 'npu') -> None:
+def _set_rng_state_offset(
+    offset: int, device: int | str | torch.device = "npu"
+) -> None:
     r"""Sets the random number generator state offset of the specified NPU.
 
     Args:
@@ -341,7 +372,7 @@ def _set_rng_state_offset(offset: int, device: Union[int, str, torch.device] = '
     _lazy_call(cb)
 
 
-def _get_rng_state_offset(device: Union[int, str, torch.device] = 'npu') -> int:
+def _get_rng_state_offset(device: int | str | torch.device = "npu") -> int:
     r"""Returns the random number generator state offset of the specified NPU.
 
     Args:
@@ -358,18 +389,18 @@ def _get_rng_state_offset(device: Union[int, str, torch.device] = 'npu') -> int:
 
 
 def is_available():
-    if (not hasattr(torch_npu._C, '_npu_setDevice')):
+    if not hasattr(torch_npu._C, "_npu_setDevice"):
         return False
     return device_count() > 0
 
 
-def _parse_visible_devices() -> Union[List[int], List[str]]:
+def _parse_visible_devices() -> list[int] | list[str]:
     r"""Parse ASCEND_RT_VISIBLE_DEVICES environment variable."""
     var = os.getenv("ASCEND_RT_VISIBLE_DEVICES")
     if var is None:
         return list(range(64))
 
-    rc: List[int] = []
+    rc: list[int] = []
 
     if not var:
         return rc
@@ -399,7 +430,6 @@ def _raw_device_count_ascend_hal() -> int:
 
     dev_count = c_int(-1)
     rc = ascend_hal_h.drvGetDevNum(byref(dev_count))
-
 
     if rc != 0:
         warnings.warn("Can't get ascend_hal device count")
@@ -434,7 +464,7 @@ def _device_count_ascend_hal() -> int:
     return len(visible_devices)
 
 
-_cached_device_count: Optional[int] = None
+_cached_device_count: int | None = None
 
 
 def device_count() -> int:
@@ -469,14 +499,13 @@ def _unsubscribe_report(op_stream):
 
 
 def can_device_access_peer(device_id, peer_device_id):
-    r"""Checks if peer access between two devices is possible.
-    """
+    r"""Checks if peer access between two devices is possible."""
     device_id = _get_device_index(device_id, optional=True)
     peer_device_id = _get_device_index(peer_device_id, optional=True)
     if device_id < 0 or device_id >= device_count():
-        raise AssertionError("Invalid devide id" + pta_error(ErrCode.VALUE))
+        raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
     if peer_device_id < 0 or peer_device_id >= device_count():
-        raise AssertionError("Invalid peer devide id" + pta_error(ErrCode.VALUE))
+        raise AssertionError("Invalid peer device id" + pta_error(ErrCode.VALUE))
     return torch_npu._C._npu_canDeviceAccessPeer(device_id, peer_device_id)
 
 
@@ -513,23 +542,24 @@ _cached_device_capability_env = None
 def get_device_capability(device=None):
     r"""Query the minor and major data of device.
 
-    This function can be configured via the TORCH_NPU_DEVICE_CAPABILITY environment variable. 
+    This function can be configured via the TORCH_NPU_DEVICE_CAPABILITY environment variable.
     The format should be "major.minor", e.g., "9.0" or "8.0".
 
     .. note::
-        The return value of get_device_capability is only for compatibility with PyTorch and does not represent the actual capability of the NPU device.
+        The return value of get_device_capability is only for compatibility with PyTorch
+        and does not represent the actual capability of the NPU device.
 
     Args:
         device (torch.device or int, optional): The device parameter has no practical meaning.
 
     Returns:
-        tuple(int, int): the device capability of the device. Returns the tuple(major, minor) configured via 
+        tuple(int, int): the device capability of the device. Returns the tuple(major, minor) configured via
         TORCH_NPU_DEVICE_CAPABILITY, or None if TORCH_NPU_DEVICE_CAPABILITY not configured.
 
     Example:
         >>> print(torch_npu.npu.get_device_capability())
         None
-        >>> os.environ['TORCH_NPU_DEVICE_CAPABILITY'] = '8.0'
+        >>> os.environ["TORCH_NPU_DEVICE_CAPABILITY"] = "8.0"
         >>> print(torch_npu.npu.get_device_capability())
         (8, 0)
         >>> print(torch_npu.npu.get_device_capability(0))
@@ -538,17 +568,25 @@ def get_device_capability(device=None):
     global _cached_device_capability, _cached_device_capability_env
 
     capability_env = os.getenv("TORCH_NPU_DEVICE_CAPABILITY")
-    warning_str = "The return value of get_device_capability is only for compatibility with PyTorch and does not represent the actual capability of the NPU device."
+    warning_str = (
+        "The return value of get_device_capability is only for compatibility with PyTorch "
+        "and does not represent the actual capability of the NPU device."
+    )
     if not capability_env:
-        warnings.warn(f"You can set the device capability via the environment variable TORCH_NPU_DEVICE_CAPABILITY. {warning_str}")
+        warnings.warn(
+            f"You can set the device capability via the environment variable TORCH_NPU_DEVICE_CAPABILITY. {warning_str}"
+        )
         return None
 
     # Fast path: reuse cached result if the environment variable has not changed
-    if _cached_device_capability_env == capability_env and _cached_device_capability is not None:
+    if (
+        _cached_device_capability_env == capability_env
+        and _cached_device_capability is not None
+    ):
         return _cached_device_capability
 
-    # Validate the format of the environment variable, expected format is 'major.minor' where major and minor are non-negative integers (e.g., '8.0')
-    pattern = r'^(\d+)\.(\d+)$'
+    # Validate expected 'major.minor' format with non-negative integers, e.g. '8.0'.
+    pattern = r"^(\d+)\.(\d+)$"
     match = re.match(pattern, capability_env)
     if not match:
         warnings.warn(
@@ -567,8 +605,7 @@ def get_device_capability(device=None):
 
 
 def utilization(device=None):
-    r"""Query the comprehensive utilization rate of device
-    """
+    r"""Query the comprehensive utilization rate of device"""
     device_id = _get_device_index(device, optional=True)
     if device_id < 0 or device_id >= device_count():
         raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
@@ -581,8 +618,8 @@ def _aclnn_reselect_static_kernel():
     torch_npu._C._aclnn_reselect_static_kernel()
 
 
-from .random import *  # noqa: F403
 from .memory import *  # noqa: F403
+from .random import *  # noqa: F403
 
 
 @staticmethod
@@ -599,18 +636,24 @@ def _comm_switch_nic(ranks, useBackup):
 
 
 def set_deterministic_level(level):
-    warnings.warn("After using 'torch_npu.npu.set_deterministic_level', "
-                  "please do not use 'torch.use_deterministic_algorithms' anymore, "
-                  "as it may cause unknown errors.")
+    warnings.warn(
+        "After using 'torch_npu.npu.set_deterministic_level', "
+        "please do not use 'torch.use_deterministic_algorithms' anymore, "
+        "as it may cause unknown errors."
+    )
     if level == 0 and torch.are_deterministic_algorithms_enabled():
-        warnings.warn("The current configuration value of 'torch_npu.npu.set_deterministic_level' "
-                      "conflicts with 'torch.use_deterministic_algorithms'. "
-                      "'torch.use_deterministic_algorithms' has been configured to 'False'")
+        warnings.warn(
+            "The current configuration value of 'torch_npu.npu.set_deterministic_level' "
+            "conflicts with 'torch.use_deterministic_algorithms'. "
+            "'torch.use_deterministic_algorithms' has been configured to 'False'"
+        )
         torch.use_deterministic_algorithms(False)
     elif level >= 1 and not torch.are_deterministic_algorithms_enabled():
-        warnings.warn("The current configuration value of 'torch_npu.npu.set_deterministic_level' "
-                      "conflicts with 'torch.use_deterministic_algorithms'. "
-                      "'torch.use_deterministic_algorithms' has been configured to 'True'")
+        warnings.warn(
+            "The current configuration value of 'torch_npu.npu.set_deterministic_level' "
+            "conflicts with 'torch.use_deterministic_algorithms'. "
+            "'torch.use_deterministic_algorithms' has been configured to 'True'"
+        )
         torch.use_deterministic_algorithms(True)
     torch_npu._C._npu_set_deterministic_level(level)
 
@@ -622,7 +665,7 @@ def _get_deterministic_level():
         torch_npu.npu.set_deterministic_level(level)
         return level
     if level >= 1 and not torch.are_deterministic_algorithms_enabled():
-        level = 0     
+        level = 0
         torch_npu.npu.set_deterministic_level(level)
         return level
     return level
@@ -649,19 +692,86 @@ class _NPUBase:
     __new__ = _lazy_new
 
 
+def _npu_legacy_storage_new(
+    cls, *args, wrap_storage=None, dtype=None, device=None, _internal=False
+):
+    if not _internal:
+        _warn_typed_storage_removal()
+
+    arg_error_msg = (
+        f"{cls}.__new__ received an invalid combination "
+        f"of arguments. Expected one of:\n"
+        " * no arguments\n"
+        " * (int size)\n"
+        " * (Sequence data)\n"
+        " * (*, UntypedStorage wrap_storage)"
+    )
+
+    if device is not None:
+        raise RuntimeError(
+            arg_error_msg + "\nKeyword argument 'device' cannot be specified"
+        )
+    if dtype is not None:
+        raise RuntimeError(
+            arg_error_msg + "\nKeyword argument 'dtype' cannot be specified"
+        )
+
+    if wrap_storage is None:
+        if len(args) > 1:
+            raise RuntimeError(arg_error_msg + "\nToo many positional arguments")
+        if (
+            len(args) == 1
+            and not isinstance(args[0], int)
+            and not isinstance(args[0], collections.abc.Sequence)
+        ):
+            raise TypeError(
+                arg_error_msg + f"\nArgument type not recognized: {type(args[0])}"
+            )
+        if len(args) == 0 or (len(args) == 1 and args[0] == 0):
+            return torch.empty(0, dtype=cls._dtype, device="npu")._typed_storage()
+        return torch.TypedStorage(*args, dtype=cls._dtype, device="npu", _internal=True)
+
+    if len(args) != 0:
+        raise RuntimeError(
+            arg_error_msg
+            + "\nNo positional arguments should be given when using 'wrap_storage'"
+        )
+    if not isinstance(wrap_storage, torch.UntypedStorage):
+        raise TypeError(
+            arg_error_msg
+            + f"\nArgument 'wrap_storage' must be UntypedStorage, but got {type(wrap_storage)}"
+        )
+    if wrap_storage.device.type != "npu":
+        raise RuntimeError(
+            arg_error_msg
+            + f"\nDevice of 'wrap_storage' must be npu, but got {wrap_storage.device.type}"
+        )
+    return torch.TypedStorage(
+        wrap_storage=wrap_storage, dtype=cls._dtype, _internal=True
+    )
+
+
 class _NPULegacyStorage(_LegacyStorage):
     @classmethod
     def from_buffer(cls, *args, **kwargs):
         _warn_typed_storage_removal()
-        raise RuntimeError('from_buffer: Not available for NPU storage' + pta_error(ErrCode.UNAVAIL))
+        raise RuntimeError(
+            "from_buffer: Not available for NPU storage" + pta_error(ErrCode.UNAVAIL)
+        )
 
     @classmethod
     def _new_with_weak_ptr(cls, *args, **kwargs):
-        raise RuntimeError('_new_with_weak_ptr: Not available for NPU storage' + pta_error(ErrCode.UNAVAIL))
+        raise RuntimeError(
+            "_new_with_weak_ptr: Not available for NPU storage"
+            + pta_error(ErrCode.UNAVAIL)
+        )
 
     @classmethod
     def _new_shared_filename(cls, manager, obj, size, *, device=None, dtype=None):
-        raise RuntimeError('_new_shared_filename: Not available for NPU storage' + pta_error(ErrCode.UNAVAIL))
+        raise RuntimeError(
+            "_new_shared_filename: Not available for NPU storage"
+            + pta_error(ErrCode.UNAVAIL)
+        )
 
 
 class ByteStorage(_NPULegacyStorage):
@@ -786,6 +896,20 @@ class BFloat16Storage(_NPULegacyStorage):
 
 del _LegacyStorage
 del _NPULegacyStorage
+
+for _npu_storage_class in [
+    DoubleStorage,
+    FloatStorage,
+    LongStorage,
+    IntStorage,
+    ShortStorage,
+    CharStorage,
+    ByteStorage,
+    HalfStorage,
+    BoolStorage,
+    BFloat16Storage,
+]:
+    _npu_storage_class.__new__ = staticmethod(_npu_legacy_storage_new)
 
 torch._storage_classes.add(DoubleStorage)
 torch._storage_classes.add(FloatStorage)
