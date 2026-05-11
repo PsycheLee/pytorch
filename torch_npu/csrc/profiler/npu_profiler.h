@@ -21,6 +21,7 @@ namespace python_tracer {
 enum class Command { kStartOne = 0, kStartAll, kStop, kStopOne, kClear };
 using CallFn = void (*)(Command);
 void registerFunctions(CallFn call);
+void setTracePythonFrames(bool val);
 } // python_tracer
 
 enum class NpuActivityType {

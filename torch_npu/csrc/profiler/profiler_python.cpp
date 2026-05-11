@@ -218,9 +218,10 @@ private:
     static PythonTracer& singleton();
     static PythonTracer* get_singleton_in_child_thread();
 
-    void start(size_t max_threads = max_py_threads);
-    void startOne();
+    void start(size_t max_threads = max_py_threads, bool trace_python_frames = true);
+    void startOne(bool trace_python_frames = true);
     void stop();
+    void setTracePythonFrames(bool val);
     void stopOne();
     void clear();
     size_t genPyCallHashId(PyFrameObject* frame);
@@ -249,6 +250,7 @@ private:
     AppendOnlyList<TraceEvent> events_;
     std::unordered_map<uintptr_t, std::vector<StartPyCall>> start_py_call_info_;
     std::unordered_map<uintptr_t, uint64_t> ctx_tid_map_;
+    bool tracePythonFrames_{true};
     static std::atomic<bool> instance_created_;
 };
 
@@ -288,7 +290,7 @@ PythonTracer::PythonTracer() : active_(false)
         .cast<std::vector<std::string>>();
 }
 
-void PythonTracer::start(size_t max_threads)
+void PythonTracer::start(size_t max_threads, bool trace_python_frames)
 {
     TORCH_CHECK(thread_local_results_.empty(), "PythonTracer should not have active contexts", PROF_ERROR(ErrCode::INTERNAL));
     TORCH_CHECK(max_threads > 0, "max_threads must be positive, got ", max_threads, PROF_ERROR(ErrCode::VALUE));
@@ -300,6 +302,8 @@ void PythonTracer::start(size_t max_threads)
         ASCEND_LOGW("There is already an active PythonTracer. Refusing to register profile functions.");
         return;
     }
+
+    tracePythonFrames_ = trace_python_frames;
 
     GilAndRestoreThread gil;
     interpreter_ = PyInterpreterState_Get();
@@ -347,11 +351,12 @@ void PythonTracer::start(size_t max_threads)
     }
 }
 
-void PythonTracer::startOne()
+void PythonTracer::startOne(bool trace_python_frames)
 {
     if (!active_.load()) {
         return;
     }
+    tracePythonFrames_ = trace_python_frames;
     GilAndRestoreThread gil;
     auto thread_state = gil.initial_thread_state();
     if (thread_state && thread_state->c_profilefunc == nullptr) {
@@ -660,7 +665,9 @@ int PythonTracer::pyProfileFn(
     }
     switch (what) {
         case PyTrace_CALL:
-            active_tracer->recordPyCall(ctx, frame);
+            if (active_tracer->tracePythonFrames_) {
+                active_tracer->recordPyCall(ctx, frame);
+            }
             break;
 
         case PyTrace_C_CALL:
@@ -669,7 +676,9 @@ int PythonTracer::pyProfileFn(
 
         case PyTrace_EXCEPTION:
         case PyTrace_RETURN:
-            active_tracer->recordReturn(ctx, frame, TraceTag::kPy_Return);
+            if (active_tracer->tracePythonFrames_) {
+                active_tracer->recordReturn(ctx, frame, TraceTag::kPy_Return);
+            }
             break;
 
         case PyTrace_C_EXCEPTION:
@@ -681,6 +690,16 @@ int PythonTracer::pyProfileFn(
             break;
     }
     return 0;
+}
+
+void PythonTracer::setTracePythonFrames(bool val)
+{
+    tracePythonFrames_ = val;
+}
+
+void setTracePythonFrames(bool val)
+{
+    PythonTracer::singleton().setTracePythonFrames(val);
 }
 
 void PythonTracer::call(Command c)
