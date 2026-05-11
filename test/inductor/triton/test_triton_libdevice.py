@@ -9,7 +9,7 @@ Source of truth: torch/_inductor/codegen/triton.py (libdevice calls)
                   torch_npu/_inductor_new/runtime/triton_helpers.py (NPU helpers)
 """
 
-import pytest
+import math
 import torch
 import triton
 import triton.language as tl
