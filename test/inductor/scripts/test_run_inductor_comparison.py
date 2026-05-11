@@ -5,10 +5,12 @@ Tests pure functions and the new load_previous_results() and
 generate_standalone_report() functions. Runs standalone -- no torch_npu needed.
 """
 
+import subprocess
 import sys
 import textwrap
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -22,9 +24,11 @@ from run_inductor_comparison import (
     _classify_status,
     _parse_junit_status,
     _sanitize_test_name,
+    _worker_run_tests,
     DEBUG_DIR,
     generate_standalone_report,
     load_previous_results,
+    run_single_test,
     worker_debug_dir,
 )
 
@@ -453,3 +457,52 @@ class TestWorkerDebugDir:
 
     def test_worker_3(self):
         assert worker_debug_dir(3) == DEBUG_DIR.parent / "torch_compile_debug_worker_3"
+
+
+# ── TimeoutExpired handling ──────────────────────────────────────────────────
+
+
+class TestTimeoutExpiredHandling:
+    """Test that subprocess.TimeoutExpired is handled correctly via Popen."""
+
+    def _make_worker_args(self):
+        return (0, 0, ["fake::test_foo"], "new", 5, "/tmp/_fake_junit")
+
+    def test_worker_run_tests_handles_timeout_expired(self):
+        """_worker_run_tests should kill the process group on timeout."""
+        mock_proc = MagicMock()
+        mock_proc.pid = 12345
+        mock_proc.communicate.side_effect = subprocess.TimeoutExpired(
+            cmd="pytest", timeout=35
+        )
+        mock_proc.stdout.read.return_value = b""
+        mock_proc.stderr.read.return_value = b"timeout"
+        mock_proc.wait.return_value = -9
+        with patch("run_inductor_comparison.subprocess.Popen", return_value=mock_proc), \
+             patch("run_inductor_comparison.os.getpgid", return_value=12345), \
+             patch("run_inductor_comparison.os.killpg") as mock_killpg, \
+             patch("run_inductor_comparison._build_env", return_value={}), \
+             patch("run_inductor_comparison.clear_debug_dir"):
+            results = _worker_run_tests(self._make_worker_args())
+        assert "fake::test_foo" in results
+        assert results["fake::test_foo"]["status"] == "timeout"
+        mock_killpg.assert_called_once()
+
+    def test_run_single_test_handles_timeout_expired(self):
+        """run_single_test should decode stdout/stderr on timeout."""
+        mock_proc = MagicMock()
+        mock_proc.pid = 12345
+        mock_proc.communicate.side_effect = subprocess.TimeoutExpired(
+            cmd="pytest", timeout=35
+        )
+        mock_proc.stdout.read.return_value = b"stdout data"
+        mock_proc.stderr.read.return_value = b"stderr data"
+        mock_proc.wait.return_value = -9
+        with patch("run_inductor_comparison.subprocess.Popen", return_value=mock_proc), \
+             patch("run_inductor_comparison.os.killpg"), \
+             patch("run_inductor_comparison._build_env", return_value={}), \
+             patch("run_inductor_comparison.clear_debug_dir"):
+            result = run_single_test("fake::test_bar", "new", 5, "/tmp/_fake_junit.xml")
+        assert result["status"] == "timeout"
+        assert result["stdout"] == "stdout data"
+        assert result["stderr"] == "stderr data"

@@ -99,6 +99,12 @@ def parse_args():
         default=1,
         help="Number of parallel workers (default: 1; each worker uses one NPU device)",
     )
+    parser.add_argument(
+        "-n", "--limit",
+        type=int,
+        default=None,
+        help="Limit to the first N tests (applied after -k/--test-path filtering; affects both backends)",
+    )
     args = parser.parse_args()
     # Validation
     if args.compare_with and not args.backend:
@@ -114,6 +120,8 @@ def parse_args():
             parser.error("--workers > 1 requires NPU to be available")
         if args.workers > torch.npu.device_count():
             parser.error(f"--workers ({args.workers}) exceeds available NPU devices ({torch.npu.device_count()})")
+    if args.limit is not None and args.limit < 1:
+        parser.error("--limit must be >= 1")
     return args
 
 
@@ -209,6 +217,7 @@ def run_single_test(test_id, backend_key, timeout, junit_xml_path, worker_id=Non
     env = _build_env({
         "TORCHINDUCTOR_NPU_BACKEND": backend_val,
         "TORCH_COMPILE_DEBUG": "1",
+        "TORCHINDUCTOR_FORCE_DISABLE_CACHES": "1",
     })
     if worker_id is not None:
         env["TORCH_COMPILE_DEBUG_DIR"] = str(worker_debug_dir(worker_id))
@@ -224,33 +233,39 @@ def run_single_test(test_id, backend_key, timeout, junit_xml_path, worker_id=Non
     cmd.extend([f"--junit-xml={junit_xml_path}"])
 
     start = time.time()
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        cwd="/tmp",
+        env=env,
+        start_new_session=True,
+    )
     try:
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            cwd="/tmp",
-            timeout=timeout + 30,
-            env=env,
-            start_new_session=True,
-        )
+        stdout, stderr = proc.communicate(timeout=timeout + 30)
+    except subprocess.TimeoutExpired:
         elapsed = time.time() - start
-        status = _parse_junit_status(junit_xml_path)
-        return {
-            "status": status,
-            "elapsed": round(elapsed, 2),
-            "stdout": result.stdout,
-            "stderr": result.stderr,
-        }
-
-    except subprocess.TimeoutExpired as e:
-        elapsed = time.time() - start
+        # Kill the orphaned process group
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+        except (ProcessLookupError, OSError):
+            pass
+        proc.wait()
+        stdout, stderr = proc.stdout.read(), proc.stderr.read()
         return {
             "status": "timeout",
             "elapsed": round(elapsed, 2),
-            "stdout": e.stdout.decode() if e.stdout else "",
-            "stderr": e.stderr.decode() if e.stderr else "",
+            "stdout": stdout.decode() if stdout else "",
+            "stderr": stderr.decode() if stderr else "",
         }
+    elapsed = time.time() - start
+    status = _parse_junit_status(junit_xml_path)
+    return {
+        "status": status,
+        "elapsed": round(elapsed, 2),
+        "stdout": stdout.decode() if stdout else "",
+        "stderr": stderr.decode() if stderr else "",
+    }
 
 
 def _parse_junit_status(xml_path):
@@ -352,6 +367,7 @@ def _worker_run_tests(args):
             "TORCHINDUCTOR_NPU_BACKEND": backend_val,
             "TORCH_COMPILE_DEBUG": "1",
             "TORCH_COMPILE_DEBUG_DIR": str(worker_debug_dir(worker_id)),
+            "TORCHINDUCTOR_FORCE_DISABLE_CACHES": "1",
             "ASCEND_RT_VISIBLE_DEVICES": str(device_id),
         })
 
@@ -366,31 +382,33 @@ def _worker_run_tests(args):
         cmd.extend([f"--junit-xml={junit_xml_path}_{worker_id}"])
 
         start = time.time()
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd="/tmp",
+            env=w_env,
+            start_new_session=True,
+        )
         try:
-            proc = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                cwd="/tmp",
-                timeout=timeout + 30,
-                env=w_env,
-                start_new_session=True,
-            )
+            stdout, stderr = proc.communicate(timeout=timeout + 30)
+        except subprocess.TimeoutExpired:
             elapsed = time.time() - start
-            status = _parse_junit_status(f"{junit_xml_path}_{worker_id}")
-            stdout = proc.stdout
-            stderr = proc.stderr
-        except subprocess.TimeoutExpired as e:
-            elapsed = time.time() - start
-            status = "timeout"
             # Kill the orphaned process group
             try:
-                if e.process is not None:
-                    os.killpg(os.getpgid(e.process.pid), signal.SIGKILL)
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
             except (ProcessLookupError, OSError):
                 pass
-            stdout = e.stdout or ""
-            stderr = e.stderr or ""
+            proc.wait()
+            stdout, stderr = proc.stdout.read(), proc.stderr.read()
+            status = "timeout"
+            stdout = stdout.decode() if stdout else ""
+            stderr = stderr.decode() if stderr else ""
+        else:
+            elapsed = time.time() - start
+            status = _parse_junit_status(f"{junit_xml_path}_{worker_id}")
+            stdout = stdout.decode() if stdout else ""
+            stderr = stderr.decode() if stderr else ""
 
         res = {
             "status": status,
@@ -662,6 +680,7 @@ def main():
 
     print(f"Timeout: {args.timeout}s")
     print(f"Workers: {args.workers}")
+    print(f"Limit: {args.limit}")
     print(f"Output: {output_dir}")
 
     # Determine backends to run
@@ -675,6 +694,11 @@ def main():
     print("\nCollecting tests...")
     test_ids = collect_tests(TEST_FILE, patterns=patterns, test_paths=test_paths)
     print(f"Collected {len(test_ids)} tests")
+
+    # Apply limit if specified
+    if args.limit:
+        test_ids = test_ids[:args.limit]
+        print(f"Limited to first {args.limit} tests")
 
     # Save test list
     with open(output_dir / "test_list.txt", "w") as f:
