@@ -1,0 +1,323 @@
+diff --git a/test/test_nn.py b/test/test_nn.py
+index 2ece5fb..219ea62 100644
+--- a/test/test_nn.py
++++ b/test/test_nn.py
+@@ -141,17 +141,18 @@ class TestNN(NNTestCase):
+         )
+ 
+     def test_requires_grad_(self):
+-        m = _create_basic_net()[-1]
+-        assert len(list(m.buffers())) > 0, 'invalid test'
+-        assert all(not b.requires_grad for b in m.buffers()) > 0, 'invalid test'
+-        assert len(list(m.parameters())) > 0, 'invalid test'
+-        assert all(p.requires_grad for p in m.parameters()) > 0, 'invalid test'
+-        for requires_grad in (False, True):
+-            self.assertIs(m.requires_grad_(requires_grad), m)
+-            for p in m.parameters():
+-                self.assertEqual(p.requires_grad, requires_grad)
+-            for b in m.buffers():
+-                self.assertFalse(b.requires_grad)
++        with torch.device("npu"):
++            m = _create_basic_net()[-1]
++            assert len(list(m.buffers())) > 0, 'invalid test'
++            assert all(not b.requires_grad for b in m.buffers()) > 0, 'invalid test'
++            assert len(list(m.parameters())) > 0, 'invalid test'
++            assert all(p.requires_grad for p in m.parameters()) > 0, 'invalid test'
++            for requires_grad in (False, True):
++                self.assertIs(m.requires_grad_(requires_grad), m)
++                for p in m.parameters():
++                    self.assertEqual(p.requires_grad, requires_grad)
++                for b in m.buffers():
++                    self.assertFalse(b.requires_grad)
+ 
+     def test_module_backcompat(self):
+         from torch.serialization import SourceChangeWarning
+@@ -230,38 +231,39 @@ class TestNN(NNTestCase):
+                 self.assertEqual(m2.double(), m2.to(dtype=torch.float64))
+ 
+     def test_zero_grad(self):
+-        i = torch.randn(2, 5, requires_grad=True)
+-        module = nn.Linear(5, 5)
+-        for p in module.parameters():
+-            p.requires_grad = False
+-        module.zero_grad()
+-
+-        module.weight.requires_grad = True
+-        module.zero_grad()
+-        self.assertIsNone(module.weight.grad)  # uninitialized grad
+-
+-        module(i).sum().backward()
+-        self.assertIsNotNone(module.weight.grad)
+-        self.assertGreater(module.weight.grad.data.abs().sum(), 0)
+-        module.zero_grad()
+-        self.assertIsNone(module.weight.grad)
+-
+-        module.bias.requires_grad = True
+-        module.zero_grad()
+-        self.assertIsNone(module.weight.grad)
+-        self.assertIsNone(module.bias.grad)
+-        module(i).sum().backward()
+-        self.assertIsNotNone(module.weight.grad)
+-        self.assertIsNotNone(module.bias.grad)
+-        self.assertGreater(module.weight.grad.data.abs().sum(), 0)
+-        self.assertGreater(module.bias.grad.data.abs().sum(), 0)
+-        module.zero_grad(set_to_none=False)   # Force set to zeros.
+-        self.assertEqual(module.weight.grad.data, module.weight.data.clone().zero_())
+-        self.assertEqual(module.bias.grad.data, module.bias.data.clone().zero_())
+-
+-        module.zero_grad()
+-        self.assertIsNone(module.weight.grad)
+-        self.assertIsNone(module.bias.grad)
++        with torch.device("npu"):
++            i = torch.randn(2, 5, requires_grad=True)
++            module = nn.Linear(5, 5)
++            for p in module.parameters():
++                p.requires_grad = False
++            module.zero_grad()
++
++            module.weight.requires_grad = True
++            module.zero_grad()
++            self.assertIsNone(module.weight.grad)  # uninitialized grad
++
++            module(i).sum().backward()
++            self.assertIsNotNone(module.weight.grad)
++            self.assertGreater(module.weight.grad.data.abs().sum(), 0)
++            module.zero_grad()
++            self.assertIsNone(module.weight.grad)
++
++            module.bias.requires_grad = True
++            module.zero_grad()
++            self.assertIsNone(module.weight.grad)
++            self.assertIsNone(module.bias.grad)
++            module(i).sum().backward()
++            self.assertIsNotNone(module.weight.grad)
++            self.assertIsNotNone(module.bias.grad)
++            self.assertGreater(module.weight.grad.data.abs().sum(), 0)
++            self.assertGreater(module.bias.grad.data.abs().sum(), 0)
++            module.zero_grad(set_to_none=False)   # Force set to zeros.
++            self.assertEqual(module.weight.grad.data, module.weight.data.clone().zero_())
++            self.assertEqual(module.bias.grad.data, module.bias.data.clone().zero_())
++
++            module.zero_grad()
++            self.assertIsNone(module.weight.grad)
++            self.assertIsNone(module.bias.grad)
+ 
+     def test_no_grad(self):
+         for dtype in [torch.bfloat16, torch.float, torch.double]:
+@@ -414,23 +416,24 @@ class TestNN(NNTestCase):
+         self.assertEqual(list(s.children()), [l1, l2, subnet])
+ 
+     def test_train_errors_for_invalid_mode(self):
+-        class SubclassNet(nn.Module):
+-            def __init__(self) -> None:
+-                super().__init__()
+-                self.l1 = nn.Linear(2, 2)
++        with torch.device("npu"):
++            class SubclassNet(nn.Module):
++                def __init__(self) -> None:
++                    super().__init__()
++                    self.l1 = nn.Linear(2, 2)
+ 
+-            def forward(self, inputs):
+-                return self.l1(inputs)
++                def forward(self, inputs):
++                    return self.l1(inputs)
+ 
+-        subclass_net = SubclassNet()
+-        sequential_net = nn.Sequential(nn.Linear(2, 2), nn.Linear(2, 2))
++            subclass_net = SubclassNet()
++            sequential_net = nn.Sequential(nn.Linear(2, 2), nn.Linear(2, 2))
+ 
+-        error_modes = ["invalid_str", torch.device('cpu')]
+-        modules_to_check = [subclass_net, sequential_net]
++            error_modes = ["invalid_str", torch.device('cpu')]
++            modules_to_check = [subclass_net, sequential_net]
+ 
+-        for error_mode, module in itertools.product(error_modes, modules_to_check):
+-            with self.assertRaises(ValueError):
+-                module.train(error_mode)
++            for error_mode, module in itertools.product(error_modes, modules_to_check):
++                with self.assertRaises(ValueError):
++                    module.train(error_mode)
+ 
+     def test_dir(self):
+         linear = nn.Linear(2, 2)
+@@ -528,54 +531,58 @@ class TestNN(NNTestCase):
+             ('1.block.linear2', l2)])
+ 
+     def test_register_buffer_raises_error_if_name_is_not_string(self):
+-        m = nn.Module()
+-        expected_error = 'buffer name should be a string. Got '
+-        with self.assertRaisesRegex(TypeError, expected_error + 'int'):
+-            m.register_buffer(1, torch.rand(5))
+-        with self.assertRaisesRegex(TypeError, expected_error + 'NoneType'):
+-            m.register_buffer(None, torch.rand(5))
++        with torch.device("npu"):
++            m = nn.Module()
++            expected_error = 'buffer name should be a string. Got '
++            with self.assertRaisesRegex(TypeError, expected_error + 'int'):
++                m.register_buffer(1, torch.rand(5))
++            with self.assertRaisesRegex(TypeError, expected_error + 'NoneType'):
++                m.register_buffer(None, torch.rand(5))
+ 
+     def test_register_buffer_raises_error_if_attr_exists(self):
+-        m = nn.Module()
+-        m.attribute_name = 5
+-        with self.assertRaises(KeyError):
+-            m.register_buffer('attribute_name', torch.rand(5))
++        with torch.device("npu"):
++            m = nn.Module()
++            m.attribute_name = 5
++            with self.assertRaises(KeyError):
++                m.register_buffer('attribute_name', torch.rand(5))
+ 
+-        with self.assertRaises(KeyError):
+-            m.attribute_name = Buffer(torch.rand(5))
++            with self.assertRaises(KeyError):
++                m.attribute_name = Buffer(torch.rand(5))
+ 
+-        del m.attribute_name
+-        m.register_parameter('attribute_name', nn.Parameter())
+-        with self.assertRaises(KeyError):
+-            m.register_buffer('attribute_name', torch.rand(5))
++            del m.attribute_name
++            m.register_parameter('attribute_name', nn.Parameter())
++            with self.assertRaises(KeyError):
++                m.register_buffer('attribute_name', torch.rand(5))
+ 
+-        del m.attribute_name
+-        m.add_module('attribute_name', nn.Module())
+-        with self.assertRaises(KeyError):
+-            m.register_buffer('attribute_name', torch.rand(5))
++            del m.attribute_name
++            m.add_module('attribute_name', nn.Module())
++            with self.assertRaises(KeyError):
++                m.register_buffer('attribute_name', torch.rand(5))
+ 
+     def test_register_buffer_raises_error_if_not_tensor(self):
+-        m = nn.Module()
+-        with self.assertRaises(TypeError):
+-            m.register_buffer('attribute_name', 5)
++        with torch.device("npu"):
++            m = nn.Module()
++            with self.assertRaises(TypeError):
++                m.register_buffer('attribute_name', 5)
+ 
+     def test_register_buffer_allows_overwriting_with_same_name(self):
+-        m = nn.Module()
+-        buffer1 = torch.rand(5)
+-        buffer2 = buffer1 + 5
+-        buffer3 = None
+-        m.register_buffer('buffer_name', buffer1)
+-        self.assertEqual(m.buffer_name, buffer1)
+-        m.register_buffer('buffer_name', buffer2)
+-        self.assertEqual(m.buffer_name, buffer2)
+-        m.register_buffer('buffer_name', buffer3)
+-        self.assertEqual(m.buffer_name, buffer3)
+-        m.buffer_name = Buffer(buffer1)
+-        self.assertEqual(m.buffer_name, Buffer(buffer1))
+-        m.buffer_name = Buffer(buffer2)
+-        self.assertEqual(m.buffer_name, Buffer(buffer2))
+-        m.buffer_name = Buffer(buffer3)
+-        self.assertEqual(m.buffer_name, Buffer(buffer3))
++        with torch.device("npu"):
++            m = nn.Module()
++            buffer1 = torch.rand(5)
++            buffer2 = buffer1 + 5
++            buffer3 = None
++            m.register_buffer('buffer_name', buffer1)
++            self.assertEqual(m.buffer_name, buffer1)
++            m.register_buffer('buffer_name', buffer2)
++            self.assertEqual(m.buffer_name, buffer2)
++            m.register_buffer('buffer_name', buffer3)
++            self.assertEqual(m.buffer_name, buffer3)
++            m.buffer_name = Buffer(buffer1)
++            self.assertEqual(m.buffer_name, Buffer(buffer1))
++            m.buffer_name = Buffer(buffer2)
++            self.assertEqual(m.buffer_name, Buffer(buffer2))
++            m.buffer_name = Buffer(buffer3)
++            self.assertEqual(m.buffer_name, Buffer(buffer3))
+ 
+     def test_get_buffer(self):
+         m = nn.Module()
+@@ -661,45 +668,48 @@ class TestNN(NNTestCase):
+         m.load_state_dict({})
+ 
+     def test_register_parameter_raises_error_if_name_is_not_string(self):
+-        m = nn.Module()
+-        expected_error = 'parameter name should be a string. Got '
+-        with self.assertRaisesRegex(TypeError, expected_error + 'int'):
+-            m.register_parameter(1, nn.Parameter())
+-        with self.assertRaisesRegex(TypeError, expected_error + 'NoneType'):
+-            m.register_parameter(None, nn.Parameter())
++        with torch.device("npu"):
++            m = nn.Module()
++            expected_error = 'parameter name should be a string. Got '
++            with self.assertRaisesRegex(TypeError, expected_error + 'int'):
++                m.register_parameter(1, nn.Parameter())
++            with self.assertRaisesRegex(TypeError, expected_error + 'NoneType'):
++                m.register_parameter(None, nn.Parameter())
+ 
+     def test_register_parameter_raises_error_if_attr_exists(self):
+-        m = nn.Module()
+-        m.attribute_name = 5
+-        with self.assertRaises(KeyError):
+-            m.register_parameter('attribute_name', nn.Parameter())
++        with torch.device("npu"):
++            m = nn.Module()
++            m.attribute_name = 5
++            with self.assertRaises(KeyError):
++                m.register_parameter('attribute_name', nn.Parameter())
+ 
+-        del m.attribute_name
+-        m.register_buffer('attribute_name', torch.rand(5))
+-        with self.assertRaises(KeyError):
+-            m.register_parameter('attribute_name', nn.Parameter())
++            del m.attribute_name
++            m.register_buffer('attribute_name', torch.rand(5))
++            with self.assertRaises(KeyError):
++                m.register_parameter('attribute_name', nn.Parameter())
+ 
+-        del m.attribute_name
+-        m.attribute_name = Buffer(torch.rand(5))
+-        with self.assertRaises(KeyError):
+-            m.register_parameter('attribute_name', nn.Parameter())
++            del m.attribute_name
++            m.attribute_name = Buffer(torch.rand(5))
++            with self.assertRaises(KeyError):
++                m.register_parameter('attribute_name', nn.Parameter())
+ 
+-        del m.attribute_name
+-        m.add_module('attribute_name', nn.Module())
+-        with self.assertRaises(KeyError):
+-            m.register_parameter('attribute_name', nn.Parameter())
++            del m.attribute_name
++            m.add_module('attribute_name', nn.Module())
++            with self.assertRaises(KeyError):
++                m.register_parameter('attribute_name', nn.Parameter())
+ 
+     def test_register_parameter_allows_overwriting_with_same_name(self):
+-        m = nn.Module()
+-        param1 = nn.Parameter(torch.rand(5))
+-        param2 = nn.Parameter(param1.data + 5)
+-        param3 = None
+-        m.register_parameter('param_name', param1)
+-        self.assertEqual(m.param_name, param1)
+-        m.register_parameter('param_name', param2)
+-        self.assertEqual(m.param_name, param2)
+-        m.register_parameter('param_name', param3)
+-        self.assertEqual(m.param_name, param3)
++        with torch.device("npu"):
++            m = nn.Module()
++            param1 = nn.Parameter(torch.rand(5))
++            param2 = nn.Parameter(param1.data + 5)
++            param3 = None
++            m.register_parameter('param_name', param1)
++            self.assertEqual(m.param_name, param1)
++            m.register_parameter('param_name', param2)
++            self.assertEqual(m.param_name, param2)
++            m.register_parameter('param_name', param3)
++            self.assertEqual(m.param_name, param3)
+ 
+     def test_add_module_raises_error_if_attr_exists(self):
+         methods_to_test = ['add_module', 'register_module']
