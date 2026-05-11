@@ -110,7 +110,7 @@ def parse_args():
         "--debug-dir",
         metavar="DIR",
         default="/tmp",
-        help="Root directory for torch compile debug artifacts and subprocess CWD (default: /tmp)",
+        help="Root directory for torch compile debug artifacts, triton/inductor cache, and subprocess CWD (default: /tmp)",
     )
     args = parser.parse_args()
     # Validation
@@ -130,6 +130,20 @@ def parse_args():
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be >= 1")
     return args
+
+
+def _setup_dirs(debug_dir):
+    """Initialize CWD_DIR and DEBUG_DIR, creating all subdirectories.
+
+    Returns (CWD_DIR, DEBUG_DIR).
+    """
+    cwd = Path(debug_dir)
+    if cwd != Path("/tmp"):
+        cwd = cwd / f"debug_{datetime.now().strftime('%Y%m%d%H%M')}"
+    cwd.mkdir(parents=True, exist_ok=True)
+    for sub in ("tmp", "triton_cache", "inductor_cache", "torch_compile_debug"):
+        (cwd / sub).mkdir(parents=True, exist_ok=True)
+    return cwd, cwd / "torch_compile_debug"
 
 
 def _resolve_test_id(node_id, test_file_abs):
@@ -209,6 +223,10 @@ def _build_env(extra=None):
     env["PYTHONPATH"] = os.pathsep.join(parts)
     # Ensure cwd is not accidentally on sys.path by setting PYTHONDONTWRITEBYTECODE
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    # Redirect triton/inductor compile cache and python tempfile to avoid /tmp inode exhaustion
+    env["TRITON_CACHE_DIR"] = str(CWD_DIR / "triton_cache")
+    env["TORCHINDUCTOR_CACHE_DIR"] = str(CWD_DIR / "inductor_cache")
+    env["TMPDIR"] = str(CWD_DIR / "tmp")
     if extra:
         env.update(extra)
     return env
@@ -679,13 +697,8 @@ def generate_report(old_results, new_results, output_dir):
 def main():
     args = parse_args()
 
-    global DEBUG_DIR, CWD_DIR
-    CWD_DIR = Path(args.debug_dir)
-    if CWD_DIR != Path("/tmp"):
-        debug_hash = datetime.now().strftime("%Y%m%d%H%M")
-        CWD_DIR = CWD_DIR / f"debug_{debug_hash}"
-        CWD_DIR.mkdir(parents=True, exist_ok=True)
-    DEBUG_DIR = CWD_DIR / "torch_compile_debug"
+    global CWD_DIR, DEBUG_DIR
+    CWD_DIR, DEBUG_DIR = _setup_dirs(args.debug_dir)
 
     output_dir = Path(args.output) if args.output else Path(
         f"comparison_results_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
