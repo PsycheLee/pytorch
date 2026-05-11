@@ -2232,6 +2232,7 @@ class TestLRScheduler(TestCase):
 
         self.assertLessEqual(last_lr, max_lr)
 
+
 instantiate_parametrized_tests(TestLRScheduler)
 
 
