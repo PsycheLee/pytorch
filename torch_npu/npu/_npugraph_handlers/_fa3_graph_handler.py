@@ -13,6 +13,10 @@ it and each implement ``update_args`` and ``prepare_capture``; both
 __all__ = []
 
 import torch
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/v2.7.1
 import torch_npu
 
 from .npugraph_handler import NpuGraphOpHandler, register_npu_graph_handler

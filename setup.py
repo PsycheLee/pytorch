@@ -131,6 +131,17 @@ def generate_torch_npu_version():
 generate_torch_npu_version()
 
 
+def _get_torch_requires():
+    torch_version = os.environ.get("TORCH_VERSION", "")
+    if not torch_version:
+        try:
+            import torch
+            torch_version = torch.__version__.split("+")[0]
+        except ImportError:
+            pass
+    return ["torch==" + torch_version] if torch_version else []
+
+
 def which(thefile):
     path = os.environ.get("PATH", os.defpath).split(os.pathsep)
     for d in path:
@@ -244,6 +255,7 @@ def patchelf_dynamic_library():
 
     for library_file in lib_files:
         subprocess.check_call(["patchelf", "--remove-needed", "libgomp.so.1", library_file], cwd=BASE_DIR)  # Compliant
+
 
 
 def CppExtension(name, sources, *args, **kwargs):
@@ -523,6 +535,10 @@ def get_src_py_and_dst():
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         ret.append((src, dst))
 
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/v2.7.1
     def add_torch_npu_codegen(codegen_src_dir, codegen_dst_dir, exclude_root_init=None):
         """
         复制codegen目录下的文件到目标路径
@@ -642,7 +658,8 @@ include_directories = [
     BASE_DIR,
     os.path.join(BASE_DIR, 'patch/include'),
     os.path.join(BASE_DIR, 'third_party/hccl/inc'),
-    os.path.join(BASE_DIR, 'third_party/acl/inc')
+    os.path.join(BASE_DIR, 'third_party/acl/inc'),
+    os.path.join(BASE_DIR, 'third_party/nlohmann/include')
 ]
 
 extra_link_args = []
@@ -745,15 +762,40 @@ setup(
     packages=["torch_npu", "torchnpugen"],
     libraries=[('torch_npu', {'sources': list()})],
     package_dir={'': os.path.relpath(os.path.join(BASE_DIR, "build/packages"))},
+<<<<<<< HEAD
+    ext_modules=[
+            CppExtension(
+                'torch_npu._C',
+                sources=["torch_npu/csrc/InitNpuBindings.cpp"],
+                libraries=["torch_npu"],
+                include_dirs=include_directories,
+                extra_compile_args=extra_compile_args + ['-fstack-protector-all'] + ['-D__FILENAME__=\"InitNpuBindings.cpp\"'],
+                library_dirs=["lib"],
+                extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib', '-Wl,-Bsymbolic-functions'],
+                define_macros=[('_GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0'), ('GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0')]
+            ),
+    ],
+    install_requires=[
+        *_get_torch_requires(),
+    ],
+=======
     ext_modules=ext_modules,
     install_requires=requirements,
 
+>>>>>>> origin/v2.7.1
     extras_require={
     },
     package_data={
         'torch_npu': [
             '*.so',
             'lib/*.so*',
+        ],
+        'torchnpugen': [
+            '*.py', '**/*.py',
+            '*.yaml', '**/*.yaml',
+            '*.json', '**/*.json',
+            '*.cpp', '**/*.cpp',
+            '*.h', '**/*.h',
         ],
         'torchnpugen': [
             '*.py', '**/*.py',

@@ -19,13 +19,21 @@ Install **PyTorch** through pip.
 **For Aarch64:**
 
 ```bash
+<<<<<<< HEAD
+pip3 install torch==2.1.0
+=======
 pip3 install torch==2.7.1
+>>>>>>> origin/v2.7.1
 ```
 
 **For x86:**
 
 ```bash
+<<<<<<< HEAD
+pip3 install torch==2.1.0+cpu  --index-url https://download.pytorch.org/whl/cpu
+=======
 pip3 install torch==2.7.1+cpu  --index-url https://download.pytorch.org/whl/cpu
+>>>>>>> origin/v2.7.1
 ```
 
 2. **Install torch-npu dependencies**
@@ -51,8 +59,12 @@ If the installation fails, use the download link or visit the [PyTorch official 
 3. **Install torch-npu**
 
 ```
+<<<<<<< HEAD
+pip3 install torch-npu==2.1.0.post17
+=======
 pip3 install torch-npu==2.7.1
 
+>>>>>>> origin/v2.7.1
 ```
 
 ### From Source
@@ -62,7 +74,11 @@ In some special scenarios, users may need to compile **torch-npu** by themselves
 1. **Clone torch-npu**
 
    ```
+<<<<<<< HEAD
+   git clone https://github.com/ascend/pytorch.git -b 2.1.0-7.2.0 --depth 1
+=======
    git clone https://github.com/ascend/pytorch.git -b 2.7.1-7.2.0 --depth 1
+>>>>>>> origin/v2.7.1
    ```
 
 2. **Build Docker Image**
@@ -86,6 +102,12 @@ In some special scenarios, users may need to compile **torch-npu** by themselves
    ```bash
    cd /home/pytorch
    bash ci/build.sh --python=3.9
+   ```
+
+   Use `--torch=<version>` to build against a specific PyTorch version (supported: 2.10.0, 2.11.0, 2.12.0). The installed PyTorch must match the specified version.
+
+   ```
+   bash ci/build.sh --python=3.8 --torch=2.10.0
    ```
 
 **Tips**
@@ -145,7 +167,10 @@ Refer to [API of Ascend Extension for PyTorch](docs/api/torch_npu_apis.md) for m
 | PyTorch2.6.0    | Python3.9.x,Python3.10.x,Python3.11.x                     |
 | PyTorch2.7.1    | Python3.9.x,Python3.10.x,Python3.11.x                     |
 | PyTorch2.8.0    | Python3.9.x,Python3.10.x,Python3.11.x                     |
+<<<<<<< HEAD
+=======
 
+>>>>>>> origin/v2.7.1
 
 ## Ascend Auxiliary Software
 

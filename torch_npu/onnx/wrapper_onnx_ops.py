@@ -947,7 +947,11 @@ class _NPUMoeFinalizeRoutingV2OP(torch.autograd.Function):
         expanded_permuted_rows_dims = len(expanded_permuted_rows_sizes)
         if (expanded_permuted_rows_dims < 2):
             raise ValueError("expanded_permuted_rows dim must be larger than 2, but got ", expanded_permuted_rows_dims,
+<<<<<<< HEAD
+                                pta_error(ErrCode.VALUE))
+=======
                               pta_error(ErrCode.VALUE))
+>>>>>>> origin/v2.7.1
 
         rows_k, h, k = expanded_permuted_rows_sizes[0], expanded_permuted_rows_sizes[1], 1
         if scales is not None:
@@ -971,7 +975,7 @@ class _NPUMoeFinalizeRoutingV2OP(torch.autograd.Function):
             export_for_source_row = g.op("Constant", value_t=torch.zeros([rows, k], dtype=torch.int32))
         return g.op("npu::NPUMoeFinalizeRoutingV2", expanded_permuted_rows, expanded_src_to_dst_row, skip1, skip2, bias,
                  scales, export_for_source_row, drop_pad_mode_i=drop_pad_mode)
-    
+
 
 class _NPUGeluOP(torch.autograd.Function):
 
@@ -1066,7 +1070,11 @@ def _wrapper_npu_deformable_conv2d(inputs, weight, offset, bias, kernel_size, st
                                        padding, dilation, groups, deformable_groups, modulated)
 
 
+<<<<<<< HEAD
+def _wrapper_npu_format_cast(self, acl_format, customize_dtype=None):
+=======
 def _wrapper_npu_format_cast(self, acl_format, *, customize_dtype=None):
+>>>>>>> origin/v2.7.1
     return _NPUFormatCastOP.apply(self, acl_format, customize_dtype)
 
 

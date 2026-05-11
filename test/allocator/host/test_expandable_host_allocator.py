@@ -1,12 +1,27 @@
 import os
 import unittest
 import numpy as np
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/v2.7.1
 import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.npu.utils import get_cann_version, _is_gte_cann_version
 
+<<<<<<< HEAD
+ALLOCATED_BYTES_CURRENT = "allocated_bytes.current"
+ACTIVE_BYTES_CURRENT = "active_bytes.current"
+
+
+def get_skip():
+    try:
+        if not _is_gte_cann_version("8.5.0", "CANN"):
+            return True
+
+=======
 RESERVED_BYTES_CURRENT = "reserved_bytes.current"
 ALLOCATED_BYTES_CURRENT = "allocated_bytes.current"
 
@@ -15,6 +30,7 @@ def get_skip():
     if not _is_gte_cann_version("8.5.0", "CANN"):
         return True
     try:
+>>>>>>> origin/v2.7.1
         driver_version = get_cann_version(module="DRIVER")
         parts = [int(x) for x in driver_version.split('.') if x.isdigit()]
         if len(parts) < 2:
@@ -48,6 +64,15 @@ class TestHostCachingAllocator(TestCase):
         # 申请一个64M的tensor, 会预选绑定80M物理内存
         memory_64m = torch.ones([1024, 1024, 16]).pin_memory()
         # 实际分配的内存是申请大小 = 512 * (size + 32 + 512 - 1) / 512
+<<<<<<< HEAD
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ACTIVE_BYTES_CURRENT, 0), 64 * 1024 * 1024 + 512)
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 80 * 1024 * 1024)
+
+        # 释放64M内存，内存归还内存池，物理内存不变，使用量为0
+        memory_64m = None
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 80 * 1024 * 1024)
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ACTIVE_BYTES_CURRENT, 0), 0)
+=======
         self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 64 * 1024 * 1024 + 512)
         self.assertEqual(torch_npu.npu.host_memory_stats().get(RESERVED_BYTES_CURRENT, 0), 80 * 1024 * 1024)
 
@@ -55,19 +80,30 @@ class TestHostCachingAllocator(TestCase):
         memory_64m = None
         self.assertEqual(torch_npu.npu.host_memory_stats().get(RESERVED_BYTES_CURRENT, 0), 80 * 1024 * 1024)
         self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 0)
+>>>>>>> origin/v2.7.1
         # 再次申请4M/8M/16M大小的内存后，总的预留内存应该不变
         memory_4m = torch.ones([1024, 1024, 1]).pin_memory()
         memory_8m = torch.ones([1024, 1024, 2]).pin_memory()
         memory_16m = torch.ones([1024, 1024, 4]).pin_memory()
+<<<<<<< HEAD
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ACTIVE_BYTES_CURRENT, 0), (4 + 8 + 16) * 1024 * 1024 + 512 * 3)
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 80 * 1024 * 1024)
+=======
         self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), (4 + 8 + 16) * 1024 * 1024 + 512 * 3)
         self.assertEqual(torch_npu.npu.host_memory_stats().get(RESERVED_BYTES_CURRENT, 0), 80 * 1024 * 1024)
+>>>>>>> origin/v2.7.1
         # 内存块归还内存池, 执行host_empty_cache释放所有物理内存防止用例间相互影响
         memory_4m = None
         memory_8m = None
         memory_16m = None
         torch_npu.npu.host_empty_cache()
+<<<<<<< HEAD
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 0)
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ACTIVE_BYTES_CURRENT, 0), 0)
+=======
         self.assertEqual(torch_npu.npu.host_memory_stats().get(RESERVED_BYTES_CURRENT, 0), 0)
         self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 0)
+>>>>>>> origin/v2.7.1
 
 
     def test_allocate_with_block_merge(self):
@@ -76,6 +112,22 @@ class TestHostCachingAllocator(TestCase):
         memory_40m2 = torch.ones([1024, 1024, 10]).pin_memory()
         memory_40m1 = None
         memory_40m2 = None
+<<<<<<< HEAD
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 100 * 1024 * 1024)
+        # 再申请一个64M的tensor, 不会再申请物理内存
+        memory_64m = torch.ones([1024, 1024, 16], pin_memory=True).pin_memory()
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 100 * 1024 * 1024)
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ACTIVE_BYTES_CURRENT, 0), 64 * 1024 * 1024 + 512)
+        # 释放空闲block的物理内存, 应该只能释放20M，已分配内存不变
+        torch_npu.npu.host_empty_cache()
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ACTIVE_BYTES_CURRENT, 0), 64 * 1024 * 1024 + 512)
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 80 * 1024 * 1024)
+        # 释放所有内存防止用例间相互影响
+        memory_64m = None
+        torch_npu.npu.host_empty_cache()
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ACTIVE_BYTES_CURRENT, 0), 0)
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 0)
+=======
         self.assertEqual(torch_npu.npu.host_memory_stats().get(RESERVED_BYTES_CURRENT, 0), 100 * 1024 * 1024)
         # 再申请一个64M的tensor, 不会再申请物理内存
         memory_64m = torch.ones([1024, 1024, 16], pin_memory=True).pin_memory()
@@ -90,6 +142,7 @@ class TestHostCachingAllocator(TestCase):
         torch_npu.npu.host_empty_cache()
         self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 0)
         self.assertEqual(torch_npu.npu.host_memory_stats().get(RESERVED_BYTES_CURRENT, 0), 0)
+>>>>>>> origin/v2.7.1
 
 
     def test_h2d_inplace(self):
@@ -136,6 +189,15 @@ class TestHostCachingAllocator(TestCase):
         tensor_cpu = None
 
         torch_npu.npu.host_empty_cache()
+<<<<<<< HEAD
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ACTIVE_BYTES_CURRENT, 0), 64 * 1024 * 1024 + 512)
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 80 * 1024 * 1024)
+
+        torch.npu.synchronize()
+        torch_npu.npu.host_empty_cache()
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ACTIVE_BYTES_CURRENT, 0), 0)
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 0)
+=======
         self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 64 * 1024 * 1024 + 512)
         self.assertEqual(torch_npu.npu.host_memory_stats().get(RESERVED_BYTES_CURRENT, 0), 80 * 1024 * 1024)
 
@@ -143,6 +205,7 @@ class TestHostCachingAllocator(TestCase):
         torch_npu.npu.host_empty_cache()
         self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 0)
         self.assertEqual(torch_npu.npu.host_memory_stats().get(RESERVED_BYTES_CURRENT, 0), 0)
+>>>>>>> origin/v2.7.1
 
 
     def test_muti_stream(self):
@@ -176,17 +239,29 @@ class TestHostCachingAllocator(TestCase):
 
         torch.npu.synchronize()
         torch_npu.npu.host_empty_cache()
+<<<<<<< HEAD
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ACTIVE_BYTES_CURRENT, 0), 0)
+        self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 0)
+=======
         self.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 0)
         self.assertEqual(torch_npu.npu.host_memory_stats().get(RESERVED_BYTES_CURRENT, 0), 0)
+>>>>>>> origin/v2.7.1
 
 
     @classmethod
     def tearDownClass(cls):
         instance = cls()
+<<<<<<< HEAD
+        instance.assertEqual(torch_npu.npu.host_memory_stats().get("active_bytes.peak", 0), 80 * 1024 * 1024 + 512 * 2)
+        instance.assertEqual(torch_npu.npu.host_memory_stats().get(ACTIVE_BYTES_CURRENT, 0), 0)
+        instance.assertEqual(torch_npu.npu.host_memory_stats().get("allocated_bytes.peak", 0), 100 * 1024 * 1024)
+        instance.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 0)
+=======
         instance.assertEqual(torch_npu.npu.host_memory_stats().get("allocated_bytes.peak", 0), 80 * 1024 * 1024 + 512 * 2)
         instance.assertEqual(torch_npu.npu.host_memory_stats().get(ALLOCATED_BYTES_CURRENT, 0), 0)
         instance.assertEqual(torch_npu.npu.host_memory_stats().get("reserved_bytes.peak", 0), 100 * 1024 * 1024)
         instance.assertEqual(torch_npu.npu.host_memory_stats().get(RESERVED_BYTES_CURRENT, 0), 0)
+>>>>>>> origin/v2.7.1
 
 
 if __name__ == '__main__':

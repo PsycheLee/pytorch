@@ -197,6 +197,10 @@ class CustomAsyncCompile(AsyncCompile):
         assert get_compile_threads() > 1
         # Wrapper around ProcessPoolExecutor forks in a new process we control
         log.info("Creating subprocess pool with %d workers", get_compile_threads())
+<<<<<<< HEAD
+        os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
+=======
+>>>>>>> origin/v2.7.1
         pool = SubprocPool(get_compile_threads())
 
         # Set an attribute we can check to see if the pool is ready.

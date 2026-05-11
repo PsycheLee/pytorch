@@ -191,6 +191,10 @@ class TestCppExtensionAOT(TestCase):
         os.remove(dump_pth)
         os.remove(dump_pth + "_py_traceback")
 
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/v2.7.1
 class TestFromBlob(TestCase):
     """Tests for at_npu::native::from_blob interface"""
 
@@ -221,5 +225,9 @@ class TestFromBlob(TestCase):
     def test_from_blob_clone(self):
         self.assertTrue(from_blob_ext.test_from_blob_clone())
 
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/v2.7.1
 if __name__ == "__main__":
     run_tests()

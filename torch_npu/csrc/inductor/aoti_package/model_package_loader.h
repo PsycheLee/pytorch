@@ -8,7 +8,12 @@ namespace torch::inductor {
 class TORCH_API AOTIModelPackageLoader {
 public:
     AOTIModelPackageLoader(const std::string& model_package_path, const std::string& model_name = "model",
+<<<<<<< HEAD
+                           const bool run_single_threaded = false, const size_t num_runners = 1,
+                           const c10::DeviceIndex device_index = -1);
+=======
                            const bool run_single_threaded = false);
+>>>>>>> origin/v2.7.1
     ~AOTIModelPackageLoader();
 
     AOTIModelContainerRunner* get_runner();
@@ -21,9 +26,22 @@ public:
 
     std::vector<std::string> get_call_spec();
     void load_constants(std::unordered_map<std::string, at::Tensor>& constants_map, bool use_inactive,
+<<<<<<< HEAD
+                        bool check_full_update, bool user_managed = false);
+    std::vector<std::string> get_constant_fqns();
+
+    void update_constant_buffer(std::unordered_map<std::string, at::Tensor>& tensor_map, bool use_inactive,
+                                bool validate_full_updates, bool user_managed = false);
+
+    // Static function to load metadata directly from a model package
+    static std::unordered_map<std::string, std::string>
+    load_metadata_from_package(const std::string& model_package_path, const std::string& model_name);
+
+=======
                         bool check_full_update);
     std::vector<std::string> get_constant_fqns();
 
+>>>>>>> origin/v2.7.1
 private:
     std::string temp_dir_;
     std::unique_ptr<AOTIModelContainerRunner> runner_;
@@ -33,4 +51,8 @@ private:
 };
 
 } // namespace torch::inductor
+<<<<<<< HEAD
 #endif
+=======
+#endif
+>>>>>>> origin/v2.7.1

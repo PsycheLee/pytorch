@@ -57,7 +57,10 @@ from ...npu.utils import (
     modify_gm_for_acc_comp,
     get_num_call_functions,
     is_fx_dynamic,
+<<<<<<< HEAD
+=======
     fold_expand,
+>>>>>>> origin/v2.7.1
     view_to_reshape
 )
 
@@ -222,6 +225,8 @@ def find_common_positions(list1, list2):
     
     return merged_list, positions
 
+<<<<<<< HEAD
+=======
 def refresh_input_meta_with_buffer_layout(node):
     val = node.meta.get('val')
     try:
@@ -244,6 +249,7 @@ def refresh_input_meta_with_buffer_layout(node):
         node.meta['val'] = val
     return val
 
+>>>>>>> origin/v2.7.1
 def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode], triton_kernel: TritonKernel):
     call_inputs = []
     for snode in snodes:
@@ -256,7 +262,11 @@ def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode],
     for node in traced_graph.graph.nodes:
         if node.op == 'placeholder':
             call_inputs.append(node.target)
+<<<<<<< HEAD
+            inputs.append(node.meta['val'])
+=======
             inputs.append(refresh_input_meta_with_buffer_layout(node))
+>>>>>>> origin/v2.7.1
     non_contiguous_indices = {}
     non_contiguous_indices["inputs"] = [i for i, inp in enumerate(inputs) if torch.is_tensor(inp) and not inp.is_contiguous()]
     num_inputs = len(call_inputs)
@@ -344,7 +354,11 @@ class NpuMlirScheduling(SIMDScheduling):
                 'traced_graph_hash': traced_graph_hash,
                 'num_call_functions': num_call_functions,
                 'is_reduction': 'linalg.reduce' in src_code,
+<<<<<<< HEAD
+                'are_determinisitc_algorithms_enabled': torch.are_deterministic_algorithms_enabled(),
+=======
                 'are_deterministic_algorithms_enabled': torch.are_deterministic_algorithms_enabled(),
+>>>>>>> origin/v2.7.1
                 **kernel_info
             }
 
@@ -386,11 +400,15 @@ class NpuMlirScheduling(SIMDScheduling):
                 dump_path = os.path.join(os.getenv("TORCHINDUCTOR_CACHE_DIR"), anir_config.traced_graph_cache, str(current_device.index), traced_graph_hash)
                 if not os.path.exists(dump_path):
                     os.makedirs(dump_path, exist_ok=True)
+<<<<<<< HEAD
+                    to_folder(mlir_kernel._gm, dump_path, graph_hash=traced_graph_hash, module_name=traced_graph_hash)
+=======
                     if anir_config.fallback_folder_expand:
                         fold_expand(traced_graph)
                         to_folder(traced_graph, dump_path, graph_hash=traced_graph_hash, module_name=traced_graph_hash)
                     else:
                         to_folder(mlir_kernel._gm, dump_path, graph_hash=traced_graph_hash, module_name=traced_graph_hash)
+>>>>>>> origin/v2.7.1
 
             if anir_config.fx_subgraph_dump_path is not None and mode in ["complete_fallback", "auto_fallback"]:
                 subgraph_dump_path = os.path.join(anir_config.fx_subgraph_dump_path, str(current_device.index), kernel_name)
@@ -495,4 +513,8 @@ class NpuMlirScheduling(SIMDScheduling):
 
         node_schedule = self.generate_node_schedule(nodes, numel, rnumel)
         kernel_features = SIMDKernelFeatures(node_schedule, numel, rnumel)
+<<<<<<< HEAD
         return self.codegen_node_schedule(kernel_features, nodes)
+=======
+        return self.codegen_node_schedule(kernel_features, nodes)
+>>>>>>> origin/v2.7.1

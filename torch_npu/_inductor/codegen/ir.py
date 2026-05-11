@@ -1,3 +1,33 @@
+<<<<<<< HEAD
+from typing import List, Tuple, Dict, Any, Optional
+import itertools
+import sympy
+from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing, FloorDiv)
+from torch._inductor.utils import sympy_subs, sympy_index_symbol
+from torch._inductor.virtualized import V
+from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
+
+from ..config import log
+
+
+# NPU doesn't need to support ReductionHint.OUTER, and persistent reduction
+def num_splits(
+        device,
+        dst_dtype,
+        src_dtype,
+        inner_fn,
+        ranges,
+        reduction_ranges,
+        reduction_type,
+        reduction_numel,
+        input_node: Optional[IRNode] = None,
+):
+    return ReductionHint.DEFAULT, 1
+
+
+def detect_flattened_dims(kernel, index):
+    new_vars = {}
+=======
 import itertools
 from math import gcd
 from typing import cast
@@ -19,6 +49,7 @@ from .triton_utils import get_indirect_mem_var, get_indirect_var, NPUKernelType
 
 def detect_flattened_dims(kernel, index):
     new_vars = {}  # noqa: set_linter
+>>>>>>> origin/v2.7.1
     if not isinstance(index, (sympy.core.add.Add, ModularIndexing, FloorDiv)):
         return new_vars
 
@@ -37,8 +68,13 @@ def detect_flattened_dims(kernel, index):
             var, divisor = expr.args
             init_new_vars(var, divisor)
             # over than 1 node_schedule, var may be deleted in kernel.range_tree_nodes
+<<<<<<< HEAD
+            # it shoule be find in range_tree_nodes_removed dict
+            if (var in kernel.range_tree_nodes):
+=======
             # it should be found in range_tree_nodes_removed dict
             if var in kernel.range_tree_nodes:
+>>>>>>> origin/v2.7.1
                 numel = kernel.range_tree_nodes[var].length
             else:
                 numel = kernel.range_tree_nodes_removed[var].length
@@ -59,6 +95,14 @@ def detect_flattened_dims(kernel, index):
     else:
         pass
 
+<<<<<<< HEAD
+    # make sure FloorDiv, MouldarIndexing must be in-pair
+    for var, divisors in new_vars.items():
+        if var in kernel.range_tree_nodes:
+            parent_axis = kernel.range_tree_nodes[var]
+        else:
+            parent_axis = kernel.range_tree_nodes_removed[var]
+=======
     # make sure FloorDiv, ModularIndexing must be in-pair
     for var, divisors in new_vars.items():
         if var in kernel.range_tree_nodes:
@@ -70,6 +114,7 @@ def detect_flattened_dims(kernel, index):
                 f"detect_flattened_dims not support var {var} with divisors {divisors} yet"
             )
 
+>>>>>>> origin/v2.7.1
         for divisor, pair in divisors.items():
             if not pair[0] and not pair[1]:
                 pass
@@ -88,6 +133,14 @@ def detect_flattened_dims(kernel, index):
     return new_vars
 
 
+<<<<<<< HEAD
+def rebuild_flattened_dims(indexing):
+    def rebuild_flattened_dim(key, index, old_node, flatten_dim):
+        for _, pair in flatten_dim.items():
+            new_var_expr = sympy.Integer(0)
+            origin_axis_length = 0
+            pair_is_valid = True
+=======
 def _should_skip_store_substitution(key, index, var, has_multiple_expansions, kernel):
     if not (hasattr(kernel, "store_index_keys") and key in kernel.store_index_keys):
         return False
@@ -122,6 +175,7 @@ def rebuild_flattened_dims(indexing):
         for pair in flatten_dim.values():
             new_var_expr = sympy.Integer(0)
             origin_axis_length = 0
+>>>>>>> origin/v2.7.1
             # don't create duplicated axis, e.g. y1:1024, y1 % 1024 is duplicated
             expr, divisor, length = pair[1]
             if not old_node.parent.duplicated_check(divisor, length):
@@ -144,6 +198,25 @@ def rebuild_flattened_dims(indexing):
                     new_var_expr = new_var_expr + new_node.symbol()
                 V.kernel.expr_substituted[expr] = new_node.symbol()
 
+<<<<<<< HEAD
+            if var not in V.kernel.range_tree_nodes_substituted:
+                V.kernel.range_tree_nodes_substituted[var] = []
+            V.kernel.range_tree_nodes_substituted[var].append((origin_axis_length, new_var_expr))
+
+    def find_index_in_substitute(index, kernel):
+        return any([index.find(key) for key in kernel.expr_substituted.keys()])
+
+    kernel = V.kernel
+    for key, index in indexing.items():
+        # 1. try to find out flattened axis from indexing
+        flatten_dims = detect_flattened_dims(kernel, index)
+        # 2. try to rebuild these flattened dims
+        for var, flatten_dim in flatten_dims.items():
+            if (var in kernel.range_tree_nodes):
+                old_node = kernel.range_tree_nodes[var]
+            else:
+                old_node = kernel.range_tree_nodes_removed[var]
+=======
             if old_node.symbol() not in V.kernel.range_tree_nodes_substituted:
                 V.kernel.range_tree_nodes_substituted[old_node.symbol()] = []
             V.kernel.range_tree_nodes_substituted[old_node.symbol()].append(
@@ -192,6 +265,7 @@ def rebuild_flattened_dims(indexing):
                 raise RuntimeError(
                     f"rebuild_flattened_dims not support var {var} with flatten_dim {flatten_dim} yet"
                 )
+>>>>>>> origin/v2.7.1
 
             rebuild_flattened_dim(key, index, old_node, flatten_dim)
 
@@ -199,6 +273,8 @@ def rebuild_flattened_dims(indexing):
             new_index = sympy_subs(index, kernel.expr_substituted)
             indexing[key] = new_index
 
+<<<<<<< HEAD
+=======
     log.debug(
         "rebuild_flattened_dims: range_tree_nodes_substituted=%s, store_items=%s",
         kernel.range_tree_nodes_substituted,
@@ -258,6 +334,7 @@ def rebuild_flattened_dims(indexing):
         [(t.prefix, t.var_list) for t in kernel.range_trees],
     )
 
+>>>>>>> origin/v2.7.1
 
 def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substituted):
     substituted = False
@@ -265,10 +342,20 @@ def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substi
         if not (len(candidates) > 0):
             raise RuntimeError("assert len(candidates) > 0, candidates")
         exprs = sorted(candidates, reverse=True, key=lambda x: x[0])
+<<<<<<< HEAD
+        # the best candidate is with the longest numel
+=======
+>>>>>>> origin/v2.7.1
         numel = exprs[0][0]
         expr = exprs[0][1]
         node = kernel.range_tree_nodes[var]
         if node.length != numel:
+<<<<<<< HEAD
+            log.debug("sub nodes (expr%s, numel:%d) can not substitute parent node(%s:%d)",
+                      expr, numel, node.symbol(), node.length)
+            continue
+        for key, index in indexing.items():
+=======
             log.debug(
                 "sub nodes (expr%s, numel:%d) can not substitute parent node(%s:%d)",
                 expr,
@@ -290,10 +377,28 @@ def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substi
                     var,
                 )
                 continue
+>>>>>>> origin/v2.7.1
             if var in index.free_symbols:
                 index = index.subs(var, expr)
                 indexing[key] = index
                 substituted = True
+<<<<<<< HEAD
+
+    return substituted
+
+
+def generate_body_indexing(body, indices, allow_same_symbol_in_index=False):
+    index = list(itertools.chain.from_iterable(indices))
+    if not (len(index) == len(body.var_ranges)):
+        raise RuntimeError("assert len(index) == len(body.var_ranges), (index, body.var_ranges)")
+    if not allow_same_symbol_in_index:
+        if not (all(v not in body.var_ranges for v in index)):
+            raise RuntimeError("assert all(v not in body.var_ranges for v in index)")
+
+    replacements = dict(zip(body.var_ranges.keys(), index))
+    indexing_map = dict(zip(index, body.var_ranges.keys()))
+    setattr(body, 'indexing_map', indexing_map)
+=======
     return substituted
 
 
@@ -310,11 +415,19 @@ def generate_body_indexing(body, indices):
     replacements = dict(zip(body.var_ranges.keys(), index))
     indexing_map = dict(zip(index, body.var_ranges.keys()))
     body.indexing_map = indexing_map
+>>>>>>> origin/v2.7.1
     body.indexing = {
         name: sympy_subs(expr, replacements)
         for name, expr in body.indexing_exprs.items()
     }
 
+<<<<<<< HEAD
+
+def transform_dims_in_indexing(self, indices):
+    if self.indexing is None:
+        generate_body_indexing(self, indices)
+
+=======
     body.indirect_replacements = {}
     body.generate_indirect_replacements()
 
@@ -1144,10 +1257,20 @@ def transform_dims_in_indexing(self, indices):
                 )
         self.indexing[key] = split_expression(index_expr)
 
+>>>>>>> origin/v2.7.1
     if V.kernel is not None and isinstance(V.kernel, NPUIndexTritonKernel):
         rebuild_flattened_dims(self.indexing)
 
 
+<<<<<<< HEAD
+# select tiling axis, recover missing dimensions,
+def loopbody__call__(self, *indices, allow_same_symbol_in_index=False):
+    if self.indexing is None:
+        generate_body_indexing(self, indices, allow_same_symbol_in_index)
+    result = self.root_block()
+    self.indexing = None
+    return result
+=======
 # subsititude indirct var with real axis var
 def substitube_indirect_index(self, index):
     indirect_var = None
@@ -1475,3 +1598,4 @@ def patch_indexing():
     sizevars.SimplifyIndexing.indexput_template = simplify_indexing_indexput_template
     CaptureIndexing.scatter_template = loop_body_block_scatter_template
     sizevars.SimplifyIndexing.scatter_template = simplify_indexing_scatter_template
+>>>>>>> origin/v2.7.1

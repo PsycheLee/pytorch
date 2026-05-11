@@ -25,6 +25,14 @@ exclude_patterns = [
     'test/dynamo/cpython/**',
     # Tests from the NumPy test suite
     'test/torch_np/numpy_test/**/*.py',
+<<<<<<< HEAD
+    'test/npu/test_fault_mode.py',
+    'torch_npu/utils/_dynamo.py',
+    'test/npu/test_resnet.py',
+    'test/npu/test_public_bindings.py',
+    'test/npu/test_compatibility.py',
+=======
+>>>>>>> origin/v2.7.1
     # Skip all tests for NPUGraph
     'third_party/**',
     'torch_npu/include/**',
@@ -397,6 +405,14 @@ code = 'NEWLINE'
 include_patterns=['**']
 exclude_patterns=[
     '**/contrib/**',
+<<<<<<< HEAD
+    'test/npu/test_fault_mode.py',
+    'torch_npu/utils/_dynamo.py',
+    'test/npu/test_resnet.py',
+    'test/npu/test_public_bindings.py',
+    'test/npu/test_compatibility.py',
+=======
+>>>>>>> origin/v2.7.1
     'third_party/**',
     '**/*.bat',
     '**/*.expect',
@@ -420,7 +436,10 @@ exclude_patterns=[
     'torch_npu/npu/_graph_tree.py',
     'torch_npu/npu/graphs.py',
     'torch_npu/utils/_graph_tree.py',
+<<<<<<< HEAD
+=======
     '**/*.md',
+>>>>>>> origin/v2.7.1
 ]
 command = [
     'python3',
@@ -437,6 +456,14 @@ exclude_patterns = [
     '**/contrib/**',
     '**/*.diff',
     '**/*.patch',
+<<<<<<< HEAD
+    'test/npu/test_fault_mode.py',
+    'torch_npu/utils/_dynamo.py',
+    'test/npu/test_resnet.py',
+    'test/npu/test_public_bindings.py',
+    'test/npu/test_compatibility.py',
+=======
+>>>>>>> origin/v2.7.1
     'third_party/**',
     'aten/src/ATen/native/vulkan/api/vk_mem_alloc.h',
     'fb/**',
@@ -451,7 +478,10 @@ exclude_patterns = [
     'torch_npu/npu/_graph_tree.py',
     'torch_npu/npu/graphs.py',
     'torch_npu/utils/_graph_tree.py',
+<<<<<<< HEAD
+=======
     '**/*.md',
+>>>>>>> origin/v2.7.1
 ]
 command = [
     'python3',
@@ -493,6 +523,14 @@ exclude_patterns = [
     'torch_npu/npu/_graph_tree.py',
     'torch_npu/npu/graphs.py',
     'torch_npu/utils/_graph_tree.py',
+<<<<<<< HEAD
+    'test/npu/test_fault_mode.py',
+    'torch_npu/utils/_dynamo.py',
+ 	'test/npu/test_resnet.py',
+ 	'test/npu/test_public_bindings.py',
+ 	'test/npu/test_compatibility.py',
+=======
+>>>>>>> origin/v2.7.1
 ]
 command = [
     'python3',
@@ -1198,6 +1236,14 @@ exclude_patterns = [
     'caffe2/**',
     'fb/**',
     '**/fb/**',
+<<<<<<< HEAD
+    'test/npu/test_fault_mode.py',
+    'torch_npu/utils/_dynamo.py',
+    'test/npu/test_resnet.py',
+    'test/npu/test_public_bindings.py',
+    'test/npu/test_compatibility.py',
+=======
+>>>>>>> origin/v2.7.1
     'third_party/**',
     'test/dynamo/cpython/**',
     'torch_npu/_vendor/**',
@@ -1354,6 +1400,14 @@ exclude_patterns = [
     'test/test_type_promotion.py',
     'test/test_unary_ufuncs.py',
     'test/test_vulkan.py',
+<<<<<<< HEAD
+    'test/npu/test_fault_mode.py',
+    'torch_npu/utils/_dynamo.py',
+    'test/npu/test_resnet.py',
+    'test/npu/test_public_bindings.py',
+    'test/npu/test_compatibility.py',
+=======
+>>>>>>> origin/v2.7.1
     'torch_npu/_awaits/__init__.py',
     'torch_npu/_export/__init__.py',
     'torch_npu/_export/constraints.py',
@@ -1607,6 +1661,14 @@ exclude_patterns = [
     'torch_npu/_inductor/kernel/vendored_templates/cutedsl/dense_blockscaled_gemm_persistent.py',
     'test/dynamo/cpython/**',
     'test/test_torchfuzz_repros.py',
+<<<<<<< HEAD
+    'test/npu/test_fault_mode.py',
+    'torch_npu/utils/_dynamo.py',
+    'test/npu/test_resnet.py',
+    'test/npu/test_public_bindings.py',
+    'test/npu/test_compatibility.py',
+=======
+>>>>>>> origin/v2.7.1
     'scripts/**',
     'third_party/**',
     'fb/**',

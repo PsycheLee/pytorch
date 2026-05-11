@@ -1,3 +1,17 @@
+<<<<<<< HEAD
+from collections import defaultdict
+from functools import reduce
+from typing import cast, Optional, Sequence, Union
+import operator
+
+import torch
+from torch import distributed as dist
+from torch.distributed.fsdp import fully_shard as torch_fully_shard
+from torch.distributed.fsdp._fully_shard._fsdp_common import TrainingState
+from torch.distributed.fsdp._fully_shard._fsdp_param import FSDPParam, ShardedState
+from torch.distributed.fsdp._fully_shard._fsdp_param_group import FSDPParamGroup
+from torch.distributed.fsdp._fully_shard._fsdp_state import FSDPState
+=======
 from typing import cast, Any, Callable, List, Optional, Sequence, Tuple, Union
 from collections import defaultdict
 from functools import reduce
@@ -29,11 +43,15 @@ from torch.distributed.fsdp._fully_shard._fsdp_param import FSDPParam, ShardedSt
 from torch.distributed.fsdp._fully_shard._fsdp_param_group import FSDPParamGroup
 from torch.distributed.fsdp._fully_shard._fsdp_state import FSDPState
 from torch.distributed.utils import _to_kwargs
+>>>>>>> origin/v2.7.1
 
 import torch_npu
 
 
+<<<<<<< HEAD
+=======
 logger = logging.getLogger("torch.distributed.fsdp.fully_shard")
+>>>>>>> origin/v2.7.1
 _FSDP_ENHANCE_PATCH_APPLIED = False
 
 
@@ -47,7 +65,11 @@ class FSDPMemCache:
 
     def allocate(
         self,
+<<<<<<< HEAD
+        size: Sequence[int | torch.SymInt],
+=======
         size: Sequence[Union[int, torch.SymInt]],
+>>>>>>> origin/v2.7.1
         *,
         dtype: torch.dtype,
         device: torch.device
@@ -104,12 +126,18 @@ def _patched_finalize_backward(self):
     self._post_forward_indices.clear()
 
 
+<<<<<<< HEAD
+def _patched_get_param_all_gather_inputs(
+    fsdp_params: list[FSDPParam],
+) -> list[list[torch.Tensor]]:
+=======
 def _get_param_all_gather_inputs(
     fsdp_params: list[FSDPParam],
 ) -> list[list[torch.Tensor]]:
     if compiled_autograd_enabled():
         return [fsdp_param.all_gather_inputs for fsdp_param in fsdp_params]
 
+>>>>>>> origin/v2.7.1
     # Intentionally try to run a fast-path that bypasses abstractions for the
     # common FSDP case of bf16/fp32 mixed precision in order to use foreach
     # copy for lower CPU overhead and more efficient copying in eager
@@ -159,6 +187,26 @@ def _get_param_all_gather_inputs(
     return param_all_gather_inputs
 
 
+<<<<<<< HEAD
+def _patched_all_gather_copy_in(
+    all_gather_inputs: list[torch.Tensor],
+    all_gather_output: torch.Tensor,
+    inp_split_sizes: list[int],
+    all_gather_input_numel: int,
+    rank: int,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    all_gather_input = all_gather_output.narrow(
+        0, all_gather_input_numel * rank, all_gather_input_numel
+    )
+    foreach_copy_dsts = torch.split(all_gather_input, inp_split_sizes)
+    with torch.no_grad():
+        # patch in npu: set non_blocking=True
+        if foreach_copy_dsts[0].device == all_gather_inputs[0].device:
+            torch._foreach_copy_(foreach_copy_dsts, all_gather_inputs, non_blocking=True)
+        else:
+            torch._foreach_copy_(foreach_copy_dsts, all_gather_inputs)
+    return all_gather_input, all_gather_output
+=======
 def _patched_root_pre_forward(
     self, module: nn.Module, args: tuple[Any, ...], kwargs: dict[str, Any]
 ) -> tuple[tuple[Any, ...], dict[str, Any]]:
@@ -187,6 +235,7 @@ def _patched_root_pre_forward(
                 )  # same as DDP
             args, kwargs = args_tuple[0], kwargs_tuple[0]
     return args, kwargs
+>>>>>>> origin/v2.7.1
 
 
 def _patched_fsdp_param_group_init(original_func):
@@ -195,6 +244,23 @@ def _patched_fsdp_param_group_init(original_func):
         # set _use_mem_cache to fsdp_params
         if self.modules and self.fsdp_params:
             use_mem_cache = getattr(self.modules[0], "_use_mem_cache", False)
+<<<<<<< HEAD
+            self._all_gather_comm._use_mem_cache = use_mem_cache
+            self._reduce_scatter_comm._use_mem_cache = use_mem_cache
+    return wrapper
+
+
+def _patched_all_gather_allocate(
+    self,
+    size: Sequence[Union[int, torch.SymInt]],
+    *,
+    dtype: torch.dtype,
+    device: torch.device,
+) -> torch.Tensor:
+    if getattr(self, "_use_mem_cache", False):
+        return _fsdp_mem_cache.allocate(size, dtype=dtype, device=device)
+    return torch.empty(*size, dtype=dtype, device=device)
+=======
             for fsdp_param in self.fsdp_params:
                 fsdp_param._use_mem_cache = use_mem_cache
     return wrapper
@@ -286,6 +352,7 @@ def _patched_foreach_all_gather(
             param_all_gather_input_numels,
             inp_split_sizes,
         )
+>>>>>>> origin/v2.7.1
 
 
 def _patched_wait_all_gather_streams_on_event(original_func):
@@ -302,6 +369,31 @@ def _patched_wait_all_gather_streams_on_event(original_func):
     return wrapper
 
 
+<<<<<<< HEAD
+def _patched_reduce_scatter_allocate(
+    self,
+    size: Sequence[Union[int, torch.SymInt]],
+    *,
+    dtype: torch.dtype,
+    device: torch.device,
+) -> torch.Tensor:
+    # foreach_reduce allocates memory for both input and output, we only cache the input, i.e. on the first call
+    if getattr(self, "_use_mem_cache", False) and not getattr(self, "_mem_cache_flag", False):
+        self._mem_cache_flag = True
+        return _fsdp_mem_cache.allocate(size, dtype=dtype, device=device)
+    return torch.empty(*size, dtype=dtype, device=device)
+
+
+def _patched_foreach_reduce(original_foreach_reduce):
+    def wrapper(*args, **kwargs):
+        out = original_foreach_reduce(*args, **kwargs)
+        # free memory cache for reduce-scatter input
+        _fsdp_mem_cache.free(out[0])
+        reduce_scatter_comm = kwargs.get("reduce_scatter_comm", args[4])
+        reduce_scatter_comm._mem_cache_flag = False
+        return out
+    return wrapper
+=======
 @torch.no_grad()
 def _patched_foreach_reduce(
     fsdp_params: list[FSDPParam],
@@ -488,6 +580,7 @@ def _patched_foreach_reduce(
         all_reduce_event,
         None,
     )
+>>>>>>> origin/v2.7.1
 
 
 def _patched_post_forward(original_post_forward):
@@ -546,8 +639,15 @@ def _patched_fsdp_state_post_forward(original_post_forward):
 def _apply_fsdp_patch():
     # essential patch to run on NPU
     FSDPParamGroup.finalize_backward = _patched_finalize_backward
+<<<<<<< HEAD
+    torch.distributed.fsdp._fully_shard._fsdp_collectives._get_param_all_gather_inputs \
+        = _patched_get_param_all_gather_inputs
+    torch.ops.fsdp.all_gather_copy_in = _patched_all_gather_copy_in
+    torch.ops.fsdp.all_gather_copy_in.default = _patched_all_gather_copy_in
+=======
     torch.distributed.fsdp._fully_shard._fsdp_collectives._get_param_all_gather_inputs = _get_param_all_gather_inputs
     torch.distributed.fsdp._fully_shard._fsdp_state.FSDPState._root_pre_forward = _patched_root_pre_forward
+>>>>>>> origin/v2.7.1
 
 
 def _apply_fsdp_enhance_patch():
@@ -559,11 +659,27 @@ def _apply_fsdp_enhance_patch():
     FSDPParamGroup.__init__ = _patched_fsdp_param_group_init(FSDPParamGroup.__init__)
     FSDPParamGroup._wait_all_gather_streams_on_event \
         = _patched_wait_all_gather_streams_on_event(FSDPParamGroup._wait_all_gather_streams_on_event)
+<<<<<<< HEAD
+    torch.distributed.fsdp._fully_shard._fsdp_collectives.DefaultAllGather.allocate = _patched_all_gather_allocate
+    torch.distributed.fsdp._fully_shard._fsdp_collectives.DefaultReduceScatter.allocate \
+        = _patched_reduce_scatter_allocate
+    origin_foreach_reduce = torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_reduce
+    torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_reduce \
+        = _patched_foreach_reduce(origin_foreach_reduce)
+    # _fsdp_param_group imported these functions before patching
+    torch.distributed.fsdp._fully_shard._fsdp_param_group.DefaultAllGather.allocate = _patched_all_gather_allocate
+    torch.distributed.fsdp._fully_shard._fsdp_param_group.DefaultReduceScatter.allocate \
+        = _patched_reduce_scatter_allocate
+    torch.distributed.fsdp._fully_shard._fsdp_param_group.foreach_reduce \
+        = _patched_foreach_reduce(origin_foreach_reduce)
+
+=======
     torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_all_gather = _patched_foreach_all_gather
     torch.distributed.fsdp._fully_shard._fsdp_collectives.foreach_reduce = _patched_foreach_reduce
     # _fsdp_param_group imported these functions before patching
     torch.distributed.fsdp._fully_shard._fsdp_param_group.foreach_all_gather = _patched_foreach_all_gather
     torch.distributed.fsdp._fully_shard._fsdp_param_group.foreach_reduce = _patched_foreach_reduce
+>>>>>>> origin/v2.7.1
 
     # optimize communication, e.g. removing redundant all-gather when recomputing in backward
     FSDPState._post_forward = _patched_fsdp_state_post_forward(FSDPState._post_forward)

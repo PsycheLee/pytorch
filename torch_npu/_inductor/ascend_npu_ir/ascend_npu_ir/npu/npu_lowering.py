@@ -43,6 +43,10 @@ def _register_npu_inductor_fallbacks():
             else:
                 logger.warning(f"[npu|inductor|lowering|fallback] Cannot resolve operator: {op_name}")
 
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/v2.7.1
     for fn in config.GENERATE_LIST:
         gen_set.add(fn)
         if isinstance(fn, torch._ops.OpOverloadPacket):

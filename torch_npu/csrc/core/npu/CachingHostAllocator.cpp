@@ -4,6 +4,10 @@
 
 #include <c10/core/DeviceGuard.h>
 #include <c10/util/llvmMathExtras.h>
+<<<<<<< HEAD
+#include "torch_npu/csrc/core/npu/NPUStream.h"
+=======
+>>>>>>> origin/v2.7.1
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include <c10/util/Logging.h>
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
@@ -30,10 +34,21 @@
 #include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
 
+<<<<<<< HEAD
+#include <ATen/core/CachingHostAllocator.h>
+#include <c10/util/flat_hash_map.h>
+
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
+
+using Block = at::HostBlock<c10_npu::NPUStream>;
+
+=======
 #include <c10/util/flat_hash_map.h>
 
 using Block = at::HostBlock<c10_npu::NPUStream>;
 
+>>>>>>> origin/v2.7.1
 namespace at_npu::native {
 constexpr size_t kMinBlockSize = 512;                 // all sizes are rounded to at least 512 bytes
 constexpr size_t segmentSize = 20971520;              // segment size 20M
@@ -44,10 +59,17 @@ using Comparison = bool (*)(const ExpandableBlock *, const ExpandableBlock *);
 static bool BlockComparatorSize(const ExpandableBlock *a, const ExpandableBlock *b);
 static bool BlockComparatorAddress(const ExpandableBlock *a, const ExpandableBlock *b);
 
+<<<<<<< HEAD
+struct ExpandableBlockPool {
+    std::set<ExpandableBlock *, Comparison> blocks;
+    std::set<ExpandableBlock *, Comparison> unmapped;
+    ExpandableBlockPool() : blocks(BlockComparatorSize), unmapped(BlockComparatorAddress) {
+=======
 struct BlockPool {
     std::set<ExpandableBlock *, Comparison> blocks;
     std::set<ExpandableBlock *, Comparison> unmapped;
     BlockPool() : blocks(BlockComparatorSize), unmapped(BlockComparatorAddress) {
+>>>>>>> origin/v2.7.1
     }
 };
 
@@ -55,7 +77,11 @@ struct ExpandableSegment;
 
 struct ExpandableBlock : at::HostBlock<c10_npu::NPUStream>{
     size_t requested_size{};  // memory originally requested
+<<<<<<< HEAD
+    ExpandableBlockPool *pool{};        // owning memory pool
+=======
     BlockPool *pool{};        // owning memory pool
+>>>>>>> origin/v2.7.1
     bool mapped{ true };    // is the virtual address range this Block references
                             // backed by physical pages. Always true when
                             // expandable_segment_ is null. When false
@@ -70,7 +96,11 @@ struct ExpandableBlock : at::HostBlock<c10_npu::NPUStream>{
           next(nullptr)
         {}
 
+<<<<<<< HEAD
+    ExpandableBlock(const size_t size, ExpandableBlockPool *pool, void *ptr)
+=======
     ExpandableBlock(const size_t size, BlockPool *pool, void *ptr)
+>>>>>>> origin/v2.7.1
         : HostBlock(size, ptr),
           pool(pool),
           prev(nullptr),
@@ -175,12 +205,45 @@ public:
     {
         return getStats();
     }
+<<<<<<< HEAD
+
+    bool pinned_use_background_threads() override
+    {
+        return c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pinned_use_background_threads();
+    }
+
+    c10_npu::NPUStream get_current_stream() const override
+    {
+        if (c10_npu::GetLocalDevice() < 0) {
+            c10_npu::SetCurrentDevice();
+        }
+        return c10_npu::getCurrentNPUStream();
+    }
+
+    bool stream_is_capturing(c10_npu::NPUStream s) const override
+    {
+        aclmdlRICaptureStatus status = aclmdlRICaptureStatus::ACL_MODEL_RI_CAPTURE_STATUS_NONE;
+        aclmdlRI model_ri = nullptr;
+        auto ret = c10_npu::acl::AclmdlRICaptureGetInfo(s.stream(false), &status, &model_ri);
+        if (ret != ACL_ERROR_NONE) {
+            return false;
+        }
+        return status != aclmdlRICaptureStatus::ACL_MODEL_RI_CAPTURE_STATUS_NONE;
+    }
 
     virtual void resetHostAccumulatedStats()
     {
         resetAccumulatedStats();
     }
 
+=======
+
+    virtual void resetHostAccumulatedStats()
+    {
+        resetAccumulatedStats();
+    }
+
+>>>>>>> origin/v2.7.1
     virtual void resetHostPeakStats()
     {
         resetPeakStats();
@@ -194,6 +257,23 @@ private:
             c10_npu::SetCurrentDevice();
         }
 
+<<<<<<< HEAD
+        if (get_reserve_segment().initialized()) {
+            *ptr = get_reserve_segment().allocate(size);
+            if (*ptr != nullptr) {
+                std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+                npu_ptrs_.insert(*ptr);
+                return;
+            }
+        }
+
+        allocate_host_memory_slowpath(size, ptr);
+    }
+
+    void allocate_host_memory_slowpath(size_t size, void** ptr)
+    {
+=======
+>>>>>>> origin/v2.7.1
         bool host_registered = false;
         auto start = std::chrono::steady_clock::now();
         static bool va_feature_support = true;
@@ -250,6 +330,19 @@ private:
 
     void free_block(ExpandableBlock* block) override
     {
+<<<<<<< HEAD
+        if (get_reserve_segment().initialized()) {
+            if (get_reserve_segment().owns(block->ptr_)) {
+                std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+                npu_ptrs_.erase(block->ptr_);
+                return;
+            }
+        }
+        free_block_slowpath(block);
+    }
+
+    void free_block_slowpath(Block* block)
+    {
         auto start = std::chrono::steady_clock::now();
         void* ptr = block->ptr_;
         bool use_register = false;
@@ -288,6 +381,46 @@ private:
         events->push_back(std::move(event));
     }
 
+=======
+        auto start = std::chrono::steady_clock::now();
+        void* ptr = block->ptr_;
+        bool use_register = false;
+        {
+            std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+            TORCH_INTERNAL_ASSERT_DEBUG_ONLY(use_host_register.count(ptr) == 1);
+            use_register = use_host_register[ptr];
+        }
+        if (use_register) {
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtHostUnregister(ptr), "aclrtHostUnregister");
+        }
+        aclError err = aclrtFreeHost(block->ptr_);
+        if (err != ACL_ERROR_NONE) {
+            CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
+        }
+        if (ptr != nullptr) {
+            std::lock_guard<std::mutex> g(npu_ptrs_mutex_);
+            use_host_register.erase(ptr);
+            npu_ptrs_.erase(block->ptr_);
+        }
+        auto end = std::chrono::steady_clock::now();
+        auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
+        {
+            std::lock_guard<std::mutex> g(stats_.timing_mutex_);
+            stats_.host_free_time.increase(duration.count());
+        }
+    }
+
+    void record_stream(std::optional<std::vector<EventPool::Event>>& events, c10_npu::NPUStream stream) override
+    {
+        if (c10_npu::NpuSysCtrl::GetInstance().GetHostFinalize()) {
+            return;
+        }
+        auto event = create_event_internal(stream.device_index());
+        event->record(stream);
+        events->push_back(std::move(event));
+    }
+
+>>>>>>> origin/v2.7.1
     bool query_event(EventPool::Event& event) override
     {
         bool isEventCompleted = true;
@@ -310,6 +443,25 @@ private:
     {
         static auto* event_pool = new EventPool();
         return event_pool->get(idx);
+<<<<<<< HEAD
+    }
+
+    at::PinnedReserveSegment& get_reserve_segment()
+    {
+        static auto reserve_segment = [&]() {
+            if (c10_npu::NPUCachingAllocator::NPUAllocatorConfig::pinned_reserve_segment_size_mb() > 0) {
+                void *ptr;
+                size_t temp = c10_npu::NPUCachingAllocator::NPUAllocatorConfig::pinned_reserve_segment_size_mb();
+                size_t sz = temp * 1024 * 1024; // temp MB
+                allocate_host_memory_slowpath(sz, &ptr);
+                return at::PinnedReserveSegment(ptr, sz);
+            } else {
+                return at::PinnedReserveSegment();
+            }
+        }();
+        return reserve_segment;
+=======
+>>>>>>> origin/v2.7.1
     }
 
 private:
@@ -318,7 +470,10 @@ private:
     ska::flat_hash_map<void*, bool> use_host_register;
 };
 
+<<<<<<< HEAD
+=======
 
+>>>>>>> origin/v2.7.1
 static bool BlockComparatorSize(const ExpandableBlock *a, const ExpandableBlock *b)
 {
     if (a->size_ != b->size_) {
@@ -356,7 +511,11 @@ struct ExpandableSegment {
     // returns the actual range mapped, which may be
     // greater than requested if size is not aligned to segment_size_.
     // return size of 0 indicates OOM
+<<<<<<< HEAD
+    SegmentRange map(SegmentRange range, ExpandableBlockPool *pool)
+=======
     SegmentRange map(SegmentRange range, BlockPool *pool)
+>>>>>>> origin/v2.7.1
     {
         auto begin = segmentLeft(range.ptr);
         auto end = segmentRight(range.ptr + range.size);
@@ -495,7 +654,11 @@ private:
 };
 
 struct AllocParams {
+<<<<<<< HEAD
+    AllocParams(size_t size, ExpandableBlockPool *pool)
+=======
     AllocParams(size_t size, BlockPool *pool)
+>>>>>>> origin/v2.7.1
         : search_key(size),
           pool(pool),
           err(ACL_ERROR_NONE)
@@ -508,7 +671,11 @@ struct AllocParams {
 
     ExpandableBlock search_key;
 
+<<<<<<< HEAD
+    ExpandableBlockPool *pool;
+=======
     BlockPool *pool;
+>>>>>>> origin/v2.7.1
 
     ExpandableBlock *block{};
 
@@ -542,7 +709,11 @@ public:
         if (!block_found) {
             if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
                 AT_ERROR("Malloc pin memory failed, host out of memory, Rried to allocate size: ", orig_size,
+<<<<<<< HEAD
+                    ", total_allocated_memory: ", stats.active_bytes.current, ", total_reserved_memory: ", stats.allocated_bytes.current,
+=======
                     ", total_allocated_memory: ", stats.allocated_bytes.current, ", total_reserved_memory: ", stats.reserved_bytes.current,
+>>>>>>> origin/v2.7.1
                     ". You might be able to retry after freeing up memory using torch_npu.npu.host_empty_cache().");
             }
             return {nullptr, nullptr};
@@ -588,7 +759,11 @@ public:
     {
         std::lock_guard<std::mutex> lock(stats_mutex_);
         stats.allocated_bytes.reset_accumulated();
+<<<<<<< HEAD
+        stats.active_bytes.reset_accumulated();
+=======
         stats.reserved_bytes.reset_accumulated();
+>>>>>>> origin/v2.7.1
 
         stats.host_alloc_time.reset_accumulated();
         stats.host_free_time.reset_accumulated();
@@ -598,13 +773,21 @@ public:
     {
         std::lock_guard<std::mutex> lock(stats_mutex_);
         stats.allocated_bytes.reset_peak();
+<<<<<<< HEAD
+        stats.active_bytes.reset_peak();
+=======
         stats.reserved_bytes.reset_peak();
+>>>>>>> origin/v2.7.1
 
         stats.host_alloc_time.reset_peak();
         stats.host_free_time.reset_peak();
     }
 
+<<<<<<< HEAD
+    bool record_event(void* ptr, void* ctx, c10::Stream s) override
+=======
     bool record_event(void* ptr, void* ctx, c10_npu::NPUStream s) override
+>>>>>>> origin/v2.7.1
     {
         c10_npu::NPUStream stream = c10_npu::NPUStream(s);
 
@@ -637,7 +820,11 @@ public:
     }
 
 private:
+<<<<<<< HEAD
+    ExpandableBlockPool blocks_pool;
+=======
     BlockPool blocks_pool;
+>>>>>>> origin/v2.7.1
 
     std::mutex mutex;
 
@@ -766,10 +953,17 @@ private:
         block->mapped = false;
         {
             std::lock_guard<std::mutex> lock(stats_mutex_);
+<<<<<<< HEAD
+            stats.allocated_bytes.decrease(unmapped.size);
+        }
+        try_merge_blocks(*block, block->prev, *block->pool);
+        try_merge_blocks(*block, block->next, *block->pool);
+=======
             stats.reserved_bytes.decrease(unmapped.size);
         }
         try_merge_blocks(block, block->prev, *block->pool);
         try_merge_blocks(block, block->next, *block->pool);
+>>>>>>> origin/v2.7.1
         block->pool->unmapped.insert(block);
     }
 
@@ -789,6 +983,26 @@ private:
     }
 
     /* * combine previously split blocks. returns the size of the subsumed block, or 0 on failure. * */
+<<<<<<< HEAD
+    size_t try_merge_blocks(ExpandableBlock &dst, ExpandableBlock *src, ExpandableBlockPool &pool)
+    {
+        if (!src || src->allocated_ || src->event_count_ > 0 || !src->streams_.empty() || dst.mapped != src->mapped) {
+            return 0;
+        }
+
+        AT_ASSERT(dst.is_split() && src->is_split(), PTA_ERROR(ErrCode::VALUE));
+
+        if (dst.prev == src) {
+            dst.ptr_ = src->ptr_;
+            dst.prev = src->prev;
+            if (dst.prev) {
+                dst.prev->next = &dst;
+            }
+        } else {
+            dst.next = src->next;
+            if (dst.next) {
+                dst.next->prev = &dst;
+=======
     size_t try_merge_blocks(ExpandableBlock *dst, ExpandableBlock *src, BlockPool &pool)
     {
         if (!src || src->allocated_ || src->event_count_ > 0 || !src->streams_.empty() || dst->mapped != src->mapped) {
@@ -807,11 +1021,16 @@ private:
             dst->next = src->next;
             if (dst->next) {
                 dst->next->prev = dst;
+>>>>>>> origin/v2.7.1
             }
         }
 
         const size_t subsumed_size = src->size_;
+<<<<<<< HEAD
+        dst.size_ += subsumed_size;
+=======
         dst->size_ += subsumed_size;
+>>>>>>> origin/v2.7.1
         auto erased = src->mapped ? pool.blocks.erase(src) : pool.unmapped.erase(src);
         delete src;
         src = nullptr;
@@ -826,18 +1045,30 @@ private:
 
         {
             std::lock_guard<std::mutex> lock(stats_mutex_);
+<<<<<<< HEAD
+            stats.active_bytes.decrease(block->size_);
+=======
             stats.allocated_bytes.decrease(block->size_);
+>>>>>>> origin/v2.7.1
         }
         auto &pool = *block->pool;
         const std::array<ExpandableBlock *, 2> merge_candidates = { block->prev, block->next };
         for (ExpandableBlock *merge_candidate : merge_candidates) {
+<<<<<<< HEAD
+            try_merge_blocks(*block, merge_candidate, pool);
+=======
             try_merge_blocks(block, merge_candidate, pool);
+>>>>>>> origin/v2.7.1
         }
         ptr_to_block_.erase(block->ptr_);
         pool.blocks.insert(block);
     }
 
+<<<<<<< HEAD
+    void process_events()
+=======
     void process_events() override
+>>>>>>> origin/v2.7.1
     {
         while (true) {
             // Avoid calling cudaEventDestroy while holding a mutex, so move
@@ -922,7 +1153,11 @@ private:
 
     bool get_free_expandable_block(AllocParams &p)
     {
+<<<<<<< HEAD
+        ExpandableBlockPool &pool = *p.pool;
+=======
         BlockPool &pool = *p.pool;
+>>>>>>> origin/v2.7.1
         auto it = pool.blocks.lower_bound(&p.search_key);
         if (it == pool.blocks.end()) {
             return false;
@@ -952,7 +1187,11 @@ private:
 
     bool alloc_block(AllocParams &p)
     {
+<<<<<<< HEAD
+        p.block = try_allocate_expandable_block(*p.pool, p.size());
+=======
         p.block = try_allocate_expandable_block(p.pool, p.size());
+>>>>>>> origin/v2.7.1
         if (p.block) {
             p.err = ACL_ERROR_NONE;
         } else {
@@ -964,7 +1203,11 @@ private:
     // returns the smallest possible address in any segment
     // where there is enough free address space to fit size
     // may be composed of free and unmapped segments
+<<<<<<< HEAD
+    ExpandableBlock *find_expandable_block(ExpandableBlockPool &pool, size_t size)
+=======
     ExpandableBlock *find_expandable_block(BlockPool *pool, size_t size)
+>>>>>>> origin/v2.7.1
     {
         ExpandableBlock key(0);
 
@@ -980,7 +1223,11 @@ private:
             }
             return bytes >= size;
         };
+<<<<<<< HEAD
+        for (auto it = pool.unmapped.lower_bound(&key); it != pool.unmapped.end(); ++it) {
+=======
         for (auto it = pool->unmapped.lower_bound(&key); it != pool->unmapped.end(); ++it) {
+>>>>>>> origin/v2.7.1
             ExpandableBlock *c = *it;
             // we found the lowest address of an unmapped segment
             // but there might be a free segment we can also use
@@ -1002,13 +1249,28 @@ private:
         expandable_segments_.emplace_back(segment);
 
         ExpandableSegment *es = expandable_segments_.back();
+<<<<<<< HEAD
+        ExpandableBlock *candidate = new (std::nothrow) ExpandableBlock(es->size(), &pool, es->ptr());
+=======
         ExpandableBlock *candidate = new (std::nothrow) ExpandableBlock(es->size(), pool, es->ptr());
+>>>>>>> origin/v2.7.1
         if (!candidate) {
             ASCEND_LOGE("Failed to allocate Block.");
             return nullptr;
         }
         candidate->mapped = false;
         candidate->expandable_segment_ = es;
+<<<<<<< HEAD
+        pool.unmapped.insert(candidate);
+        return candidate;
+    }
+
+    bool map_block(ExpandableBlock &to_map, size_t size, ExpandableBlockPool &map_pool)
+    {
+        TORCH_INTERNAL_ASSERT(!to_map.mapped && size <= to_map.size_, PTA_ERROR(ErrCode::VALUE));
+
+        auto mapped_range = to_map.expandable_segment_->map(SegmentRange{ to_map.ptr_, size }, &map_pool);
+=======
         pool->unmapped.insert(candidate);
         return candidate;
     }
@@ -1018,10 +1280,42 @@ private:
         TORCH_INTERNAL_ASSERT(!to_map->mapped && size <= to_map->size_, PTA_ERROR(ErrCode::VALUE));
 
         auto mapped_range = to_map->expandable_segment_->map(SegmentRange{ to_map->ptr_, size }, map_pool);
+>>>>>>> origin/v2.7.1
         // failed to map the memory
         if (mapped_range.size == 0) {
             return false;
         }
+<<<<<<< HEAD
+        TORCH_INTERNAL_ASSERT(mapped_range.ptr == to_map.ptr_ && mapped_range.size >= size,
+            PTA_ERROR(ErrCode::INTERNAL));
+
+        ExpandableBlockPool &pool = *to_map.pool;
+        pool.unmapped.erase(&to_map);
+        to_map.mapped = true;
+
+        if (mapped_range.size < to_map.size_) {
+            // to_map -> remaining -> to_map->next(?)
+            ExpandableBlock *remaining = new ExpandableBlock(to_map.size_ - mapped_range.size, &pool,
+                static_cast<char *>(to_map.ptr_) + mapped_range.size);
+            remaining->mapped = false;
+            remaining->expandable_segment_ = to_map.expandable_segment_;
+            remaining->splice(&to_map, to_map.next);
+            pool.unmapped.insert(remaining);
+            to_map.size_ = mapped_range.size;
+        }
+
+        try_merge_blocks(to_map, to_map.prev, pool);
+        try_merge_blocks(to_map, to_map.next, pool);
+        {
+            std::lock_guard<std::mutex> lock(stats_mutex_);
+            stats.allocated_bytes.increase(mapped_range.size);
+        }
+        pool.blocks.insert(&to_map);
+        return true;
+    }
+
+    ExpandableBlock *try_allocate_expandable_block(ExpandableBlockPool &pool, size_t size)
+=======
         TORCH_INTERNAL_ASSERT(mapped_range.ptr == to_map->ptr_ && mapped_range.size >= size,
             PTA_ERROR(ErrCode::INTERNAL));
 
@@ -1051,6 +1345,7 @@ private:
     }
 
     ExpandableBlock *try_allocate_expandable_block(BlockPool *pool, size_t size)
+>>>>>>> origin/v2.7.1
     {
         ExpandableBlock *candidate = find_expandable_block(pool, size);
         // Candidate is now a list free/unmapped blocks with at least size room:
@@ -1059,7 +1354,11 @@ private:
         // free -> unmapped -> *
 
         auto start = std::chrono::steady_clock::now();
+<<<<<<< HEAD
+        if (!candidate->mapped && !map_block(*candidate, std::min(candidate->size_, size), pool)) {
+=======
         if (!candidate->mapped && !map_block(candidate, std::min(candidate->size_, size), pool)) {
+>>>>>>> origin/v2.7.1
             return nullptr;
         }
         TORCH_INTERNAL_ASSERT(candidate->mapped, PTA_ERROR(ErrCode::INTERNAL));
@@ -1072,12 +1371,20 @@ private:
             if (C10_UNLIKELY(new_candidate == nullptr)) {
                 return nullptr;
             }
+<<<<<<< HEAD
+            if (!map_block(*new_candidate, std::min(remaining, candidate->next->size_), pool)) {
+=======
             if (!map_block(new_candidate, std::min(remaining, candidate->next->size_), pool)) {
+>>>>>>> origin/v2.7.1
                 return nullptr;
             }
             candidate = new_candidate;
         }
+<<<<<<< HEAD
+        pool.blocks.erase(candidate);
+=======
         pool->blocks.erase(candidate);
+>>>>>>> origin/v2.7.1
         auto end = std::chrono::steady_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
         // Update the statistics on the time spent on AclrtMallocPhysical/AclrtMapMem
@@ -1120,7 +1427,11 @@ private:
         ptr_to_block_[block->ptr_] = block;
         {
             std::lock_guard<std::mutex> lock(stats_mutex_);
+<<<<<<< HEAD
+            stats.active_bytes.increase(block->size_);
+=======
             stats.allocated_bytes.increase(block->size_);
+>>>>>>> origin/v2.7.1
         }
         return block;
     }
@@ -1141,14 +1452,103 @@ private:
 // Note : we do not use the macro DECLARE_HOST_ALLOCATOR here, because we need to access caching_host_allocator with ptr_exist function
 void raw_local_deleter(void* ptr);
 
+<<<<<<< HEAD
+std::unique_ptr<NPUCachingHostAllocatorImpl> cachingHostAllocatorImpl = std::make_unique<NPUCachingHostAllocatorImpl>();
+std::unique_ptr<NPUCachingHostAllocatorImpl> expandableHostAllocatorImpl = std::make_unique<NPUExpandableHostAllocatorImpl>();
+
+struct NPUCachingHostAllocator final
+    : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl, raw_local_deleter> {
+    std::once_flag init_config;
+
+    at::DataPtr allocate(size_t size) override
+    {
+        setAllocator();
+=======
 struct NPUCachingHostAllocator final
     : public at::CachingHostAllocatorInterface<NPUCachingHostAllocatorImpl> {
     at::DataPtr allocate(size_t size) override
     {
+>>>>>>> origin/v2.7.1
         auto ptr_and_ctx = impl_->allocate(size);
         return {
             ptr_and_ctx.first,
             ptr_and_ctx.second,
+<<<<<<< HEAD
+            raw_local_deleter, // Use the template parameter deleter function
+            at::DeviceType::CPU};
+    }
+
+    void free(void* ctx)
+    {
+        setAllocator();
+        impl_->free(ctx);
+    }
+
+    bool record_event(void* ptr, void* ctx, c10::Stream stream) override
+    {
+        setAllocator();
+        return impl_->record_event(ptr, ctx, stream);
+    }
+
+    void empty_cache() override
+    {
+        setAllocator();
+        impl_->empty_cache();
+    }
+
+    at::HostStats get_stats() override
+    {
+        return impl_->getHostStats();
+    }
+
+    void reset_accumulated_stats() override
+    {
+        impl_->resetHostAccumulatedStats();
+    }
+
+    void reset_peak_stats() override
+    {
+        impl_->resetHostPeakStats();
+    }
+
+    void begin_allocate_to_pool(
+        c10::MempoolId_t pool_id,
+        std::function<bool(c10::Stream)> filter) override
+    {
+        setAllocator();
+        impl_->begin_allocate_to_pool(pool_id, std::move(filter));
+    }
+
+    void end_allocate_to_pool(c10::MempoolId_t pool_id) override
+    {
+        setAllocator();
+        impl_->end_allocate_to_pool(pool_id);
+    }
+
+    void release_pool(c10::MempoolId_t pool_id) override
+    {
+        setAllocator();
+        impl_->release_pool(pool_id);
+    }
+
+    void setAllocator()
+    {
+        std::call_once(init_config, [this] {
+            if (c10_npu::NPUCachingAllocator::CachingAllocatorConfig::pin_memory_expandable_segments()) {
+                impl_ = std::unique_ptr(std::move(expandableHostAllocatorImpl));
+            } else {
+                impl_ = std::unique_ptr(std::move(cachingHostAllocatorImpl));
+            }
+        });
+    }
+};
+
+static NPUCachingHostAllocator hostAllocator;
+
+static inline NPUCachingHostAllocator& getNPUCachingHostAllocator()
+{
+    hostAllocator.setAllocator();
+=======
             &raw_local_deleter,
             at::DeviceType::CPU};
     }
@@ -1176,6 +1576,7 @@ static inline NPUCachingHostAllocator& getNPUCachingHostAllocator()
         }
     });
 
+>>>>>>> origin/v2.7.1
     return hostAllocator;
 }
 
@@ -1195,7 +1596,78 @@ void raw_local_deleter(void* ptr)
     getNPUCachingHostAllocator().free(ptr);
 #endif
 }
+// END of DECLARE_HOST_ALLOCATOR
 
+<<<<<<< HEAD
+REGISTER_HOST_ALLOCATOR(
+    at::kPrivateUse1,
+    &hostAllocator
+)
+
+bool ptr_exist(void* ptr)
+{
+    return getNPUCachingHostAllocator().impl_->ptr_check(ptr);
+}
+
+// the host memory is not allocated by malloc
+aclError process_unregistered_mem_location_type(c10_npu::NPUStream stream, aclrtMemcpyKind kind)
+{
+    // Sync when host memory is allocated by malloc
+    ASCEND_LOGD("The copy of the kind needs to be converted to synchronous");
+    aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
+    if (error != ACL_ERROR_NONE) {
+        CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(error);
+        C10_NPU_SHOW_ERR_MSG();
+        AT_ERROR("ACL stream synchronize failed.");
+        return error;
+    }
+
+    return ACL_ERROR_NONE;
+}
+
+// the host memory is allocated by aclrtMallocHost or malloc and register
+void process_host_mem_location_type(const c10::Storage& storage, c10_npu::NPUStream stream)
+{
+    ASCEND_LOGD("The memory is registered.");
+    if (at_npu::native::ptr_exist(storage.mutable_data())) {
+        ASCEND_LOGD("The ptr is allocated by torch_npu, then need to record stream.");
+        CachingHostAllocator_recordEvent(storage.mutable_data(), storage.data_ptr().get_context(), stream);
+    }
+}
+
+// process non_blocking copy between host and device
+void process_non_blocking_copy(const c10::Storage& storage, void *currentPtr, c10_npu::NPUStream stream, aclrtMemcpyKind kind)
+{
+    if (c10_npu::acl::AclrtPointerGetAttributesExist()) {
+        aclrtPtrAttributes attributes;
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtPointerGetAttributes(currentPtr, &attributes), "aclrtPointerGetAttributes");
+        ASCEND_LOGD("The ptr is %p, and currentPtr is %p", storage.mutable_data(), currentPtr);
+        aclrtMemLocationType ptrType = attributes.location.type;
+        ASCEND_LOGD("The aclrtMemType of currentPtr(%p) is %d", currentPtr, ptrType);
+        if (ptrType == ACL_MEM_LOCATION_TYPE_HOST) {
+            process_host_mem_location_type(storage, stream);
+        } else {
+            NPU_CHECK_ERROR(process_unregistered_mem_location_type(stream, kind), "aclrtSynchronizeStreamWithTimeout");
+        }
+    } else {
+        ASCEND_LOGD("The AclrtPointerGetAttributes func does not exist.")
+        if (at_npu::native::ptr_exist(storage.mutable_data())) {
+            ASCEND_LOGD("The ptr is allocated by torch_npu, then need to record stream.");
+            CachingHostAllocator_recordEvent(storage.mutable_data(), storage.data_ptr().get_context(), stream);
+        } else {
+            NPU_CHECK_ERROR(process_unregistered_mem_location_type(stream, kind), "aclrtSynchronizeStreamWithTimeout");
+        }
+    }
+}
+
+c10::Allocator* getPinnedMemoryAllocator()
+{
+    innerInitNPU();
+    return at::getHostAllocator(at::kPrivateUse1);
+}
+
+} // namespace at_npu::native
+=======
 bool ptr_exist(void* ptr)
 {
     return getNPUCachingHostAllocator().impl_->ptr_check(ptr);
@@ -1289,3 +1761,4 @@ void CachingHostAllocator_resetPeakStats()
 }
 
 } // namespace at_npu::native
+>>>>>>> origin/v2.7.1

@@ -1,3 +1,7 @@
+<<<<<<< HEAD
+from unittest import skip
+=======
+>>>>>>> origin/v2.7.1
 import torch
 from torch.testing._internal.common_utils import run_tests
 from testutils import TestUtils
@@ -19,6 +23,10 @@ class Test_issue59(TestUtils):
         mean_2 = rsqrt / torch.numel(rsqrt)
         return mul, add, mean_2
 
+<<<<<<< HEAD
+    @skip("skip ci error")
+=======
+>>>>>>> origin/v2.7.1
     def test_issue59(self):
         device = 'npu'
         x = torch.randn((1, 1024), device=device, dtype=torch.float32)

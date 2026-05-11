@@ -1,13 +1,19 @@
+<<<<<<< HEAD
+=======
 import dataclasses
+>>>>>>> origin/v2.7.1
 import os
 import contextlib
 import hashlib
 import json
+<<<<<<< HEAD
+=======
 import logging
 import subprocess
 import sys
 import sysconfig
 from time import time, time_ns
+>>>>>>> origin/v2.7.1
 from typing import (
     Any,
     Callable,
@@ -26,6 +32,15 @@ from typing import (
 
 import torch
 from torch._inductor import config
+<<<<<<< HEAD
+from torch._inductor.codecache import CacheBase, get_lock_dir, LOCK_TIMEOUT
+from torch._inductor.graph import GraphLowering
+import torch_npu
+from torch_npu.utils._error_code import ErrCode, pta_error
+
+empty_json = "{}"
+
+=======
 from torch._inductor.exc import CppCompileError
 from torch._inductor.codecache import (
     CacheBase,
@@ -51,6 +66,7 @@ empty_json = "{}"
 
 log = logging.getLogger("torch._inductor")
 
+>>>>>>> origin/v2.7.1
 
 @contextlib.contextmanager
 def lock_context(key):
@@ -61,6 +77,10 @@ def lock_context(key):
         yield
 
 
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/v2.7.1
 def patch_cache_base_get_system():
     # patch function CacheBase.get_system with get_system_npu, add logic to support CANN
     @staticmethod
@@ -161,6 +181,8 @@ def patch_aot_code_compiler_compile():
         return generated_files
 
     AotCodeCompiler.compile = compile_npu
+<<<<<<< HEAD
+=======
 
 
 def _catlass_include_paths() -> List[str]:
@@ -380,3 +402,4 @@ class CATLASSCodeCache:
             source_code, dst_file_ext, is_mix=is_mix
         )
         return (DLLWrapper(dst_file_path), hash_key, source_code_path)
+>>>>>>> origin/v2.7.1

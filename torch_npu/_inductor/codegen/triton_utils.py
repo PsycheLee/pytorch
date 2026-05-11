@@ -1,7 +1,10 @@
+<<<<<<< HEAD
+=======
 from enum import Enum
 
 import re
 
+>>>>>>> origin/v2.7.1
 import torch
 
 # wrapper npu 32 bytes align, get and pass unalign info to triton meta
@@ -23,6 +26,8 @@ byte_per_numel = {
 }
 
 
+<<<<<<< HEAD
+=======
 class NPUKernelType(Enum):
     SIMD = "simd"
     SIMT_ONLY = "simt_only"
@@ -44,11 +49,14 @@ def get_byte_per_numel(dtype):
     return byte_per_numel[dtype]
 
 
+>>>>>>> origin/v2.7.1
 def get_aligned_numel(dtype):
     if dtype in byte_per_numel:
         return 32 // byte_per_numel[dtype]
     else:
         return 1
+<<<<<<< HEAD
+=======
 
 
 def get_indirect_var(node_name):
@@ -64,3 +72,4 @@ def get_indirect_mem_var(node_name):
     if match is None:
         return None 
     return node_name[match.start():]
+>>>>>>> origin/v2.7.1

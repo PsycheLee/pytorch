@@ -444,6 +444,8 @@ def gen_dispatcher_registrations(
 #include "torch_npu/csrc/framework/OpHook.h"
 #include "op_plugin/OpInterface.h"
 """
+<<<<<<< HEAD
+=======
     #过滤aten类中的npu自定义接口
     def filter_npu_funcs(func_group):
         npu_blacklist = [
@@ -488,6 +490,7 @@ def gen_dispatcher_registrations(
         if filter_npu_funcs(func)
     ]
 
+>>>>>>> origin/v2.7.1
     static_template = CodeTemplate(
         """\
 TORCH_LIBRARY_IMPL(aten, $dispatch_key, m) {
@@ -507,7 +510,11 @@ $dispatch_registrations_body
                     class_method_name=f"{class_name}",
                     skip_dispatcher_op_registration=False,
                 ),
+<<<<<<< HEAD
+                grouped_native_functions,
+=======
                 filtered_grouped_functions,
+>>>>>>> origin/v2.7.1
             )
         ),
     )
@@ -541,7 +548,11 @@ $dispatch_registrations_body
                             class_method_name=f'{class_name}',
                             skip_dispatcher_op_registration=False,
                         ),
+<<<<<<< HEAD
+                        grouped_native_functions,
+=======
                         filtered_grouped_functions,
+>>>>>>> origin/v2.7.1
                     )
                 ),
             },

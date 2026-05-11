@@ -1,9 +1,13 @@
 __all__ = []
 
 import copy
+<<<<<<< HEAD
+from typing import Union
+=======
 from typing import Any, Dict, Union
 from collections import OrderedDict
 
+>>>>>>> origin/v2.7.1
 import torch
 from torch.storage import _warn_typed_storage_removal
 from torch.overrides import has_torch_function_unary, handle_torch_function

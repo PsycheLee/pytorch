@@ -1,8 +1,11 @@
 import os
 import sys
 import time
+<<<<<<< HEAD
+=======
 import logging
 import re
+>>>>>>> origin/v2.7.1
 
 import torch
 from os.path import abspath, dirname
@@ -33,6 +36,16 @@ traced_graph_cache = os.environ.get("ANIR_TRACED_GRAPH_CACHE", None)
 torch_mlir_dump_path = os.environ.get("ANIR_TORCH_MLIR_DUMP", None)
 
 acc_check_during_tune = os.environ.get("ANIR_ACC_CHECK_DURING_TUNE", "0") == "1"
+<<<<<<< HEAD
+online_acc_comp = os.environ.get("ANIR_ONLINE_ACC_COMP", "0") == "1"
+runtime_error_dump = os.environ.get("ANIR_RUNTIME_ERROR_DUMP", "0") == "1"
+fallback_dump = os.environ.get("ANIR_FALLBACK_DUMP", "0") == "1"
+acc_comp_tol = {
+    torch.float32: {'rtol': 1.3e-6, 'atol': 1e-5},
+    torch.float16: {'rtol': 1e-3, 'atol': 1e-5},
+    torch.bfloat16: {'rtol': 1.6e-2, 'atol': 1e-5},
+    "default": {'rtol': 1.3e-6, 'atol': 1e-5},
+=======
 runtime_error_dump = os.environ.get("ANIR_RUNTIME_ERROR_DUMP", "0") == "1"
 fallback_dump = os.environ.get("ANIR_FALLBACK_DUMP", "0") == "1"
 fallback_folder_expand = os.environ.get("ANIR_FALLBACK_FOLD_EXPAND", "0") == "1"
@@ -88,6 +101,7 @@ acc_comp_tol = {
     torch.float16: {'rtol': rtol_f16, 'atol': atol_default},
     torch.bfloat16: {'rtol': rtol_bf16, 'atol': atol_default},
     "default": {'rtol': rtol_default, 'atol': atol_default},
+>>>>>>> origin/v2.7.1
 }
 tune_error_time = 99999.9
 
@@ -187,7 +201,11 @@ REDUCTION_OPS = [
 ]
 
 # fall back to aten exclude GENERATE_LIST, all aten IR except 
+<<<<<<< HEAD
+GENERATE_LIST = [
+=======
 POINTWISE_OPS = [
+>>>>>>> origin/v2.7.1
     aten.mul,
     aten.add,
     aten.sub,
@@ -207,6 +225,9 @@ POINTWISE_OPS = [
     torch.ops.npu.npu_dtype_cast_backward,
     torch.ops.npu._npu_dtype_cast,
     torch.ops.npu._npu_dtype_cast_backward,
+<<<<<<< HEAD
+
+=======
     aten.sin,
     aten.cos,
     aten.reciprocal,
@@ -223,12 +244,38 @@ POINTWISE_OPS = [
 ]
 
 NON_POINTWISE_OPS = [
+>>>>>>> origin/v2.7.1
     aten.squeeze,
     aten.unsqueeze,
     aten.expand,
     aten.repeat,
     aten.clone,
     aten.reshape,
+<<<<<<< HEAD
+    aten.sin,
+	aten.cos,
+    aten.var_mean,
+    aten.sum, 
+    aten.mean,
+    aten.full,
+    aten.slice,
+    aten.reciprocal,
+    aten.select,
+    # prims.iota,
+    aten.relu,
+    aten.copy_,
+    aten.where,
+    aten.log,
+    aten.scalar_tensor,
+    aten.permute,
+    aten.amax,
+    aten.sqrt,
+    aten.copy,
+    aten.clamp_min,
+    aten.clamp_max,
+    aten.bitwise_not,
+    aten.tanh,
+=======
     aten.var_mean,
     aten.sum,
     aten.mean,
@@ -238,11 +285,15 @@ NON_POINTWISE_OPS = [
     aten.permute,
     aten.amax,
     aten.scalar_tensor,
+>>>>>>> origin/v2.7.1
     aten.unbind,
     aten.lift_fresh_copy,
 ]
 
+<<<<<<< HEAD
+=======
 GENERATE_LIST = POINTWISE_OPS + NON_POINTWISE_OPS
+>>>>>>> origin/v2.7.1
 
 FALLBACK_LIST = [
     aten.mm,

@@ -80,7 +80,11 @@ bool NpuP2pCtrl::get_p2p_access(int32_t source_dev, int32_t dest_dev, bool& flag
                 }
             }
             ASCEND_LOGE(
+<<<<<<< HEAD
+                "Device %d has reached P2P connection limit %d. Current connections: [%s]. "
+=======
                 "Device %d has reached P2P connection limit %d. Current connections: [%s]."
+>>>>>>> origin/v2.7.1
                 "Cannot enable P2P between devices (%d and %d). ",
                 limited_device, C10_P2P_ACCESS_MAX_NPUS, warning_str.c_str(), source_dev, dest_dev);
             return static_cast<bool>(cache_s2d);

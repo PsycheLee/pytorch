@@ -40,11 +40,19 @@ torch_non_c_binding_in_graph_functions_npu = dict.fromkeys(
         "torch.npu.random.seed",
         "torch.npu.set_sync_debug_mode",
         "torch.npu._set_rng_state_offset",
+<<<<<<< HEAD
+        "torch.npu._get_generator",
+        "torch.npu._memory_viz._frames_fmt",
+        "torch.npu._memory_viz._frame_fmt",
+        "torch.npu.amp.autocast_mode.custom_bwd",
+        "torch.npu.amp.autocast_mode.custom_fwd",
+=======
         "torch.npu._get_generator", 
         "torch.npu._memory_viz._frames_fmt", 
         "torch.npu._memory_viz._frame_fmt", 
         "torch.npu.amp.autocast_mode.custom_bwd", 
         "torch.npu.amp.autocast_mode.custom_fwd", 
+>>>>>>> origin/v2.7.1
         "torch.npu.is_initialized",
         "torch.npu._get_current_allocator",
         "torch.npu.is_bf16_supported",
@@ -79,6 +87,10 @@ torch_c_binding_in_graph_functions_npu = dict.fromkeys(
     TorchInGraphFunctionVariable,
 )
 
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/v2.7.1
 skip_functions_npu = dict.fromkeys(
     [
         "torch.npu.set_device",

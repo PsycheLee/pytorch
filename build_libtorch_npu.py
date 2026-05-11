@@ -17,7 +17,10 @@ from sysconfig import get_paths
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
 
 from torchnpugen.utils import PathManager
+<<<<<<< HEAD
+=======
 
+>>>>>>> origin/v2.7.1
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PathManager.check_directory_path_readable(os.path.join(BASE_DIR, "version.txt"))
@@ -202,6 +205,20 @@ def run_cmake():
             "-DGLIBCXX_USE_CXX11_ABI=" + os.getenv("_GLIBCXX_USE_CXX11_ABI")
         )
 
+<<<<<<< HEAD
+    use_ninja = os.environ["CMAKE_GENERATOR"].lower() == "ninja" if "CMAKE_GENERATOR" in os.environ else which("ninja") is not None
+    if use_ninja:
+        cmake_args.append("-GNinja")
+
+    max_jobs = os.getenv("MAX_JOBS")
+    if max_jobs is not None or not use_ninja:
+        max_jobs = max_jobs or str(multiprocessing.cpu_count())
+        jobs_args = ["-j", max_jobs]
+    else:
+        jobs_args = []
+
+    subprocess.check_call([cmake, BASE_DIR] + cmake_args, cwd=build_type_dir, env=os.environ)
+=======
     if os.getenv("_ABI_VERSION") is not None:
         cmake_args.append("-DABI_VERSION=" + os.getenv("_ABI_VERSION"))
 
@@ -223,12 +240,17 @@ def run_cmake():
     subprocess.check_call(
         [cmake, BASE_DIR] + cmake_args, cwd=build_type_dir, env=os.environ
     )
+>>>>>>> origin/v2.7.1
 
     build_cmd = [cmake, "--build", "."]
     if jobs_args:
         build_cmd += ["--"] + jobs_args
     subprocess.check_call(build_cmd, cwd=build_type_dir, env=os.environ)
+<<<<<<< HEAD
+    if which('eu-strip') is not None:
+=======
     if which("eu-strip") is not None:
+>>>>>>> origin/v2.7.1
         generate_dbg_files_and_strip()
 
 
