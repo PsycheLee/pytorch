@@ -102,7 +102,7 @@ C10_NPU_API uint32_t GetStreamResLimit(NPUStream stream, int32_t type);
 
 aclError UseStreamResInCurrentThread(aclrtStream stream);
 
-aclError UnuseStreamResInCurrentThread();
+aclError UnuseStreamResInCurrentThread(aclrtStream stream);
 
 C10_NPU_API uint32_t GetResInCurrentThread(int32_t type);
 

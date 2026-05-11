@@ -1,34 +1,33 @@
-import functools
-import re
 import dataclasses
 import os
+import re
 import sys
 from itertools import chain, count, zip_longest
-from typing import Any, Callable, List, Optional, Tuple, TYPE_CHECKING, Union
+from typing import Any
+
 import sympy
+
 import torch
 from torch import dtype as torch_dtype
 from torch._inductor import config
-from torch._inductor.codecache import CudaKernelParamCache
-from torch._inductor.codecache import get_cpp_wrapper_cubin_path_name
+from torch._inductor.codecache import (
+    CudaKernelParamCache,
+    get_cpp_wrapper_cubin_path_name,
+)
 from torch._inductor.codegen.aoti_hipify_utils import maybe_hipify_code_wrapper
 from torch._inductor.codegen.common import get_device_op_overrides
-from torch._inductor.codegen.cpp_utils import cexpr, DTYPE_TO_CPP, DEVICE_TO_ATEN
-from torch._inductor.codegen.triton_utils import should_unwrap_unspec_arg
+from torch._inductor.codegen.cpp_utils import cexpr, DEVICE_TO_ATEN, DTYPE_TO_CPP
 from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
 from torch._inductor.codegen.multi_kernel import MultiKernelCall
+from torch._inductor.codegen.triton_utils import should_unwrap_unspec_arg
 from torch._inductor.codegen.wrapper import PythonWrapperCodegen, SymbolicCallArg
-from torch._inductor.ir import IRNode, TensorBox, GraphPartitionSignature
+from torch._inductor.ir import GraphPartitionSignature, IRNode
 from torch._inductor.runtime.runtime_utils import dynamo_timed
-from torch._inductor.utils import DeferredLineBase, IndentedBuffer
+from torch._inductor.utils import ALIGN_BYTES, IndentedBuffer
 from torch._inductor.virtualized import V
-from torch._inductor.utils import _align, ALIGN_BYTES
 
 from .. import config as npu_config
 from ..config import npu_block as NPU_ALIGN_BYTES
-
-if TYPE_CHECKING:
-    from torch._inductor.graph import GraphLowering
 
 
 def checkIfTrue(value, msg):
@@ -181,7 +180,9 @@ class DeferredNpuTritonCallWrapper:
         triton_meta = params["triton_meta"]
         arg_type_lookup = dict(zip(params["def_args"], self.arg_types))
         # difference between Python and C++ wrapper: C++ wrapper strips out equal_to_1 constants
-        call_args = [name for name in params["call_args"] if name not in triton_meta["constants"]]
+        call_args = [
+            name for name in params["call_args"] if name not in triton_meta["constants"]
+        ]
         arg_types = [arg_type_lookup[name] for name in call_args]
         arg_signatures = [triton_meta["signature"][name] for name in call_args]
         call, call_args_str = wrapper.generate_args_decl(
@@ -214,9 +215,9 @@ class CppWrapperNpu(CppWrapperCpu):
     @staticmethod
     def create(
         is_subgraph: bool,
-        subgraph_name: Optional[str],
-        parent_wrapper: Optional[PythonWrapperCodegen],
-        partition_signatures: Optional[GraphPartitionSignature] = None,
+        subgraph_name: str | None,
+        parent_wrapper: PythonWrapperCodegen | None,
+        partition_signatures: GraphPartitionSignature | None = None,
     ):
         # comment at CppWrapperCpu `codegen_subgraph` function.
         return CppWrapperNpu()
@@ -331,6 +332,9 @@ class CppWrapperNpu(CppWrapperCpu):
         self.header.splice("#include <filesystem>")
         self.header.splice(self.device_codegen.abi_compatible_header())
         self.header.splice(
+            "#include <torch_npu/csrc/inductor/aoti_runtime/utils_npu.h>"
+        )
+        self.header.splice(
             maybe_hipify_code_wrapper(self.device_codegen.kernel_driver())
         )
         self.header.splice("#include <torch_npu/csrc/framework/OpCommand.h>")
@@ -361,7 +365,6 @@ class CppWrapperNpu(CppWrapperCpu):
         if V.graph.aot_mode and V.graph.inputs_to_check:
             for idx in V.graph.inputs_to_check:
                 input_name = V.graph.graph_input_names[idx]
-                value = V.graph.graph_inputs[input_name]
 
                 self.prefix.splice(
                     f"""
@@ -377,7 +380,7 @@ class CppWrapperNpu(CppWrapperCpu):
         self,
         kernel_name: str,
         kernel_body: str,
-        metadata: Optional[str] = None,
+        metadata: str | None = None,
         gpu=True,
     ):
         if gpu:
@@ -412,8 +415,8 @@ class CppWrapperNpu(CppWrapperCpu):
     def generate_user_defined_triton_kernel(
         self,
         kernel_name: str,
-        raw_args: List[Any],
-        grid: List[Any],
+        raw_args: list[Any],
+        grid: list[Any],
         configs,
         triton_meta,
         constexprs,
@@ -436,7 +439,9 @@ class CppWrapperNpu(CppWrapperCpu):
         # in C++ wrapper, we don't pass constexpr args, as they don't
         # get added as parameters to the PTX code compiled from the
         # user-defined Triton kernel (only non-constexpr args do)
-        raw_args = [raw_arg for i, raw_arg in enumerate(raw_args) if i not in constexprs]
+        raw_args = [
+            raw_arg for i, raw_arg in enumerate(raw_args) if i not in constexprs
+        ]
         args = [self.val_to_arg_str(v) for v in raw_args]
         arg_types = [
             arg.get_dtype() if isinstance(arg, IRNode) else type(arg)
@@ -567,8 +572,6 @@ class CppWrapperNpu(CppWrapperCpu):
                           calls to triton kernels will have an additional global scratch space
                           arg injected at the front of the arg list.
         """
-        new_args: list[str] = []
-
         # Add more cases for other types as needed
         signature2dtype = {
             "i1": "int32_t",
@@ -626,12 +629,15 @@ class CppWrapperNpu(CppWrapperCpu):
             elif (
                 isinstance(arg_type, type(SymbolicCallArg))
                 and arg_signature is not None
-                and arg_signature in signature2dtype.keys()
+                and arg_signature in signature2dtype
             ):
                 code.writeline(
                     f"{signature2dtype[arg_signature]} {var_name} = {cexpr(arg)};"
                 )
-                struct_data = f"{signature2dtype[arg_signature]} {var_name} __attribute__((aligned(sizeof({signature2dtype[arg_signature]}))));"
+                struct_data = (
+                    f"{signature2dtype[arg_signature]} {var_name} "
+                    f"__attribute__((aligned(sizeof({signature2dtype[arg_signature]}))));"
+                )
                 arg_data = f"static_cast<{signature2dtype[arg_signature]}>({var_name})"
             else:
                 raise TypeError("Infer arg_type to cpp failed!")
@@ -678,7 +684,7 @@ class CppWrapperNpu(CppWrapperCpu):
             static_cast<int32_t>(grid_1),
             static_cast<int32_t>(grid_2)
         }};
-        
+
         uint32_t block_num = grid_0 * grid_1 * grid_2;
         auto arg_ptr = static_cast<void*>(&kernel_args);
         auto arg_size = sizeof(kernel_args);
