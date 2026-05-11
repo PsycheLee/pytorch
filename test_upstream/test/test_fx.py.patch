@@ -1,0 +1,90 @@
+diff --git a/test/test_fx.py b/test/test_fx.py
+index a9bbf8c22d69..ec671965b148 100644
+--- a/test/test_fx.py
++++ b/test/test_fx.py
+@@ -41,6 +41,7 @@ from typing import Any, NamedTuple, Optional, Union
+ from collections.abc import Callable
+ 
+ import torch
++import torch_npu
+ 
+ from functorch.experimental import control_flow
+ 
+@@ -579,7 +580,7 @@ class TestFX(JitTestCase):
+         class M(torch.nn.Module):
+             def __init__(self) -> None:
+                 super().__init__()
+-                self.batchnorm1d = torch.nn.BatchNorm1d(2, affine=False)
++                self.batchnorm1d = torch.nn.BatchNorm1d(2, affine=False).to('npu')
+ 
+             def forward(self, x: torch.Tensor):
+                 return wrapped_with_submodule(x, self.batchnorm1d)
+@@ -588,8 +589,8 @@ class TestFX(JitTestCase):
+ 
+         self.assertIn("wrapped_with_submodule", m.code)
+ 
+-        input = torch.rand(3, 2)
+-        ref_batchnorm1d = torch.nn.BatchNorm1d(2, affine=False)
++        input = torch.rand(3, 2).npu()
++        ref_batchnorm1d = torch.nn.BatchNorm1d(2, affine=False).to('npu')
+         self.assertEqual(ref_batchnorm1d(input), m(input))
+ 
+     def test_wrapped_retrace(self):
+@@ -2139,7 +2140,7 @@ class TestFX(JitTestCase):
+         class M(torch.nn.Module):
+             def __init__(self) -> None:
+                 super().__init__()
+-                self.weight = torch.nn.Parameter(torch.ones(1, 1))
++                self.weight = torch.nn.Parameter(torch.ones(1, 1).npu())
+ 
+             def forward(self, x):
+                 return self.weight + x
+@@ -2355,8 +2356,8 @@ class TestFX(JitTestCase):
+         class MyModule(torch.nn.Module):
+             def __init__(self) -> None:
+                 super().__init__()
+-                self.param = torch.nn.Parameter(torch.rand(3, 4))
+-                self.linear = torch.nn.Linear(4, 5)
++                self.param = torch.nn.Parameter(torch.rand(3, 4).npu())
++                self.linear = torch.nn.Linear(4, 5).to('npu')
+ 
+             def forward(self, x):
+                 return self.linear(x + self.param).clamp(min=0.0, max=1.0)
+@@ -2366,7 +2367,7 @@ class TestFX(JitTestCase):
+ 
+         new_gm = Transformer(gm).transform()
+ 
+-        input = torch.randn(3, 4)
++        input = torch.randn(3, 4).npu()
+         self.assertEqual(new_gm(input), gm(input))
+ 
+     def test_transformer_op_swap(self):
+@@ -2395,8 +2396,8 @@ class TestFX(JitTestCase):
+         class MyModule(torch.nn.Module):
+             def __init__(self) -> None:
+                 super().__init__()
+-                self.param = torch.nn.Parameter(torch.rand(3, 4))
+-                self.linear = torch.nn.Linear(4, 5)
++                self.param = torch.nn.Parameter(torch.rand(3, 4).npu())
++                self.linear = torch.nn.Linear(4, 5).to('npu')
+ 
+             def forward(self, x):
+                 x = x + self.param
+@@ -2408,7 +2409,7 @@ class TestFX(JitTestCase):
+ 
+         new_gm = Transformer(gm).transform()
+ 
+-        input = torch.randn(3, 4)
++        input = torch.randn(3, 4).npu()
+         self.assertEqual(new_gm(input), gm(input))
+ 
+     def test_fn_type_annotations(self):
+@@ -2446,7 +2447,7 @@ class TestFX(JitTestCase):
+ 
+         f = Foo()
+         traced = symbolic_trace(f)
+-        x, w = torch.rand(3, 4), torch.rand(4, 4)
++        x, w = torch.rand(3, 4).npu(), torch.rand(4, 4).npu()
+         self.assertTrue(any(n.target == torch.relu for n in traced.graph.nodes))
+ 
+     def test_empty_graph_codegen(self):
