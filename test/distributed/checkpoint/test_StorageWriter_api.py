@@ -9,7 +9,6 @@ torch.distributed.checkpoint.StorageWriter.storage_meta
 import os
 import tempfile
 import uuid
-from typing import List
 
 import torch
 import torch.distributed as dist
@@ -47,12 +46,12 @@ class _MinimalStorageWriter(StorageWriter):
     def prepare_global_plan(self, plans):
         return plans
 
-    def write_data(self, plan, planner) -> Future[List[WriteResult]]:
-        fut: Future[List[WriteResult]] = Future()
+    def write_data(self, plan, planner) -> Future[list[WriteResult]]:
+        fut: Future[list[WriteResult]] = Future()
         fut.set_result([])
         return fut
 
-    def finish(self, metadata: Metadata, results: List[List[WriteResult]]) -> None:
+    def finish(self, metadata: Metadata, results: list[list[WriteResult]]) -> None:
         return None
 
     @classmethod
@@ -240,7 +239,7 @@ class TestStorageMetaDistributed(ShardedTensorTestBase):
             dcp.save({"t": torch.randn(4, 4).to(device_type)}, storage_writer=writer)
 
             local_id = str(writer.storage_meta().checkpoint_id)
-            gathered: List[str | None] = [None] * dist.get_world_size()
+            gathered: list[str | None] = [None] * dist.get_world_size()
             dist.all_gather_object(gathered, local_id)
             for cid in gathered:
                 self.assertEqual(cid, gathered[0])
