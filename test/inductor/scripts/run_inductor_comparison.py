@@ -681,7 +681,11 @@ def main():
 
     global DEBUG_DIR, CWD_DIR
     CWD_DIR = Path(args.debug_dir)
-    DEBUG_DIR = Path(args.debug_dir) / "torch_compile_debug"
+    if CWD_DIR != Path("/tmp"):
+        debug_hash = datetime.now().strftime("%Y%m%d%H%M")
+        CWD_DIR = CWD_DIR / f"debug_{debug_hash}"
+        CWD_DIR.mkdir(parents=True, exist_ok=True)
+    DEBUG_DIR = CWD_DIR / "torch_compile_debug"
 
     output_dir = Path(args.output) if args.output else Path(
         f"comparison_results_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
