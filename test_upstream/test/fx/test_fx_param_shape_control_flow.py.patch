@@ -1,0 +1,93 @@
+diff --git a/test/fx/test_fx_param_shape_control_flow.py b/test/fx/test_fx_param_shape_control_flow.py
+index 3de8d5e5f..796e41def 100644
+--- a/test/fx/test_fx_param_shape_control_flow.py
++++ b/test/fx/test_fx_param_shape_control_flow.py
+@@ -8,14 +8,13 @@ import torch_npu
+ import torch_npu.testing
+ from torch.testing._internal.common_utils import TestCase
+ 
+-
+ class MyModuleBase(torch.nn.Module):
+     def forward(self, x):
+         matrx = self.get_mul_matrix()
+         if self.no_relu():
+-            return torch.mm(x, matrx)
++            return torch.mm(x, matrx).npu()
+         else:
+-            return torch.relu(torch.mm(x, matrx))
++            return torch.relu(torch.mm(x, matrx)).npu()
+ 
+     def get_mul_matrix(self):
+         return self.param
+@@ -27,7 +26,7 @@ class MyModuleBase(torch.nn.Module):
+ class MyModuleParamShape(MyModuleBase):
+     def __init__(self, in_channels):
+         super().__init__()
+-        self.param = torch.nn.Parameter(torch.randn(in_channels, 3))
++        self.param = torch.nn.Parameter(torch.randn(in_channels, 3).npu())
+ 
+     def no_relu(self):
+         return self.param.shape[0] < 10
+@@ -36,7 +35,7 @@ class MyModuleParamShape(MyModuleBase):
+ class MyModuleParamSize(MyModuleBase):
+     def __init__(self, in_channels):
+         super().__init__()
+-        self.param = torch.nn.Parameter(torch.randn(in_channels, 3))
++        self.param = torch.nn.Parameter(torch.randn(in_channels, 3).npu())
+ 
+     def no_relu(self):
+         return self.param.size()[0] < 10
+@@ -69,7 +68,7 @@ class MyModuleParamNDim(MyModuleBase):
+ class MyModuleParamNumEl(MyModuleBase):
+     def __init__(self, in_channels):
+         super().__init__()
+-        self.param = torch.nn.Parameter(torch.randn(in_channels, 3))
++        self.param = torch.nn.Parameter(torch.randn(in_channels, 3).npu())
+ 
+     def no_relu(self):
+         return self.param.numel() < 10 * 3
+@@ -78,7 +77,7 @@ class MyModuleParamNumEl(MyModuleBase):
+ class MyModuleParamNElement(MyModuleBase):
+     def __init__(self, in_channels):
+         super().__init__()
+-        self.param = torch.nn.Parameter(torch.randn(in_channels, 3))
++        self.param = torch.nn.Parameter(torch.randn(in_channels, 3).npu())
+ 
+     def no_relu(self):
+         return self.param.nelement() < 10 * 3
+@@ -91,7 +90,7 @@ class TestConstParamShapeInControlFlow(TestCase):
+         Verify one module only does a mm op while the other
+         performs both mm and relu ops in cascade
+         """
+-        x = torch.randn(10, 5)
++        x = torch.randn(10, 5).npu()
+         torch.testing.assert_close(mm_only_mod(x), torch.mm(x, mm_only_mod.get_mul_matrix()))
+         tracer = torch.fx.Tracer(param_shapes_constant=True)
+         traced_graph = tracer.trace(mm_only_mod)
+@@ -102,7 +101,7 @@ class TestConstParamShapeInControlFlow(TestCase):
+ 
+         # Make a new module with different parameter shape to go down the different
+         # code path
+-        x = torch.randn(10, 15)
++        x = torch.randn(10, 15).npu()
+         torch.testing.assert_close(relu_mod(x), torch.relu(torch.mm(x, relu_mod.get_mul_matrix())))
+ 
+         tracer2 = torch.fx.Tracer(param_shapes_constant=True)
+@@ -130,13 +129,13 @@ class TestConstParamShapeInControlFlow(TestCase):
+         self.verify_mm_relu_mods(mymod, mymod2)
+ 
+     def test_param_dim_const(self):
+-        mymod = MyModuleParamDim(torch.nn.Parameter(torch.randn(2, 5, 3)))
+-        mymod2 = MyModuleParamDim(torch.nn.Parameter(torch.randn(15, 3)))
++        mymod = MyModuleParamDim(torch.nn.Parameter(torch.randn(2, 5, 3).npu()))
++        mymod2 = MyModuleParamDim(torch.nn.Parameter(torch.randn(15, 3).npu()))
+         self.verify_mm_relu_mods(mymod, mymod2)
+ 
+     def test_param_ndim_const(self):
+-        mymod = MyModuleParamNDim(torch.nn.Parameter(torch.randn(2, 5, 3)))
+-        mymod2 = MyModuleParamNDim(torch.nn.Parameter(torch.randn(15, 3)))
++        mymod = MyModuleParamNDim(torch.nn.Parameter(torch.randn(2, 5, 3).npu()))
++        mymod2 = MyModuleParamNDim(torch.nn.Parameter(torch.randn(15, 3).npu()))
+         self.verify_mm_relu_mods(mymod, mymod2)
+ 
+     def test_param_numel_const(self):
