@@ -1,0 +1,73 @@
+--- test/test_fx.py	2026-05-11 03:16:29.612000000 +0000
++++ /data/xmd/api/test_fx_2.9.py	2026-05-11 02:04:11.220000000 +0000
+@@ -548,7 +548,7 @@
+ 
+         self.assertIn("wrapped_with_submodule", m.code)
+ 
+-        input = torch.rand(3, 2)
++        input = torch.rand(3, 2).npu()
+         ref_batchnorm1d = torch.nn.BatchNorm1d(2, affine=False)
+         self.assertEqual(ref_batchnorm1d(input), m(input))
+ 
+@@ -1972,7 +1972,7 @@
+         class M(torch.nn.Module):
+             def __init__(self) -> None:
+                 super().__init__()
+-                self.weight = torch.nn.Parameter(torch.ones(1, 1))
++                self.weight = torch.nn.Parameter(torch.ones(1, 1).npu())
+ 
+             def forward(self, x):
+                 return self.weight + x
+@@ -2159,7 +2159,7 @@
+         class MyModule(torch.nn.Module):
+             def __init__(self) -> None:
+                 super().__init__()
+-                self.param = torch.nn.Parameter(torch.rand(3, 4))
++                self.param = torch.nn.Parameter(torch.rand(3, 4).npu())
+                 self.linear = torch.nn.Linear(4, 5)
+ 
+             def forward(self, x):
+@@ -2170,7 +2170,7 @@
+ 
+         new_gm = Transformer(gm).transform()
+ 
+-        input = torch.randn(3, 4)
++        input = torch.randn(3, 4).npu()
+         self.assertEqual(new_gm(input), gm(input))
+ 
+     def test_transformer_op_swap(self):
+@@ -2192,14 +2192,14 @@
+                 return super().call_method(n)  # noqa: F821
+ 
+         transformed = NegSigmSwapXformer(gm).transform()
+-        input = torch.randn(3, 4)
++        input = torch.randn(3, 4).npu()
+         self.assertEqual(transformed(input), torch.neg(input).sigmoid())
+ 
+     def test_transformer_multi_outputs(self):
+         class MyModule(torch.nn.Module):
+             def __init__(self) -> None:
+                 super().__init__()
+-                self.param = torch.nn.Parameter(torch.rand(3, 4))
++                self.param = torch.nn.Parameter(torch.rand(3, 4).npu())
+                 self.linear = torch.nn.Linear(4, 5)
+ 
+             def forward(self, x):
+@@ -2212,7 +2212,7 @@
+ 
+         new_gm = Transformer(gm).transform()
+ 
+-        input = torch.randn(3, 4)
++        input = torch.randn(3, 4).npu()
+         self.assertEqual(new_gm(input), gm(input))
+ 
+     def test_fn_type_annotations(self):
+@@ -2250,7 +2250,7 @@
+ 
+         f = Foo()
+         traced = symbolic_trace(f)
+-        x, w = torch.rand(3, 4), torch.rand(4, 4)
++        x, w = torch.rand(3, 4).npu(), torch.rand(4, 4).npu()
+         self.assertTrue(any(n.target == torch.relu for n in traced.graph.nodes))
+ 
+     def test_empty_graph_codegen(self):
