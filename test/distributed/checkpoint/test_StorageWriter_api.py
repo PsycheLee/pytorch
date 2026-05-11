@@ -6,14 +6,9 @@ torch.distributed.checkpoint.StorageWriter.storage_meta
 (extendable)
 """
 
-import contextlib
 import os
-import shutil
 import tempfile
 import uuid
-
-from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU, with_comms
-from torch_npu.testing.testcase import run_tests, TestCase
 
 import torch
 import torch.distributed as dist
@@ -26,6 +21,11 @@ from torch.futures import Future
 from torch.testing._internal.distributed._shard.sharded_tensor import (
     ShardedTensorTestBase,
 )
+from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU, with_comms
+from torch_npu.testing.testcase import run_tests, TestCase
+
+
+device_type = acc.type if (acc := torch.accelerator.current_accelerator()) else "cpu"
 
 
 class _MinimalStorageWriter(StorageWriter):
@@ -81,10 +81,7 @@ class TestStorageMetaSingleProcess(TestCase):
         self.assertEqual(str(meta.checkpoint_id), expected_dir)
         self.assertIsInstance(meta.modules, list)
         self.assertEqual(meta.modules, [])
-        try:
-            uuid.UUID(meta.save_id)
-        except ValueError:
-            self.fail(f"storage_meta.save_id {meta.save_id!r} is not a valid UUID")
+        self.assertIsInstance(uuid.UUID(meta.save_id), uuid.UUID)
 
     def test_filesystem_writer_storage_meta_fields(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -107,7 +104,7 @@ class TestStorageMetaSingleProcess(TestCase):
     # --------------------------------------------------------------------- #
     def test_storage_meta_valid_after_save(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            state_dict = {"weight": torch.randn(4, 4).npu()}
+            state_dict = {"weight": torch.randn(4, 4).to(device_type)}
             writer = FileSystemWriter(temp_dir)
             dcp.save(state_dict, storage_writer=writer, no_dist=True)
             self._assert_storage_meta_fields(writer, temp_dir)
@@ -129,13 +126,17 @@ class TestStorageMetaSingleProcess(TestCase):
         with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
             writer = FileSystemWriter(d1)
             dcp.save(
-                {"w": torch.randn(4, 4).npu()}, storage_writer=writer, no_dist=True
+                {"w": torch.randn(4, 4).to(device_type)},
+                storage_writer=writer,
+                no_dist=True,
             )
             save_id_1 = writer.storage_meta().save_id
 
             writer.reset(checkpoint_id=d2)
             dcp.save(
-                {"w": torch.randn(4, 4).npu()}, storage_writer=writer, no_dist=True
+                {"w": torch.randn(4, 4).to(device_type)},
+                storage_writer=writer,
+                no_dist=True,
             )
             save_id_2 = writer.storage_meta().save_id
 
@@ -155,7 +156,7 @@ class TestStorageMetaSingleProcess(TestCase):
                 super().set_up_planner(state_dict, storage_meta, is_coordinator)
 
         with tempfile.TemporaryDirectory() as temp_dir:
-            state_dict = {"w": torch.randn(4, 4).npu()}
+            state_dict = {"w": torch.randn(4, 4).to(device_type)}
             writer = FileSystemWriter(temp_dir)
             expected = writer.storage_meta()
 
@@ -193,43 +194,48 @@ class TestStorageMetaDistributed(ShardedTensorTestBase):
         """Best-effort cleanup: swallow exceptions to avoid masking the real
         test result when the process group is already in a bad state.
         """
-        try:
-            if dist.is_initialized():
-                dist.barrier()
-                dist.destroy_process_group()
-        except Exception:
-            pass
+        if dist.is_initialized():
+            dist.barrier()
+            dist.destroy_process_group()
 
     @property
     def world_size(self) -> int:
         return 2
 
-    @contextlib.contextmanager
     def _shared_temp_dir(self):
         """Yield a single checkpoint directory visible to all ranks.
         Rank 0 creates the directory and broadcasts its path; all ranks
         synchronize on teardown so rank 0 can safely remove it.
         """
-        if dist.get_rank() == 0:
-            temp_dir = tempfile.mkdtemp()
-        else:
-            temp_dir = ""
-        object_list = [temp_dir]
-        dist.broadcast_object_list(object_list, src=0)
-        temp_dir = object_list[0]
-        try:
-            yield temp_dir
-        finally:
-            dist.barrier()
-            if dist.get_rank() == 0:
-                shutil.rmtree(temp_dir, ignore_errors=True)
+
+        class _SharedTempDirContext:
+            def __init__(self):
+                self._temp_dir_ctx = None
+                self.temp_dir = ""
+
+            def __enter__(self):
+                if dist.get_rank() == 0:
+                    self._temp_dir_ctx = tempfile.TemporaryDirectory()
+                    self.temp_dir = self._temp_dir_ctx.__enter__()
+                object_list = [self.temp_dir]
+                dist.broadcast_object_list(object_list, src=0)
+                self.temp_dir = object_list[0]
+                return self.temp_dir
+
+            def __exit__(self, exc_type, exc, tb):
+                dist.barrier()
+                if dist.get_rank() == 0 and self._temp_dir_ctx is not None:
+                    self._temp_dir_ctx.__exit__(exc_type, exc, tb)
+                return False
+
+        return _SharedTempDirContext()
 
     @skipIfUnsupportMultiNPU(2)
     @with_comms
     def test_storage_meta_checkpoint_id_consistency_across_ranks(self) -> None:
         with self._shared_temp_dir() as temp_dir:
             writer = FileSystemWriter(temp_dir)
-            dcp.save({"t": torch.randn(4, 4).npu()}, storage_writer=writer)
+            dcp.save({"t": torch.randn(4, 4).to(device_type)}, storage_writer=writer)
 
             local_id = str(writer.storage_meta().checkpoint_id)
             gathered: list[str | None] = [None] * dist.get_world_size()
@@ -242,12 +248,12 @@ class TestStorageMetaDistributed(ShardedTensorTestBase):
     def test_storage_meta_save_id_changes_after_reset_distributed(self) -> None:
         with self._shared_temp_dir() as temp_dir:
             writer = FileSystemWriter(temp_dir)
-            dcp.save({"t": torch.randn(4, 4).npu()}, storage_writer=writer)
+            dcp.save({"t": torch.randn(4, 4).to(device_type)}, storage_writer=writer)
             save_id_1 = writer.storage_meta().save_id
 
             dist.barrier()
             writer.reset(checkpoint_id=temp_dir)
-            dcp.save({"t": torch.randn(4, 4).npu()}, storage_writer=writer)
+            dcp.save({"t": torch.randn(4, 4).to(device_type)}, storage_writer=writer)
             save_id_2 = writer.storage_meta().save_id
 
             self.assertNotEqual(save_id_1, save_id_2)
@@ -258,16 +264,13 @@ class TestStorageMetaDistributed(ShardedTensorTestBase):
         with self._shared_temp_dir() as temp_dir:
             writer = FileSystemWriter(temp_dir)
             dcp.save(
-                {f"rank_{dist.get_rank()}": torch.randn(4, 4).npu()},
+                {f"rank_{dist.get_rank()}": torch.randn(4, 4).to(device_type)},
                 storage_writer=writer,
             )
 
             meta = writer.storage_meta()
             self.assertIsInstance(meta, StorageMeta)
-            try:
-                uuid.UUID(meta.save_id)
-            except ValueError:
-                self.fail(f"storage_meta.save_id {meta.save_id!r} is not a valid UUID")
+            self.assertIsInstance(uuid.UUID(meta.save_id), uuid.UUID)
 
 
 if __name__ == "__main__":
