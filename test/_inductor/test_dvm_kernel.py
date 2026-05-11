@@ -1,8 +1,5 @@
-from unittest import skip
 import torch
-
-from torch.testing._internal.common_utils import TestCase
-from torch.testing._internal.common_utils import run_tests
+from torch.testing._internal.common_utils import run_tests, TestCase
 
 from torch_npu._inductor import dvm
 

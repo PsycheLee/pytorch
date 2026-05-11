@@ -1,58 +1,50 @@
-import os
-import sys
-import re
-import hashlib
-import tempfile
-import textwrap
+import copy
 import functools
+import hashlib
 import logging
-import sysconfig
+import os
+import re
 import shutil
 import subprocess
-import copy
+import sysconfig
+import tempfile
+import textwrap
+from pathlib import Path
+from typing import Any
+
 import torch
 import torch.nn as nn
-from typing import Any, Tuple
 from sympy import Expr
-from pathlib import Path
-from typing import List
+from torch.fx.graph_module import _addindent, _custom_builtins, warnings
+from torch.utils._ordered_set import OrderedSet
 
-from typing import (
-    Optional,
-    List,
-    Dict,
-    Union,
-    Tuple
-)
-
-from torch.fx.graph_module import (
-    _custom_builtins,
-    _addindent,
-    warnings
-)
 import torch_npu
 
+
 try:
-    from torch_mlir import ir
     import torch_mlir
+    from torch_mlir import ir
     from torch_mlir.dialects import func as func_dialect
 except ImportError:
     print("Can NOT find torch_mlir, INSTALL it first.")
 
 from ..build_info import ABI_TAG
 
+
 MLIR_DTYPE_MAPPING = {
     "f32": torch.float32,
-    "i1" : torch.bool,
-    "bf16" : torch.bfloat16,
-    "f16" : torch.float16,
-    "si64" : torch.int64
+    "i1": torch.bool,
+    "bf16": torch.bfloat16,
+    "f16": torch.float16,
+    "si64": torch.int64,
 }
+
 
 def run_once(f):
     """Runs a function (successfully) only once.
     The running can be reset by setting the `has_run` attribute to False
     """
+
     @functools.wraps(f)
     def wrapper(*args, **kwargs):
         if not wrapper.has_run:
@@ -60,23 +52,29 @@ def run_once(f):
             wrapper.has_run = True
             return result
         return None
+
     wrapper.has_run = False
     return wrapper
 
-def get_device_info(example_inputs) -> Union[Tuple[str, int], None]:
+
+def get_device_info(example_inputs) -> tuple[str, int] | None:
     for inp in example_inputs:
         if isinstance(inp, torch.Tensor):
             return inp.device, inp.device.index
-        
+
+
 @functools.lru_cache(None)
 def _get_ascend_path() -> str:
     path = os.getenv("ASCEND_HOME_PATH", "")
     if path == "":
-        raise Exception("ASCEND_HOME_PATH is not set, source <ascend-toolkit>/set_env.sh first")
+        raise Exception(
+            "ASCEND_HOME_PATH is not set, source <ascend-toolkit>/set_env.sh first"
+        )
     return Path(path)
 
+
 def _build_npu_ext(obj_name: str, src_path, src_dir) -> str:
-    suffix = sysconfig.get_config_var('EXT_SUFFIX')
+    suffix = sysconfig.get_config_var("EXT_SUFFIX")
     so_path = os.path.join(src_dir, f"{obj_name}{suffix}")
 
     cxx = os.environ.get("CC")
@@ -89,23 +87,23 @@ def _build_npu_ext(obj_name: str, src_path, src_dir) -> str:
     cc_cmd = [cxx, src_path]
 
     # find the python library
-    if hasattr(sysconfig, 'get_default_scheme'):
+    if hasattr(sysconfig, "get_default_scheme"):
         scheme = sysconfig.get_default_scheme()
     else:
         scheme = sysconfig._get_default_scheme()
     # 'posix_local' is a custom scheme on Debian. However, starting Python 3.10, the default install
     # path changes to include 'local'. This change is required to use triton with system-wide python.
-    if scheme == 'posix_local':
-        scheme = 'posix_prefix'
+    if scheme == "posix_local":
+        scheme = "posix_prefix"
     py_include_dir = sysconfig.get_paths(scheme=scheme)["include"]
 
     cc_cmd += [f"-I{py_include_dir}"]
     torch_npu_root = Path(torch_npu.__file__).resolve().parent
-    
+
     cpp_common_dir = (
         torch_npu_root / "include" / "torch_npu" / "csrc" / "inductor" / "mlir"
     )
-    
+
     torch_npu_dir = torch_npu_root / "include"
     torch_npu_lib_dir = torch_npu_root / "lib"
 
@@ -114,7 +112,7 @@ def _build_npu_ext(obj_name: str, src_path, src_dir) -> str:
         f"-I{cpp_common_dir}",
         f"-L{torch_npu_lib_dir}",
         "-ltorch_npu",
-        f"-Wl,-rpath",
+        "-Wl,-rpath",
         "-std=c++17",
         f"-D_GLIBCXX_USE_CXX11_ABI={ABI_TAG}",
         "-shared",
@@ -131,15 +129,16 @@ def _build_npu_ext(obj_name: str, src_path, src_dir) -> str:
 def parse_fx_example_inputs(gm: torch.fx.GraphModule):
     name_to_example_inputs = {}
     for node in gm.graph.nodes:
-        if node.op == 'placeholder':
-            name_to_example_inputs[node.name] = node.meta['val']
+        if node.op == "placeholder":
+            name_to_example_inputs[node.name] = node.meta["val"]
     return name_to_example_inputs
 
 
 def generate_compiler_repro_string(gm: torch.fx.GraphModule):
     from torch._dynamo.debug_utils import NNModuleToString
+
     model_str = textwrap.dedent(
-        f"""
+        """
 import torch
 import torch_npu
 from torch import tensor, device
@@ -157,10 +156,12 @@ import torch._inductor.inductor_prims
     return model_str
 
 
-def get_fx_graph_code(code, num_args, method=2, runnable=False, kernel_code='', kernel_name=None):      
-    kernel_header = ''
-    kernel_wrapper = ''
-    kernel_runner_and_acc_comp = ''
+def get_fx_graph_code(
+    code, num_args, method=2, runnable=False, kernel_code="", kernel_name=None
+):
+    kernel_header = ""
+    kernel_wrapper = ""
+    kernel_runner_and_acc_comp = ""
     if len(kernel_code):
         kernel_header = """
 from torch import empty_strided, empty, randn
@@ -202,7 +203,7 @@ for file_name in os.listdir(kernel_dump_path):
             torch.testing.assert_close(o1, o2, rtol=rtol, atol=atol, equal_nan=False)
         print('accuracy success!')
 """
-    code = textwrap.indent(code, '    ')
+    code = textwrap.indent(code, "    ")
     transformed_code_template = f"""
 def get_args():
     args = torch.load(os.path.join(dir_path, "data.pth"))
@@ -213,7 +214,7 @@ def get_args():
 """
     run_code_template = f"""
 
-try: 
+try:
     args = torch.load(os.path.join(dir_path, "data.pth"))
 except Exception as e:
     {{{{FAKE_ARGS_PLACEHOLDER}}}}
@@ -222,22 +223,22 @@ num_args = {num_args}
 
 fx_inputs = [clone_preserve_strides(arg) for arg in args[:num_args]]
 """
-    fx_runner = f"""
+    fx_runner = """
 fx_inputs = [inp.float() if inp.dtype == torch.bfloat16 else inp for inp in fx_inputs]
 with torch.no_grad():
     output2 = model(*fx_inputs)
 """
     code_template = f"""
-import os    
+import os
 import torch
 from torch._inductor.compile_fx import clone_preserve_strides
 from torch._dynamo.testing import rand_strided
 from torch import device
 
 import torch_npu
-from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as npu_config 
+from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as npu_config
 {kernel_header}
-file_path = os.path.abspath(__file__) 
+file_path = os.path.abspath(__file__)
 dir_path = os.path.dirname(file_path)
 
 {kernel_code}
@@ -249,14 +250,16 @@ class GraphModule(torch.nn.Module):
 {code}
 model = GraphModule().npu()
 
-{run_code_template if runnable else transformed_code_template}    
-{fx_runner if runnable else ''}
-{kernel_runner_and_acc_comp if runnable else ''}
+{run_code_template if runnable else transformed_code_template}
+{fx_runner if runnable else ""}
+{kernel_runner_and_acc_comp if runnable else ""}
 """
     return code_template
 
-def codegen_python_shape_tuple(shape: Tuple[Expr, ...]) -> str:
+
+def codegen_python_shape_tuple(shape: tuple[Expr, ...]) -> str:
     from torch._inductor.virtualized import V
+
     parts = list(map(V.graph.wrapper_code.codegen_python_sizevar, shape))
     if len(parts) == 0:
         return "()"
@@ -264,82 +267,100 @@ def codegen_python_shape_tuple(shape: Tuple[Expr, ...]) -> str:
         return f"({parts[0]}, )"
     return f"({', '.join(parts)})"
 
+
 def view_to_reshape(gm: torch.fx.GraphModule):
     for nd in gm.graph.find_nodes(
         op="call_function", target=torch.ops.aten.view.default
     ):
         nd.target = torch.ops.aten.reshape.default
-    
-    for nd in gm.graph.find_nodes(
-        op="call_function", target=torch.ops.aten.div.Tensor
-    ):
-        if not (isinstance(nd.args[1], torch.fx.node.Node) and \
-                isinstance(nd.args[1].meta['val'], torch.Tensor)):
+
+    for nd in gm.graph.find_nodes(op="call_function", target=torch.ops.aten.div.Tensor):
+        if not (
+            isinstance(nd.args[1], torch.fx.node.Node)
+            and isinstance(nd.args[1].meta["val"], torch.Tensor)
+        ):
             nd.target = torch.ops.aten.div.Scalar
-    
-    for nd in gm.graph.find_nodes(
-        op="call_function", target=torch.ops.aten.add.Tensor
-    ):
-        if not (isinstance(nd.args[1], torch.fx.node.Node) and \
-                isinstance(nd.args[1].meta['val'], torch.Tensor)):
+
+    for nd in gm.graph.find_nodes(op="call_function", target=torch.ops.aten.add.Tensor):
+        if not (
+            isinstance(nd.args[1], torch.fx.node.Node)
+            and isinstance(nd.args[1].meta["val"], torch.Tensor)
+        ):
             nd.target = torch.ops.aten.add.Scalar
-    
-    for nd in gm.graph.find_nodes(
-        op="call_function", target=torch.ops.aten.sub.Tensor
-    ):  
-        if not (isinstance(nd.args[1], torch.fx.node.Node) and \
-                isinstance(nd.args[1].meta['val'], torch.Tensor)):
+
+    for nd in gm.graph.find_nodes(op="call_function", target=torch.ops.aten.sub.Tensor):
+        if not (
+            isinstance(nd.args[1], torch.fx.node.Node)
+            and isinstance(nd.args[1].meta["val"], torch.Tensor)
+        ):
             nd.target = torch.ops.aten.sub.Scalar
-    
-    for nd in gm.graph.find_nodes(
-        op="call_function", target=torch.ops.aten.mul.Tensor
-    ):
-        if not (isinstance(nd.args[1], torch.fx.node.Node) and \
-                isinstance(nd.args[1].meta['val'], torch.Tensor)):
+
+    for nd in gm.graph.find_nodes(op="call_function", target=torch.ops.aten.mul.Tensor):
+        if not (
+            isinstance(nd.args[1], torch.fx.node.Node)
+            and isinstance(nd.args[1].meta["val"], torch.Tensor)
+        ):
             nd.target = torch.ops.aten.mul.Scalar
 
     for nd in gm.graph.find_nodes(
         op="call_function", target=torch.ops.prims.convert_element_type.default
     ):
         nd.target = torch.ops.npu.npu_dtype_cast.default
-    
+
+
 def npu_cast_to_prim_cast(gm: torch.fx.GraphModule):
     """
     Replace npu.npu_dtype_cast ops in the GraphModule to prims.convert_element_type ops.
     """
     new_gm = copy.deepcopy(gm)
     for nd in new_gm.graph.nodes:
-        if nd.target in [torch.ops.npu.npu_dtype_cast.default, torch.ops.npu.npu_dtype_cast_backward.default, torch.ops.npu._npu_dtype_cast.default, torch.ops.npu._npu_dtype_cast_backward.default]:
+        if nd.target in [
+            torch.ops.npu.npu_dtype_cast.default,
+            torch.ops.npu.npu_dtype_cast_backward.default,
+            torch.ops.npu._npu_dtype_cast.default,
+            torch.ops.npu._npu_dtype_cast_backward.default,
+        ]:
             nd.target = torch.ops.prims.convert_element_type.default
         if nd.target in [torch.ops.aten.index_put_.default]:
             nd.target = torch.ops.aten.index_put.default
     return new_gm
+
 
 def modify_gm_for_acc_comp(gm: torch.fx.GraphModule):
     """
     In precision comparison mode, if the second argument of npu_dtype_cast is torch.bfloat16, change it to torch.float32.
     """
     for nd in gm.graph.nodes:
-        if nd.target in [torch.ops.npu.npu_dtype_cast.default, torch.ops.npu.npu_dtype_cast_backward.default, torch.ops.npu._npu_dtype_cast.default, torch.ops.npu._npu_dtype_cast_backward.default]:
+        if nd.target in [
+            torch.ops.npu.npu_dtype_cast.default,
+            torch.ops.npu.npu_dtype_cast_backward.default,
+            torch.ops.npu._npu_dtype_cast.default,
+            torch.ops.npu._npu_dtype_cast_backward.default,
+        ]:
             if nd.args[1] == torch.bfloat16:
                 new_args = list(nd.args)
                 new_args[1] = torch.float32
                 nd.args = tuple(new_args)
 
+
 def replace_iota_int64_to_int32(nd: torch.fx.Node):
     """
     Replace iota dtype from int64 to int32.
     """
-    if nd.target in [torch.ops.prims.iota.default] and nd.kwargs['dtype'] == torch.int64:
+    if (
+        nd.target in [torch.ops.prims.iota.default]
+        and nd.kwargs["dtype"] == torch.int64
+    ):
         new_args = dict(nd.kwargs)
-        new_args['dtype'] = torch.int32
+        new_args["dtype"] = torch.int32
         nd.kwargs = new_args
+
 
 def npu_optimize_fx_graph(gm: torch.fx.GraphModule):
     """
     optimize fx graph for npu
     """
-    aten_empty_nodes = set()
+    aten_empty_nodes = OrderedSet()
     for nd in gm.graph.nodes:
         replace_iota_int64_to_int32(nd)
         # Replace npu type_as ops in the GraphModule to cast ops.
@@ -349,7 +370,7 @@ def npu_optimize_fx_graph(gm: torch.fx.GraphModule):
             node0 = nd.args[0]
             if node0 in aten_empty_nodes:
                 with gm.graph.inserting_after(nd):
-                    dtype = node0.kwargs.get('dtype')
+                    dtype = node0.kwargs.get("dtype")
                     op_target = torch.ops.npu.npu_dtype_cast.default
                     args = (nd.args[1], dtype)
                     new_node = gm.graph.call_function(op_target, args=args)
@@ -358,8 +379,9 @@ def npu_optimize_fx_graph(gm: torch.fx.GraphModule):
                 gm.graph.erase_node(nd)
                 aten_empty_nodes.remove(node0)
                 gm.graph.erase_node(node0)
-                
+
     gm.recompile()
+
 
 def get_last_node(gm: torch.fx.GraphModule):
     last_node = None
@@ -367,15 +389,17 @@ def get_last_node(gm: torch.fx.GraphModule):
         last_node = node
     return last_node
 
-def fx_graph_op_types(gm: torch.fx.GraphModule) -> List[str]:
+
+def fx_graph_op_types(gm: torch.fx.GraphModule) -> list[str]:
     op_types = []
     for nd in gm.graph.nodes:
-        if nd.op not in ['call_function', 'call_method', 'call_module']:
+        if nd.op not in ["call_function", "call_method", "call_module"]:
             continue
         type_str = str(nd.target)
-        if type_str.startswith(('aten', 'prims', 'npu')):
-            op_types.append(type_str.split('.')[1])
+        if type_str.startswith(("aten", "prims", "npu")):
+            op_types.append(type_str.split(".")[1])
     return op_types
+
 
 def scalarize_tensor_ops_on_scalars(gm: torch.fx.GraphModule):
     # Modify gm.graph
@@ -401,6 +425,7 @@ def scalarize_tensor_ops_on_scalars(gm: torch.fx.GraphModule):
 
     # Recompile the forward() method of `gm` from its Graph
     gm.recompile()
+
 
 def generate_fake_inputs(name_to_example_inputs):
     inputs_str = ""
@@ -430,12 +455,14 @@ class MLIRProcessor:
     def __init__(self, bisheng_install_path: str = None):
         """
         初始化MLIR处理器
-        
+
         :param bisheng_install_path: Bisheng安装路径，默认从环境变量获取
         """
-        bisheng_install_path = os.getenv('BISHENG_INSTALL_PATH', '')
-        self.bisheng_torch_mlir_path = os.path.join(bisheng_install_path, "bishengir-opt")
-        
+        bisheng_install_path = os.getenv("BISHENG_INSTALL_PATH", "")
+        self.bisheng_torch_mlir_path = os.path.join(
+            bisheng_install_path, "bishengir-opt"
+        )
+
     def extract_function(self, module: Any) -> Any:
         """从MLIR模块中提取主函数并添加标记属性"""
         with module.context:
@@ -444,44 +471,43 @@ class MLIRProcessor:
                     func.attributes["hacc.placeholder"] = ir.UnitAttr.get(func.context)
                     return func
         raise ValueError("No valid FuncOp found in module")
-    
+
     def rebuild_mlir_module(self, module_str: str) -> Any:
         """从字符串重新构建MLIR模块"""
         with ir.Context() as ctx:
             ctx.allow_unregistered_dialects = True
             torch_mlir.dialects.torch.register_dialect(ctx)
             return ir.Module.parse(module_str)
-    
+
     def get_signature(self, func: Any) -> tuple:
         """获取函数的签名信息：类型签名、输出数量和张量维度"""
         func_type = func.type
         signature = {}
         ranks = []
-        
+
         # 处理输入+输出类型
         for i, tensor_type in enumerate(func_type.inputs + func_type.results):
             try:  # RankedTensorType
-                signature[i] = '*' + str(tensor_type.element_type)
+                signature[i] = "*" + str(tensor_type.element_type)
                 ranks.append(len(tensor_type.shape))
             except AttributeError:  # ValueTensorType
                 type_str = str(tensor_type)
-                signature[i] = '*' + type_str.split(',')[-1].split('>')[0]
+                signature[i] = "*" + type_str.split(",")[-1].split(">")[0]
                 # 从类型字符串中提取维度信息
-                dim_start = type_str.find('[') + 1
-                dim_end = type_str.find(']', dim_start)
+                dim_start = type_str.find("[") + 1
+                dim_end = type_str.find("]", dim_start)
                 dim_str = type_str[dim_start:dim_end]
-                ranks.append(dim_str.count(',') + 1 if dim_str else 0)
-        
+                ranks.append(dim_str.count(",") + 1 if dim_str else 0)
+
         num_outputs = len(func_type.results)
         return signature, num_outputs, ranks
-    
-    def process_mlir(self, 
-                    module: Union[str, Any], 
-                    get_sig: bool = True, 
-                    dynamic: bool = False) -> tuple:
+
+    def process_mlir(
+        self, module: str | Any, get_sig: bool = True, dynamic: bool = False
+    ) -> tuple:
         """
         处理MLIR模块的核心方法
-        
+
         :param module: MLIR模块字符串或对象
         :param get_sig: 是否获取函数签名
         :param dynamic: 是否为动态执行模式
@@ -489,7 +515,7 @@ class MLIRProcessor:
         """
         if isinstance(module, str):
             module = self.rebuild_mlir_module(module)
-        
+
         func = self.extract_function(module)
         kernel_info = None
         func_str = str(func)
@@ -502,97 +528,101 @@ class MLIRProcessor:
             kernel_info = {
                 "signature": signature,
                 "ranks": ranks,
-                'kernel_hash': module_hash,
+                "kernel_hash": module_hash,
             }
-        
+
         return func_str, kernel_info
-    
-    def get_named_op_str(self,
-                        module: Union[str, Any],
-                        kernel_name: str,
-                        dynamic: bool = False) -> Dict[str, Any]:
+
+    def get_named_op_str(
+        self, module: str | Any, kernel_name: str, dynamic: bool = False
+    ) -> dict[str, Any]:
         """
         获取命名操作格式的MLIR字符串
-        
+
         :param module: MLIR模块字符串或对象
         :param kernel_name: 内核名称（用于临时文件）
         :param dynamic: 是否为动态执行模式
         :return: 包含处理结果和签名字典
         """
         func_str, sig_dict = self.process_mlir(module, get_sig=True, dynamic=dynamic)
-        
+
         cleaned_func = func_str.replace(
-            '"#hfusion.fusion_kind<PURE_ELEMWISE>"', 
-            '#hfusion.fusion_kind<PURE_ELEMWISE>'
+            '"#hfusion.fusion_kind<PURE_ELEMWISE>"',
+            "#hfusion.fusion_kind<PURE_ELEMWISE>",
         )
         logger.debug(f"原始Linalg方言MLIR:\n{cleaned_func}")
-        
+
         # 执行转换命令
         with tempfile.TemporaryDirectory() as tmpdir:
             torch_mlir_path = os.path.join(tmpdir, f"{kernel_name}.mlir")
-            with open(torch_mlir_path, 'w') as f:
+            with open(torch_mlir_path, "w") as f:
                 f.write(cleaned_func)
 
-            cmd = (f"{self.bisheng_torch_mlir_path} "
-                    "--torch-backend-to-named-op-backend-pipeline="
-                    "\"ensure-no-implicit-broadcast=true\" "
-                    f"{torch_mlir_path}")
-        
+            cmd = (
+                f"{self.bisheng_torch_mlir_path} "
+                "--torch-backend-to-named-op-backend-pipeline="
+                '"ensure-no-implicit-broadcast=true" '
+                f"{torch_mlir_path}"
+            )
+
             try:
-                result = subprocess.check_output(
-                    cmd, text=True, shell=True
-                )
+                result = subprocess.check_output(cmd, text=True, shell=True)
                 # 过滤全局定义并更新函数属性
                 processed_mlir = "\n".join(
-                    line for line in result.splitlines() 
+                    line
+                    for line in result.splitlines()
                     if "ml_program.global" not in line
                 )
-                
+
                 # 根据模式设置函数属性
-                func_attr = ("hacc.entry, hacc.function_kind = #hacc.function_kind<HOST>" 
-                            if dynamic else 
-                            "hacc.entry, hacc.function_kind = #hacc.function_kind<DEVICE>")
+                func_attr = (
+                    "hacc.entry, hacc.function_kind = #hacc.function_kind<HOST>"
+                    if dynamic
+                    else "hacc.entry, hacc.function_kind = #hacc.function_kind<DEVICE>"
+                )
                 processed_mlir = processed_mlir.replace("hacc.placeholder", func_attr)
-                
+
                 # 应用额外的数据类型处理（需实现mlir_match_and_replace_unsupported_dtypes）
                 final_mlir = self._replace_unsupported_dtypes(processed_mlir)
                 logger.debug(f"转换后的NamedOp方言MLIR:\n{final_mlir}")
-                
+
                 return final_mlir, sig_dict
-            
+
             except subprocess.CalledProcessError as e:
                 logger.error(f"命令执行失败: {cmd}\n错误: {e.output}")
                 raise RuntimeError(f"MLIR转换失败: {e.stderr}") from e
-    
+
     def _replace_unsupported_dtypes(self, mlir_text: str) -> str:
         """替换不支持的MLIR数据类型"""
         pattern1 = r"%(\d+) = arith\.truncf %(\w+) : f64 to bf16"
         matches1 = re.findall(pattern1, mlir_text)
 
         for var1, var2 in matches1:
-            pattern2 = rf"%" + var2 + r" = arith\.constant (\d+(\.\d+)?) : f64"
+            pattern2 = r"%" + var2 + r" = arith\.constant (\d+(\.\d+)?) : f64"
             match2 = re.search(pattern2, mlir_text)
             if match2:
-                mlir_text = re.sub(r': f64', ': f32', mlir_text)
+                mlir_text = re.sub(r": f64", ": f32", mlir_text)
         return mlir_text
+
 
 def mlir_match_and_replace_unsupported_dtypes(mlir_text: str) -> str:
     pattern1 = r"%(\d+) = arith\.truncf %(\w+) : f64 to bf16"
     matches1 = re.findall(pattern1, mlir_text)
 
     for var1, var2 in matches1:
-        pattern2 = rf"%" + var2 + r" = arith\.constant (\d+(\.\d+)?) : f64"
+        pattern2 = r"%" + var2 + r" = arith\.constant (\d+(\.\d+)?) : f64"
         match2 = re.search(pattern2, mlir_text)
         if match2:
-            mlir_text = re.sub(r': f64', ': f32', mlir_text)
+            mlir_text = re.sub(r": f64", ": f32", mlir_text)
     return mlir_text
 
 
 def to_folder(
-        gm: torch.fx.GraphModule, 
-        folder: Union[str, os.PathLike], 
-        graph_hash: str,
-        module_name: str = "FxModule"):
+    gm: torch.fx.GraphModule,
+    folder: str | os.PathLike,
+    graph_hash: str,
+    module_name: str = "FxModule",
+):
     """Dumps out module to ``folder`` with ``module_name`` so that it can be
     imported with ``from <folder> import <module_name>``
 
@@ -618,7 +648,7 @@ class {module_name}(torch.nn.Module):
         super().__init__()
 """
 
-    def _gen_model_repr(module_name: str, module: torch.nn.Module) -> Optional[str]:
+    def _gen_model_repr(module_name: str, module: torch.nn.Module) -> str | None:
         safe_reprs = [
             nn.Linear,
             nn.Conv1d,
@@ -668,55 +698,71 @@ class {module_name}(torch.nn.Module):
             f"saved as pickled files instead: {blobified_modules}"
         )
 
+
 def get_anir_mode():
-    mode = os.getenv('ANIR_MODE', 'O1')
+    mode = os.getenv("ANIR_MODE", "O1")
 
     if mode not in ["O0", "O1"]:
-        raise ValueError(f"Invalid MODE value: {mode}. Allowed values are 'O0' and 'O1'.")
+        raise ValueError(
+            f"Invalid MODE value: {mode}. Allowed values are 'O0' and 'O1'."
+        )
     return mode
+
 
 def is_fx_dynamic(graph):
     for node in graph.graph.nodes:
         if node.op == "placeholder":
-            if 'tensor_meta' in node.meta:
-                shape = node.meta['tensor_meta'].shape
+            if "tensor_meta" in node.meta:
+                shape = node.meta["tensor_meta"].shape
                 if any(isinstance(dim, torch.SymInt) for dim in shape):
                     return True
         elif node.op == "call_function":
-            if isinstance(node.meta['val'], torch.Tensor):
-                if any(isinstance(dim, torch.SymInt) for dim in node.meta['val'].shape):
+            if isinstance(node.meta["val"], torch.Tensor):
+                if any(isinstance(dim, torch.SymInt) for dim in node.meta["val"].shape):
                     return True
     return False
 
-def replace_placeholders(file_path: str, replacements: dict, placeholder_format: str = r'\{\{(\w+)\}\}') -> None:
+
+def replace_placeholders(
+    file_path: str, replacements: dict, placeholder_format: str = r"\{\{(\w+)\}\}"
+) -> None:
     """
     替换文件中的占位符
-    
+
     :param file_path: 文件路径
     :param replacements: 替换字典，如 {'function_body': 'your _code'}
     :param placeholder_format: 占位符正则表达式（默认匹配{{xxx}}）
     """
-    with open(file_path, 'r', encoding='utf-8') as f:
+    with open(file_path, encoding="utf-8") as f:
         content = f.read()
-    
+
     pattern = re.compile(placeholder_format)
-    
+
     def replacer(match: re.Match) -> str:
         placeholder = match.group(1)
         replacement = replacements.get(placeholder, match.group(0))
-        
-        line_start = content.rfind('\n', 0, match.start()) + 1
-        indent = re.match(r'^\s*', content[line_start:match.start()]).group(0)
-        
-        return '\n'.join([indent + line for line in replacement.split('\n')])
-    
+
+        line_start = content.rfind("\n", 0, match.start()) + 1
+        indent = re.match(r"^\s*", content[line_start : match.start()]).group(0)
+
+        return "\n".join([indent + line for line in replacement.split("\n")])
+
     new_content = pattern.sub(replacer, content)
-    
-    with open(file_path, 'w', encoding='utf-8') as f:
+
+    with open(file_path, "w", encoding="utf-8") as f:
         f.write(new_content)
 
-def do_bench(fn, warmup=25, rep=100, grad_to_none=None, quantiles=None, fast_flush=True, return_mode="mean",
-             device_type="npu"):
+
+def do_bench(
+    fn,
+    warmup=25,
+    rep=100,
+    grad_to_none=None,
+    quantiles=None,
+    fast_flush=True,
+    return_mode="mean",
+    device_type="npu",
+):
     """
     Benchmark the runtime of the provided function. By default, return the median runtime of :code:`fn` along with
     the 20-th and 80-th performance percentile.
@@ -787,8 +833,11 @@ def do_bench(fn, warmup=25, rep=100, grad_to_none=None, quantiles=None, fast_flu
         end_event[i].record()
     # Record clocks
     di.synchronize()
-    times = torch.tensor([s.elapsed_time(e) for s, e in zip(start_event, end_event)], dtype=torch.float)
+    times = torch.tensor(
+        [s.elapsed_time(e) for s, e in zip(start_event, end_event)], dtype=torch.float
+    )
     return torch.mean(times).item()
+
 
 def _get_logger(*, level=logging.ERROR, file=None, name=None):
     logger = logging.getLogger(name)
@@ -798,18 +847,20 @@ def _get_logger(*, level=logging.ERROR, file=None, name=None):
         import colorlog
     except ImportError:
         formatter = logging.Formatter(
-            '[%(levelname)s] ANIR %(asctime)s %(message)s', datefmt='%Y-%m-%d %H:%M:%S')
+            "[%(levelname)s] ANIR %(asctime)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
+        )
     else:
         formatter = colorlog.ColoredFormatter(
-            '%(log_color)s[%(levelname)s] ANIR %(asctime)s %(message)s',
-            datefmt='%Y-%m-%d %H:%M:%S',
+            "%(log_color)s[%(levelname)s] ANIR %(asctime)s %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S",
             log_colors={
-                'DEBUG': 'cyan',
-                'INFO': 'green',
-                'WARNING': 'yellow',
-                'ERROR': 'red',
-                'CRITICAL': 'bold_red',
-            })
+                "DEBUG": "cyan",
+                "INFO": "green",
+                "WARNING": "yellow",
+                "ERROR": "red",
+                "CRITICAL": "bold_red",
+            },
+        )
 
     if file:
         file_handler = logging.FileHandler(file)
@@ -822,4 +873,5 @@ def _get_logger(*, level=logging.ERROR, file=None, name=None):
         logger.propagate = False
     return logger
 
-logger = _get_logger(name='anir')
+
+logger = _get_logger(name="anir")

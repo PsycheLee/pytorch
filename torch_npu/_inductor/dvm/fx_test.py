@@ -1,5 +1,6 @@
-import os
 import hashlib
+import os
+
 import torch
 
 
@@ -17,8 +18,7 @@ def generate_dvm_fx_case(
     def _indent(code: str, spaces: int) -> str:
         pad = " " * spaces
         return "\n".join(
-            pad + line if line.strip() else line
-            for line in code.split("\n")
+            pad + line if line.strip() else line for line in code.split("\n")
         )
 
     os.makedirs(output_dir, exist_ok=True)
@@ -59,18 +59,17 @@ def generate_dvm_fx_case(
     if fusion_type == "graph":
         fusion_env = ""
         fusion_imports = (
-            "from torch_npu._inductor.dvm.graph_fusion "
-            "import DvmGraphFusionPatch"
+            "from torch_npu._inductor.dvm.graph_fusion import DvmGraphFusionPatch"
         )
         compile_lines = [
             "with DvmGraphFusionPatch():",
-            "    compiled = torch.compile(model, backend=\"inductor\", dynamic=False)",
+            '    compiled = torch.compile(model, backend="inductor", dynamic=False)',
             f"    out = compiled({fwd_args})",
             "    deterministic_state = torch.are_deterministic_algorithms_enabled()",
             "    deterministic_warn_only = torch.is_deterministic_algorithms_warn_only_enabled()",
             "    try:",
             "        torch.use_deterministic_algorithms(True)",
-            "        deterministic_compiled = torch.compile(model, backend=\"inductor\", dynamic=False)",
+            '        deterministic_compiled = torch.compile(model, backend="inductor", dynamic=False)',
             f"        deterministic_out = deterministic_compiled({fwd_args})",
             "    finally:",
             "        torch.use_deterministic_algorithms(deterministic_state, warn_only=deterministic_warn_only)",
@@ -79,13 +78,13 @@ def generate_dvm_fx_case(
         fusion_env = 'os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "dvm"'
         fusion_imports = "from torch_npu._inductor.dvm import mlir_fusion"
         compile_lines = [
-            "compiled = torch.compile(model, backend=\"inductor\", dynamic=False)",
+            'compiled = torch.compile(model, backend="inductor", dynamic=False)',
             f"out = compiled({fwd_args})",
             "deterministic_state = torch.are_deterministic_algorithms_enabled()",
             "deterministic_warn_only = torch.is_deterministic_algorithms_warn_only_enabled()",
             "try:",
             "    torch.use_deterministic_algorithms(True)",
-            "    deterministic_compiled = torch.compile(model, backend=\"inductor\", dynamic=False)",
+            '    deterministic_compiled = torch.compile(model, backend="inductor", dynamic=False)',
             f"    deterministic_out = deterministic_compiled({fwd_args})",
             "finally:",
             "    torch.use_deterministic_algorithms(deterministic_state, warn_only=deterministic_warn_only)",

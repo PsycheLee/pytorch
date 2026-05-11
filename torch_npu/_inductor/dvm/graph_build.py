@@ -1,9 +1,12 @@
 import torch
 import torch.utils._pytree as pytree
-from torch.fx.node import Argument, Target
 from torch._inductor.utils import IndentedBuffer
-from .op_emitter import DVM_OP_REGISTRY, load, store, view_load
+from torch.fx.node import Argument, Target
+from torch.utils._ordered_set import OrderedSet
+
 from .fx_pass import annotate_mm_transpose_flags
+from .op_emitter import DVM_OP_REGISTRY, load, store, view_load
+
 
 aten = torch.ops.aten
 
@@ -39,11 +42,10 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         self.use_view = uncont_policy == "fuse"
         self.code = IndentedBuffer()
 
-        self.spec_nodes = set()
+        self.spec_nodes = OrderedSet()
         if self.ktype == "vector" and self.need_spec():
             self.ktype = "spec"
-        self.code.splice(
-            f'\n"""\n{self.gm.print_readable(print_output=False)}\n"""')
+        self.code.splice(f'\n"""\n{self.gm.print_readable(print_output=False)}\n"""')
         decorator = (
             f"{chr(64)}dvm.kernel(ktype={self.ktype!r}, dyn_shape={self.is_dynamic})"
         )
@@ -132,8 +134,7 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         meta = self.current_node.meta
 
         if target in (aten.mm.default, aten.bmm.default):
-            args = (*args, meta.get("trans_a", False),
-                    meta.get("trans_b", False))
+            args = (*args, meta.get("trans_a", False), meta.get("trans_b", False))
 
         elif target is aten.addmm.default:
             args = (
