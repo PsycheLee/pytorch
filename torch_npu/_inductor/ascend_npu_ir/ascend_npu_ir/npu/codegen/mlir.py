@@ -4,7 +4,6 @@ from itertools import count
 from typing_extensions import override
 
 import sympy
-
 import torch
 from torch._dynamo.utils import counters
 from torch._inductor import config, scheduler
@@ -92,12 +91,11 @@ class NpuMlirKernel(Kernel):
         code = IndentedBuffer()
 
         import torch_mlir
-        from torch_mlir.compiler_utils import run_pipeline_with_repro_report
-
         from torch._functorch.aot_autograd import (
             get_aot_compilation_context,
             set_model_name,
         )
+        from torch_mlir.compiler_utils import run_pipeline_with_repro_report
 
         from ..torch_mlir_patch import stateless_fx_import
 
