@@ -577,6 +577,7 @@ def _save(obj, pickle_module, pickle_protocol):
     else:
         pickler.dump(obj)
     data_value = data_buf.getvalue()
+    del persistent_id
     return data_value, serialized_storages
 
 
