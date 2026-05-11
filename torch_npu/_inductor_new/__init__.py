@@ -76,6 +76,7 @@ def _register_npu_decompositions():
         return torch.ones_like(x) - torch.erf(x)
 
 
+
 def _register_npu_fallbacks():
     """Register fallbacks for ops that NPU MLIR cannot handle."""
     from torch._inductor.lowering import make_fallback
@@ -86,6 +87,8 @@ def _register_npu_fallbacks():
         aten.special_bessel_j1,
         aten.special_bessel_y0,
         aten.special_bessel_y1,
+        # Scan/cumulative ops - avoid broken Triton scan codegen on NPU
+        aten.logcumsumexp,
     ]
     for op in fallback_ops:
         make_fallback(op, warn=False)

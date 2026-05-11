@@ -28,7 +28,7 @@ from torch._higher_order_ops.auto_functionalize import auto_functionalized
 from torch._higher_order_ops.cond import cond
 from torch._higher_order_ops.while_loop import while_loop
 from torch._higher_order_ops._invoke_quant import invoke_quant
-from torch._higher_order_ops.associative_scan import associative_scan
+from torch._higher_order_ops.associative_scan import associative_scan_op
 from torch._higher_order_ops.effects import with_effects
 
 from .config import inductor_indirect_memory_mode
@@ -68,7 +68,7 @@ NPU_EXTRA_FALLBACK_LIST = [
     _dtensor.shard_dim_alltoall.default,
     _inductor_test.realize,
     _inductor_test.realize.default,
-    associative_scan,  
+    associative_scan_op,  
     aten.__and__,  
     aten.__and__.bool,  
     aten.__and__.int,  
