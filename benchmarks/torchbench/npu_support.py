@@ -713,7 +713,7 @@ def _patch_model_21():
     try:
         from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
         
-        anir_config.force_fallback_kernel_names.add('mlir_fused_add_lt_neg_where_13')
+        anir_config.force_fallback_kernel_names['mlir_fused_add_lt_neg_where_13'] = True
     except ImportError:
         log.warning("import config failed for T5ForConditionalGeneration patch")
 
