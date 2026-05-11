@@ -13,10 +13,10 @@ file(GLOB DVM_DEPENDS
 )
 
 set(ACL_INC_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../acl/inc)
-if (EXISTS "${ACL_INC_ROOT}")
+if(EXISTS "${ACL_INC_ROOT}")
   file(GLOB ACL_INC_DIRS LIST_DIRECTORIES true "${ACL_INC_ROOT}/*")
   foreach(acl_inc_dir IN LISTS ACL_INC_DIRS)
-    if (IS_DIRECTORY "${acl_inc_dir}")
+    if(IS_DIRECTORY "${acl_inc_dir}")
       file(COPY "${acl_inc_dir}" DESTINATION "${DVM_ROOT}/include")
     endif()
   endforeach()
