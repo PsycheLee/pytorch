@@ -1,0 +1,53 @@
+diff --git a/test/jit/test_attr.py b/test/jit/test_attr.py
+index 2e641b9..1c50d37 100644
+--- a/test/jit/test_attr.py
++++ b/test/jit/test_attr.py
+@@ -17,28 +17,29 @@ if __name__ == "__main__":
+ 
+ class TestGetDefaultAttr(JitTestCase):
+     def test_getattr_with_default(self):
+-        class A(torch.nn.Module):
+-            def __init__(self) -> None:
+-                super().__init__()
+-                self.init_attr_val = 1.0
++        with torch.device("npu"):
++            class A(torch.nn.Module):
++                def __init__(self) -> None:
++                    super().__init__()
++                    self.init_attr_val = 1.0
+ 
+-            def forward(self, x):
+-                y = getattr(self, "init_attr_val")  # noqa: B009
+-                w: list[float] = [1.0]
+-                z = getattr(self, "missing", w)  # noqa: B009
+-                z.append(y)
+-                return z
++                def forward(self, x):
++                    y = getattr(self, "init_attr_val")  # noqa: B009
++                    w: list[float] = [1.0]
++                    z = getattr(self, "missing", w)  # noqa: B009
++                    z.append(y)
++                    return z
+ 
+-        result = A().forward(0.0)
+-        self.assertEqual(2, len(result))
+-        graph = torch.jit.script(A()).graph
++            result = A().forward(0.0)
++            self.assertEqual(2, len(result))
++            graph = torch.jit.script(A()).graph
+ 
+-        # The "init_attr_val" attribute exists
+-        FileCheck().check('prim::GetAttr[name="init_attr_val"]').run(graph)
+-        # The "missing" attribute does not exist, so there should be no corresponding GetAttr in AST
+-        FileCheck().check_not("missing").run(graph)
+-        # instead the getattr call will emit the default value, which is a list with one float element
+-        FileCheck().check("float[] = prim::ListConstruct").run(graph)
++            # The "init_attr_val" attribute exists
++            FileCheck().check('prim::GetAttr[name="init_attr_val"]').run(graph)
++            # The "missing" attribute does not exist, so there should be no corresponding GetAttr in AST
++            FileCheck().check_not("missing").run(graph)
++            # instead the getattr call will emit the default value, which is a list with one float element
++            FileCheck().check("float[] = prim::ListConstruct").run(graph)
+ 
+     def test_getattr_named_tuple(self):
+         global MyTuple
