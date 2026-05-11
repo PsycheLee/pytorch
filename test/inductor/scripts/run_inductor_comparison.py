@@ -217,7 +217,6 @@ def run_single_test(test_id, backend_key, timeout, junit_xml_path, worker_id=Non
     env = _build_env({
         "TORCHINDUCTOR_NPU_BACKEND": backend_val,
         "TORCH_COMPILE_DEBUG": "1",
-        "TORCHINDUCTOR_FORCE_DISABLE_CACHES": "1",
     })
     if worker_id is not None:
         env["TORCH_COMPILE_DEBUG_DIR"] = str(worker_debug_dir(worker_id))
@@ -367,7 +366,6 @@ def _worker_run_tests(args):
             "TORCHINDUCTOR_NPU_BACKEND": backend_val,
             "TORCH_COMPILE_DEBUG": "1",
             "TORCH_COMPILE_DEBUG_DIR": str(worker_debug_dir(worker_id)),
-            "TORCHINDUCTOR_FORCE_DISABLE_CACHES": "1",
             "ASCEND_RT_VISIBLE_DEVICES": str(device_id),
         })
 
