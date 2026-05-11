@@ -336,7 +336,7 @@ void PythonTracer::start(size_t max_threads, bool trace_python_frames)
             frame = PyFrame_GetBack(frame);
             ++depth;
         }
-        // record py call before proflier start
+        // record py call before profiler start
         for (auto it = current_stack.rbegin(); it != current_stack.rend(); it++) {
             start_py_call_info_[reinterpret_cast<uintptr_t>(ctx)].emplace_back(genPyCallHashId(*it));
         }
@@ -372,7 +372,7 @@ void PythonTracer::startOne(bool trace_python_frames)
             frame = PyFrame_GetBack(frame);
             ++depth;
         }
-        // record py call before proflier start
+        // record py call before profiler start
         for (auto it = current_stack.rbegin(); it != current_stack.rend(); it++) {
             start_py_call_info_[reinterpret_cast<uintptr_t>(ctx)].emplace_back(genPyCallHashId(*it));
         }

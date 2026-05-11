@@ -10,10 +10,10 @@ __all__ = []
 MODULE_NAME_DELIMITER = "######"
 
 
-class TraceTag(Enum): 
+class TraceTag(Enum):
     kPy_Call = 0
     kPy_Return = 1
-    kC_Call = 2 
+    kC_Call = 2
     kC_Return = 3
 
 
