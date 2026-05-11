@@ -11,6 +11,10 @@ bStores
 BU
 CANN
 cann
+<<<<<<< HEAD
+=======
+childs
+>>>>>>> origin/v2.7.1
 contiguities
 contiguity
 coo
@@ -64,6 +68,10 @@ subtile
 subtiles
 supercede
 supercedes
+<<<<<<< HEAD
+=======
+tbe
+>>>>>>> origin/v2.7.1
 te
 THW
 tne

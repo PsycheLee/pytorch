@@ -1,18 +1,28 @@
-import os
 import io
+import os
 import sys
 import pickle
 import re
 import threading
+<<<<<<< HEAD
 from typing import Any, Optional, Union
+=======
+from typing import Dict, Any, Optional, Union
+>>>>>>> origin/v2.7.1
 from typing_extensions import TypeGuard
 
 import torch
 from torch.serialization import _check_dill_version, _open_file_like, _is_zipfile, \
     _open_zipfile_reader, _is_torchscript_zip, _weights_only_unpickler, \
     _legacy_load, _load, FileLike, MAP_LOCATION, DEFAULT_PROTOCOL, \
+<<<<<<< HEAD
     normalize_storage_type, location_tag, _serialization_tls, _get_storage_alignment
 from torch.serialization import _default_to_weights_only, UNSAFE_MESSAGE, _open_zipfile_writer
+=======
+    normalize_storage_type, location_tag, _serialization_tls, _get_storage_alignment, \
+    _open_zipfile_writer
+from torch.serialization import _default_to_weights_only, UNSAFE_MESSAGE
+>>>>>>> origin/v2.7.1
 
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error
@@ -419,6 +429,31 @@ def _npu_save(
                 storage = new_storage
             else:
                 storage = storage.cpu()
+<<<<<<< HEAD
+=======
+
+        # Fallback for cases where tensor reduce path has already materialized
+        # NPU tensors as CPU storages before reaching _npu_save.
+        else:
+            from torch.utils.serialization import config
+
+            if (
+                config.save.use_pinned_memory_for_d2h
+                and (
+                    acc := torch.accelerator.current_accelerator(
+                        check_available=True
+                    )
+                )
+                is not None
+                and acc.type == "npu"
+            ):
+                new_storage = torch.empty(
+                    num_bytes, dtype=torch.uint8, device="cpu", pin_memory=True
+                ).untyped_storage()
+                new_storage.copy_(storage)
+                torch.accelerator.current_stream(storage.device.index).synchronize()
+                storage = new_storage
+>>>>>>> origin/v2.7.1
         # Now that it is on the CPU we can directly copy it into the zip file
         zip_file.write_record(name, storage, num_bytes)
 
@@ -584,3 +619,4 @@ def _add_serialization_methods():
     torch.save = save
     torch.load = load
     torch.serialization._save = _npu_save
+    torch.serialization.add_safe_globals([torch_npu.utils.storage._rebuild_npu_tensor])

@@ -1,4 +1,7 @@
+<<<<<<< HEAD
 // Licensed under the BSD 3-Clause License  (the "License");
+=======
+>>>>>>> origin/v2.7.1
 // Definition of AOTI runtime interface functions
 
 #include <torch_npu/csrc/inductor/aoti_runtime/interface.h>
@@ -13,10 +16,17 @@
     try {                                                                                                              \
         __VA_ARGS__                                                                                                    \
     } catch (const std::exception& e) {                                                                                \
+<<<<<<< HEAD
         std::cerr << "Error: " << e.what() << '\n';                                                                    \
         return AOTI_RUNTIME_FAILURE;                                                                                   \
     } catch (...) {                                                                                                    \
         std::cerr << "Unknown exception occurred.\n";                                                                  \
+=======
+        std::cerr << "Error: " << e.what() << std::endl;                                                               \
+        return AOTI_RUNTIME_FAILURE;                                                                                   \
+    } catch (...) {                                                                                                    \
+        std::cerr << "Unknown exception occurred." << std::endl;                                                       \
+>>>>>>> origin/v2.7.1
         return AOTI_RUNTIME_FAILURE;                                                                                   \
     }                                                                                                                  \
     return AOTI_RUNTIME_SUCCESS;
@@ -35,6 +45,7 @@
 // A RAII, thread local (!) guard that enables or disables grad mode upon
 // construction, and sets it back to the original value upon destruction.
 struct AOTINoGradGuard {
+<<<<<<< HEAD
     AOTINoGradGuard() { aoti_torch_grad_mode_set_enabled(false); }
     AOTINoGradGuard(const AOTINoGradGuard&) = delete;
     AOTINoGradGuard(AOTINoGradGuard&&) noexcept = delete;
@@ -42,6 +53,11 @@ struct AOTINoGradGuard {
     AOTINoGradGuard& operator=(const AOTINoGradGuard&) = delete;
     AOTINoGradGuard& operator=(AOTINoGradGuard&&) noexcept = delete;
     bool prev_mode{aoti_torch_grad_mode_is_enabled()};
+=======
+    AOTINoGradGuard() : prev_mode(aoti_torch_grad_mode_is_enabled()) { aoti_torch_grad_mode_set_enabled(false); }
+    ~AOTINoGradGuard() { aoti_torch_grad_mode_set_enabled(prev_mode); }
+    bool prev_mode;
+>>>>>>> origin/v2.7.1
 };
 
 extern "C" {
@@ -56,9 +72,16 @@ AOTIRuntimeError AOTInductorModelContainerCreateWithDevice(AOTInductorModelConta
                                                            const char* cubin_dir)
 {
     if (num_models == 0) {
+<<<<<<< HEAD
         std::cerr << "Error: num_models must be positive, but got 0\n";
         return AOTI_RUNTIME_FAILURE;
     }
+=======
+        std::cerr << "Error: num_models must be positive, but got 0" << std::endl;
+        return AOTI_RUNTIME_FAILURE;
+    }
+
+>>>>>>> origin/v2.7.1
     CONVERT_EXCEPTION_TO_ERROR_CODE({
         std::optional<std::string> cubin_dir_opt;
         if (cubin_dir != nullptr) {
@@ -79,6 +102,7 @@ AOTIRuntimeError AOTInductorModelContainerDelete(AOTInductorModelContainerHandle
 }
 
 AOTIRuntimeError AOTInductorModelContainerRun(AOTInductorModelContainerHandle container_handle,
+<<<<<<< HEAD
                                               AtenTensorHandle* input_handles, // array of input AtenTensorHandle; handles
                                                               // are stolen; the array itself is borrowed
                                               size_t num_inputs,
@@ -86,6 +110,11 @@ AOTIRuntimeError AOTInductorModelContainerRun(AOTInductorModelContainerHandle co
                                                                // will be stolen by the caller; the array itself is
                                                                // borrowed
                                               size_t num_outputs, AOTInductorStreamHandle stream_handle,
+=======
+                                              AtenTensorHandle* input_handles, size_t num_inputs,
+                                              AtenTensorHandle* output_handles, size_t num_outputs,
+                                              AOTInductorStreamHandle stream_handle,
+>>>>>>> origin/v2.7.1
                                               AOTIProxyExecutorHandle proxy_executor_handle)
 {
     auto* container = reinterpret_cast<torch::aot_inductor::AOTInductorModelContainer*>(container_handle);
@@ -99,6 +128,7 @@ AOTIRuntimeError AOTInductorModelContainerRun(AOTInductorModelContainerHandle co
     })
 }
 
+<<<<<<< HEAD
 AOTIRuntimeError AOTInductorModelContainerRunSingleThreaded(
     AOTInductorModelContainerHandle container_handle,
     AtenTensorHandle* input_handles, // array of input AtenTensorHandle; handles
@@ -108,6 +138,13 @@ AOTIRuntimeError AOTInductorModelContainerRunSingleThreaded(
                                       // will be stolen by the caller; the array itself is
                                       // borrowed
     size_t num_outputs, AOTInductorStreamHandle stream_handle, AOTIProxyExecutorHandle proxy_executor_handle)
+=======
+AOTIRuntimeError AOTInductorModelContainerRunSingleThreaded(AOTInductorModelContainerHandle container_handle,
+                                                            AtenTensorHandle* input_handles, size_t num_inputs,
+                                                            AtenTensorHandle* output_handles, size_t num_outputs,
+                                                            AOTInductorStreamHandle stream_handle,
+                                                            AOTIProxyExecutorHandle proxy_executor_handle)
+>>>>>>> origin/v2.7.1
 {
     auto* container = reinterpret_cast<torch::aot_inductor::AOTInductorModelContainer*>(container_handle);
     AOTI_VECTOR_SIZE_CHECK(num_inputs, container->num_inputs(), "inputs");
@@ -162,6 +199,7 @@ AOTIRuntimeError AOTInductorModelContainerGetConstantDtype(AOTInductorModelConta
     CONVERT_EXCEPTION_TO_ERROR_CODE({ *dtype = container->constant_dtype(idx); })
 }
 
+<<<<<<< HEAD
 AOTIRuntimeError AOTInductorModelContainerGetConstantDataSize(AOTInductorModelContainerHandle container_handle,
                                                               size_t idx, size_t* data_size)
 {
@@ -194,6 +232,8 @@ AOTIRuntimeError AOTInductorModelContainerUpdateUserManagedConstantBuffer(AOTInd
     })
 }
 
+=======
+>>>>>>> origin/v2.7.1
 AOTIRuntimeError AOTInductorModelContainerUpdateConstantBuffer(AOTInductorModelContainerHandle container_handle,
                                                                AOTInductorConstantMapHandle constant_map_handle,
                                                                bool use_inactive, bool validate_full_update)
@@ -210,12 +250,15 @@ AOTIRuntimeError AOTInductorModelContainerUpdateInactiveConstantBuffer(AOTInduct
     return AOTInductorModelContainerUpdateConstantBuffer(container_handle, constant_map_handle, true, true);
 }
 
+<<<<<<< HEAD
 AOTIRuntimeError AOTInductorModelContainerFreeInactiveConstantBuffer(AOTInductorModelContainerHandle container_handle)
 {
     auto* container = reinterpret_cast<torch::aot_inductor::AOTInductorModelContainer*>(container_handle);
     CONVERT_EXCEPTION_TO_ERROR_CODE({ container->free_inactive_constant_buffer(); })
 }
 
+=======
+>>>>>>> origin/v2.7.1
 AOTIRuntimeError AOTInductorModelContainerRunConstantFolding(AOTInductorModelContainerHandle container_handle,
                                                              bool use_inactive, AOTInductorStreamHandle stream_handle,
                                                              AOTIProxyExecutorHandle proxy_executor_handle)
@@ -309,7 +352,12 @@ AOTIRuntimeError AOTInductorModelRun(AOTInductorModelHandle model_handle, AtenTe
 
 AOTIRuntimeError AOTInductorModelDelete(AOTInductorModelHandle model_handle)
 {
+<<<<<<< HEAD
     CONVERT_EXCEPTION_TO_ERROR_CODE({
+=======
+    CONVERT_EXCEPTION_TO_ERROR_CODE(
+    {
+>>>>>>> origin/v2.7.1
         auto model = reinterpret_cast<torch::aot_inductor::AOTInductorModel*>(model_handle);
         delete model;
     })
@@ -318,7 +366,12 @@ AOTIRuntimeError AOTInductorModelDelete(AOTInductorModelHandle model_handle)
 AOTIRuntimeError AOTInductorModelGetNumOutputs(AOTInductorModelHandle model_handle,
                                                size_t* ret_num_outputs)
 {
+<<<<<<< HEAD
     CONVERT_EXCEPTION_TO_ERROR_CODE({
+=======
+    CONVERT_EXCEPTION_TO_ERROR_CODE(
+    {
+>>>>>>> origin/v2.7.1
         auto model = reinterpret_cast<torch::aot_inductor::AOTInductorModel*>(model_handle);
         *ret_num_outputs = model->num_outputs();
     })
@@ -339,6 +392,7 @@ AOTIRuntimeError AOTInductorModelUpdateConstantsMap(AOTInductorModelHandle model
     })
 }
 
+<<<<<<< HEAD
 AOTIRuntimeError AOTInductorModelContainerGetConstantsBlobSize(AOTInductorModelContainerHandle container_handle,
                                                                uint64_t* ret_size)
 {
@@ -357,4 +411,6 @@ AOTIRuntimeError AOTInductorModelUpdateConstantsFromBlob(AOTInductorModelContain
     })
 }
 
+=======
+>>>>>>> origin/v2.7.1
 } // extern "C"

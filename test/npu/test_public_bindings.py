@@ -604,11 +604,17 @@ class TestPublicBindings(TestCase):
             "torch_npu.dynamo.torchair._ge_concrete_graph.ge_converter.custom.npu_dequant_bias",
             "torch_npu.op_plugin.atb._atb_meta_registrations",
             "torch_npu._inductor",
+<<<<<<< HEAD
+=======
+            "torch_npu._inductor.async_compile",
+            "torch_npu._inductor.autotune_process",
+>>>>>>> origin/v2.7.1
             "torch_npu._inductor.codegen",
             "torch_npu._inductor.config",
             "torch_npu._inductor.decomposition",
             "torch_npu._inductor.lowering",
             "torch_npu._inductor.lowering_fx",
+<<<<<<< HEAD
             "torch_npu._inductor.npu_choices",
             "torch_npu._inductor.npu_device",
             "torch_npu._inductor.npu_fusion_attention_graph",
@@ -618,6 +624,15 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.runtime",
             "torch_npu._inductor.utils",
             "torch_npu._inductor.codegen._sizevars",
+=======
+            "torch_npu._inductor.choices",
+            "torch_npu._inductor.dependencies",
+            "torch_npu._inductor.npu_device",
+            "torch_npu._inductor.npu_static_kernel",
+            "torch_npu._inductor.utils",
+            "torch_npu._inductor.codegen._sizevars",
+            "torch_npu._inductor.codegen.common",
+>>>>>>> origin/v2.7.1
             "torch_npu._inductor.codegen.cpp_wrapper",
             "torch_npu._inductor.codegen.ir",
             "torch_npu._inductor.codegen.ir_fx",
@@ -627,6 +642,7 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.codegen.split_tiling",
             "torch_npu._inductor.codegen.tile_generator",
             "torch_npu._inductor.codegen.triton",
+<<<<<<< HEAD
             "torch_npu._inductor.codegen.triton_utils",
             "torch_npu._inductor.codegen.cpp_utils",
             "torch_npu._inductor.codegen.wrapper",
@@ -637,6 +653,54 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.graph",
             "torch_npu._inductor.lowering_op_list",
             "torch_npu.npu.npugraph_ex.inference._cache_compiler",
+=======
+            "torch_npu._inductor.codegen.triton_combo_kernel",
+            "torch_npu._inductor.codegen.triton_utils",
+            "torch_npu._inductor.codegen.cpp_utils",
+            "torch_npu._inductor.codegen.wrapper",
+            "torch_npu._inductor.codegen.npu_combined_scheduling",
+            "torch_npu._inductor.codegen.catlass",
+            "torch_npu._inductor.codegen.catlass.catlass_kernel",
+            "torch_npu._inductor.codegen.catlass.catlass_library",
+            "torch_npu._inductor.codegen.catlass.catlass_library.evg",
+            "torch_npu._inductor.codegen.catlass.catlass_library.evg.evg_definition",
+            "torch_npu._inductor.codegen.catlass.catlass_library.evg.node",
+            "torch_npu._inductor.codegen.catlass.catlass_library.evg.node_impl",
+            "torch_npu._inductor.codegen.catlass.catlass_library.evg_extension",
+            "torch_npu._inductor.codegen.catlass.catlass_library.gemm_autotune",
+            "torch_npu._inductor.codegen.catlass.catlass_library.gemm_operation",
+            "torch_npu._inductor.codegen.catlass.catlass_library.generator",
+            "torch_npu._inductor.codegen.catlass.catlass_library.library",
+            "torch_npu._inductor.codegen.catlass.catlass_library.manifest",
+            "torch_npu._inductor.codegen.catlass.catlass_python_evg",
+            "torch_npu._inductor.codegen.catlass.catlass_scheduling",
+            "torch_npu._inductor.codegen.catlass.catlass_template",
+            "torch_npu._inductor.codegen.catlass.catlass_utils",
+            "torch_npu._inductor.codegen.catlass.gemm_template",
+            "torch_npu._inductor.codegen.npu",
+            "torch_npu._inductor.codegen.npu.device_op_overrides",
+            "torch_npu._inductor.kernel",
+            "torch_npu._inductor.kernel.bmm",
+            "torch_npu._inductor.kernel.mm",
+            "torch_npu._inductor.kernel.mm_grouped",
+            "torch_npu._inductor.runtime",
+            "torch_npu._inductor.runtime.autotune_cache",
+            "torch_npu._inductor.runtime.hints",
+            "torch_npu._inductor.runtime.triton_helpers",
+            "torch_npu._inductor.runtime.triton_heuristics",
+            "torch_npu._inductor.tools",
+            "torch_npu._inductor.tools.aten_op_tool",
+            "torch_npu._inductor.tools.fallback_list_tool",
+            "torch_npu._inductor.codecache",
+            "torch_npu._inductor.cpp_builder",
+            "torch_npu._inductor.ir",
+            "torch_npu._inductor.graph",
+            "torch_npu._inductor.lowering_fallback_list",
+            "torch_npu._inductor.lowering_override_list",
+            "torch_npu._inductor.shape_handling",
+            "torch_npu._inductor.scheduler",
+            "torch_npu._inductor.select_algorithm",
+>>>>>>> origin/v2.7.1
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir",
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.build_info",
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.cache",
@@ -663,6 +727,41 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.inductor_patch.ir",
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.inductor_patch.lowering",
             "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.inductor_patch.scheduler",
+<<<<<<< HEAD
+=======
+            "torch_npu._inductor.dvm",
+            "torch_npu._inductor.dvm.decomp",
+            "torch_npu._inductor.dvm.fx_pass",
+            "torch_npu._inductor.dvm.fx_test",
+            "torch_npu._inductor.dvm.graph_build",
+            "torch_npu._inductor.dvm.graph_fusion",
+            "torch_npu._inductor.dvm.mlir_fusion",
+            "torch_npu._inductor.dvm.op_emitter",
+            "torch_npu.npu.npugraph_ex.inference._cache_compiler",
+            "torch_npu._inductor.fx_passes",
+            "torch_npu._inductor.fx_passes.graph_match_pass",
+            "torch_npu._inductor.fx_passes.joint_graph",
+            "torch_npu._inductor.fx_passes.post_grad",
+            "torch_npu._inductor.fx_passes.ascend_custom_passes",
+            "torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass",
+            "torch_npu._inductor.fx_passes.ascend_custom_passes.register_custom_pass",
+            "torch_npu._inductor.fx_passes.pattern_match",
+            "torch_npu._inductor.fx_passes.pattern_match.npu_fusion_attention_graph",
+            "torch_npu._inductor.fx_passes.utils.check_mode",
+            "torch_npu._inductor.fx_passes.utils.check_op_util",
+            "torch_npu._inductor.fx_passes.utils.fx_check_utils",
+            "torch_npu._inductor.fx_passes.utils.fx_pass_level",
+            "torch_npu._inductor.fx_passes.utils.get_binary_fold_result",
+            "torch_npu._inductor.fasta_autotune",
+            "torch_npu._inductor.profiler",
+            "torch_npu._inductor.kernel.flex_attention",
+            "torch_npu._inductor.fx_passes.parallel_scheduler_pass",
+            "torch_npu._inductor.fx_passes.parallelism_strategy_base",
+            "torch_npu._inductor.fx_passes.parallelism_strategy_cv",
+            "torch_npu._inductor.fx_passes.parallelism_strategy_default",
+            "torch_npu._inductor.fx_passes.parallelism_strategy_framework",
+            "torch_npu._inductor.fx_passes.utils.schedule_node_utils",
+>>>>>>> origin/v2.7.1
         }
 
         # No new entries should be added to this list.
@@ -801,7 +900,11 @@ class TestPublicBindings(TestCase):
                 allow_dict["torch_npu"].extend(allow_dict_op_plugin["torch_npu"])
             else:
                 allow_dict.update(allow_dict_op_plugin["torch_npu"])
+<<<<<<< HEAD
 
+=======
+        
+>>>>>>> origin/v2.7.1
         def test_module(modname):
             try:
                 if "__main__" in modname or \

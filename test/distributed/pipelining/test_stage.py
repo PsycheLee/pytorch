@@ -15,14 +15,23 @@ from torch.distributed.pipelining import (
     ScheduleGPipe,
 )
 from torch.distributed.pipelining._utils import PipeliningShapeError
+<<<<<<< HEAD
 from torch.testing._internal.common_distributed import (
     MultiProcContinuousTest,
+=======
+from torch.testing._internal.common_cuda import TEST_MULTIGPU
+from torch.testing._internal.common_distributed import (
+    MultiProcContinousTest,
+>>>>>>> origin/v2.7.1
     requires_nccl,
 )
 from torch.testing._internal.common_utils import (
     instantiate_parametrized_tests,
     parametrize,
+<<<<<<< HEAD
     run_tests,
+=======
+>>>>>>> origin/v2.7.1
     skip_but_pass_in_sandcastle_if,
 )
 from torch.utils._pytree import tree_map_only
@@ -31,7 +40,10 @@ from torch.utils._pytree import tree_map_only
 d_hid = 512
 batch_size = 256
 chunks = 4
+<<<<<<< HEAD
 device_type = "npu"
+=======
+>>>>>>> origin/v2.7.1
 
 torch.manual_seed(0)
 
@@ -60,8 +72,12 @@ def get_flatten_hook():
     return flatten_hook
 
 
+<<<<<<< HEAD
 class StageTest(MultiProcContinuousTest):
     world_size = int(os.getenv("WORLD_SIZE", 2))
+=======
+class StageTest(MultiProcContinousTest):
+>>>>>>> origin/v2.7.1
     @classmethod
     def backend_str(cls) -> str:
         # Testing with HCCL backend
@@ -77,10 +93,13 @@ class StageTest(MultiProcContinuousTest):
         dev_id = cls.rank % torch.npu.device_count()
         cls.device = torch.device(f"npu:{dev_id}")
 
+<<<<<<< HEAD
     @property
     def device(self) -> torch.device:
         return torch.device(device_type, self.rank)
 
+=======
+>>>>>>> origin/v2.7.1
     @parametrize("ModelClass", [ExampleCode, MultiMLP])
     def test_tracer(self, ModelClass):
         mod = ModelClass(d_hid)
@@ -312,7 +331,10 @@ class StageTest(MultiProcContinuousTest):
             self.device,
             dw_builder=lambda: None,
         )
+<<<<<<< HEAD
         stage_with_dw_builder.has_backward = True
+=======
+>>>>>>> origin/v2.7.1
         with self.assertRaisesRegex(AssertionError, "backward_one_chunk"):
             stage_with_dw_builder.backward_weight_one_chunk(bwd_chunk_id=0)
 
@@ -332,4 +354,22 @@ if __name__ == "__main__":
         )
         sys.exit(0)
 
+<<<<<<< HEAD
     run_tests()
+=======
+    rank = int(os.getenv("RANK", -1))
+    world_size = int(os.getenv("WORLD_SIZE", 2))
+
+    if rank != -1:
+        # Launched with torchrun or other multi-proc launchers. Directly run the test.
+        StageTest.run_rank(rank, world_size)
+    else:
+        # Launched as a single process. Spawn subprocess to run the tests.
+        # Also need a rendezvous file for `init_process_group` purpose.
+        rdvz_file = tempfile.NamedTemporaryFile(delete=False).name
+        torch.multiprocessing.spawn(
+            StageTest.run_rank,
+            nprocs=world_size,
+            args=(world_size, rdvz_file),
+        )
+>>>>>>> origin/v2.7.1

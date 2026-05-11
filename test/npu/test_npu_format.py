@@ -1,3 +1,7 @@
+<<<<<<< HEAD
+=======
+import unittest
+>>>>>>> origin/v2.7.1
 import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
@@ -55,6 +59,10 @@ class TestNPUFormat(TestCase):
         self.assertEqual(fmt1, torch_npu.Format.NCHW)
         self.assertEqual(fmt1, 0)
 
+<<<<<<< HEAD
+=======
+    @unittest.skip("Temporarily disabled")
+>>>>>>> origin/v2.7.1
     def test_get_npu_format_weak_ref(self):
         """test get_npu_format"""
         torch_npu.npu.config.allow_internal_format = True

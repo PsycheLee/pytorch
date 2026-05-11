@@ -4,9 +4,15 @@
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
+<<<<<<< HEAD
 #include "third_party/acl/inc/acl/error_codes/rt_error_codes.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+=======
+#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "third_party/acl/inc/acl/error_codes/rt_error_codes.h"
+#include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
+>>>>>>> origin/v2.7.1
 
 #include <chrono>
 #include <cstddef>
@@ -15,7 +21,10 @@
 #include <vector>
 
 #include <ATen/Functions.h>
+<<<<<<< HEAD
 #include <ATen/core/CachingHostAllocator.h>
+=======
+>>>>>>> origin/v2.7.1
 
 namespace c10_npu {
 
@@ -26,8 +35,13 @@ namespace {
 void apply_cache_op_info(aclrtStream stream, bool enabled)
 {
     if (!IsGteCANNVersion("8.5.0", "CANN")) {
+<<<<<<< HEAD
         return;
     }
+=======
+		return;
+	}
+>>>>>>> origin/v2.7.1
     aclrtStreamAttrValue val;
     val.cacheOpInfoSwitch = static_cast<uint32_t>(enabled ? 1u : 0u);
     int32_t ret = c10_npu::acl::AclrtSetStreamAttribute(stream, aclrtStreamAttr::ACL_STREAM_ATTR_CACHE_OP_IFNO,
@@ -225,7 +239,15 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
         TORCH_INTERNAL_ASSERT(mempool_id_.first > 0);
     }
 
+<<<<<<< HEAD
     auto filter = [this](aclrtStream stream) -> bool {
+=======
+    NPUGRAPH_LOGD("[NPUGRAPH][Capture] beginAllocateToPool: mempool_id=(%lu,%lu)", mempool_id_.first, mempool_id_.second);
+    // Addendum: beginAllocateStreamToPool is now called before cudaStreamBeginCapture to prevent an
+    // autograd thread's free() call triggering an invalid cudaEventRecord in the caching allocator
+    // due to the capture status being updated _after_ a capture had already started.
+    c10_npu::NPUCachingAllocator::beginAllocateToPool(capture_dev_, mempool_id_, [this](aclrtStream stream) {
+>>>>>>> origin/v2.7.1
         aclmdlRICaptureStatus status;
         aclmdlRI model_ri;
         NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureGetInfo(stream, &status, &model_ri));
@@ -372,7 +394,10 @@ void NPUGraph::reset()
     if (has_graph_exec_) {
         // notifyCaptureDestroy may throw. How should we handle this?
         c10_npu::NPUCachingAllocator::releasePool(capture_dev_, mempool_id_);
+<<<<<<< HEAD
         at::getHostAllocator(at::kPrivateUse1)->release_pool(mempool_id_);
+=======
+>>>>>>> origin/v2.7.1
         if (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
             NPU_CHECK_WARN(c10_npu::acl::AclmdlRIDestroy(model_ri_));
         }
