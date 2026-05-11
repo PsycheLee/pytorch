@@ -5,8 +5,8 @@ Add validation cases for torch.jit APIs:
 2. This file validates:
 torch.jit.onednn_fusion_enabled
 torch.jit.enable_onednn_fusion
-(extendable)
-3. This file validates torch.jit.ScriptModule.register_module, torch.jit.ScriptModule.register_parameter (extendable). On NPU, this APIs are intercepted by torch_npu and raise RuntimeError regardless of whether they are called inside or outside __init__.
+torch.jit.ScriptModule.register_module
+torch.jit.ScriptModule.register_parameter (extendable).
 """
 
 import os
@@ -14,7 +14,7 @@ import tempfile
 
 import torch
 import torch.nn as nn
-from torch.testing._internal.common_utils import TestCase, run_tests
+from torch.testing._internal.common_utils import run_tests, TestCase
 
 
 class TestOneDNNJitAPI(TestCase):
@@ -36,6 +36,7 @@ class TestOneDNNJitAPI(TestCase):
 
         torch.jit.enable_onednn_fusion(False)
         self.assertEqual(torch.jit.onednn_fusion_enabled(), False)
+
 
 class SubModule(torch.jit.ScriptModule):
     def __init__(self):
@@ -268,6 +269,7 @@ class TestScriptModuleRegisterModuleAndParameterNPU(TestCase):
             mod = SimpleModule()
             with self.assertRaises(RuntimeError):
                 mod.register_parameter("p", nn.Parameter(torch.randn(2, 2)))
+
 
 if __name__ == "__main__":
     run_tests()
