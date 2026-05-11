@@ -6,11 +6,7 @@ import datetime
 from pathlib import Path
 
 import torch_npu
-
-if os.getenv('TORCHINDUCTOR_NPU_BACKEND', 'default') == 'mlir':
-    from .ascend_npu_ir.ascend_npu_ir.npu.utils import logger as log
-else:
-    from .config import log
+from .config import log
 
 _uninstall_path = None
 

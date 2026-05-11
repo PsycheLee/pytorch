@@ -1752,6 +1752,9 @@
     "closing",
     "get_logger"
   ],
+  "torch.distributed.flight_recorder.components.builder": [
+    "tabulate"
+  ],
   "torch.distributed.fsdp.sharded_grad_scaler": [
     "Any",
     "Dict",
@@ -2096,7 +2099,7 @@
     "fx_placeholder_targets",
     "fx_placeholder_vals",
     "guard_bool",
-    "has_hint",
+    "has_guarding_hint",
     "is_symbolic",
     "parallel_and",
     "parallel_or",
@@ -2178,7 +2181,8 @@
     "Tuple",
     "compatibility",
     "legalize_graph",
-    "lift_subgraph_as_module"
+    "lift_subgraph_as_module",
+    "stable_topological_sort"
   ],
   "torch.fx.tensor_type": [
     "Var",
@@ -2737,6 +2741,11 @@
   "torch.export.graph_signature": [
     "TokenArgument"
   ],
+  "torch.export.pt2_archive": [
+    "PT2ArchiveWriter",
+    "PT2ArchiveReader",
+    "is_pt2_package"
+  ],
   "torch.fx.experimental.shape_inference.infer_shape": [
     "DimDynamic",
     "FakeTensorMode",
@@ -2817,7 +2826,8 @@
     "npu_geglu",
     "npu_moe_gating_top_k_softmax",
     "npu_moe_init_routing",
-    "npu_fused_infer_attention_score_v2"
+    "npu_fused_infer_attention_score_v2",
+    "save_npugraph_tensor"
   ],
   "torch_npu.contrib": [
     "npu_fused_attention_with_layernorm",

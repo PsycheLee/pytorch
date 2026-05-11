@@ -23,8 +23,6 @@ namespace at_npu::native {
 
 bool ptr_exist(void* ptr);
 
-TORCH_NPU_API c10::Allocator* getCachingHostAllocator();
-
 // the host memory is not allocated by malloc
 aclError process_unregistered_mem_location_type(c10_npu::NPUStream stream, aclrtMemcpyKind kind);
 
@@ -34,10 +32,18 @@ void process_host_mem_location_type(const c10::Storage& storage, c10_npu::NPUStr
 // process non_blocking copy between host and device
 void process_non_blocking_copy(const c10::Storage& storage, void *currentPtr, c10_npu::NPUStream stream, aclrtMemcpyKind kind);
 
-TORCH_NPU_API bool CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream);
+inline TORCH_NPU_API c10::Allocator* getCachingHostAllocator() {
+    return at::getHostAllocator(at::kPrivateUse1);
+}
+
+inline TORCH_NPU_API bool CachingHostAllocator_recordEvent(void* ptr, void* ctx, c10_npu::NPUStream stream) {
+    return at::getHostAllocator(at::kPrivateUse1)->record_event(ptr, ctx, stream.unwrap());
+}
 
 // Releases cached pinned memory allocations via npuHostFree
-TORCH_NPU_API void CachingHostAllocator_emptyCache();
+inline TORCH_NPU_API void CachingHostAllocator_emptyCache() {
+    return at::getHostAllocator(at::kPrivateUse1)->empty_cache();
+}
 
 inline TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr) {
     if (ptr == nullptr) {
@@ -59,15 +65,9 @@ inline TORCH_NPU_API bool CachingHostAllocator_isPinned(void* ptr) {
 
 inline at::DataPtr HostAlloc(size_t size)
 {
-    return getCachingHostAllocator()->allocate(size);
+    return at::getHostAllocator(at::kPrivateUse1)->allocate(size);
 }
 
 c10::Allocator* getPinnedMemoryAllocator();
-
-TORCH_NPU_API at::HostStats CachingHostAllocator_getStats();
-
-TORCH_NPU_API void CachingHostAllocator_resetAccumulatedStats();
-
-TORCH_NPU_API void CachingHostAllocator_resetPeakStats();
 
 } // namespace at_npu::native

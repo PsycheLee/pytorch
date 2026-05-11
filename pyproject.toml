@@ -39,9 +39,8 @@ standard_library = ["typing_extensions"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py39"
-src = ["torch_npu", "torchnpugen", "test"]
-extend-exclude = ["third_party", "test/dynamo/cpython"]
+src = ["caffe2", "torch", "torchgen", "functorch", "test"]
+extend-exclude = ["third_party", "test/dynamo/cpython", "test/npu/test_fault_mode.py"]
 
 [tool.ruff.per-file-target-version]
 "**/py312_intrinsics.py" = "py312"
@@ -101,10 +100,8 @@ ignore = [
     "SIM117",
     "SIM300", # Yoda condition detected
     "TC006",
-    # Python 3.10+ syntax upgrades — keep disabled while supporting py39
-    "B905",   # zip() strict= parameter (3.10+)
-    "UP007",  # Union[X, Y] -> X | Y (3.10+)
-    "UP045",  # Optional[X] -> X | None (3.10+)
+    # TODO: Remove Python-3.10 specific suppressions
+    "B905",
 ]
 select = [
     "B",
