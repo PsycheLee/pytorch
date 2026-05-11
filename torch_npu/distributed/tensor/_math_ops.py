@@ -9,16 +9,16 @@ from torch.distributed.tensor._dtensor_spec import DTensorSpec
 from torch.distributed.tensor._op_schema import (
     OpSchema,
     OpStrategy,
-    PlacementStrategy,
+    OpSpec,
     PlacementList,
     RuntimeSchemaInfo,
 )
 from torch.distributed.tensor._ops.utils import (
     generate_redistribute_costs,
-    register_op_strategy,
     normalize_dim,
     expand_to_full_mesh_op_strategy,
 )
+from torch_npu._compat.distributed import register_op_strategy
 from torch.distributed.tensor._ops._math_ops import (
     _replicate_dims_start_at,
     _infer_reduce_dims_map,
@@ -80,7 +80,7 @@ def npu_rms_norm_strategy(op_schema: OpSchema) -> OpStrategy:
         # the output spec is the same as input spec
         output_target_spec = input_target_spec
         output_strategy.strategies.append(
-            PlacementStrategy(
+            OpSpec(
                 output_specs=output_target_spec,
                 input_specs=op_args_target_specs,
                 redistribute_cost=redistribute_costs,
@@ -161,7 +161,7 @@ def npu_rms_norm_backward_strategy(op_schema: OpSchema) -> OpStrategy:
         redistribute_costs.append([0.0 for _ in rstd_strategy.strategies])
 
         out_tuple_strategy.strategies.append(
-            PlacementStrategy(
+            OpSpec(
                 output_specs=tuple(output_specs_list),
                 input_specs=input_specs_list,
                 redistribute_cost=redistribute_costs,
@@ -242,7 +242,7 @@ def npu_add_rms_norm_strategy(op_schema: OpSchema) -> OpStrategy:
         output_target_spec = (y_target_spec, rstd_target_spec, x_target_spec)
 
         output_strategy.strategies.append(
-            PlacementStrategy(
+            OpSpec(
                 output_specs=output_target_spec,
                 input_specs=op_args_target_specs,
                 redistribute_cost=redistribute_costs,
@@ -402,7 +402,7 @@ def custom_npu_conv2d_strategy(x, weight, bias, stride, padding, dilation, group
         ]
     )
     acceptable_shardings.append(replicate_strategy)
-
+    
     # x layout: (N, Ci, Hi, Wi)
     # weight layout: (Co, Ci/groups, Hk, Wk)
     # bias layout: (Co)
@@ -500,7 +500,7 @@ def custom_grouped_matmul_add__strategy(y, x, weight, group_list, transpose_x=Tr
 
 def is_tensor_evenly_shardable(shape, spec):
     """Check if the shape is evenly shardable according to the spec."""
-    # verify parameter validity
+    # verify parameter validity    
     if not isinstance(spec, DTensorSpec):
         raise TypeError(
             f"Expected 'spec' to be DTensorSpec instance, got {type(spec).__name__} instead."
@@ -529,14 +529,14 @@ def custom_cross_entropy_loss_sharding(op_schema: OpSchema):
     single_mesh_dim_strategies = []
 
     args_schema = op_schema.args_schema
-
+    
     input_strategy = args_schema[0] if len(args_schema) > 0 else None
     target_strategy = args_schema[1] if len(args_schema) > 1 else None
     weight_strategy = args_schema[2] if len(args_schema) > 2 else None
     reduction = args_schema[3] if len(args_schema) > 3 else 'mean'
 
     mesh = input_strategy.mesh
-
+    
     all_replicate: PlacementList = [
         Replicate(), # loss
         Replicate(), # log_prob

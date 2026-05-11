@@ -57,7 +57,6 @@ from ...npu.utils import (
     modify_gm_for_acc_comp,
     get_num_call_functions,
     is_fx_dynamic,
-    fold_expand,
     view_to_reshape
 )
 
@@ -222,28 +221,6 @@ def find_common_positions(list1, list2):
     
     return merged_list, positions
 
-def refresh_input_meta_with_buffer_layout(node):
-    val = node.meta.get('val')
-    try:
-        layout = getattr(V.graph.try_get_buffer(node.target), "layout", None)
-    except Exception:
-        layout = None
-    if not torch.is_tensor(val) or layout is None:
-        return val
-
-    size, stride = tuple(layout.size), tuple(layout.stride)
-    if val.size() != size or val.stride() != stride:
-        with V.graph.fake_mode:
-            val = torch.empty_strided(
-                size,
-                stride,
-                dtype=val.dtype,
-                device=val.device,
-                requires_grad=val.requires_grad,
-            )
-        node.meta['val'] = val
-    return val
-
 def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode], triton_kernel: TritonKernel):
     call_inputs = []
     for snode in snodes:
@@ -256,7 +233,7 @@ def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode],
     for node in traced_graph.graph.nodes:
         if node.op == 'placeholder':
             call_inputs.append(node.target)
-            inputs.append(refresh_input_meta_with_buffer_layout(node))
+            inputs.append(node.meta['val'])
     non_contiguous_indices = {}
     non_contiguous_indices["inputs"] = [i for i, inp in enumerate(inputs) if torch.is_tensor(inp) and not inp.is_contiguous()]
     num_inputs = len(call_inputs)
@@ -344,7 +321,7 @@ class NpuMlirScheduling(SIMDScheduling):
                 'traced_graph_hash': traced_graph_hash,
                 'num_call_functions': num_call_functions,
                 'is_reduction': 'linalg.reduce' in src_code,
-                'are_deterministic_algorithms_enabled': torch.are_deterministic_algorithms_enabled(),
+                'are_determinisitc_algorithms_enabled': torch.are_deterministic_algorithms_enabled(),
                 **kernel_info
             }
 
@@ -386,11 +363,7 @@ class NpuMlirScheduling(SIMDScheduling):
                 dump_path = os.path.join(os.getenv("TORCHINDUCTOR_CACHE_DIR"), anir_config.traced_graph_cache, str(current_device.index), traced_graph_hash)
                 if not os.path.exists(dump_path):
                     os.makedirs(dump_path, exist_ok=True)
-                    if anir_config.fallback_folder_expand:
-                        fold_expand(traced_graph)
-                        to_folder(traced_graph, dump_path, graph_hash=traced_graph_hash, module_name=traced_graph_hash)
-                    else:
-                        to_folder(mlir_kernel._gm, dump_path, graph_hash=traced_graph_hash, module_name=traced_graph_hash)
+                    to_folder(mlir_kernel._gm, dump_path, graph_hash=traced_graph_hash, module_name=traced_graph_hash)
 
             if anir_config.fx_subgraph_dump_path is not None and mode in ["complete_fallback", "auto_fallback"]:
                 subgraph_dump_path = os.path.join(anir_config.fx_subgraph_dump_path, str(current_device.index), kernel_name)
