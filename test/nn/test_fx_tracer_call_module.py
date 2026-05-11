@@ -5,6 +5,7 @@ from torch.testing._internal.common_utils import run_tests, TestCase
 
 import torch_npu  # noqa: F401
 
+
 class TestTracerCallModule(TestCase):
     def test_call_module_with_linear(self):
         class SimpleModule(nn.Module):
