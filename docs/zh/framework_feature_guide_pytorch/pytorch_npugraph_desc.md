@@ -1,5 +1,9 @@
 ﻿# NPUGraph
 
+> [!TIP]
+> 
+> 本文档是NPUGraph的详细介绍。如需了解torch_npu图模式的整体架构和其他后端（Inductor、NPUGraph_EX），请参阅[PyTorch图模式](./pytorch_graph_mode.md)。
+
 ## 简介
 
 NPUGraph是一种静态图捕获技术，可以将动态的PyTorch操作转换为固定计算图，提升NPU执行效率。将一系列NPU内核定义并封装为一个单元（即操作图），而非单独启动的一系列操作。它提供了通过单一CPU操作启动多个NPU操作的机制，从而减少了启动开销其核心思想与[CUDAGraphs](https://pytorch.org/blog/accelerating-pytorch-with-cuda-graphs/)一致。
@@ -196,3 +200,61 @@ def main():
 if __name__ == "__main__":
     main()
 ```
+
+## 通过torch.compile使能
+
+NPUGraph是torch.compile支持的图后端之一，可通过以下方式使能：
+
+```python
+# 通过torch.compile使用NPUGraph
+compiled_model = torch.compile(model, backend="npugraphs")
+```
+
+这与直接使用`make_graphed_callables`或`torch_npu.npu.graph()`的效果一致，但使用方式更加简洁。
+
+### 使用样例
+
+```Python
+import torch
+import torch.nn as nn
+
+# 1. 定义模型（需确保输入形状固定）
+class SimpleMLP(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.fc1 = nn.Linear(128, 256)
+        self.fc2 = nn.Linear(256, 10)
+
+    def forward(self, x):
+        x = torch.relu(self.fc1(x))
+        return self.fc2(x)
+
+# 2. 编译模型（指定 npugraphs 后端）
+model = SimpleMLP().npu()
+compiled_model = torch.compile(
+    model,
+    backend="npugraphs"  # 核心：启用 NPUGraph 优化
+)
+
+# 3. 训练/推理（必须保证输入形状固定！）
+optimizer = torch.optim.Adam(compiled_model.parameters(), lr=1e-3)
+criterion = nn.CrossEntropyLoss()
+
+# 注意：npugraphs 要求每次输入形状、步长等完全一致
+fixed_input = torch.randn(32, 128).npu()  # 固定形状（32, 128）
+fixed_target = torch.randint(0, 10, (32,)).npu()
+
+for _ in range(1000):  # 高迭代次数场景（复跑收益更明显）
+    output = compiled_model(fixed_input)
+    loss = criterion(output, fixed_target)
+
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+```
+
+## 相关文档
+
+- [PyTorch编译模式](./pytorch_compilation_mode.md) — torch.compile接口和整体介绍
+- [Inductor后端](./pytorch_inductor_backend.md) — 另一种图模式后端，支持动态形状
+- [NPUGraph_EX](./pytorch_npugraph_ex_desc.md) — 大模型推理加速后端

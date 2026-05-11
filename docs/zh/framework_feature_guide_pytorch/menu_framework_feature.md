@@ -26,7 +26,9 @@
 
 -   [PyTorch图模式](./pytorch_graph_mode.md)
     -   [PyTorch编译模式（torch.compile）](./pytorch_compilation_mode.md)
+    -   [Inductor](./pytorch_inductor_backend.md)
     -   [NPUGraph](./pytorch_npugraph_desc.md)
+    -   [NPUGraph_EX](./pytorch_npugraph_ex_desc.md)
 
 -   [自定义算子适配开发](./custom_operator_adaptation.md)
     -   [基于OpPlugin算子适配开发](./opplugin_operator_adaptation.md)
@@ -47,4 +49,3 @@
         -   [适配开发及调用（结构化）](https://gitcode.com/Ascend/op-plugin/blob/master/examples/cpp_extension_structured/README.md)
         -   [适配开发及调用（AscendC）](https://gitcode.com/Ascend/op-plugin/blob/master/examples/cpp_extension_asc/README.md)
         -   [适配开发及调用（pybind）](https://gitcode.com/Ascend/op-plugin/blob/master/examples/cpp_extension_pybind/README.md)
-
