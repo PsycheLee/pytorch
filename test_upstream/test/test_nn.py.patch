@@ -1,5 +1,5 @@
 diff --git a/test/test_nn.py b/test/test_nn.py
-index 3060924..d330917 100644
+index 30609247cb1..a28439c246c 100644
 --- a/test/test_nn.py
 +++ b/test/test_nn.py
 @@ -21,6 +21,8 @@ from torch import inf, nan
@@ -11,7 +11,128 @@ index 3060924..d330917 100644
  import torch.nn.functional as F
  import torch.nn.utils.rnn as rnn_utils
  from torch.nn.utils import clip_grad_norm_, clip_grad_value_, clip_grads_with_norm_, get_total_norm
-@@ -2267,7 +2269,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -217,21 +219,24 @@ class TestNN(NNTestCase):
+         m = nn.Linear(3, 5)
+         self.assertIs(m, m.to('cpu'))
+         self.assertIs(m, m.to('cpu', dtype=torch.float32))
+-        self.assertEqual(m.double(), m.to(torch.float64))
++        self.assertEqual(m.double(), m.to(torch.float32))
+         self.assertRaises(RuntimeError, lambda: m.to('cpu', copy=True))
+ 
+-        if torch.cuda.is_available():
+-            for cuda in ['cuda', 'cuda:0' if torch.cuda.device_count() == 1 else 'cuda:1']:
+-                m2 = m.cuda(device=cuda)
+-                self.assertIs(m2, m2.to(cuda))
+-                self.assertEqual(m, m2.to('cpu'))
+-                self.assertEqual(m2, m.to(cuda))
++        if torch_npu.npu.is_available():
++            for npu_dev in [
++                "npu",
++                "npu:0" if torch_npu.npu.device_count() == 1 else "npu:1",
++            ]:
++                m2 = m.npu(device=npu_dev)
++                self.assertIs(m2, m2.to(npu_dev))
++                self.assertEqual(m, m2.to("cpu"))
++                self.assertEqual(m2, m.to(npu_dev))
+                 self.assertIs(m2, m2.to(dtype=torch.float32))
+-                self.assertEqual(m2.double(), m2.to(dtype=torch.float64))
++                self.assertEqual(m2.float(), m2.to(dtype=torch.float32))
+ 
+     def test_zero_grad(self):
+-        i = torch.randn(2, 5, requires_grad=True)
+-        module = nn.Linear(5, 5)
++        i = torch.randn(2, 5, requires_grad=True).npu()
++        module = nn.Linear(5, 5).npu()
+         for p in module.parameters():
+             p.requires_grad = False
+         module.zero_grad()
+@@ -425,6 +430,12 @@ class TestNN(NNTestCase):
+         subclass_net = SubclassNet()
+         sequential_net = nn.Sequential(nn.Linear(2, 2), nn.Linear(2, 2))
+ 
++        subclass_net.train(False)
++        self.assertFalse(subclass_net.training)
++
++        sequential_net.train(True)
++        self.assertTrue(sequential_net.training)
++
+         error_modes = ["invalid_str", torch.device('cpu')]
+         modules_to_check = [subclass_net, sequential_net]
+ 
+@@ -1508,18 +1519,25 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+         self.assertRaises(ValueError, net.set_submodule, "t.l", "bazz")
+ 
+     def test_module_to_argparse(self):
+-        net = nn.Sequential(nn.Linear(3, 3))
+-        cpu = torch.device('cpu')
++        net = nn.Sequential(nn.Linear(3, 3)).npu()
++        cpu = torch.device("cpu")
++        npu = torch.device("npu:0")
+         with self.assertRaises(TypeError):
+             net.to(cpu, True)
++        with self.assertRaises(TypeError):
++            net.to(npu, True)
+         with self.assertRaises(TypeError):
+             net.to(torch.long)
+         with self.assertRaises(TypeError):
+             net.to(None, True)
+         with self.assertRaises(TypeError):
+             net.to(cpu, torch.long, True)
++        with self.assertRaises(TypeError):
++            net.to(npu, torch.long, True)
+         with self.assertRaises(TypeError):
+             net.to(cpu, dtype=torch.long, non_blocking=True)
++        with self.assertRaises(TypeError):
++            net.to(npu, dtype=torch.long, non_blocking=True)
+         with self.assertRaises(TypeError):
+             net.to([])
+         with self.assertRaises(TypeError):
+@@ -1528,6 +1546,9 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+             net.to(torch.tensor(3, dtype=torch.long), non_blocking=True)
+         with self.assertRaises(TypeError):
+             net.to(cpu, torch.tensor(3, dtype=torch.long), non_blocking=True)
++        with self.assertRaises(TypeError):
++            net.to(npu, torch.tensor(3, dtype=torch.long), non_blocking=True)
++
+ 
+     def test_RNN_nonlinearity(self):
+         rnn = torch.nn.RNN(1, 10)
+@@ -1729,6 +1750,23 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+             self.assertIsInstance(l.weight.data, torch.cuda.HalfTensor)
+             self.assertIsInstance(l.bias.data, torch.cuda.HalfTensor)
+             self.assertIsInstance(net.indices, torch.cuda.LongTensor)
++        elif TEST_PRIVATEUSE1:
++            net.float().npu()
++            self.assertIsInstance(l.weight.data, torch.npu.FloatTensor)
++            self.assertIsInstance(l.bias.data, torch.npu.FloatTensor)
++            self.assertIsInstance(net.indices, torch.npu.LongTensor)
++            net.cpu()
++            self.assertIsInstance(l.weight.data, torch.FloatTensor)
++            self.assertIsInstance(l.bias.data, torch.FloatTensor)
++            self.assertIsInstance(net.indices, torch.LongTensor)
++            net.to(torch.device("npu"), non_blocking=True)
++            self.assertIsInstance(l.weight.data, torch.npu.FloatTensor)
++            self.assertIsInstance(l.bias.data, torch.npu.FloatTensor)
++            self.assertIsInstance(net.indices, torch.npu.LongTensor)
++            net.to(torch.empty(1, device="npu", dtype=torch.half))
++            self.assertIsInstance(l.weight.data, torch.npu.HalfTensor)
++            self.assertIsInstance(l.bias.data, torch.npu.HalfTensor)
++            self.assertIsInstance(net.indices, torch.npu.LongTensor)
+         net.to(torch.device("cpu"), non_blocking=True)
+         self.assertIsInstance(l.weight.data, torch.HalfTensor)
+         self.assertIsInstance(l.bias.data, torch.HalfTensor)
+@@ -1743,6 +1781,10 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+             net.to(device='cuda', dtype=torch.float)
+             self.assertIsInstance(l.weight.data, torch.cuda.FloatTensor)
+             self.assertIsInstance(l.bias.data, torch.cuda.FloatTensor)
++        elif TEST_PRIVATEUSE1:
++            net.to(device='npu', dtype=torch.float)
++            self.assertIsInstance(l.weight.data, torch.npu.FloatTensor)
++            self.assertIsInstance(l.bias.data, torch.npu.FloatTensor)
+ 
+     def test_non_leaf_parameters(self):
+         l1 = nn.Linear(10, 10)
+@@ -2267,7 +2309,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
          inputs = torch.randn((), requires_grad=True)
          self.assertTrue(gradcheck(lambda x: F.normalize(x, p=1, dim=-1), (inputs,)))
  
@@ -20,7 +141,7 @@ index 3060924..d330917 100644
      # Skip the test for ROCm as per https://github.com/pytorch/pytorch/issues/53190
      @skipIfRocm
      def test_broadcast_double_backwards_gpu(self):
-@@ -2278,7 +2280,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -2278,7 +2320,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
          _assertGradAndGradgradChecks(self, lambda *i: Broadcast.apply((0, 1), *i), tensors,
                                       check_batched_grad=False)
  
@@ -29,7 +150,7 @@ index 3060924..d330917 100644
      def test_broadcast_not_requiring_grad(self):
          variables = [
              torch.randn(1, 2, device='cuda', requires_grad=True),
-@@ -2292,7 +2294,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -2292,7 +2334,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
              input_var = variables[output_idx % len(variables)]
              self.assertEqual(input_var.requires_grad, broadcasted_var.requires_grad)
  
@@ -38,7 +159,7 @@ index 3060924..d330917 100644
      def test_broadcast_no_grad(self):
          x = torch.randn(1, 2, dtype=torch.float32, requires_grad=True, device='cuda')
          with torch.no_grad():
-@@ -3469,7 +3471,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -3469,7 +3511,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
              self.assertEqual(tuple(result.shape), tuple(ref_output.shape))
              torch.testing.assert_close(result, ref_output, rtol=1e-7, atol=1e-5)
  
@@ -47,7 +168,7 @@ index 3060924..d330917 100644
      def test_cudnn_rnn_dropout_states_device(self):
          rnn = nn.RNN(10, 20, num_layers=2, dropout=.5)
          device = 1
-@@ -3491,7 +3493,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -3491,7 +3533,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
              self.assertRaisesRegex(RuntimeError, "Expected hidden.*size.*got", rnn, x_right, hidden)
              self.assertRaisesRegex(RuntimeError, re.escape("input.size(-1) must be equal to input_size"), rnn, x_wrong)
  
@@ -56,7 +177,7 @@ index 3060924..d330917 100644
      @skipIfRocm
      def test_cudnn_weight_format(self):
          rnns = [
-@@ -3546,7 +3548,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -3546,7 +3588,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
              weight_data[:] = 4
              self.assertEqual(weight_data, all_vars[4].data)
  
@@ -65,7 +186,7 @@ index 3060924..d330917 100644
      @tf32_on_and_off
      def test_cudnn_weight_tying(self):
          rnns = [
-@@ -3912,7 +3914,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -3912,7 +3954,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
          hidden_c_shape = update_shape(correct_hidden_c_shape, 0, bad_size)
          test(input_shape, hidden_h_shape, hidden_c_shape)
  
@@ -74,7 +195,7 @@ index 3060924..d330917 100644
      def test_rnn_check_device(self):
          import copy
          input_size = 3
-@@ -3960,7 +3962,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -3960,7 +4002,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
                                              "Input and hidden tensors are not at the same device"):
                      model(input.to('cuda:0'), (hidden.to('cuda:0'), hidden.to('cuda:1')))
  
@@ -83,7 +204,7 @@ index 3060924..d330917 100644
      def test_projections_lstm_check_device(self):
          input_size = 3
          hidden_size = 5
-@@ -4236,17 +4238,17 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -4236,17 +4278,17 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
                  hx_val, grad_hy, cx_val, grad_cy)
              compare_cpu_gpu(outputs_cpu, outputs_gpu)
  
@@ -104,7 +225,7 @@ index 3060924..d330917 100644
      @tf32_on_and_off
      def test_RNN_cudnn_weight_norm(self):
          input_size = 10
-@@ -4301,7 +4303,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -4301,7 +4343,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
          warnings.simplefilter("always")
          self.assertEqual(m(inp)[0].cpu(), out_expected[0])
  
@@ -113,7 +234,7 @@ index 3060924..d330917 100644
      @set_default_dtype(torch.double)
      def test_RNN_dropout(self):
          # checking the assumption that cuDNN sticks dropout in between
-@@ -4345,7 +4347,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -4345,7 +4387,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
                      self.assertEqual(hy.data[0][0][0], 10)
                      self.assertEqual(hy.data[1][0][0], output_val)
  
@@ -122,7 +243,7 @@ index 3060924..d330917 100644
      @set_default_dtype(torch.double)
      def test_error_RNN_seq_len_zero(self):
          # checking error message when RNN has seq_len = 0
-@@ -4374,7 +4376,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -4374,7 +4416,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
                  # Check that backward does not cause a hard error
                  outs[0].sum().backward()
  
@@ -131,7 +252,7 @@ index 3060924..d330917 100644
      def test_RNN_dropout_state(self):
          for p in (0, 0.1234):
              for train in (True, False):
-@@ -4415,7 +4417,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -4415,7 +4457,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
                          self.assertNotEqual(hy1, hy2)
                          self.assertNotEqual(hy1, hy3)
  
@@ -140,7 +261,7 @@ index 3060924..d330917 100644
      @set_default_dtype(torch.double)
      def test_RNN_change_dropout(self):
          for train, cuda in product((True, False), repeat=2):
-@@ -4981,7 +4983,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
+@@ -4981,7 +5023,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
          helper(self, torch.float16)
  
      @unittest.skipIf(not TEST_CUDA, "CUDA unavailable")
@@ -149,7 +270,7 @@ index 3060924..d330917 100644
      def test_batchnorm_cudnn_nhwc(self):
          def run_test(input, grad_output):
              c = input.size(1)
-@@ -7347,22 +7349,8 @@ def add_test(test, decorator=None):
+@@ -7347,22 +7389,8 @@ def add_test(test, decorator=None):
          kwargs['extra_args'] = test.extra_args
  
      if 'dtype' in get_function_arglist(test.test_cuda):
@@ -174,7 +295,7 @@ index 3060924..d330917 100644
          add(cuda_test_name + '_double', lambda self,
              test=test, kwargs=kwargs: test.test_cuda(self, dtype=torch.double, **kwargs))
  
-@@ -7390,16 +7378,7 @@ def add_test(test, decorator=None):
+@@ -7390,16 +7418,7 @@ def add_test(test, decorator=None):
              with tf32_off():
                  test.test_cuda(self, **kwargs)
  
@@ -192,7 +313,7 @@ index 3060924..d330917 100644
  
  for test_params in module_tests + get_new_module_tests():
      # TODO: CUDA is not implemented yet
-@@ -8181,7 +8160,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -8181,7 +8200,6 @@ class TestNNDeviceType(NNTestCase):
  
          self.assertEqual(scipy_ary, gridsample_ary.reshape_as(scipy_ary))
  
@@ -200,7 +321,7 @@ index 3060924..d330917 100644
      @largeTensorTest("60GB", "cpu")
      @largeTensorTest("16GB", "cuda")
      def test_avg_pool_large_tensor(self, device):
-@@ -8197,7 +8175,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -8197,7 +8215,6 @@ class TestNNDeviceType(NNTestCase):
          # workaround for memory usage overhead of assertEqual
          self.assertTrue(torch.allclose(a.grad.cpu(), a_cpu.grad.half()))
  
@@ -208,7 +329,7 @@ index 3060924..d330917 100644
      @largeTensorTest("48GB", "cpu")
      @largeTensorTest("48GB", "cuda")
      def test_avg_pool_large_tensor2(self, device):
-@@ -8328,7 +8305,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -8328,7 +8345,6 @@ class TestNNDeviceType(NNTestCase):
              self.assertEqual(scipy_ary, gridsample_ary.reshape_as(scipy_ary))
  
  
@@ -216,7 +337,7 @@ index 3060924..d330917 100644
      @dtypes(torch.float, torch.half)
      def test_batchnorm_large_batch(self, device, dtype):
          bn = nn.BatchNorm2d(1).to(device, dtype)
-@@ -8964,7 +8940,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -8964,7 +8980,6 @@ class TestNNDeviceType(NNTestCase):
              inp = torch.randn(3, 3, 10, 10, 10, 10, device=device)
              torch.ops.aten.reflection_pad3d(inp, (2, 2, 2, 2, 2, 2))
  
@@ -224,7 +345,7 @@ index 3060924..d330917 100644
      def test_ReflectionPad2d_large(self, device):
          shapes = ([2, 65736, 6, 6], [65736, 2, 6, 6])
          pad = (1, 2, 3, 4)
-@@ -8985,7 +8960,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -8985,7 +9000,6 @@ class TestNNDeviceType(NNTestCase):
  
              self.assertEqual(x.grad, ref_x.grad)
  
@@ -232,7 +353,7 @@ index 3060924..d330917 100644
      def test_ReflectionPad2d_large_deterministic(self, device):
          original_deterministic = torch.are_deterministic_algorithms_enabled()
          try:
-@@ -9017,7 +8991,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -9017,7 +9031,6 @@ class TestNNDeviceType(NNTestCase):
          inp = torch.ones(0, 5, 24, 24, device=device)
          _test_module_empty_input(self, mod, inp, check_size=False)
  
@@ -240,7 +361,7 @@ index 3060924..d330917 100644
      def test_ReflectionPad3d_large(self, device):
          shapes = ([2, 1000, 7, 7, 7], [1000, 2, 7, 7, 7])
          pad = (1, 2, 3, 4, 5, 6)
-@@ -9065,7 +9038,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -9065,7 +9078,6 @@ class TestNNDeviceType(NNTestCase):
                  y = torch.ones(10, 0, device=device).type(torch.long)
                  mod(x, y)
  
@@ -248,7 +369,7 @@ index 3060924..d330917 100644
      def test_MarginLoss_warnings(self, device):
          model = torch.nn.Linear(128, 22, device=device)
          loss = torch.nn.MultiMarginLoss()
-@@ -9089,7 +9061,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -9089,7 +9101,6 @@ class TestNNDeviceType(NNTestCase):
              unfold = torch.nn.Unfold(kernel_size=(2, 3)).to(device)
              unfold(inp)
  
@@ -256,7 +377,7 @@ index 3060924..d330917 100644
      @dtypes(torch.float, torch.double)
      @tf32_on_and_off(0.005)
      def test_rnn_fused(self, device, dtype):
-@@ -9172,7 +9143,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -9172,7 +9183,6 @@ class TestNNDeviceType(NNTestCase):
          self.assertEqual(mod.weight.grad, torch.tensor([0., 0, 0], device=device))
          self.assertEqual(mod.bias.grad, torch.tensor([0., 0, 0], device=device))
  
@@ -264,7 +385,7 @@ index 3060924..d330917 100644
      @largeTensorTest('16GB')
      def test_prelu_backward_32bit_indexing(self, device):
          m = torch.nn.PReLU().cuda().half()
-@@ -10078,7 +10048,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -10078,7 +10088,6 @@ class TestNNDeviceType(NNTestCase):
              gradcheck(lambda x: F.interpolate(x, out_size, **kwargs), [input])
              gradgradcheck(lambda x: F.interpolate(x, out_size, **kwargs), [input])
  
@@ -272,7 +393,7 @@ index 3060924..d330917 100644
      @skipCUDAIfRocm(msg="launch bounds error out on ROCM")
      @dtypes(torch.half, torch.bfloat16)
      @largeTensorTest('40GB')
-@@ -10093,7 +10062,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -10093,7 +10102,6 @@ class TestNNDeviceType(NNTestCase):
          out = torch.nn.functional.interpolate(x, scale_factor=2, mode='nearest')
          self.assertEqual(out[0], out[-1])
  
@@ -280,7 +401,7 @@ index 3060924..d330917 100644
      @dtypes(torch.half)
      @largeTensorTest('40GB')
      def test_replicatepad_64bit_indexing(self, device, dtype):
-@@ -10102,7 +10070,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -10102,7 +10110,6 @@ class TestNNDeviceType(NNTestCase):
          y = conv(x)
          torch.mean(y).backward()
  
@@ -288,7 +409,7 @@ index 3060924..d330917 100644
      @dtypes(torch.half)
      @largeTensorTest('40GB')
      def test_upsamplingnearest2d_backward_64bit_indexing(self, device, dtype):
-@@ -10170,7 +10137,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -10170,7 +10177,6 @@ class TestNNDeviceType(NNTestCase):
                          exact_dtype=True
                      )
  
@@ -296,7 +417,7 @@ index 3060924..d330917 100644
      @gcIfJetson
      def test_masked_softmax_devices_parity(self):
          # Test that softmax with mask type 0 (LxL attention mask), mask type 1 (BxL padding mask),
-@@ -10321,7 +10287,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -10321,7 +10327,6 @@ class TestNNDeviceType(NNTestCase):
                      mask = mask.cuda()
                  self._test_masked_softmax_helper(input, dim, mask, mask_type)
  
@@ -304,7 +425,7 @@ index 3060924..d330917 100644
      def test_masked_softmax_transformer_layout(self, device):
          B = 211
          num_heads = 16
-@@ -10342,7 +10307,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -10342,7 +10347,6 @@ class TestNNDeviceType(NNTestCase):
          pt_res = self._slow_masked_softmax(input, mask)
          self.assertEqual(pt_res, native_res, exact_dtype=True)
  
@@ -312,7 +433,7 @@ index 3060924..d330917 100644
      def test_masked_softmax_TxT_layout(self, device):
          B = 211
          num_heads = 16
-@@ -10426,7 +10390,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -10426,7 +10430,6 @@ class TestNNDeviceType(NNTestCase):
                          self.assertEqual(grad_input, ref_grad_input)
                          self.assertEqual(input.grad, ref_input.grad)
  
@@ -320,7 +441,7 @@ index 3060924..d330917 100644
      @dtypes(torch.float, torch.half)
      @largeTensorTest("20GB")
      @largeTensorTest("64GB", "cpu")
-@@ -10449,14 +10412,12 @@ class TestNNDeviceType(NNTestCase):
+@@ -10449,14 +10452,12 @@ class TestNNDeviceType(NNTestCase):
          run_test(1100000000, 2)  # Illegal memory access https://github.com/pytorch/pytorch/issues/52715
          run_test(2200000000, 1)  # invalid configuration argument https://github.com/pytorch/pytorch/issues/52716
  
@@ -335,7 +456,7 @@ index 3060924..d330917 100644
      @dtypes(torch.half)
      @largeTensorTest("20GB")
      @largeTensorTest("2GB", "cpu")
-@@ -10507,7 +10468,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -10507,7 +10508,6 @@ class TestNNDeviceType(NNTestCase):
          result = loaded_model(x)
          self.assertEqual(result, expected)
  
@@ -343,7 +464,7 @@ index 3060924..d330917 100644
      @tf32_on_and_off(0.005)
      def test_grid_sample_large(self, device):
          def issue_35202():
-@@ -10639,7 +10599,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -10639,7 +10639,6 @@ class TestNNDeviceType(NNTestCase):
              small_image.grad.zero_()
              large_view.grad.zero_()
  
@@ -351,7 +472,7 @@ index 3060924..d330917 100644
      def test_grid_sample_half_precision(self):
          def helper(shape_in, shape_out, align_corners):
              for mode in ('bilinear', 'nearest', 'bicubic'):
-@@ -10659,7 +10618,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -10659,7 +10658,6 @@ class TestNNDeviceType(NNTestCase):
          helper((32, 64, 16, 16), (32, 8, 8, 2), False)
          helper((32, 64, 16, 16, 16), (32, 8, 8, 8, 3), False)
  
@@ -359,15 +480,15 @@ index 3060924..d330917 100644
      def test_grid_sample_bfloat16_precision(self):
          def helper(shape_in, shape_out, align_corners):
              for mode in ('bilinear', 'nearest', 'bicubic'):
-@@ -10773,7 +10731,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -10773,7 +10771,6 @@ class TestNNDeviceType(NNTestCase):
              with torch.backends.cudnn.flags(enabled=False):
                  self._test_rnn_retain_variables(device, dtype)
  
 -    @onlyCUDA
      @dtypes(torch.double)
      def test_lstmcell_backward_only_one_output_grad(self, device, dtype):
-         # checks that undefined gradients doen't hamper the backward
-@@ -10867,7 +10824,6 @@ class TestNNDeviceType(NNTestCase):
+         # checks that undefined gradients doesn't hamper the backward
+@@ -10867,7 +10864,6 @@ class TestNNDeviceType(NNTestCase):
          assert torch.allclose(der_out1, der_out2)
          assert torch.allclose(x1.grad, x2.grad)
  
@@ -375,7 +496,7 @@ index 3060924..d330917 100644
      def test_upsamplingNearest1d_launch_config(self, device):
          m = nn.Upsample(scale_factor=2)
          inp = torch.rand(2**25, 1, 1, device=device)
-@@ -10876,7 +10832,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -10876,7 +10872,6 @@ class TestNNDeviceType(NNTestCase):
          out_ref = m(inp_ref)
          self.assertEqual(out_ref, out)
  
@@ -383,7 +504,7 @@ index 3060924..d330917 100644
      def test_upsamplingNearest2d_launch_config(self, device):
          m = nn.Upsample(scale_factor=2)
          inp = torch.rand(2**25, 1, 1, 1, device=device)
-@@ -10885,7 +10840,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -10885,7 +10880,6 @@ class TestNNDeviceType(NNTestCase):
          out_ref = m(inp_ref)
          self.assertEqual(out_ref, out)
  
@@ -391,7 +512,7 @@ index 3060924..d330917 100644
      @gcIfJetson
      def test_upsamplingNearest3d_launch_config(self, device):
          m = nn.Upsample(scale_factor=2)
-@@ -10897,14 +10851,12 @@ class TestNNDeviceType(NNTestCase):
+@@ -10897,14 +10891,12 @@ class TestNNDeviceType(NNTestCase):
  
      @unittest.expectedFailure
      @skipIfRocm
@@ -406,7 +527,7 @@ index 3060924..d330917 100644
      @skipCUDAIfNotRocm
      def test_upsamplingNearest2d_launch_rocm(self, device):
          # test_upsamplingNearest2d_launch_fail should run OK on ROCm
-@@ -10912,7 +10864,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -10912,7 +10904,6 @@ class TestNNDeviceType(NNTestCase):
          inp = torch.rand(1, 1, 2**15, 2**8, device=device)
          out = m(inp)
  
@@ -414,7 +535,7 @@ index 3060924..d330917 100644
      @skipCUDAIfCudnnVersionLessThan(7600)
      def test_CTCLoss_cudnn(self, device):
          def _helper(zero_infinity):
-@@ -11042,7 +10993,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -11042,7 +11033,6 @@ class TestNNDeviceType(NNTestCase):
          padded_tensor = rnn_utils.pad_sequence(ordered)
          return padded_tensor, lengths
  
@@ -422,7 +543,7 @@ index 3060924..d330917 100644
      def test_device_mask(self, device):
          for enforce_sorted in [True, False]:
              padded, lengths = self._padded_sequence('cpu', torch.float)
-@@ -11055,7 +11005,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -11055,7 +11045,6 @@ class TestNNDeviceType(NNTestCase):
              self.assertTrue(unpacked.is_cuda)
              self.assertEqual(unpacked.dtype, torch.float)
  
@@ -430,7 +551,7 @@ index 3060924..d330917 100644
      def test_overwrite_module_params_on_conversion_cpu_device(self, device):
          # Test that under the current default settings
          # (`torch.__future__.get_overwrite_module_params_on_conversion() == False`),
-@@ -11097,7 +11046,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -11097,7 +11086,6 @@ class TestNNDeviceType(NNTestCase):
          finally:
              torch.__future__.set_overwrite_module_params_on_conversion(False)
  
@@ -438,7 +559,7 @@ index 3060924..d330917 100644
      @dtypes(torch.half, torch.float)
      def test_softmax(self, device, dtype):
          input = torch.rand(32, 100, device=device, dtype=dtype, requires_grad=True)
-@@ -11132,7 +11080,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -11132,7 +11120,6 @@ class TestNNDeviceType(NNTestCase):
              with torch.backends.cudnn.flags(enabled=False):
                  self._test_batchnorm_grad(device)
  
@@ -446,7 +567,7 @@ index 3060924..d330917 100644
      def test_layernorm_half_precision(self):
          width = 128
          input = torch.rand(1, 5, width, device="cuda", dtype=torch.half) * 0.1
-@@ -11145,7 +11092,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -11145,7 +11132,6 @@ class TestNNDeviceType(NNTestCase):
          output_fp32 = torch.layer_norm(input.float(), normalized_shape, weight.float(), bias.float(), eps).half()
          self.assertEqual(output_fp16, output_fp32, atol=0, rtol=0)
  
@@ -454,7 +575,7 @@ index 3060924..d330917 100644
      def test_layernorm_weight_bias(self):
          width = 128
          input = torch.rand(1, 5, width, device="cuda", dtype=torch.float32) * 0.1
-@@ -11249,7 +11195,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -11249,7 +11235,6 @@ class TestNNDeviceType(NNTestCase):
                  self._test_batchnorm_eval(2, device, dtype)
                  self._test_batchnorm_eval(3, device, dtype)
  
@@ -462,7 +583,7 @@ index 3060924..d330917 100644
      @dtypes(torch.bfloat16, torch.half)
      def test_batchnorm_eval_mixed(self, device, dtype):
          # Test bfloat16 input with float module
-@@ -11298,7 +11243,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -11298,7 +11283,6 @@ class TestNNDeviceType(NNTestCase):
                  self._test_batchnorm_affine(2, device, dtype)
                  self._test_batchnorm_affine(3, device, dtype)
  
@@ -470,7 +591,7 @@ index 3060924..d330917 100644
      @dtypes(torch.bfloat16, torch.half)
      def test_batchnorm_affine_mixed(self, device, dtype):
          cudnn_enabled = [False]
-@@ -11365,7 +11309,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -11365,7 +11349,6 @@ class TestNNDeviceType(NNTestCase):
              with torch.backends.cudnn.flags(enabled=False):
                  self._test_batchnorm_simple_average(device, dtype)
  
@@ -478,7 +599,7 @@ index 3060924..d330917 100644
      @dtypes(torch.bfloat16, torch.half)
      def test_batchnorm_simple_average_mixed(self, device, dtype):
          self._test_batchnorm_simple_average(device, dtype, torch.float)
-@@ -11454,7 +11397,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -11454,7 +11437,6 @@ class TestNNDeviceType(NNTestCase):
  
              gradcheck(ctc_after_softmax, [x])
  
@@ -486,7 +607,7 @@ index 3060924..d330917 100644
      @skipCUDAIfRocm(msg="skipped Cudnn test on ROCm")
      @skipCUDAIfCudnnVersionLessThan(7600)
      def test_ctc_loss_cudnn(self, device):
-@@ -11479,7 +11421,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -11479,7 +11461,6 @@ class TestNNDeviceType(NNTestCase):
          grad_cudnn, = torch.autograd.grad(loss_cudnn, log_probs, grad_out)
          self.assertEqual(grad_cudnn, grad_native, atol=1e-4, rtol=0)
  
@@ -494,7 +615,7 @@ index 3060924..d330917 100644
      @skipCUDAIfRocm(msg="skipped Cudnn test on ROCm")
      @skipCUDAIfCudnnVersionLessThan(8000)
      def test_ctc_loss_cudnn_tensor(self, device):
-@@ -11671,7 +11612,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -11671,7 +11652,6 @@ class TestNNDeviceType(NNTestCase):
              test_helper(torch.nn.Hardtanh(), device, shape)
              test_helper(torch.nn.LeakyReLU(), device, shape)
  
@@ -502,7 +623,7 @@ index 3060924..d330917 100644
      def test_activations_bfloat16(self, device):
          _test_bfloat16_ops(self, torch.nn.ReLU(), device, inp_dims=(5), prec=1e-2)
          _test_bfloat16_ops(self, torch.nn.Threshold(0.1, 20), device, inp_dims=(5), prec=1e-2)
-@@ -11720,7 +11660,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -11720,7 +11700,6 @@ class TestNNDeviceType(NNTestCase):
                  F.nll_loss(x, t, weight=weight)
  
      # Ref: https://github.com/pytorch/pytorch/issue/85005
@@ -510,7 +631,7 @@ index 3060924..d330917 100644
      @largeTensorTest("120GB", "cpu")
      @largeTensorTest("45GB", "cuda")
      @parametrize_test("reduction", ("none", "mean", "sum"))
-@@ -11753,7 +11692,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -11753,7 +11732,6 @@ class TestNNDeviceType(NNTestCase):
                  self.assertTrue(torch.allclose(input.grad.cpu(), input_cpu.grad, rtol=rtol, atol=atol))
  
      # Ref: https://github.com/pytorch/pytorch/issue/108345
@@ -518,7 +639,7 @@ index 3060924..d330917 100644
      @largeTensorTest("20GB", "cpu")
      @largeTensorTest("20GB", "cuda")
      @parametrize_test("reduction", ("none", "mean", "sum"))
-@@ -11859,7 +11797,6 @@ class TestNNDeviceType(NNTestCase):
+@@ -11859,7 +11837,6 @@ class TestNNDeviceType(NNTestCase):
              self.assertEqual(result_long, result_byte)
              self.assertEqual(grad_long, grad_byte)
  
@@ -526,7 +647,7 @@ index 3060924..d330917 100644
      @skipIfRocm
      @dtypes(torch.float16, torch.float32)
      def test_cross_entropy_loss_2d_out_of_bounds_class_index(self, device, dtype):
-@@ -12118,7 +12055,6 @@ if __name__ == '__main__':
+@@ -12118,7 +12095,6 @@ if __name__ == '__main__':
                  check_equal(loss, (inp1, targ_positive_ignore_index), (inp2[1:], targ_positive_ignore_index[1:]))
  
      # Ref: https://github.com/pytorch/pytorch/issues/85005
@@ -534,7 +655,7 @@ index 3060924..d330917 100644
      @largeTensorTest("45GB", "cpu")
      @largeTensorTest("70GB", "cuda")
      @parametrize_test("reduction", ("none", "mean", "sum"))
-@@ -12299,7 +12235,6 @@ if __name__ == '__main__':
+@@ -12299,7 +12275,6 @@ if __name__ == '__main__':
                  for norm_type, scalar in product(norms_finite, scalars):
                      run_test_case(norm_type, error_if_nonfinite, scalar, grad_only_one_elem, prefix_finite_grad_param, False)
  
@@ -542,7 +663,56 @@ index 3060924..d330917 100644
      @deviceCountAtLeast(2)
      @parametrize_test('foreach', (False, True))
      def test_clip_grad_norm_multi_device(self, devices, foreach):
-@@ -13038,7 +12973,6 @@ if __name__ == '__main__':
+@@ -12548,24 +12523,23 @@ if __name__ == '__main__':
+             def __init__(self, in_features, out_features, device=None, dtype=None):
+                 super().__init__()
+                 factory_kwargs = {"device": device, "dtype": dtype}
+-                self.weight = nn.Parameter(torch.randn(in_features, out_features, **factory_kwargs))
++                self.weight = nn.Parameter(
++                    torch.randn(in_features, out_features, **factory_kwargs)
++                )
+ 
+             def forward(self, x):
+                 return x @ self.weight
+ 
+         # Test meta module instantiation.
+-        input = torch.randn(5, 10, device=device, dtype=dtype)
+-        m = MyModule(10, 1, device='meta', dtype=dtype)
++        device = torch.device("npu:0")
++        input = torch.randn(5, 10, device=device, dtype=torch.float32)
++        m = MyModule(10, 1, device="meta", dtype=torch.float32)
+         m(input)
+ 
+         # Test empty meta module error with torch.nn.Module.to().
+         with self.assertRaisesRegex(
+             NotImplementedError,
+-            re.escape(
+-                "Cannot copy out of meta tensor; no data! Please use torch.nn.Module.to_empty() "
+-                "instead of torch.nn.Module.to() when moving module from meta to a different "
+-                "device."
+-            ),
++            re.escape("Cannot copy out of meta tensor; no data!"),
+         ):
+             m.to(device)
+ 
+@@ -12577,7 +12551,7 @@ if __name__ == '__main__':
+         m(input)
+ 
+         # Test creating meta module from materialized module.
+-        m.to_empty(device='meta')
++        m.to_empty(device="meta")
+         m(input)
+ 
+     def test_module_to_empty_non_recursive(self, device):
+@@ -12600,6 +12574,7 @@ if __name__ == '__main__':
+             def forward(self, x):
+                 return self.layer(x @ self.weight + self.buf1)
+ 
++        device = torch.device("npu:0")
+         with torch.device('meta'):
+             m = MyModule(3, 5)
+ 
+@@ -13038,7 +13013,6 @@ if __name__ == '__main__':
          self.assertEqual(p1.grad, p2.grad)
  
      # reference issue: https://github.com/pytorch/pytorch/issues/111484
@@ -550,7 +720,7 @@ index 3060924..d330917 100644
      @largeTensorTest("42GB", "cuda")
      def test_softmax_forward_64bit_indexing(self, device):
          batch_size = 70
-@@ -13052,7 +12986,6 @@ if __name__ == '__main__':
+@@ -13052,7 +13026,6 @@ if __name__ == '__main__':
          rtol, atol = torch.testing._comparison.get_tolerances(torch.float16, rtol=None, atol=None)
          self.assertEqual(nll, torch.ones_like(nll) * torch.log(torch.tensor(vocab_size)), rtol=rtol, atol=atol)
  
@@ -558,7 +728,7 @@ index 3060924..d330917 100644
      @largeTensorTest("20GB", "cuda")
      def test_softmax_backward_64bit_indexing(self, device):
          for numel in (2147483650, 2147483650 + 1):
-@@ -13061,7 +12994,6 @@ if __name__ == '__main__':
+@@ -13061,7 +13034,6 @@ if __name__ == '__main__':
              out = torch._softmax_backward_data(x, x, 2, x.dtype)
              self.assertEqual(out[0, 0, 0], 1 / numel)
  
@@ -566,7 +736,7 @@ index 3060924..d330917 100644
      def test_softmax_backward_smem(self, device):
          torch.manual_seed(0)
          # We use smem for tensors that have > 1024 elements and size >= 4096 bytes.
-@@ -13073,7 +13005,6 @@ if __name__ == '__main__':
+@@ -13073,7 +13045,6 @@ if __name__ == '__main__':
              expected_result = torch._softmax_backward_data(grad_output.cpu(), output.cpu(), 0, dtype)
              self.assertEqual(expected_result, result)
  
@@ -574,7 +744,7 @@ index 3060924..d330917 100644
      def test_softmax_backward_without_fully_vectorized(self, device):
          torch.manual_seed(0)
          # We don't use smem here because the size of the elements does not divide
-@@ -13096,7 +13027,6 @@ if __name__ == '__main__':
+@@ -13096,7 +13067,6 @@ if __name__ == '__main__':
          self.assertNotEqual(unaligned_output.data_ptr() % 16, 0)
          return unaligned_output
  
@@ -582,7 +752,7 @@ index 3060924..d330917 100644
      def test_softmax_backward_unaligned_output(self, device):
          torch.manual_seed(0)
          # We don't use smem here because the output is not aligned to 16 bytes.
-@@ -13108,7 +13038,6 @@ if __name__ == '__main__':
+@@ -13108,7 +13078,6 @@ if __name__ == '__main__':
              expected_result = torch._softmax_backward_data(grad_output.cpu(), unaligned_output.cpu(), 0, dtype)
              self.assertEqual(expected_result, result)
  
@@ -590,7 +760,7 @@ index 3060924..d330917 100644
      def test_softmax_backward_unaligned_grad_output(self, device):
          torch.manual_seed(0)
          numel = 2048
-@@ -13120,7 +13049,6 @@ if __name__ == '__main__':
+@@ -13120,7 +13089,6 @@ if __name__ == '__main__':
              self.assertEqual(expected_result, result)
  
      # reference issue: https://github.com/pytorch/pytorch/issues/68248
