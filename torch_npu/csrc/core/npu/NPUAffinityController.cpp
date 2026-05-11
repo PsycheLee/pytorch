@@ -1,18 +1,18 @@
-#include "torch_npu/csrc/core/npu/NPUAffinityController.h"
+#include <torch_npu/csrc/core/npu/NPUAffinityController.h>
 
 #include <pthread.h>
-#include <unistd.h>
-#include <sys/syscall.h>
 #include <sys/prctl.h>
-#include <string>
-#include <set>
-#include <unordered_map>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include <mutex>
 #include <regex>
+#include <set>
+#include <string>
+#include <unordered_map>
 
-#include "torch_npu/csrc/core/npu/NPUFunctions.h"
-#include "torch_npu/csrc/core/npu/GetAffinityCPUInfo.h"
-#include "torch_npu/csrc/core/npu/NpuVariables.h"
+#include <torch_npu/csrc/core/npu/GetAffinityCPUInfo.h>
+#include <torch_npu/csrc/core/npu/NPUFunctions.h>
+#include <torch_npu/csrc/core/npu/NpuVariables.h>
 
 namespace c10_npu {
 
