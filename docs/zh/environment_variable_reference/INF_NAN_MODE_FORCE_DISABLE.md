@@ -21,6 +21,5 @@ export INF_NAN_MODE_FORCE_DISABLE=1
 
 ## 支持的型号
 
-- <term>Ascend950</term>
 - <term>Atlas A2 训练系列产品</term>
 - <term>Atlas A3 训练系列产品</term>
