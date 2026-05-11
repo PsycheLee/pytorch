@@ -1,485 +1,688 @@
-"""
-Triton kernel tests for missing libdevice functions (Category 2 + new backend libdevice failures).
+"""Triton libdevice support tracking tests.
 
-Tests: pointwise_erfcx, pointwise_i1, pointwise_log_ndtr, pointwise_modified_bessel_i1,
-       round_correctness, exp2, isinf, tan, remainder, round, expm1, log2, log1p, angle, div
+Tests every libdevice.xxx() function used by PyTorch's GPU Triton codegen
+to verify triton-ascend support on NPU. Each function gets a dedicated test
+that passes when supported and fails when unsupported.
 
-Why the old backend passes: These ops are in the FALLBACK_LIST, so they dispatch
-to AclNN instead of being fused into Triton kernels.
-
-Why the new backend fails: The new backend tries to fuse these ops into Triton
-kernels, emitting libdevice calls that don't exist in CANN or crash BiShengIR:
-- erfcx, cyl_bessel_i1, atan2, signbit — not in CANN libdevice
-- nearbyint — only accepts fp32, not fp64
-- exp2, tan, expm1, log2, log1p, isinf, isnan, trunc — missing or broken
-
-All tests launch verbatim Triton kernels from the new backend output_code.py.
+Source of truth: torch/_inductor/codegen/triton.py (libdevice calls)
+                  torch/_inductor/codegen/common.py (pointwise_overrides_data)
+                  torch_npu/_inductor_new/runtime/triton_helpers.py (NPU helpers)
 """
 
 import pytest
 import torch
 import triton
 import triton.language as tl
-import triton.compiler.errors as tce
-from triton.compiler.errors import MLIRCompilationError
 
 from torch_npu._inductor_new.runtime.triton_helpers import (
-    libdevice, math as tl_math,
+    libdevice,
 )
+
+NUMEL = 64
+BLOCK = 64
 
 
 # ---------------------------------------------------------------------------
-# Kernels from original Category 2 (old backend fallback)
+# Helpers
 # ---------------------------------------------------------------------------
 
-@triton.jit
-def triton_poi_fused_special_erfcx_0(
-    in_ptr0, out_ptr0, xnumel, XBLOCK: tl.constexpr,
-):
-    """Verbatim kernel from test_pointwise_erfcx_npu."""
-    xnumel = 64
-    xoffset = tl.program_id(0) * XBLOCK
-    xindex = xoffset + tl.arange(0, XBLOCK)[:]
-    xmask = xindex < xnumel
-    x0 = xindex
-    tmp0 = tl.load(in_ptr0 + (x0), xmask)
-    tmp1 = libdevice.erfcx(tmp0)
-    tl.store(out_ptr0 + (x0), tmp1, xmask)
+def run_kernel(kernel, args, grid=(1,), block=BLOCK):
+    """Run a Triton kernel with the given arguments."""
+    kernel[grid](*args, NUMEL, block)
 
 
-@triton.jit
-def triton_poi_fused_special_i1_0(
-    in_ptr0, out_ptr0, xnumel, XBLOCK: tl.constexpr,
-):
-    """Verbatim kernel from test_pointwise_i1_npu."""
-    xnumel = 64
-    xoffset = tl.program_id(0) * XBLOCK
-    xindex = xoffset + tl.arange(0, XBLOCK)[:]
-    xmask = xindex < xnumel
-    x0 = xindex
-    tmp0 = tl.load(in_ptr0 + (x0), xmask)
-    tmp1 = libdevice.cyl_bessel_i1(tmp0)
-    tl.store(out_ptr0 + (x0), tmp1, xmask)
-
-
-@triton.jit
-def triton_poi_fused_special_modified_bessel_i1_0(
-    in_ptr0, out_ptr0, xnumel, XBLOCK: tl.constexpr,
-):
-    """Verbatim kernel from test_pointwise_modified_bessel_i1_npu."""
-    xnumel = 64
-    xoffset = tl.program_id(0) * XBLOCK
-    xindex = xoffset + tl.arange(0, XBLOCK)[:]
-    xmask = xindex < xnumel
-    x0 = xindex
-    tmp0 = tl.load(in_ptr0 + (x0), xmask)
-    tmp1 = libdevice.cyl_bessel_i1(tmp0)
-    tl.store(out_ptr0 + (x0), tmp1, xmask)
-
-
-@triton.jit
-def triton_poi_fused_log_ndtr_0(
-    in_ptr0, out_ptr0, xnumel, XBLOCK: tl.constexpr,
-):
-    """Verbatim kernel from test_pointwise_log_ndtr_npu."""
-    xnumel = 64
-    xoffset = tl.program_id(0) * XBLOCK
-    xindex = xoffset + tl.arange(0, XBLOCK)[:]
-    xmask = xindex < xnumel
-    x0 = xindex
-    tmp0 = tl.load(in_ptr0 + (x0), xmask)
-    tmp1 = libdevice.erfcx(tmp0)
-    tl.store(out_ptr0 + (x0), tmp1, xmask)
-
-
-@triton.jit
-def triton_poi_fused_round_0(
-    in_ptr0, out_ptr0, xnumel, XBLOCK: tl.constexpr,
-):
-    """Verbatim kernel from test_round_correctness_npu."""
-    xnumel = 200
-    xoffset = tl.program_id(0) * XBLOCK
-    xindex = xoffset + tl.arange(0, XBLOCK)[:]
-    xmask = xindex < xnumel
-    x0 = xindex
-    tmp0 = tl.load(in_ptr0 + (x0), xmask)
-    tmp1 = libdevice.nearbyint(tmp0)
-    tl.store(out_ptr0 + (x0), tmp1, xmask)
+def run_and_compare(kernel, args, expected, rtol=1e-4, atol=1e-4):
+    """Run a kernel and compare output against expected CPU tensor."""
+    run_kernel(kernel, args)
+    out = args[-1]  # last arg is always the output pointer
+    torch.testing.assert_close(out.cpu(), expected, rtol=rtol, atol=atol)
 
 
 # ---------------------------------------------------------------------------
-# Additional kernels from new backend libdevice failures
+# Single-arg: basic math
 # ---------------------------------------------------------------------------
 
 @triton.jit
-def triton_poi_fused_exp2_0(
-    in_ptr0, out_ptr0, xnumel, XBLOCK: tl.constexpr,
-):
-    """exp2 — from test_exp2_npu new backend."""
-    xnumel = 64
-    xoffset = tl.program_id(0) * XBLOCK
-    xindex = xoffset + tl.arange(0, XBLOCK)[:]
-    xmask = xindex < xnumel
-    x0 = xindex
-    tmp0 = tl.load(in_ptr0 + (x0), xmask)
-    tmp1 = libdevice.exp2(tmp0)
-    tl.store(out_ptr0 + (x0), tmp1, xmask)
+def _abs_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.abs(tl.load(inp + i, m)), m)
+
+def test_abs(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_abs_kernel, (x, out), torch.abs(x.cpu()))
 
 
 @triton.jit
-def triton_poi_fused_isinf_0(
-    in_ptr0, out_ptr0, out_ptr1, xnumel, XBLOCK: tl.constexpr,
-):
-    """isinf/isnan — from test_isinf_npu new backend."""
-    xnumel = 5
-    xoffset = tl.program_id(0) * XBLOCK
-    xindex = xoffset + tl.arange(0, XBLOCK)[:]
-    xmask = xindex < xnumel
-    x0 = xindex
-    tmp0 = tl.load(in_ptr0 + (x0), xmask)
-    tmp1 = libdevice.isinf(tmp0).to(tl.int1)
-    tmp2 = libdevice.isnan(tmp0).to(tl.int1)
-    tl.store(out_ptr0 + (x0), tmp1, xmask)
-    tl.store(out_ptr1 + (x0), tmp2, xmask)
+def _exp_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.exp(tl.load(inp + i, m)), m)
+
+def test_exp(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32) * 0.5
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_exp_kernel, (x, out), torch.exp(x.cpu()))
 
 
 @triton.jit
-def triton_poi_fused_tan_0(
-    in_ptr0, out_ptr0, xnumel, XBLOCK: tl.constexpr,
-):
-    """tan — from test_tan_npu new backend."""
-    xnumel = 256
-    xoffset = tl.program_id(0) * XBLOCK
-    xindex = xoffset + tl.arange(0, XBLOCK)[:]
-    xmask = xindex < xnumel
-    x0 = xindex
-    tmp0 = tl.load(in_ptr0 + (x0), xmask)
-    tmp1 = libdevice.tan(tmp0)
-    tl.store(out_ptr0 + (x0), tmp1, xmask)
+def _exp2_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.exp2(tl.load(inp + i, m)), m)
+
+def test_exp2(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_exp2_kernel, (x, out), torch.exp2(x.cpu()))
 
 
 @triton.jit
-def triton_poi_fused_remainder_0(
-    in_ptr0, in_ptr1, out_ptr0, xnumel, XBLOCK: tl.constexpr,
-):
-    """remainder with signbit — from test_remainder_npu new backend."""
-    xnumel = 64
-    xoffset = tl.program_id(0) * XBLOCK
-    xindex = xoffset + tl.arange(0, XBLOCK)[:]
-    xmask = xindex < xnumel
-    x0 = xindex
-    tmp0 = tl.load(in_ptr0 + (x0), xmask)
-    tmp1 = tl.load(in_ptr1 + (x0), xmask)
-    tmp2 = (tmp0 % tmp1)
-    tmp3 = tl.full([1], 0, tl.int32)
-    tmp4 = tmp2 != tmp3
-    tmp5 = (libdevice.signbit(tmp2) != 0) if (tmp2).dtype is tl.float32 else tmp2 < 0
-    tmp6 = (libdevice.signbit(tmp1) != 0) if (tmp1).dtype is tl.float32 else tmp1 < 0
-    tmp7 = tmp5 != tmp6
-    tmp8 = tmp4 & tmp7
-    tmp9 = tmp2 + tmp1
-    tmp10 = tl.where(tmp8, tmp9, tmp2)
-    tl.store(out_ptr0 + (x0), tmp10, xmask)
+def _expm1_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.expm1(tl.load(inp + i, m)), m)
+
+def test_expm1(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32) * 0.1
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_expm1_kernel, (x, out), torch.expm1(x.cpu()))
 
 
 @triton.jit
-def triton_poi_fused_round_new_0(
-    in_ptr0, out_ptr0, out_ptr1, xnumel, XBLOCK: tl.constexpr,
-):
-    """nearbyint fp32 — from test_round_npu new backend."""
-    xnumel = 64
-    xoffset = tl.program_id(0) * XBLOCK
-    xindex = xoffset + tl.arange(0, XBLOCK)[:]
-    xmask = xindex < xnumel
-    x0 = xindex
-    tmp0 = tl.load(in_ptr0 + (x0), xmask)
-    tmp1 = libdevice.nearbyint(tmp0)
-    tmp2 = 100.0
-    tmp3 = tmp0 * tmp2
-    tmp4 = libdevice.nearbyint(tmp3)
-    tmp5 = 0.01
-    tmp6 = tmp4 * tmp5
-    tl.store(out_ptr0 + (x0), tmp1, xmask)
-    tl.store(out_ptr1 + (x0), tmp6, xmask)
+def _log_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.log(tl.load(inp + i, m)), m)
+
+def test_log(device):
+    x = torch.abs(torch.randn(NUMEL, device=device, dtype=torch.float32)) + 0.1
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_log_kernel, (x, out), torch.log(x.cpu()))
 
 
 @triton.jit
-def triton_poi_fused_expm1_0(
-    in_ptr0, out_ptr0, xnumel, XBLOCK: tl.constexpr,
-):
-    """expm1 — from test_expm1_npu new backend."""
-    xnumel = 64
-    xoffset = tl.program_id(0) * XBLOCK
-    xindex = xoffset + tl.arange(0, XBLOCK)[:]
-    xmask = xindex < xnumel
-    x0 = xindex
-    tmp0 = tl.load(in_ptr0 + (x0), xmask).to(tl.float32)
-    tmp1 = libdevice.expm1(tmp0)
-    tl.store(out_ptr0 + (x0), tmp1, xmask)
+def _log10_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.log10(tl.load(inp + i, m)), m)
+
+def test_log10(device):
+    x = torch.abs(torch.randn(NUMEL, device=device, dtype=torch.float32)) + 0.1
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_log10_kernel, (x, out), torch.log10(x.cpu()))
 
 
 @triton.jit
-def triton_poi_fused_log2_0(
-    in_ptr0, out_ptr0, xnumel, XBLOCK: tl.constexpr,
-):
-    """log2 — from test_log2_npu new backend."""
-    xnumel = 64
-    xoffset = tl.program_id(0) * XBLOCK
-    xindex = xoffset + tl.arange(0, XBLOCK)[:]
-    xmask = xindex < xnumel
-    x0 = xindex
-    tmp0 = tl.load(in_ptr0 + (x0), xmask)
-    tmp1 = libdevice.log2(tmp0)
-    tl.store(out_ptr0 + (x0), tmp1, xmask)
+def _log1p_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.log1p(tl.load(inp + i, m)), m)
+
+def test_log1p(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32) * 0.1
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_log1p_kernel, (x, out), torch.log1p(x.cpu()))
 
 
 @triton.jit
-def triton_poi_fused_log1p_0(
-    in_ptr0, out_ptr0, xnumel, XBLOCK: tl.constexpr,
-):
-    """log1p — from test_log1p_npu new backend."""
-    xnumel = 64
-    xoffset = tl.program_id(0) * XBLOCK
-    xindex = xoffset + tl.arange(0, XBLOCK)[:]
-    xmask = xindex < xnumel
-    x0 = xindex
-    tmp0 = tl.load(in_ptr0 + (x0), xmask).to(tl.float32)
-    tmp1 = libdevice.log1p(tmp0)
-    tl.store(out_ptr0 + (x0), tmp1, xmask)
+def _log2_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.log2(tl.load(inp + i, m)), m)
+
+def test_log2(device):
+    x = torch.abs(torch.randn(NUMEL, device=device, dtype=torch.float32)) + 0.1
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_log2_kernel, (x, out), torch.log2(x.cpu()))
 
 
 @triton.jit
-def triton_poi_fused_angle_0(
-    in_ptr0, in_ptr1, in_ptr2, out_ptr0, xnumel, XBLOCK: tl.constexpr,
-):
-    """atan2 for complex angle — from test_angle_npu new backend."""
-    xnumel = 9
-    xoffset = tl.program_id(0) * XBLOCK
-    xindex = xoffset + tl.arange(0, XBLOCK)[:]
-    xmask = xindex < xnumel
-    x0 = xindex
-    tmp0 = tl.load(in_ptr0 + (2*x0), xmask, eviction_policy='evict_last')
-    tmp2 = tl.load(in_ptr1 + (1 + 2*x0), xmask, eviction_policy='evict_last')
-    tmp3 = tl.load(in_ptr2 + (2*x0), xmask, eviction_policy='evict_last')
-    tmp1 = libdevice.isnan(tmp0).to(tl.int1)
-    tmp4 = libdevice.atan2(tmp2, tmp3)
-    tmp5 = float("nan")
-    tmp6 = tl.where(tmp1, tmp5, tmp4)
-    tl.store(out_ptr0 + (x0), tmp6, xmask)
+def _sqrt_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.sqrt(tl.load(inp + i, m)), m)
+
+def test_sqrt(device):
+    x = torch.abs(torch.randn(NUMEL, device=device, dtype=torch.float32)) + 0.1
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_sqrt_kernel, (x, out), torch.sqrt(x.cpu()))
 
 
 @triton.jit
-def triton_poi_fused_div_floor_divide_0(
-    in_ptr0, in_ptr1, out_ptr0, out_ptr1, out_ptr2, out_ptr3, out_ptr4,
-    xnumel, XBLOCK: tl.constexpr,
-):
-    """div/floor_divide with trunc — from test_div1_npu new backend."""
-    xnumel = 64
-    xoffset = tl.program_id(0) * XBLOCK
-    xindex = xoffset + tl.arange(0, XBLOCK)[:]
-    xmask = xindex < xnumel
-    x0 = xindex
-    tmp0 = tl.load(in_ptr0 + (x0), xmask)
-    tmp1 = tl.load(in_ptr1 + (x0), xmask)
-    tmp2 = (tmp0 / tmp1)
-    tmp3 = tl_math.floor(tmp2)
-    tmp4 = libdevice.trunc(tmp2)
-    tl.store(out_ptr0 + (x0), tmp2, xmask)
-    tl.store(out_ptr1 + (x0), tmp3, xmask)
-    tl.store(out_ptr2 + (x0), tmp4, xmask)
-    tl.store(out_ptr3 + (x0), tmp2, xmask)
-    tl.store(out_ptr4 + (x0), tmp3, xmask)
+def _rsqrt_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.rsqrt(tl.load(inp + i, m)), m)
+
+def test_rsqrt(device):
+    x = torch.abs(torch.randn(NUMEL, device=device, dtype=torch.float32)) + 0.1
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_rsqrt_kernel, (x, out), torch.rsqrt(x.cpu()))
+
+
+@triton.jit
+def _lgamma_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.lgamma(tl.load(inp + i, m)), m)
+
+def test_lgamma(device):
+    x = torch.abs(torch.randn(NUMEL, device=device, dtype=torch.float32)) + 0.1
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_lgamma_kernel, (x, out), torch.lgamma(x.cpu()))
+
+
+@triton.jit
+def _floor_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.floor(tl.load(inp + i, m)), m)
+
+def test_floor(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_floor_kernel, (x, out), torch.floor(x.cpu()))
+
+
+@triton.jit
+def _ceil_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.ceil(tl.load(inp + i, m)), m)
+
+def test_ceil(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_ceil_kernel, (x, out), torch.ceil(x.cpu()))
+
+
+@triton.jit
+def _trunc_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.trunc(tl.load(inp + i, m)), m)
+
+def test_trunc(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_trunc_kernel, (x, out), torch.trunc(x.cpu()))
+
+
+@triton.jit
+def _nearbyint_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.nearbyint(tl.load(inp + i, m)), m)
+
+def test_nearbyint(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_nearbyint_kernel, (x, out), torch.round(x.cpu()))
+
+
+@triton.jit
+def _llrint_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.llrint(tl.load(inp + i, m)), m)
+
+def test_llrint(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.int64)
+    run_kernel(_llrint_kernel, (x, out))
+    expected = torch.round(x.cpu()).to(torch.int64)
+    torch.testing.assert_close(out.cpu(), expected)
+
+
+@triton.jit
+def _erf_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.erf(tl.load(inp + i, m)), m)
+
+def test_erf(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_erf_kernel, (x, out), torch.erf(x.cpu()))
+
+
+@triton.jit
+def _erfc_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.erfc(tl.load(inp + i, m)), m)
+
+def test_erfc(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_erfc_kernel, (x, out), torch.erfc(x.cpu()))
+
+
+@triton.jit
+def _erfinv_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.erfinv(tl.load(inp + i, m)), m)
+
+def test_erfinv(device):
+    x = torch.rand(NUMEL, device=device, dtype=torch.float32) * 0.98 + 0.01  # (0.01, 0.99)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_erfinv_kernel, (x, out), torch.erfinv(x.cpu()))
 
 
 # ---------------------------------------------------------------------------
-# All 15 tests xfail — these reproduce libdevice failures
+# Single-arg: trigonometric
 # ---------------------------------------------------------------------------
 
-@pytest.mark.xfail(
-    reason="libdevice.erfcx not available in CANN libdevice",
-    raises=(AttributeError, RuntimeError, MLIRCompilationError),
-)
-def test_erfcx_kernel(device):
-    """erfcx — not in CANN libdevice."""
-    x = torch.randn(64, device=device, dtype=torch.float32)
-    out = torch.empty(64, device=device, dtype=torch.float32)
-    grid = (1,)
-    triton_poi_fused_special_erfcx_0[grid](x, out, 64, 64)
+@triton.jit
+def _cos_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.cos(tl.load(inp + i, m)), m)
+
+def test_cos(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_cos_kernel, (x, out), torch.cos(x.cpu()))
 
 
-@pytest.mark.xfail(
-    reason="libdevice.cyl_bessel_i1 not available in CANN libdevice",
-    raises=(AttributeError, RuntimeError, MLIRCompilationError),
-)
-def test_i1_kernel(device):
-    """cyl_bessel_i1 — not in CANN libdevice."""
-    x = torch.randn(64, device=device, dtype=torch.float32)
-    out = torch.empty(64, device=device, dtype=torch.float32)
-    grid = (1,)
-    triton_poi_fused_special_i1_0[grid](x, out, 64, 64)
+@triton.jit
+def _cosh_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.cosh(tl.load(inp + i, m)), m)
+
+def test_cosh(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32) * 0.5
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_cosh_kernel, (x, out), torch.cosh(x.cpu()))
 
 
-@pytest.mark.xfail(
-    reason="libdevice.cyl_bessel_i1 not available in CANN libdevice",
-    raises=(AttributeError, RuntimeError, MLIRCompilationError),
-)
-def test_modified_bessel_i1_kernel(device):
-    """modified_bessel_i1 — not in CANN libdevice."""
-    x = torch.randn(64, device=device, dtype=torch.float32)
-    out = torch.empty(64, device=device, dtype=torch.float32)
-    grid = (1,)
-    triton_poi_fused_special_modified_bessel_i1_0[grid](x, out, 64, 64)
+@triton.jit
+def _sin_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.sin(tl.load(inp + i, m)), m)
+
+def test_sin(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_sin_kernel, (x, out), torch.sin(x.cpu()))
 
 
-@pytest.mark.xfail(
-    reason="libdevice.erfcx not available in CANN libdevice (used by log_ndtr)",
-    raises=(AttributeError, RuntimeError, MLIRCompilationError),
-)
-def test_log_ndtr_kernel(device):
-    """log_ndtr — erfcx not in CANN libdevice."""
-    x = torch.randn(64, device=device, dtype=torch.float32)
-    out = torch.empty(64, device=device, dtype=torch.float32)
-    grid = (1,)
-    triton_poi_fused_log_ndtr_0[grid](x, out, 64, 64)
+@triton.jit
+def _sinh_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.sinh(tl.load(inp + i, m)), m)
+
+def test_sinh(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32) * 0.5
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_sinh_kernel, (x, out), torch.sinh(x.cpu()))
 
 
-@pytest.mark.xfail(
-    reason="libdevice.nearbyint only supports fp32 in CANN, kernel uses fp64",
-    raises=(AttributeError, RuntimeError, ValueError, tce.CompilationError),
-)
-def test_round_correctness_kernel(device):
-    """round fp64 — nearbyint doesn't support fp64 in CANN."""
-    x = torch.arange(-10, 10, 0.1, device=device, dtype=torch.float64)
-    out = torch.empty(200, device=device, dtype=torch.float64)
-    grid = (1,)
-    triton_poi_fused_round_0[grid](x, out, 200, 200)
+@triton.jit
+def _tan_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.tan(tl.load(inp + i, m)), m)
+
+def test_tan(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32) * 0.5
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_tan_kernel, (x, out), torch.tan(x.cpu()))
 
 
-@pytest.mark.xfail(
-    reason="libdevice.exp2 not available in CANN libdevice",
-    raises=(AttributeError, RuntimeError, MLIRCompilationError),
-)
-def test_exp2_kernel(device):
-    """exp2 — from test_exp2_npu new backend."""
-    x = torch.randn(64, device=device, dtype=torch.float32)
-    out = torch.empty(64, device=device, dtype=torch.float32)
-    grid = (1,)
-    triton_poi_fused_exp2_0[grid](x, out, 64, 64)
+@triton.jit
+def _tanh_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.tanh(tl.load(inp + i, m)), m)
+
+def test_tanh(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_tanh_kernel, (x, out), torch.tanh(x.cpu()))
 
 
-@pytest.mark.xfail(
-    reason="libdevice.isinf/isnan not available in CANN libdevice",
-    raises=(AttributeError, RuntimeError, MLIRCompilationError),
-)
-def test_isinf_kernel(device):
-    """isinf/isnan — from test_isinf_npu new backend."""
-    x = torch.randn(5, device=device, dtype=torch.float32)
-    out0 = torch.empty(5, device=device, dtype=torch.bool)
-    out1 = torch.empty(5, device=device, dtype=torch.bool)
-    grid = (1,)
-    triton_poi_fused_isinf_0[grid](x, out0, out1, 5, 5)
+@triton.jit
+def _acos_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.acos(tl.load(inp + i, m)), m)
+
+def test_acos(device):
+    x = torch.rand(NUMEL, device=device, dtype=torch.float32) * 1.98 - 0.99  # [-0.99, 0.99]
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_acos_kernel, (x, out), torch.acos(x.cpu()))
 
 
-@pytest.mark.xfail(
-    reason="libdevice.tan not available in CANN libdevice",
-    raises=(AttributeError, RuntimeError, MLIRCompilationError),
-)
-def test_tan_kernel(device):
-    """tan — from test_tan_npu new backend."""
-    x = torch.randn(256, device=device, dtype=torch.float32)
-    out = torch.empty(256, device=device, dtype=torch.float32)
-    grid = (1,)
-    triton_poi_fused_tan_0[grid](x, out, 256, 256)
+@triton.jit
+def _acosh_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.acosh(tl.load(inp + i, m)), m)
+
+def test_acosh(device):
+    x = torch.rand(NUMEL, device=device, dtype=torch.float32) + 1.0  # [1, 2]
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_acosh_kernel, (x, out), torch.acosh(x.cpu()))
 
 
-@pytest.mark.xfail(
-    reason="libdevice.signbit not available in CANN libdevice",
-    raises=(AttributeError, RuntimeError, MLIRCompilationError),
-)
-def test_remainder_kernel(device):
-    """remainder with signbit — from test_remainder_npu new backend."""
-    a = torch.randn(64, device=device, dtype=torch.float32)
-    b = torch.randn(64, device=device, dtype=torch.float32)
-    out = torch.empty(64, device=device, dtype=torch.float32)
-    grid = (1,)
-    triton_poi_fused_remainder_0[grid](a, b, out, 64, 64)
+@triton.jit
+def _asin_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.asin(tl.load(inp + i, m)), m)
+
+def test_asin(device):
+    x = torch.rand(NUMEL, device=device, dtype=torch.float32) * 1.98 - 0.99  # [-0.99, 0.99]
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_asin_kernel, (x, out), torch.asin(x.cpu()))
 
 
-@pytest.mark.xfail(
-    reason="libdevice.nearbyint only supports fp32 in CANN",
-    raises=(AttributeError, RuntimeError, ValueError, tce.CompilationError),
-)
-def test_round_kernel(device):
-    """round fp32 — from test_round_npu new backend."""
-    x = torch.randn(64, device=device, dtype=torch.float32)
-    out0 = torch.empty(64, device=device, dtype=torch.float32)
-    out1 = torch.empty(64, device=device, dtype=torch.float32)
-    grid = (1,)
-    triton_poi_fused_round_new_0[grid](x, out0, out1, 64, 64)
+@triton.jit
+def _asinh_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.asinh(tl.load(inp + i, m)), m)
+
+def test_asinh(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_asinh_kernel, (x, out), torch.asinh(x.cpu()))
 
 
-@pytest.mark.xfail(
-    reason="libdevice.expm1 not available in CANN libdevice",
-    raises=(AttributeError, RuntimeError, MLIRCompilationError),
-)
-def test_expm1_kernel(device):
-    """expm1 — from test_expm1_npu new backend."""
-    x = torch.randn(64, device=device, dtype=torch.float32)
-    out = torch.empty(64, device=device, dtype=torch.float32)
-    grid = (1,)
-    triton_poi_fused_expm1_0[grid](x, out, 64, 64)
+@triton.jit
+def _atan_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.atan(tl.load(inp + i, m)), m)
+
+def test_atan(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_atan_kernel, (x, out), torch.atan(x.cpu()))
 
 
-@pytest.mark.xfail(
-    reason="libdevice.log2 not available in CANN libdevice",
-    raises=(AttributeError, RuntimeError, MLIRCompilationError),
-)
-def test_log2_kernel(device):
-    """log2 — from test_log2_npu new backend."""
-    x = torch.abs(torch.randn(64, device=device, dtype=torch.float32)) + 0.1
-    out = torch.empty(64, device=device, dtype=torch.float32)
-    grid = (1,)
-    triton_poi_fused_log2_0[grid](x, out, 64, 64)
+@triton.jit
+def _atanh_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.atanh(tl.load(inp + i, m)), m)
+
+def test_atanh(device):
+    x = torch.rand(NUMEL, device=device, dtype=torch.float32) * 1.98 - 0.99  # [-0.99, 0.99]
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_atanh_kernel, (x, out), torch.atanh(x.cpu()))
 
 
-@pytest.mark.xfail(
-    reason="libdevice.log1p not available in CANN libdevice",
-    raises=(AttributeError, RuntimeError, MLIRCompilationError),
-)
-def test_log1p_kernel(device):
-    """log1p — from test_log1p_npu new backend."""
-    x = torch.randn(64, device=device, dtype=torch.float32)
-    out = torch.empty(64, device=device, dtype=torch.float32)
-    grid = (1,)
-    triton_poi_fused_log1p_0[grid](x, out, 64, 64)
+# ---------------------------------------------------------------------------
+# Two-arg functions
+# ---------------------------------------------------------------------------
+
+@triton.jit
+def _atan2_kernel(in_a, in_b, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.atan2(tl.load(in_a + i, m), tl.load(in_b + i, m)), m)
+
+def test_atan2(device):
+    a = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    b = torch.abs(torch.randn(NUMEL, device=device, dtype=torch.float32)) + 0.1
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_atan2_kernel, (a, b, out), torch.atan2(a.cpu(), b.cpu()))
 
 
-@pytest.mark.xfail(
-    reason="libdevice.atan2 not available in CANN libdevice",
-    raises=(AttributeError, RuntimeError, MLIRCompilationError),
-)
-def test_angle_kernel(device):
-    """atan2 for complex angle — from test_angle_npu new backend."""
-    a = torch.randn(9, device=device, dtype=torch.float32)
-    b = torch.randn(9, device=device, dtype=torch.float32)
-    c = torch.randn(9, device=device, dtype=torch.float32)
-    out = torch.empty(9, device=device, dtype=torch.float32)
-    grid = (1,)
-    triton_poi_fused_angle_0[grid](a, b, c, out, 9, 9)
+@triton.jit
+def _copysign_kernel(in_a, in_b, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.copysign(tl.load(in_a + i, m), tl.load(in_b + i, m)), m)
+
+def test_copysign(device):
+    a = torch.abs(torch.randn(NUMEL, device=device, dtype=torch.float32))
+    b = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_copysign_kernel, (a, b, out), torch.copysign(a.cpu(), b.cpu()))
 
 
-@pytest.mark.xfail(
-    reason="libdevice.trunc not available in CANN libdevice",
-    raises=(AttributeError, RuntimeError, MLIRCompilationError),
-)
-def test_div_kernel(device):
-    """div/floor_divide with trunc — from test_div1_npu new backend."""
-    a = torch.randn(64, device=device, dtype=torch.float32)
-    b = torch.randn(64, device=device, dtype=torch.float32)
-    out0 = torch.empty(64, device=device, dtype=torch.float32)
-    out1 = torch.empty(64, device=device, dtype=torch.float32)
-    out2 = torch.empty(64, device=device, dtype=torch.float32)
-    out3 = torch.empty(64, device=device, dtype=torch.float32)
-    out4 = torch.empty(64, device=device, dtype=torch.float32)
-    grid = (1,)
-    triton_poi_fused_div_floor_divide_0[grid](a, b, out0, out1, out2, out3, out4, 64, 64)
+@triton.jit
+def _hypot_kernel(in_a, in_b, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.hypot(tl.load(in_a + i, m), tl.load(in_b + i, m)), m)
+
+def test_hypot(device):
+    a = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    b = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_hypot_kernel, (a, b, out), torch.hypot(a.cpu(), b.cpu()))
+
+
+@triton.jit
+def _fmod_kernel(in_a, in_b, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.fmod(tl.load(in_a + i, m), tl.load(in_b + i, m)), m)
+
+def test_fmod(device):
+    a = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    b = torch.abs(torch.randn(NUMEL, device=device, dtype=torch.float32)) + 0.1
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_fmod_kernel, (a, b, out), torch.fmod(a.cpu(), b.cpu()))
+
+
+@triton.jit
+def _pow_kernel(in_a, in_b, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.pow(tl.load(in_a + i, m), tl.load(in_b + i, m)), m)
+
+def test_pow(device):
+    a = torch.abs(torch.randn(NUMEL, device=device, dtype=torch.float32)) + 0.1
+    b = torch.randn(NUMEL, device=device, dtype=torch.float32) * 0.5
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_pow_kernel, (a, b, out), torch.pow(a.cpu(), b.cpu()))
+
+
+@triton.jit
+def _nextafter_kernel(in_a, in_b, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.nextafter(tl.load(in_a + i, m), tl.load(in_b + i, m)), m)
+
+def test_nextafter(device):
+    a = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    b = a + torch.randn(NUMEL, device=device, dtype=torch.float32) * 1e-5
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_nextafter_kernel, (a, b, out), torch.nextafter(a.cpu(), b.cpu()))
+
+
+# ---------------------------------------------------------------------------
+# Three-arg functions
+# ---------------------------------------------------------------------------
+
+@triton.jit
+def _fma_kernel(in_a, in_b, in_c, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.fma(tl.load(in_a + i, m), tl.load(in_b + i, m), tl.load(in_c + i, m)), m)
+
+def test_fma(device):
+    a = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    b = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    c = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_fma_kernel, (a, b, c, out), torch.fma(a.cpu(), b.cpu(), c.cpu()))
+
+
+# ---------------------------------------------------------------------------
+# Predicate functions
+# ---------------------------------------------------------------------------
+
+@triton.jit
+def _isinf_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.isinf(tl.load(inp + i, m)), m)
+
+def test_isinf(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.bool)
+    run_kernel(_isinf_kernel, (x, out))
+    expected = torch.isinf(x.cpu())
+    torch.testing.assert_close(out.cpu(), expected)
+
+
+@triton.jit
+def _isnan_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.isnan(tl.load(inp + i, m)), m)
+
+def test_isnan(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.bool)
+    run_kernel(_isnan_kernel, (x, out))
+    expected = torch.isnan(x.cpu())
+    torch.testing.assert_close(out.cpu(), expected)
+
+
+@triton.jit
+def _signbit_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.signbit(tl.load(inp + i, m)), m)
+
+def test_signbit(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.bool)
+    run_kernel(_signbit_kernel, (x, out))
+    expected = torch.signbit(x.cpu())
+    torch.testing.assert_close(out.cpu(), expected)
+
+
+# ---------------------------------------------------------------------------
+# Special math (from pointwise_overrides_data)
+# ---------------------------------------------------------------------------
+
+@triton.jit
+def _j0_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.j0(tl.load(inp + i, m)), m)
+
+def test_j0(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_j0_kernel, (x, out), torch.special.bessel_j0(x.cpu()))
+
+
+@triton.jit
+def _j1_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.j1(tl.load(inp + i, m)), m)
+
+def test_j1(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_j1_kernel, (x, out), torch.special.bessel_j1(x.cpu()))
+
+
+@triton.jit
+def _y0_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.y0(tl.load(inp + i, m)), m)
+
+def test_y0(device):
+    x = torch.abs(torch.randn(NUMEL, device=device, dtype=torch.float32)) + 0.1
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_y0_kernel, (x, out), torch.special.bessel_y0(x.cpu()))
+
+
+@triton.jit
+def _y1_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.y1(tl.load(inp + i, m)), m)
+
+def test_y1(device):
+    x = torch.abs(torch.randn(NUMEL, device=device, dtype=torch.float32)) + 0.1
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_y1_kernel, (x, out), torch.special.bessel_y1(x.cpu()))
+
+
+@triton.jit
+def _erfcx_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.erfcx(tl.load(inp + i, m)), m)
+
+def test_erfcx(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_erfcx_kernel, (x, out), torch.special.erfcx(x.cpu()))
+
+
+@triton.jit
+def _cyl_bessel_i0_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.cyl_bessel_i0(tl.load(inp + i, m)), m)
+
+def test_cyl_bessel_i0(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_cyl_bessel_i0_kernel, (x, out), torch.special.i0(x.cpu()))
+
+
+@triton.jit
+def _cyl_bessel_i1_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.cyl_bessel_i1(tl.load(inp + i, m)), m)
+
+def test_cyl_bessel_i1(device):
+    x = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_and_compare(_cyl_bessel_i1_kernel, (x, out), torch.special.i1(x.cpu()))
+
+
+# ---------------------------------------------------------------------------
+# NPU helper functions (from triton_helpers.py)
+# ---------------------------------------------------------------------------
+
+@triton.jit
+def _ilogb_kernel(inp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.ilogb(tl.load(inp + i, m)), m)
+
+def test_ilogb(device):
+    x = torch.abs(torch.randn(NUMEL, device=device, dtype=torch.float32)) + 0.1
+    out = torch.empty(NUMEL, device=device, dtype=torch.int32)
+    run_kernel(_ilogb_kernel, (x, out))
+    import math
+    expected = torch.tensor([math.frexp(v)[1] - 1 for v in x.cpu().tolist()], dtype=torch.int32)
+    torch.testing.assert_close(out.cpu(), expected)
+
+
+@triton.jit
+def _ldexp_kernel(inp, exp, out, xnumel, XBLOCK: tl.constexpr):
+    i = tl.program_id(0) * XBLOCK + tl.arange(0, XBLOCK)[:]
+    m = i < xnumel
+    tl.store(out + i, libdevice.ldexp(tl.load(inp + i, m), tl.load(exp + i, m)), m)
+
+def test_ldexp(device):
+    a = torch.randn(NUMEL, device=device, dtype=torch.float32)
+    b = torch.randint(-5, 5, (NUMEL,), device=device, dtype=torch.int32)
+    out = torch.empty(NUMEL, device=device, dtype=torch.float32)
+    run_kernel(_ldexp_kernel, (a, b, out))
+    expected = torch.ldexp(a.cpu(), b.cpu().to(torch.float32))
+    torch.testing.assert_close(out.cpu(), expected, rtol=1e-4, atol=1e-4)
