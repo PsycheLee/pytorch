@@ -78,6 +78,7 @@ import torch_npu.utils._afd_ops
 import torch_npu.utils.custom_ops
 from torch_npu import _op_plugin_docs, profiler
 from torch_npu._C._distributed_c10d import ParallelStore
+from torch.fx.experimental import symbolic_shapes as _symbolic_shapes
 from torch_npu.asd.asd import _asd_patch
 from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
 from torch_npu.contrib.function import npu_functional
@@ -260,6 +261,19 @@ def _apply_distributed_methods_patch():
     )
 
 
+def _apply_symbolic_shapes_compat_patches():
+    if not hasattr(_symbolic_shapes, "definitely_true") and hasattr(_symbolic_shapes, "guard_or_false"):
+        def _definitely_true(a):
+            return _symbolic_shapes.guard_or_false(a)
+
+        setattr(_symbolic_shapes, "definitely_true", _definitely_true)
+    if not hasattr(_symbolic_shapes, "definitely_false") and hasattr(_symbolic_shapes, "guard_or_true"):
+        def _definitely_false(a):
+            return not _symbolic_shapes.guard_or_true(a)
+
+        setattr(_symbolic_shapes, "definitely_false", _definitely_false)
+
+
 torch.serialization.add_safe_globals([torch_npu.npu._format.Format])
 torch.utils.rename_privateuse1_backend("npu")
 # rename device name to 'npu' and register funcs
@@ -282,6 +296,7 @@ torch.nn.parameter.UninitializedTensorMixin._allowed_methods.append(torch.Tensor
 # Apply monkey-patches.
 _apply_patches(all_monkey_patches)
 _apply_class_patches()
+_apply_symbolic_shapes_compat_patches()
 _asd_patch()
 _except_handler.patch_excepthook()
 
