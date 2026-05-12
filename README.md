@@ -131,6 +131,9 @@ print(z)
 
 Refer to [API of Ascend Extension for PyTorch](docs/api/torch_npu_apis.md) for more detailed information.
 
+For stable-ABI custom operators and NPU C shim usage, see
+[LibTorch Stable ABI in torch_npu](docs/libtorch_stable_abi.md).
+
 ## PyTorch and Python Version Matching Table
 
 | PyTorch Version | Python Version                                            |
