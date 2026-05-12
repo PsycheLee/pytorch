@@ -1,0 +1,30 @@
+diff --git a/test/test_jit.py b/test/test_jit.py
+index 0a49ab3..ce8fad6 100644
+--- a/test/test_jit.py
++++ b/test/test_jit.py
+@@ -2,6 +2,7 @@
+ # ruff: noqa: F841
+ 
+ import torch
++import torch_npu
+ 
+ # This is how we include tests located in test/jit/...
+ # They are included here so that they are invoked when you call `test_jit.py`,
+@@ -9787,7 +9788,7 @@ dedent """
+             else:
+                 return x - 1
+ 
+-        inp = torch.randn(3, 3)
++        inp = torch.randn(3, 3).npu()
+         self.checkScript(test_if_tracing, (inp,))
+ 
+     def test_script_is_tracing(self):
+@@ -9797,7 +9798,7 @@ dedent """
+             else:
+                 return x - 1
+ 
+-        inp = torch.randn(3, 3)
++        inp = torch.randn(3, 3).npu()
+         self.checkScript(test_is_tracing, (inp,))
+ 
+     def test_is_scripting(self):
