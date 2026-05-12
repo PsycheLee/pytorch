@@ -4,7 +4,6 @@ import functools
 from typing import Callable, Dict, Any, List, Tuple, Iterator, Optional
 from itertools import count
 from pathlib import Path
-import re
 import importlib
 import tempfile
 import subprocess
@@ -31,7 +30,6 @@ from .meta_compiler import MetaCompiler
 
 akg_spec = importlib.util.find_spec("akg")
 if akg_spec is not None:
-    import getpass
     from akg.kernel import Kernel as MlirKernel
 
 FORCE_FALLBACK_KERNELS = {}
@@ -59,9 +57,6 @@ class NpuMlirCompiler(MetaCompiler):
         self.launch = None
         if self.dynamic:
             self.get_host_func_and_tiling_size = None
-        self.launchers = []
-        self.kernel_paths = []
-        self.is_fallback_kernels = []
         self.mlir_processed = False
         self.fx_graph_launcher = None
         self.mlir_text = None
@@ -218,9 +213,7 @@ class NpuMlirCompiler(MetaCompiler):
                           is_fallback_kernel=False):
         if num_outputs:
             self.num_outputs = num_outputs
-        self.launchers.append(launcher)
-        self.kernel_paths.append(kernel_path)
-        self.is_fallback_kernels.append(is_fallback_kernel)
+        super().register_launcher(launcher, kernel_path, is_fallback_kernel)
         self.fx_graph_launcher = launcher
         if kernel_path.endswith('_fx_fallback'):
             if auto_fallback:
@@ -609,7 +602,7 @@ class NpuMlirCompiler(MetaCompiler):
             args[idx] = args[idx].contiguous()
         return tuple(args)
         
-    def _run_with_runtime_normalization(self, *args, **kwargs):
+    def run(self, *args, **kwargs):
         args = list(args)
         args, original_outputs = self._normalize_contiguous_args(args)
 
@@ -640,8 +633,6 @@ class NpuMlirCompiler(MetaCompiler):
         self._copy_back_non_contiguous_outputs(args, original_outputs)
         return output
 
-    def run(self, *args, **kwargs):
-        return self._run_with_runtime_normalization(*args, **kwargs)
 
 class AkgCompiler(MetaCompiler):
     def __init__(
@@ -691,6 +682,7 @@ class AkgCompiler(MetaCompiler):
                 "Lowering Torch Backend IR -> Linalg-on-Tensors Backend IR",
             )
             self.kernel.compile(str(mlir_module))
+            self.register_launcher(self.kernel.run, kernel_path=self.kernel_name)
             self.compile_success = True
         except Exception as e:
             self.compile_success = False
@@ -699,31 +691,3 @@ class AkgCompiler(MetaCompiler):
                 f"AKG compile failed for {self.kernel_name}, fallback to FX. reason: {e}"
             )
 
-    def _run_compiled(self, *args, **kwargs):
-        return self.kernel.run(*args, **kwargs)
-
-    def _load_traced_graph_model(self) -> torch.nn.Module:
-        cache_dir = os.environ.get("TORCHINDUCTOR_CACHE_DIR")
-        if cache_dir is None:
-            sanitized_username = re.sub(r'[\/:*?"<>|]', "", getpass.getuser())
-            cache_dir = os.path.join(tempfile.gettempdir(), "torchinductor" + sanitized_username)
-            os.environ["TORCHINDUCTOR_CACHE_DIR"] = cache_dir
-        Path(cache_dir).mkdir(parents=True, exist_ok=True)
-
-        traced_graph_hash = self.kernel_meta.get("traced_graph_hash")
-
-        traced_graph_cache = os.path.join(
-            cache_dir, self.kernel_meta.get("traced_graph_cache") or "traced_graph_cache"
-        )
-
-        device_index = self.kernel_meta.get('device_index')
-        dump_path = os.path.join(traced_graph_cache, str(self.device_index), traced_graph_hash)
-
-        sys.path.append(dump_path)
-        module = importlib.import_module(traced_graph_hash)
-        sys.path.remove(dump_path)
-
-        Model = getattr(module, traced_graph_hash, None)
-        if Model is None:
-            raise RuntimeError("Cannot find valid graph module!")
-        return Model()

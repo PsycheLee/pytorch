@@ -38,13 +38,35 @@ class MetaCompiler:
         self._nc_input_indices: Optional[List[int]] = None
         self._nc_output_indices: Optional[List[int]] = None
 
-        self.compile_success: bool = False
+        self.autotuned: bool = False
+        self.launchers: list[Callable[..., Any]] = []
+        self.kernel_paths: list[Any] = []
+        self.is_fallback_kernels: list[bool] = []
+
+    def register_launcher(
+        self,
+        launch: Callable[..., Any],
+        kernel_path: Any = None,
+        is_fallback_kernel: bool = False,
+    ) -> None:
+        """Register a compiled or fallback launcher for runtime execution"""
+        self.launchers.append(launcher)
+        self.kernel_paths.append(kernel_path)
+        self.is_fallback_kernels.append(is_fallback_kernel)
+
+    def get_primary_launcher(self) -> Callable[..., Any]:
+        if not self.launchers:
+            raise RuntimeError("No valid launcher")
+        if len(self.launchers) != 1:
+            raise RuntimeError("Expected exactly one launcher")
+        return self.launchers[0]
 
     def compile(self, *args, **kwargs):
         raise NotImplementedError
 
     def _run_compiled(self, *args, **kwargs):
-        raise NotImplementedError
+        launcher = self.get_primary_launcher()
+        return launcher(*args, **kwargs)
 
     def _normalize_contiguous_args(
         self, args: List[Any]
