@@ -22,13 +22,13 @@ PyTorch通过ranktable文件建立全局通信域。子通信域的建立通过�
 
 此环境变量默认为未配置。
 
- ranktable文件配置说明请参考《[CANN HCCL集合通信库](https://www.hiascend.com/document/detail/zh/canncommercial/900/API/hcclug/hcclug_000001.html)》中对应的“rank table配置资源信息”章节。
+ ranktable文件配置说明请参考《[HCCL集合通信库用户指南](https://www.hiascend.com/document/detail/zh/canncommercial/850/commlib/hcclug/hcclug_000001.html)》中对应的“rank table配置资源信息”章节。
 
 > [!CAUTION] 
 >
 >- 配置的文件路径不存在时，会通过默认的协商流程进行集合通信域建链。
 >- 配置的文件路径存在，但配置信息有误时，不会通过默认的协商流程进行集合通信域建链，而是在实际通信时会进行相应的报错。
->- 配置的文件路径不能为软链接，且具有读取权限。
+>- 配置的文件路径不能为软链接，且存在读取权限。
 
 此环境变量使用详情请参考《环境变量参考》中的“[RANK\_TABLE\_FILE](../environment_variable_reference/RANK_TABLE_FILE.md)”章节。
 

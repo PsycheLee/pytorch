@@ -12,7 +12,7 @@ Ascend Extension for PyTorch新增的模块不支持通过原生`TORCH_LOGS`进�
 | dispatch | 算子下发 | 打印算子下发相关日志 |
 | dispatch\_time | 算子下发时间 | 打印算子下发时间日志 |
 | silent | 静默检测 | 打印静默检测相关日志 |
-| recovery | 进程级在线恢复 | 打印进程级在线恢复相关日志 |
+| recovery | 快恢 | 打印快恢相关日志 |
 | op\_plugin | 算子适配 | 打印算子适配相关日志 |
 | shmem | 共享内存 | 打印共享内存相关日志 |
 | env | 环境变量 | 打印调用环境变量日志 |

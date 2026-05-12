@@ -11,7 +11,6 @@ bStores
 BU
 CANN
 cann
-childs
 contiguities
 contiguity
 coo
@@ -65,7 +64,6 @@ subtile
 subtiles
 supercede
 supercedes
-tbe
 te
 THW
 tne
