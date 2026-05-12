@@ -45,11 +45,11 @@ class MetaCompiler:
 
     def register_launcher(
         self,
-        launch: Callable[..., Any],
+        launcher: Callable[..., Any],
         kernel_path: Any = None,
         is_fallback_kernel: bool = False,
     ) -> None:
-        """Register a compiled or fallback launcher for runtime execution"""
+        """Register a compiled or fallback launcher for runtime execution."""
         self.launchers.append(launcher)
         self.kernel_paths.append(kernel_path)
         self.is_fallback_kernels.append(is_fallback_kernel)
@@ -64,9 +64,32 @@ class MetaCompiler:
     def compile(self, *args, **kwargs):
         raise NotImplementedError
 
-    def _run_compiled(self, *args, **kwargs):
-        launcher = self.get_primary_launcher()
-        return launcher(*args, **kwargs)
+    def ensure_runtime_ready(self, *args, **kwargs) -> None:
+        if not self.autotuned:
+            if self.autotune:
+                self.register_fx_fallback(self.kernel_meta)
+                self.autotune_to_one_config(*args, **kwargs)
+            self.autotuned = True
+
+    def prepare_runtime_args(
+        self,
+        args_list: List[Any],
+        is_fallback_kernel: bool,
+        original_outputs: Optional[List[torch.Tensor]],
+        **kwargs,
+    ) -> List[Any]:
+        if self.dynamic and not is_fallback_kernel:
+            args_new = ()
+            for arg in args_list:
+                if not torch.is_tensor(arg):
+                    args_new = args_new + (arg,)
+                    continue
+                args_new = args_new + (arg, arg, 0) + arg.size() + arg.stride()
+            args_list = list(args_new)
+        return args_list
+
+    def autotune_to_one_config(self, *args, **kwargs):
+        return None
 
     def _normalize_contiguous_args(
         self, args: List[Any]
@@ -166,21 +189,32 @@ class MetaCompiler:
 
         return Model()
 
-    def build_fx_fallback(self) -> Callable[..., Any]:
-        num_outputs = int((self.kernel_meta or {}).get("num_outputs") or 0)
+    def register_fx_fallback(self, kernel_meta) -> None:
         model = self._load_traced_graph_model()
-        return self._fx_graph_call_factory(model, num_outputs)
+        num_outputs = kernel_meta.get("num_outputs", 0)
+        module_call = self._fx_graph_call_factory(model, num_outputs)
+        self.launchers.clear()
+        self.kernel_paths.clear()
+        self.is_fallback_kernels.clear()
+        self.register_launcher(
+            module_call,
+            kernel_path=self.kernel_name + "_fx_fallback",
+            is_fallback_kernel=True,
+        )
 
     def run(self, *args, **kwargs):
         args_list = list(args)
         args_list, original_outputs = self._normalize_contiguous_args(args_list)
+        self.ensure_runtime_ready(*args_list, **kwargs)
 
-        if self.compile_success:
-            ret = self._run_compiled(*tuple(args_list), **kwargs)
-        else:
-            if self._fallback_call is None:
-                raise RuntimeError("No valid fallback callable")
-            ret = self._fallback_call(*tuple(args_list), **kwargs)
-
+        launcher = self.get_primary_launcher()
+        (is_fallback_kernel,) = self.is_fallback_kernels
+        args_list = self.prepare_runtime_args(
+            args_list,
+            is_fallback_kernel,
+            original_outputs,
+            **kwargs,
+        )
+        ret = launcher(*tuple(args_list), **kwargs)
         self._copy_back_non_contiguous_outputs(args_list, original_outputs)
         return ret

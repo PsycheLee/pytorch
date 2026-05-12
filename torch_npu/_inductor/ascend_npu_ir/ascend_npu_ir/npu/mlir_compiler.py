@@ -602,36 +602,24 @@ class NpuMlirCompiler(MetaCompiler):
             args[idx] = args[idx].contiguous()
         return tuple(args)
         
-    def run(self, *args, **kwargs):
-        args = list(args)
-        args, original_outputs = self._normalize_contiguous_args(args)
-
-        if not self.autotuned:
-            if self.autotune:
-                self.register_fx_fallback(self.kernel_meta)
-                self.autotune_to_one_config(*args, **kwargs)
-            self.autotuned = True
-
-        (launcher,) = self.launchers
-        (is_fallback_kernel,) = self.is_fallback_kernels
-
+    def prepare_runtime_args(
+        self,
+        args_list,
+        is_fallback_kernel,
+        original_outputs,
+        **kwargs,
+    ):
         if anir_config.online_acc_comp and not is_fallback_kernel:
-            output = self.acc_compare_and_dump(*args, **kwargs)
-            self._copy_back_non_contiguous_outputs(args, original_outputs)
-            return output
+            output = self.acc_compare_and_dump(*args_list, **kwargs)
+            self._copy_back_non_contiguous_outputs(args_list, original_outputs)
+            return args_list
 
-        if self.dynamic and not is_fallback_kernel:
-            args_new = ()
-            for arg in args:
-                if not torch.is_tensor(arg):
-                    args_new = args_new + (arg,)
-                    continue
-                args_new = args_new + (arg, arg, 0) + arg.size() + arg.stride()
-            args = args_new
-
-        output = launcher(*args, **kwargs)
-        self._copy_back_non_contiguous_outputs(args, original_outputs)
-        return output
+        return super().prepare_runtime_args(
+            args_list,
+            is_fallback_kernel,
+            original_outputs,
+            **kwargs,
+        )
 
 
 class AkgCompiler(MetaCompiler):
@@ -661,8 +649,7 @@ class AkgCompiler(MetaCompiler):
 
     def compile(self, input_mlir: str):
         if self.force_fallback(self.kernel_name):
-            self.compile_success = False
-            self._fallback_call = self.build_fx_fallback()
+            self.register_fx_fallback(self.kernel_meta)
             logger.warning(
                 f"AKG compile skipped for {self.kernel_name}, forced fallback to FX."
             )
@@ -683,11 +670,8 @@ class AkgCompiler(MetaCompiler):
             )
             self.kernel.compile(str(mlir_module))
             self.register_launcher(self.kernel.run, kernel_path=self.kernel_name)
-            self.compile_success = True
         except Exception as e:
-            self.compile_success = False
-            self._fallback_call = self.build_fx_fallback()
+            self.register_fx_fallback(self.kernel_meta)
             logger.warning(
                 f"AKG compile failed for {self.kernel_name}, fallback to FX. reason: {e}"
             )
-
