@@ -1,5 +1,11 @@
+import os
 import torch
-from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
+from torch.testing._internal.common_utils import (
+    run_tests,
+    parametrize,
+    instantiate_parametrized_tests,
+)
+from unittest import skip
 from testutils import TestUtils
 import torch_npu
 

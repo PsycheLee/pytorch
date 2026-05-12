@@ -9,15 +9,23 @@ from torch.testing._internal.common_utils import (
     instantiate_parametrized_tests,
     parametrize
 )
+from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
 
 import torch_npu
 from torch_npu.testing.testcase import run_tests
-from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 from torch_npu.testing.common_utils import SupportedDevices
 
 
-class TestAllGatherBaseMmOp(NPUDTensorTestBase):
+class TestAllGatherBaseMmOp(DTensorTestBase):
+    @property
+    def world_size(self):
+        device_count = torch.npu.device_count()
+        device_num = 4
+        if device_count > 1:
+            device_num = min(device_num, device_count)
+        return device_num
+
     def _get_global_tensor(self, x1_list, x2_list, bias_list=None, x1_scale_list=None, x2_scale_list=None):
         # Example:
         # x1_rank0 = [[1, 1]], x2_rank0 = [[2], [2]], x1_rank1 = [[3, 3]], x2_rank1 = [[4], [4]]
@@ -82,7 +90,15 @@ class TestAllGatherBaseMmOp(NPUDTensorTestBase):
             test_placement_comb([comb[0]], [comb[1]])
 
 
-class TestMmReduceScatterBaseOp(NPUDTensorTestBase):
+class TestMmReduceScatterBaseOp(DTensorTestBase):
+    @property
+    def world_size(self):
+        device_count = torch.npu.device_count()
+        device_num = 4
+        if device_count > 1:
+            device_num = min(device_num, device_count)
+        return device_num
+
     def _get_global_tensor(self, x1_list, x2_list, bias_list=None, x1_scale_list=None, x2_scale_list=None):
         # Example:
         # x1_rank0 = [[1], [1]], x2_rank0 = [[2, 2]], x1_rank1 = [[3], [3]], x2_rank1 = [[4, 4]]
@@ -253,7 +269,15 @@ class TestMmReduceScatterBaseOp(NPUDTensorTestBase):
                 test_placement_comb([comb[0]], [comb[1]], [comb[0]], [comb[1]])
 
 
-class TestGroupedMatMulOp(NPUDTensorTestBase):
+class TestGroupedMatMulOp(DTensorTestBase):
+    @property
+    def world_size(self):
+        device_count = torch.npu.device_count()
+        device_num = 4
+        if device_count > 1:
+            device_num = min(device_num, device_count)
+        return device_num
+    
     @SupportedDevices(['Ascend910B'])
     @skipIfUnsupportMultiNPU(2)
     @with_comms
@@ -483,7 +507,15 @@ class TestGroupedMatMulOp(NPUDTensorTestBase):
             test_placement_comb([comb[0]], [comb[1]], [comb[2]], [comb[2]])
 
 
-class TestApplyAdamW(NPUDTensorTestBase):
+class TestApplyAdamW(DTensorTestBase):
+    @property
+    def world_size(self):
+        device_count = torch.npu.device_count()
+        device_num = 4
+        if device_count > 1:
+            device_num = min(device_num, device_count)
+        return device_num
+
     @SupportedDevices(['Ascend910B'])
     @skipIfUnsupportMultiNPU(2)
     @with_comms
@@ -815,7 +847,7 @@ class TestApplyAdamW(NPUDTensorTestBase):
         self.assertEqual(v_ret_npu_dtensor.full_tensor(), v_ret_npu)
 
 
-class TestMatmul(NPUDTensorTestBase):
+class TestMatmul(DTensorTestBase):
     def run_matmul(self, shape1, shape2, device_mesh, placement1, placement2):
         x = torch.rand(shape1, device=self.device_type, requires_grad=True)
         dist_x = distribute_tensor(x, device_mesh, [placement1])
@@ -944,7 +976,7 @@ class TestMatmul(NPUDTensorTestBase):
         self.run_matmul(shape1, shape2, device_mesh, Replicate(), Shard(3))
 
 
-class TestDropout(NPUDTensorTestBase):
+class TestDropout(DTensorTestBase):
     @SupportedDevices(['Ascend910B'])
     @skipIfUnsupportMultiNPU(2)
     @with_comms

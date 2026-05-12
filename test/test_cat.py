@@ -154,8 +154,7 @@ class TestCat(TestCase):
             out.cpu()
 
     def test_cat_npu_empty_list_raises(self):
-        # PyTorch 2.8+ raises ValueError; older versions may raise RuntimeError.
-        with self.assertRaises((ValueError, RuntimeError)):
+        with self.assertRaises(RuntimeError):
             torch.cat([], dim=0)
 
     def test_cat_npu_invalid_dim_raises(self):

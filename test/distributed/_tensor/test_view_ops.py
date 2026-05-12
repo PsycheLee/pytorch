@@ -1,13 +1,14 @@
 # Copyright (c) Meta Platforms, Inc. and affiliates
 # Owner(s): ["oncall: distributed"]
 import itertools
-from typing import cast, List
+from typing import cast
+
+from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU, with_comms
 
 import torch
 import torch.distributed as dist
 from torch import rand, randn, Tensor
 from torch.distributed.tensor import DeviceMesh, distribute_tensor, Replicate, Shard
-from torch.distributed.tensor.debug import CommDebugMode
 from torch.distributed.tensor._ops._view_ops import (
     Broadcast,
     dim_maps,
@@ -18,13 +19,13 @@ from torch.distributed.tensor._ops._view_ops import (
     Split,
     view_groups,
 )
+from torch.distributed.tensor.debug import CommDebugMode
 from torch.distributed.tensor.placement_types import Placement
 from torch.testing._internal.common_utils import run_tests
 from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
 from torch.utils import _pytree as pytree
 
-import torch_npu
-from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
+
 npu = torch.ops.npu
 
 
@@ -155,7 +156,7 @@ class TestViewOps(DTensorTestBase):
         if op == torch.unbind:
             no_shard_dims.add(kwargs.get("dim", 0))
 
-        sharding_choices = cast(List[Placement], [Replicate()]) + [
+        sharding_choices = cast(list[Placement], [Replicate()]) + [
             Shard(i) for i, s in enumerate(in_shape) if s > 1 and i not in no_shard_dims
         ]
 

@@ -5,10 +5,10 @@ from torch.testing._internal.common_utils import (
     instantiate_parametrized_tests,
     parametrize
 )
+from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
 
 import torch_npu
 from torch_npu.testing.testcase import run_tests
-from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 from torch_npu.testing.common_utils import SupportedDevices
 
@@ -27,7 +27,15 @@ def get_atten_mask(shape, sparse_mode=0, pre_tokens=65536, next_tokens=65536):
     return atten_mask
 
 
-class TestAttentionOps(NPUDTensorTestBase):
+class TestAttentionOps(DTensorTestBase):
+    @property
+    def world_size(self):
+        device_count = torch.npu.device_count()
+        device_num = 4
+        if device_count > 1:
+            device_num = min(device_num, device_count)
+        return device_num
+    
     @SupportedDevices(['Ascend910B'])
     @skipIfUnsupportMultiNPU(2)
     @with_comms
@@ -275,7 +283,7 @@ class TestAttentionOps(NPUDTensorTestBase):
             (4, 128, 128)
         ]
     )
-    def test_npu_fusion_attention_forward_bnsd(self, sparse_mode, pre_tokens, next_tokens):
+    def test_npu_fusion_attention_v3_forward_bnsd(self, sparse_mode, pre_tokens, next_tokens):
         device_mesh = self.build_device_mesh()
 
         B, N, S, D = 4, 8, 32, 32
@@ -287,7 +295,7 @@ class TestAttentionOps(NPUDTensorTestBase):
         scale = 0.08838
 
         atten_mask = get_atten_mask(shape, sparse_mode, pre_tokens, next_tokens)
-        result = torch_npu.npu_fusion_attention(
+        result = torch_npu.npu_fusion_attention_v3(
             query, key, value, head_num=N, input_layout="BNSD", scale=scale, sparse_mode=sparse_mode,
             atten_mask=atten_mask, pre_tockens=pre_tokens, next_tockens=next_tokens
         )
@@ -299,7 +307,7 @@ class TestAttentionOps(NPUDTensorTestBase):
             dist_atten_mask = distribute_tensor(
                 atten_mask, device_mesh, atten_mask_placements
             ) if atten_mask is not None else None
-            dist_result = torch_npu.npu_fusion_attention(
+            dist_result = torch_npu.npu_fusion_attention_v3(
                 dist_query, dist_key, dist_value, head_num=N, input_layout="BNSD", scale=scale,
                 sparse_mode=sparse_mode, atten_mask=dist_atten_mask,
                 pre_tockens=pre_tokens, next_tockens=next_tokens
@@ -328,7 +336,7 @@ class TestAttentionOps(NPUDTensorTestBase):
             (4, 128, 128)
         ]
     )
-    def test_npu_fusion_attention_backward_bnsd(self, sparse_mode, pre_tokens, next_tokens):
+    def test_npu_fusion_attention_v3_backward_bnsd(self, sparse_mode, pre_tokens, next_tokens):
         device_mesh = self.build_device_mesh()
 
         B, N, S, D = 4, 8, 32, 32
@@ -340,7 +348,7 @@ class TestAttentionOps(NPUDTensorTestBase):
         scale = 0.08838
 
         atten_mask = get_atten_mask(shape, sparse_mode, pre_tokens, next_tokens)
-        result = torch_npu.npu_fusion_attention(
+        result = torch_npu.npu_fusion_attention_v3(
             query, key, value, head_num=N, input_layout="BNSD", scale=scale, sparse_mode=sparse_mode,
             atten_mask=atten_mask, pre_tockens=pre_tokens, next_tockens=next_tokens
         )
@@ -354,7 +362,7 @@ class TestAttentionOps(NPUDTensorTestBase):
             dist_atten_mask = distribute_tensor(
                 atten_mask, device_mesh, atten_mask_placements
             ) if atten_mask is not None else None
-            dist_result = torch_npu.npu_fusion_attention(
+            dist_result = torch_npu.npu_fusion_attention_v3(
                 dist_query, dist_key, dist_value, head_num=N, input_layout="BNSD", scale=scale,
                 sparse_mode=sparse_mode, atten_mask=dist_atten_mask,
                 pre_tockens=pre_tokens, next_tockens=next_tokens
@@ -378,7 +386,7 @@ class TestAttentionOps(NPUDTensorTestBase):
     @SupportedDevices(['Ascend910B'])
     @skipIfUnsupportMultiNPU(2)
     @with_comms
-    def test_npu_fusion_attention_bsnd(self):
+    def test_npu_fusion_attention_v3_bsnd(self):
         device_mesh = self.build_device_mesh()
 
         B, N, S, D = 4, 8, 32, 32
@@ -388,7 +396,7 @@ class TestAttentionOps(NPUDTensorTestBase):
         value = torch.randn(shape, dtype=torch.float32, device="npu", requires_grad=True)
         scale = 0.08838
 
-        result = torch_npu.npu_fusion_attention(query, key, value, head_num=N, input_layout="BSND", scale=scale)
+        result = torch_npu.npu_fusion_attention_v3(query, key, value, head_num=N, input_layout="BSND", scale=scale)
         gard_y = torch.ones_like(result[0])
         result[0].backward(gard_y)
 
@@ -396,7 +404,7 @@ class TestAttentionOps(NPUDTensorTestBase):
             dist_query = distribute_tensor(query, device_mesh, query_placements)
             dist_key = distribute_tensor(key, device_mesh, key_placements)
             dist_value = distribute_tensor(value, device_mesh, value_placements)
-            dist_result = torch_npu.npu_fusion_attention(
+            dist_result = torch_npu.npu_fusion_attention_v3(
                 dist_query, dist_key, dist_value, head_num=N, input_layout="BSND", scale=scale
             )
             dist_grad_y = distribute_tensor(gard_y, device_mesh, dist_result[0].placements)
@@ -415,7 +423,7 @@ class TestAttentionOps(NPUDTensorTestBase):
     @SupportedDevices(['Ascend910B'])
     @skipIfUnsupportMultiNPU(2)
     @with_comms
-    def test_npu_fusion_attention_bsh(self):
+    def test_npu_fusion_attention_v3_bsh(self):
         device_mesh = self.build_device_mesh()
 
         B, N, S, D = 4, 8, 32, 32
@@ -425,7 +433,7 @@ class TestAttentionOps(NPUDTensorTestBase):
         value = torch.randn(shape, dtype=torch.float32, device="npu", requires_grad=True)
         scale = 0.08838
 
-        result = torch_npu.npu_fusion_attention(query, key, value, head_num=N, input_layout="BSH", scale=scale)
+        result = torch_npu.npu_fusion_attention_v3(query, key, value, head_num=N, input_layout="BSH", scale=scale)
         gard_y = torch.ones_like(result[0])
         result[0].backward(gard_y)
 
@@ -433,7 +441,7 @@ class TestAttentionOps(NPUDTensorTestBase):
             dist_query = distribute_tensor(query, device_mesh, query_placements)
             dist_key = distribute_tensor(key, device_mesh, key_placements)
             dist_value = distribute_tensor(value, device_mesh, value_placements)
-            dist_result = torch_npu.npu_fusion_attention(
+            dist_result = torch_npu.npu_fusion_attention_v3(
                 dist_query, dist_key, dist_value, head_num=N, input_layout="BSH", scale=scale
             )
             dist_grad_y = distribute_tensor(gard_y, device_mesh, dist_result[0].placements)

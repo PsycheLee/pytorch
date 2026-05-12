@@ -352,7 +352,6 @@ class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
             if hasattr(handler_cls, 'should_handle'):
                 if not handler_cls.should_handle(func, args, kwargs):
                     return func(*args, **kwargs)
-
             stream = torch_npu.npu.current_stream()
             event = torch.npu.ExternalEvent()
             event.wait(stream)
@@ -743,7 +742,6 @@ class graph:
         if force_npugraph_gc:
             gc.collect()
         torch.npu.empty_cache()
-        torch_npu.npu.host_empty_cache()
 
         # Stackoverflow seems comfortable with this pattern
         self.stream_ctx.__enter__()
@@ -836,7 +834,6 @@ def make_graphed_callables(
         The automatic mixed precision is supported in :func:`~torch.cuda.make_graphed_callables` only with disabled
         caching. The context manager `torch.cuda.amp.autocast()` must have `cache_enabled=False`.
     """
-
     if torch_npu.npu.is_autocast_enabled() and torch.is_autocast_cache_enabled():
         log.error("NPUGraph: ERROR — autocast caching not supported")
         log.warning("[NPUGRAPH][DFX] Fix: set cache_enabled=False in torch.autocast()")

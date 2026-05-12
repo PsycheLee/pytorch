@@ -21,7 +21,6 @@ except ImportError as e:
         "test_cpp_extensions_aot.py cannot be invoked directly. Run "
         "`python run_cpp_test.py` instead.") from e
 
-
 class TestCppExtensionAOT(TestCase):
     """Tests ahead-of-time cpp extensions
     """
@@ -192,7 +191,6 @@ class TestCppExtensionAOT(TestCase):
         os.remove(dump_pth)
         os.remove(dump_pth + "_py_traceback")
 
-
 class TestFromBlob(TestCase):
     """Tests for at_npu::native::from_blob interface"""
 
@@ -222,7 +220,6 @@ class TestFromBlob(TestCase):
 
     def test_from_blob_clone(self):
         self.assertTrue(from_blob_ext.test_from_blob_clone())
-
 
 if __name__ == "__main__":
     run_tests()

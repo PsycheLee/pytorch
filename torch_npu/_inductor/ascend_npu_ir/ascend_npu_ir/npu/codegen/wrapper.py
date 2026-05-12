@@ -1,22 +1,20 @@
-import sympy
+from typing import List, Optional, Tuple, Union, Callable, Dict
 import functools
-import torch
+
+import sympy
+
 from torch._inductor.virtualized import V
 from torch._inductor import config, ir
-
-from typing import List, Optional, Tuple, Union, Callable, Dict
 from torch._inductor.codegen.wrapper import (
-    PythonWrapperCodegen,
-    pexpr,
+    PythonWrapperCodegen, 
+    pexpr, 
     cache_on_self,
     SubgraphPythonWrapperCodegen,
     counters,
 )
-from ... import codecache
-from torch._inductor.codegen.common import (
-    IndentedBuffer,
-)
+import torch_npu
 
+from ... import codecache
 
 class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
     def __init__(self):
@@ -27,16 +25,20 @@ class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
 
     @staticmethod
     def create(
-        is_subgraph: bool,
-        subgraph_name: str,
-        parent_wrapper: PythonWrapperCodegen,
-        partition_signatures: Optional[ir.GraphPartitionSignature] = None,
+        is_subgraph: bool, 
+        subgraph_name: str, 
+        parent_wrapper: PythonWrapperCodegen, 
+        partition_signatures: Optional[ir.GraphPartitionSignature] = None
     ):
         if is_subgraph:
             if subgraph_name is None:
-                raise ValueError("subgraph_name must be provided for python wrapper")
+                raise ValueError(
+                    "subgraph_name must be provided for python wrapper"
+                )
             if parent_wrapper is None:
-                raise ValueError("parent_wrapper must be provided for python wrapper")
+                raise ValueError(
+                    "parent_wrapper must be provided for python wrapper"
+                )
             return SubgraphPythonWrapperCodegen(
                 subgraph_name, parent_wrapper, partition_signatures
             )
@@ -86,7 +88,6 @@ class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
                 empty_strided_cpu = torch._C._dynamo.guards._empty_strided_cpu
                 empty_strided_cuda = torch._C._dynamo.guards._empty_strided_cuda
                 alloc_from_pool = torch.ops.inductor._alloc_from_pool
-                assert_alignment = torch._C._dynamo.guards.assert_alignment
                 reinterpret_tensor = torch._C._dynamo.guards._reinterpret_tensor
                 async_compile = CustomAsyncCompile()
 
@@ -112,9 +113,9 @@ class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
             self.writeline(
                 f"{self.declare}{output_name} = {kernel_name}({', '.join(args)}){ending}"
             )
-            if kernel_name == "torch.ops.npu_stream.npu_set_stream.default":
+            if kernel_name == 'torch.ops.npu_stream.npu_set_stream.default':
                 device_idx = V.graph.scheduler.current_device.index
-                name = f"stream{device_idx}"
+                name = f'stream{device_idx}'
                 self.writeline(f"{name} = get_raw_stream({device_idx})")
             if (
                 self.supports_intermediate_hooks
@@ -130,9 +131,11 @@ class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
         self.write_triton_header_once()
         name = f"stream{device_idx}"
         self.writeline(f"{name} = get_raw_stream({device_idx})")
-        self.header.writeline(f"torch_npu.npu.set_device({device_idx})")
+        self.header.writeline(
+            f"torch_npu.npu.set_device({device_idx})"
+        )
         return name
-
+    
     def generate_kernel_call(
         self,
         kernel_name,
@@ -162,12 +165,33 @@ class NpuMlirWrapperCodeGen(PythonWrapperCodegen):
             stream_name = self.write_get_raw_stream(
                 V.graph.scheduler.current_device.index, V.graph
             )
-            self.writeline(f"{kernel_name}.run({call_args_str}, stream={stream_name})")
+            self.writeline(
+                f"{kernel_name}.run({call_args_str}, stream={stream_name})"
+            )
         else:
             self.writeline(self.wrap_kernel_call(kernel_name, call_args))
 
     def write_prefix(self) -> None:
         super().write_prefix()
+        if torch_npu.npu.aclnn._use_static_aclnn_kernel:
+            with self.prefix.indent():
+                self.prefix.writeline('global has_initialized')
+                self.prefix.writeline('if not has_initialized:')
+            self.prefix.do_indent()
+            with self.prefix.indent():
+                self.prefix.writeline('from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler')
+                self.prefix.writeline('static_kernel_complier = StaticKernelCompiler()')
+                self.prefix.writeline('static_kernel_complier.__enter__()')
+                self.prefix.writeline('has_initialized = True')
+            self.prefix.do_unindent()
 
     def generate_return(self, output_refs: list[str]) -> None:
+        if torch_npu.npu.aclnn._use_static_aclnn_kernel:
+            self.wrapper_call.do_unindent()
+            with self.wrapper_call.indent():
+                self.wrapper_call.writeline('if not has_initialized:')
+            self.wrapper_call.do_indent()
+            with self.wrapper_call.indent():
+                self.wrapper_call.writeline('exc_info=(None, None, None)')
+                self.wrapper_call.writeline('static_kernel_complier.__exit__(*exc_info)')
         super().generate_return(output_refs)

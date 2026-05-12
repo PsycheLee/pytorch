@@ -19,6 +19,5 @@ def set_device():
     for p in jobs:
         p.join()
 
-
 if __name__ == "__main__":
     set_device()

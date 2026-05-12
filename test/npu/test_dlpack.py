@@ -8,13 +8,15 @@ from torch_npu.testing.decorator import Dtypes, instantiate_tests
 @instantiate_tests
 class TestDLPack(TestCase):
 
-    @Dtypes(torch.float, torch.double, torch.int8, torch.int16, torch.int32, torch.int64, torch.bool)
+    @Dtypes(torch.float, torch.double, torch.int8, torch.int16, torch.int32, torch.int64, torch.uint8, torch.bool)
     def test_dlpack_roundtrip_basic(self, dtype, device="npu"):
         """Test basic dlpack roundtrip: torch_npu tensor -> dlpack -> torch_npu tensor"""
         # Create original tensor
         if dtype == torch.bool:
             original = torch.randint(0, 2, (2, 3, 4), dtype=dtype, device=device)
-        elif dtype in [torch.int8, torch.int16, torch.int32, torch.int64, torch.uint8]:
+        elif dtype == torch.uint8:
+            original = torch.randint(0, 10, (2, 3, 4), dtype=dtype, device=device)
+        elif dtype in [torch.int8, torch.int16, torch.int32, torch.int64]:
             original = torch.randint(-10, 10, (2, 3, 4), dtype=dtype, device=device)
         else:
             original = torch.randn(2, 3, 4, dtype=dtype, device=device)

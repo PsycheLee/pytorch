@@ -1,14 +1,16 @@
 # Copyright (c) Meta Platforms, Inc. and affiliates
 # Owner(s): ["oncall: distributed"]
 
-from typing import Any, Callable, Dict, Optional, Sequence
+from collections.abc import Callable, Sequence
+from typing import Any
 from unittest import skip
 
-import torch
+import torch_npu
+from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU, with_comms
 
+import torch
 import torch.utils._pytree as pytree
 from torch import Tensor
-
 from torch.distributed._tensor import DeviceMesh, distribute_tensor, DTensor
 from torch.distributed._tensor.placement_types import (
     Partial,
@@ -20,8 +22,7 @@ from torch.distributed.distributed_c10d import ReduceOp
 from torch.testing._internal.common_utils import run_tests
 from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
 
-import torch_npu
-from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
+
 npu = torch.ops.npu
 
 
@@ -80,9 +81,9 @@ class DistElementwiseOpsTest(DTensorTestBase):
         device_mesh: DeviceMesh,
         placements: Sequence[Placement],
         op: Callable,
-        pre_op_fn: Optional[Callable] = None,
+        pre_op_fn: Callable | None = None,
         args: Sequence[Any] = tuple(),
-        kwargs: Optional[Dict[str, Any]] = None,
+        kwargs: dict[str, Any] | None = None,
     ):
         if pre_op_fn is None:
             pre_op_fn = no_op
@@ -115,7 +116,7 @@ class DistElementwiseOpsTest(DTensorTestBase):
         *,
         device_mesh: DeviceMesh,
         placements: Sequence[Placement],
-        pre_op_fn: Optional[Callable] = None,
+        pre_op_fn: Callable | None = None,
         input_size: Sequence[int],
         op: Callable,
         **kwargs,
@@ -282,16 +283,21 @@ class DistElementwiseOpsTest(DTensorTestBase):
         local_result = torch_npu.npu_dtype_cast(npu_input, dst_dtype)
 
         # distributed tensor
-        device_mesh = init_device_mesh(self.device_type, [1, 4], mesh_dim_names=["dp", "tp"])
+        device_mesh = init_device_mesh(
+            self.device_type, [1, 4], mesh_dim_names=["dp", "tp"]
+        )
         shard0_spec = Shard(0)
         strided_shard0_spec = _StridedShard(0, split_factor=4)
         replica_spec = Replicate()
-        dt_input = distribute_tensor(npu_input, device_mesh, [strided_shard0_spec, shard0_spec])
+        dt_input = distribute_tensor(
+            npu_input, device_mesh, [strided_shard0_spec, shard0_spec]
+        )
         dist_res: DTensor = torch_npu.npu_dtype_cast(dt_input, dst_dtype).redistribute(
             device_mesh, [replica_spec, replica_spec]
         )
         self.assertEqual(dist_res.to_local().dtype, dst_dtype)
         self.assertEqual(dist_res.to_local(), local_result)
+
 
 if __name__ == "__main__":
     run_tests()

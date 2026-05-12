@@ -97,7 +97,6 @@ from torch._inductor.cudagraph_utils import (
 from torch.multiprocessing.reductions import StorageWeakRef
 from torch.storage import UntypedStorage
 from torch.utils import _pytree as pytree
-from torch.utils._ordered_set import OrderedSet
 from torch.utils.weak import TensorWeakRef
 
 import torch_npu
@@ -256,13 +255,8 @@ class TreeManagerContainer:
 local = threading.local()
 
 # one tree manager per device
-# Use npu-specific TLS keys to avoid colliding with upstream
-# torch._inductor.cudagraph_trees, which stashes the same-named objects under
-# the keys "tree_manager_containers" / "tree_manager_locks". Upstream's stash
-# does not INCREF, so overwriting an entry triggers use-after-free on the
-# previous owner. See cudagraph_trees.py lines 306-321.
-local.npu_tree_manager_containers = {}
-local.npu_tree_manager_locks = defaultdict(threading.Lock)
+local.tree_manager_containers = {}
+local.tree_manager_locks = defaultdict(threading.Lock)
 
 
 # only incremented by user call of mark_step_begin
@@ -272,8 +266,8 @@ class MarkStepBox:
 
 # We need to register this as an object that will be copied over as TLS when new
 # threads are created in autograd
-torch._C._stash_obj_in_tls("npu_tree_manager_containers", local.npu_tree_manager_containers)
-torch._C._stash_obj_in_tls("npu_tree_manager_locks", local.npu_tree_manager_locks)
+torch._C._stash_obj_in_tls("tree_manager_containers", local.tree_manager_containers)
+torch._C._stash_obj_in_tls("tree_manager_locks", local.tree_manager_locks)
 
 
 def mark_step_begin() -> None:
@@ -286,8 +280,8 @@ def mark_step_begin() -> None:
 def reset_npugraph_trees() -> None:
     "Clear all npugraph trees"
     # see shutdown below for why this is necessary
-    container_dict = get_obj(local, "npu_tree_manager_containers")
-    locks_dict = get_obj(local, "npu_tree_manager_locks")
+    container_dict = get_obj(local, "tree_manager_containers")
+    locks_dict = get_obj(local, "tree_manager_locks")
     for device, lock in locks_dict.items():
         with lock:
             container = container_dict.get(device)
@@ -312,8 +306,8 @@ def get_obj(thread_local: Any, attr_name: str) -> Any:
 
 
 def get_container(device_index: int) -> TreeManagerContainer:
-    container_dict = get_obj(local, "npu_tree_manager_containers")
-    lock = get_obj(local, "npu_tree_manager_locks")[device_index]
+    container_dict = get_obj(local, "tree_manager_containers")
+    lock = get_obj(local, "tree_manager_locks")[device_index]
 
     with lock:
         if device_index not in container_dict:
@@ -370,7 +364,7 @@ def npugraphify_impl(
         copy_misaligned_inputs(inputs, check_input_idxs)
 
         fn, out = npugraphify(model, inputs, new_static_input_idxs, *args, **kwargs)
-        fn = align_inputs_from_check_idxs(fn, inputs_to_check=check_input_idxs, mutated_input_idxs=OrderedSet())
+        fn = align_inputs_from_check_idxs(fn, inputs_to_check=check_input_idxs)
         fn_cache[int_key] = fn
 
         return out
@@ -443,7 +437,7 @@ class StorageWeakRefWrapper:
 
     @classmethod
     def from_weakref_and_data_ptr(
-        cls: type[StorageWeakRefWrapper],
+        cls: Type[S],
         cdata: Any,
         data_ptr: int,
         extra_ref_check: Optional[Callable[[], bool]] = None,
@@ -475,15 +469,9 @@ class StorageWeakRefWrapper:
         if self.extra_ref_check is not None and not self.extra_ref_check():
             return False
 
-        stor_count = torch._C._storage_Use_Count(self.ref.cdata)
-        if self.extra_ref_check is not None:
-            # if extra_ref_check is not None we expect two additional references:
-            #  - one from the Python storage object
-            #  - one from the cached Tensor
-            stor_count -= 2
-        if stor_count < 0:
-            raise RuntimeError("check stor_count >= 0 fail")
-        return stor_count == 0
+        # if extra_ref_check is not None we expect an additional reference
+        stor_count = torch_npu._C._storage_Use_Count(self.ref.cdata)
+        return (stor_count - (self.extra_ref_check is not None)) == 0
 
     def __repr__(self) -> str:
         if self.ref is None or self.ref.expired():
@@ -629,8 +617,8 @@ class NPUWarmupNode:
         ), get_history_recording():
             if torch_npu.npu.aclnn._use_static_aclnn_kernel:
                 from torch_npu._inductor.npu_static_kernel import StaticKernelCompiler
-                static_kernel_compiler = StaticKernelCompiler()
-                with static_kernel_compiler:
+                static_kernel_complier = StaticKernelCompiler()
+                with static_kernel_complier:
                     out = self.wrapped_function.model(new_inputs)
             else:
                 out = self.wrapped_function.model(new_inputs)
@@ -646,7 +634,7 @@ class NPUWarmupNode:
             s = storage()
             if s is not None:
                 non_npugraph_inps_storage_ptrs.add(s._cdata)
-
+    
         if not len(new_inputs) == 0:
             raise RuntimeError("check len(new_inputs) == 0 fail")
 
@@ -848,7 +836,7 @@ class NPUGraphNode:
         )
 
         self.non_static_input_idx: LevelList[int] = [
-            i
+            i 
             for i in range(len(inputs))
             if i not in self.static_input_idxs
         ]
@@ -1258,7 +1246,7 @@ class NPUGraphNode:
             static_outputs = model(inputs)
 
         if cpu_tensor is not None:
-            self.graph.update(cpu_update_input=[{"context_lens": cpu_tensor},
+            self.graph.update(cpu_update_input=[{"context_lens": cpu_tensor}, 
                                                 {"actual_seq_lengths_kv": cpu_tensor}])
 
         # running model should reclaim memory

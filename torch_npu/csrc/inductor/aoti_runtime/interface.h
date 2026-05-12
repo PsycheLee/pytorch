@@ -1,4 +1,3 @@
-// Licensed under the BSD 3-Clause License  (the "License");
 #pragma once
 
 // WARNING: Be careful when adding new includes here. This header will be used
@@ -6,6 +5,7 @@
 // C ABI defined in torch/csrc/inductor/aoti_torch/c/shim.h. The same rule
 // applies to other files under torch/csrc/inductor/aoti_runtime/.
 #include <torch_npu/csrc/inductor/aoti_runtime/utils.h>
+
 extern "C" {
 struct AOTInductorModelOpaque;
 using AOTInductorModelHandle = AOTInductorModelOpaque*;
@@ -19,7 +19,6 @@ using AOTInductorStreamHandle = AOTInductorStreamOpaque*;
 struct AOTInductorConstantMap;
 using AOTInductorConstantMapHandle = AOTInductorConstantMap*;
 
-// Please use AOTInductorModelContainerCreateWithDevice instead.
 AOTIRuntimeError AOTInductorModelContainerCreate(AOTInductorModelContainerHandle* container_handle, size_t num_models,
                                                  bool is_cpu, const char* cubin_dir);
 
@@ -27,8 +26,7 @@ AOTIRuntimeError AOTInductorModelContainerCreate(AOTInductorModelContainerHandle
 // specifies the number of model instances that may be run concurrently for
 // the same input model.
 // `device_str` MUST NOT be nullptr. It must be a valid device string, e.g.
-// "cpu", "cuda", "cuda:0", etc. If the device index is not specified for CUDA
-// device, runtime will use the device index returned by
+// "cpu", "npu", "npu:0", etc.
 AOTIRuntimeError AOTInductorModelContainerCreateWithDevice(AOTInductorModelContainerHandle* container_handle,
                                                            size_t num_models, const char* device_str,
                                                            const char* cubin_dir);
@@ -38,13 +36,9 @@ AOTIRuntimeError AOTInductorModelContainerDelete(AOTInductorModelContainerHandle
 
 // Runs the inference.
 AOTIRuntimeError AOTInductorModelContainerRun(AOTInductorModelContainerHandle container_handle,
-                                              AtenTensorHandle* input_handles, // array of input AtenTensorHandle; handles
-                                                                                // are stolen; the array itself is borrowed
-                                              size_t num_inputs,
-                                              AtenTensorHandle* output_handles, // array for writing output AtenTensorHandle; handles
-                                                                                // will be stolen by the caller; the array itself is
-                                                                                // borrowed
-                                              size_t num_outputs, AOTInductorStreamHandle stream_handle,
+                                              AtenTensorHandle* input_handles, size_t num_inputs,
+                                              AtenTensorHandle* output_handles, size_t num_outputs,
+                                              AOTInductorStreamHandle stream_handle,
                                               AOTIProxyExecutorHandle proxy_executor_handle);
 
 // Single-threaded variant of previous.
@@ -92,23 +86,6 @@ AOTIRuntimeError AOTInductorModelContainerGetConstantType(AOTInductorModelContai
 AOTIRuntimeError AOTInductorModelContainerGetConstantDtype(AOTInductorModelContainerHandle container_handle, size_t idx,
                                                            int32_t* dtype);
 
-// Retrieves a constant's data size.
-// idx is the index of the internal's constants.
-// Need idx < num_constants from AOTInductorModelContainerGetNumConstants
-AOTIRuntimeError AOTInductorModelContainerGetConstantDataSize(AOTInductorModelContainerHandle container_handle,
-                                                              size_t idx, size_t* data_size);
-
-// Extract the constants that is being used in the container.
-AOTIRuntimeError AOTInductorModelContainerExtractConstantsMap(AOTInductorModelContainerHandle container_handle,
-                                                              AOTInductorConstantMapHandle constant_map_handle,
-                                                              bool use_inactive);
-
-// Setup the constant buffer in model container with provided ConstantMap.
-// The ConstantMap is user managed, and the user would retain ownership.
-AOTIRuntimeError AOTInductorModelContainerUpdateUserManagedConstantBuffer(AOTInductorModelContainerHandle container_handle,
-                                                                          AOTInductorConstantMapHandle constant_map_handle,
-                                                                          bool use_inactive, bool validate_full_update);
-
 // Setup the constant buffer in model container with provided ConstantMap
 // use_inactive should be set as true if the inactive buffer is to be updated.
 // validate_full_update checks if all constants are included in the ConstantMap
@@ -118,11 +95,9 @@ AOTIRuntimeError AOTInductorModelContainerUpdateConstantBuffer(AOTInductorModelC
 
 // Setup the inactive constant buffer in model container with provided
 // ConstantMap
-AOTIRuntimeError AOTInductorModelContainerUpdateInactiveConstantBuffer(AOTInductorModelContainerHandle container_handle,
-                                                                       AOTInductorConstantMapHandle constant_map_handle);
-
-// Free the inactive constant buffer in model container.
-AOTIRuntimeError AOTInductorModelContainerFreeInactiveConstantBuffer(AOTInductorModelContainerHandle container_handle);
+AOTIRuntimeError AOTInductorModelContainerUpdateInactiveConstantBuffer(
+    AOTInductorModelContainerHandle container_handle,
+    AOTInductorConstantMapHandle constant_map_handle);
 
 // Run constant folding on constant buffer.
 AOTIRuntimeError AOTInductorModelContainerRunConstantFolding(AOTInductorModelContainerHandle container_handle,
@@ -167,12 +142,6 @@ AOTIRuntimeError AOTInductorModelRun(AOTInductorModelHandle model_handle, AtenTe
 AOTIRuntimeError AOTInductorModelUpdateConstantsMap(AOTInductorModelHandle model_handle,
                                                     AOTInductorConstantMapHandle constant_map_handle);
 
-AOTIRuntimeError AOTInductorModelContainerGetConstantsBlobSize(AOTInductorModelContainerHandle container_handle,
-                                                               uint64_t* ret_size);
-
-AOTIRuntimeError AOTInductorModelUpdateConstantsFromBlob(AOTInductorModelContainerHandle container_handle,
-                                                         const uint8_t* weight_blob_ptr);
-                                                         
 // Delete an AOTInductorModel created by AOTInductorModelCreate.
 AOTIRuntimeError AOTInductorModelDelete(AOTInductorModelHandle model_handle);
 
