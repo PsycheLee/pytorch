@@ -76,6 +76,17 @@ import torch_npu.utils._afd_ops
 import torch_npu.utils.custom_ops
 from torch_npu import _op_plugin_docs, profiler
 from torch_npu._C._distributed_c10d import ParallelStore
+from torch.fx.experimental import symbolic_shapes as _symbolic_shapes
+from torch_npu.profiler._add_mstx_patch import _apply_mstx_patch
+from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
+from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
+from torch_npu.utils import _cann_package_check, _add_intercept_methods
+from torch_npu.utils import _register_ops_under_dtensor_rules
+from torch_npu.utils.exposed_api import public_npu_functions
+from torch_npu.multiprocessing.reductions import _add_reductions_methods
+from torch_npu.npu.utils import _erase_stream as erase_stream
+from torch_npu.utils.hif8_tensor import _HiFloat8Tensor as HiFloat8Tensor
+from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.asd.asd import _asd_patch
 from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
 from torch_npu.contrib.function import npu_functional
@@ -255,6 +266,19 @@ def _apply_distributed_methods_patch():
     )
 
 
+def _apply_symbolic_shapes_compat_patches():
+    if not hasattr(_symbolic_shapes, "definitely_true") and hasattr(_symbolic_shapes, "guard_or_false"):
+        def _definitely_true(a):
+            return _symbolic_shapes.guard_or_false(a)
+
+        setattr(_symbolic_shapes, "definitely_true", _definitely_true)
+    if not hasattr(_symbolic_shapes, "definitely_false") and hasattr(_symbolic_shapes, "guard_or_true"):
+        def _definitely_false(a):
+            return not _symbolic_shapes.guard_or_true(a)
+
+        setattr(_symbolic_shapes, "definitely_false", _definitely_false)
+
+
 torch.utils.rename_privateuse1_backend("npu")
 # rename device name to 'npu' and register funcs
 torch._register_device_module("npu", torch_npu.npu)
@@ -276,6 +300,7 @@ torch.nn.parameter.UninitializedTensorMixin._allowed_methods.append(torch.Tensor
 # Apply monkey-patches.
 _apply_patches(all_monkey_patches)
 _apply_class_patches()
+_apply_symbolic_shapes_compat_patches()
 _asd_patch()
 _except_handler.patch_excepthook()
 
