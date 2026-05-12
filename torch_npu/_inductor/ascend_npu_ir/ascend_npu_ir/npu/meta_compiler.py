@@ -1,10 +1,18 @@
 import os
 import sys
 import importlib
-from typing import Any, Callable, Dict, List, Optional, Tuple
+import shutil
+from itertools import count
+from typing import Any, Callable, Dict, List, Optional, Tuple, Iterator
 
 import torch
+from torch._inductor.compile_fx import clone_preserve_strides
 
+from .. import config as anir_config
+from .utils import replace_placeholders
+
+
+_dump_id_iter: Iterator[int] = count()
 
 class MetaCompiler:
     def __init__(
@@ -54,12 +62,121 @@ class MetaCompiler:
         self.kernel_paths.append(kernel_path)
         self.is_fallback_kernels.append(is_fallback_kernel)
 
-    def get_primary_launcher(self) -> Callable[..., Any]:
+    def get_primary_launcher_index(self) -> int:
         if not self.launchers:
             raise RuntimeError("No valid launcher")
-        if len(self.launchers) != 1:
-            raise RuntimeError("Expected exactly one launcher")
-        return self.launchers[0]
+        for idx, is_fallback_kernel in enumerate(self.is_fallback_kernels):
+            if not is_fallback_kernel:
+                return idx
+        return 0
+
+    def get_primary_launcher(self) -> Callable[..., Any]:
+        return self.launchers[self.get_primary_launcher_index()]
+
+    def data_dump(self, *args, dump_path=None):
+        if not dump_path:
+            dump_path = os.path.join(anir_config.fx_subgraph_dump_path, str(self.device_index), self.kernel_name)
+        data_dump_path = os.path.join(dump_path, 'data.pth')
+        args_cpu = [arg.cpu() if isinstance(arg, torch.Tensor) else arg for arg in args]
+        torch.save(args_cpu, data_dump_path)
+
+    def data_dump_fake(self, *args, dump_path=None):
+        if not dump_path:
+            dump_path = os.path.join(anir_config.fx_subgraph_dump_path, str(self.device_index), self.kernel_name)
+        runable_py_path = os.path.join(dump_path, f'runnable_{self.kernel_name}.py')
+        fake_inputs = [f'rand_strided({arg.shape}, {arg.stride()}, device="{arg.device.type}", dtype={arg.dtype})' \
+                       if isinstance(arg, torch.Tensor) else str(arg) for arg in args[:-self.num_outputs]]
+        fake_outputs = [f'empty_strided({arg.shape}, {arg.stride()}, device="{arg.device.type}", dtype={arg.dtype})' \
+                        if isinstance(arg, torch.Tensor) else str(arg) for arg in args[-self.num_outputs:]]
+        replacements = {"FAKE_ARGS_PLACEHOLDER": f"args = [{', '.join(fake_inputs + fake_outputs)}]"}
+        replace_placeholders(runable_py_path, replacements)
+
+    def fx_subgraph_dump(self, suffix):
+        subgraph_dump_path = os.path.join(anir_config.fx_subgraph_dump_path, str(self.device_index), self.kernel_name)
+        failed_fx_subgraph_dump_path = anir_config.fx_subgraph_dump_path + f'_{suffix}'
+        failed_subgraph_dump_path = os.path.join(failed_fx_subgraph_dump_path, str(self.device_index), f'{next(_dump_id_iter)}_' + self.kernel_name)
+        if os.path.exists(failed_subgraph_dump_path):
+            shutil.rmtree(failed_subgraph_dump_path)
+        shutil.copytree(subgraph_dump_path, failed_subgraph_dump_path)
+        return failed_subgraph_dump_path
+        
+    def acc_compare_and_dump(self, *args, **kwargs):
+        from torch.testing._comparison import _make_mismatch_msg
+        self.register_fx_fallback(self.kernel_meta)
+        launcher_fx = self.launchers[1]
+        launcher = self.launchers[0]
+
+        fx_outputs = [clone_preserve_strides(arg).to(torch.float32) if arg.dtype == torch.bfloat16 \
+                      else clone_preserve_strides(arg) for arg in args[-self.num_outputs:]]
+        fx_inputs = [clone_preserve_strides(arg) if isinstance(arg, torch.Tensor) else arg for arg in args[:-self.num_outputs]]
+        fx_inputs = [inp.float() if isinstance(inp, torch.Tensor) and inp.dtype == torch.bfloat16 else inp for inp in fx_inputs]
+        
+        fx_args = fx_inputs + fx_outputs
+        launcher_fx(*fx_args, **kwargs)
+
+        if self.dynamic:
+            args_new = ()
+            for arg in args:
+                if not torch.is_tensor(arg):
+                    args_new = args_new + (arg, )
+                    continue
+                args_new = args_new + (arg, arg, 0) + arg.size() + arg.stride()
+        else:
+            args_new = args
+        
+        output = launcher(*args_new, **kwargs)
+
+        has_acc_error = False
+        num_inputs = len(args) - self.num_outputs
+        for idx, (actual, expected) in enumerate(zip(args[num_inputs:], fx_outputs)):
+            if actual.dtype != expected.dtype:
+                expected = expected.to(actual.dtype)
+            acc_comp_tol = anir_config.acc_comp_tol.get(actual.dtype, anir_config.acc_comp_tol['default'])
+            rtol = acc_comp_tol['rtol']
+            atol = acc_comp_tol['atol']
+            matches = torch.isclose(
+                actual, expected, rtol=rtol, atol=atol, equal_nan=True
+            )
+            if not matches.all():
+                abs_diff = abs(actual - expected)
+                rel_diff = abs_diff / abs(expected)
+                rel_diff.masked_fill_(matches, 0)
+                number_of_elements = matches.numel()
+                total_mismatches = number_of_elements - int(torch.sum(matches))
+                extra = (
+                    f"Mismatched elements: {total_mismatches} / {number_of_elements} "
+                    f"({total_mismatches / number_of_elements:.1%})"
+                )
+                msg = _make_mismatch_msg(
+                    default_identifier="Tensor-likes",
+                    identifier=None,
+                    extra=extra,
+                    abs_diff=abs_diff.max().item(),
+                    abs_diff_idx=None,
+                    atol=atol,
+                    rel_diff=rel_diff.max().item(),
+                    rel_diff_idx=None,
+                    rtol=rtol,
+                )
+                print(f"Kernel Name: {self.kernel_name}\n{msg}", flush=True)
+                has_acc_error = True
+
+                del abs_diff
+                del rel_diff
+            del matches
+            del expected
+        
+        if anir_config.fx_subgraph_dump_path:
+            data = args
+            if has_acc_error:
+                data_dump_path = self.fx_subgraph_dump('acc_failed')
+                self.data_dump_fake(*data, dump_path=data_dump_path)
+        del fx_inputs
+        torch.npu.synchronize()
+        self.launchers = [self.launchers[0]]
+        self.is_fallback_kernels = [self.is_fallback_kernels[0]]
+        
+        return output
 
     def compile(self, *args, **kwargs):
         raise NotImplementedError
@@ -78,6 +195,11 @@ class MetaCompiler:
         original_outputs: Optional[List[torch.Tensor]],
         **kwargs,
     ) -> List[Any]:
+        if anir_config.online_acc_comp and not is_fallback_kernel:
+            output = self.acc_compare_and_dump(*args_list, **kwargs)
+            self._copy_back_non_contiguous_outputs(args_list, original_outputs)
+            return args_list
+
         if self.dynamic and not is_fallback_kernel:
             args_new = ()
             for arg in args_list:
@@ -193,9 +315,6 @@ class MetaCompiler:
         model = self._load_traced_graph_model()
         num_outputs = kernel_meta.get("num_outputs", 0)
         module_call = self._fx_graph_call_factory(model, num_outputs)
-        self.launchers.clear()
-        self.kernel_paths.clear()
-        self.is_fallback_kernels.clear()
         self.register_launcher(
             module_call,
             kernel_path=self.kernel_name + "_fx_fallback",
@@ -207,8 +326,9 @@ class MetaCompiler:
         args_list, original_outputs = self._normalize_contiguous_args(args_list)
         self.ensure_runtime_ready(*args_list, **kwargs)
 
-        launcher = self.get_primary_launcher()
-        (is_fallback_kernel,) = self.is_fallback_kernels
+        launcher_idx = self.get_primary_launcher_index()
+        launcher = self.launchers[launcher_idx]
+        is_fallback_kernel = self.is_fallback_kernels[launcher_idx]
         args_list = self.prepare_runtime_args(
             args_list,
             is_fallback_kernel,
