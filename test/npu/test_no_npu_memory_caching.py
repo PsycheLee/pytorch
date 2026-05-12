@@ -11,6 +11,7 @@ from torch_npu.testing.testcase import run_tests, TestCase
 
 
 class TestNoNpuMemoryCaching(TestCase):
+    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
     def test_aclgraph_capture_reset_releases_reserved(self):
         # With PYTORCH_NO_NPU_MEMORY_CACHING=1, capture-time allocations must still go through
         # caching semantics for address stability, but when the graph is reset/destroyed,
