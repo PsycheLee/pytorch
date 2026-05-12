@@ -189,11 +189,7 @@ def patch_inductor_wrapper():
             src_init(self, mode, options, dynamic, name)
         else:
             src_init(self, mode, options, dynamic)
-        if (
-            self.config.get("npu_backend") == "mlir"
-            or torch._inductor.config.npu_backend == "mlir"
-        ):
-            os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "mlir"
+        if os.environ.get("TORCHINDUCTOR_NPU_BACKEND") == "mlir":
             device_id = torch_npu.npu.current_device()
             torch_npu._C._recovery_all_npu_stream(device_id)
             try:
@@ -210,10 +206,7 @@ def patch_inductor_wrapper():
                 npu_inductor_plugin,
             )
 
-        elif (
-            self.config.get("npu_backend") == "default"
-            or torch._inductor.config.npu_backend == "default"
-        ):
+        elif os.environ.get("TORCHINDUCTOR_NPU_BACKEND") == "default":
             os.environ["TORCHINDUCTOR_COMPREHENSIVE_PADDING"] = "0"
             torch._inductor.config.comprehensive_padding = False
             os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
