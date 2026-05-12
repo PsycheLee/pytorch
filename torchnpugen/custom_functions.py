@@ -93,7 +93,6 @@ return ${impl_name}(${args_exprs_str});""")
 
 @with_native_function
 def compute_op_definition(f: NativeFunction):
-    out_num = len(f.func.arguments.out)
     sig = DispatcherSignature.from_schema(f.func, prefix=f'wrapper_{f.func.name.overload_name}_')
     name = sig.name()
     args = sig.arguments()
@@ -106,11 +105,7 @@ def compute_op_definition(f: NativeFunction):
     if enable_opplugin() and is_op_valid(str(f.func.name)):
         impl_name = f"op_plugin::{get_opplugin_wrap_name(f)}"
 
-    check_out = [f'TORCH_CHECK(out.size() == {out_num}, "expected tuple of {out_num} elements but got ", out.size(), '
-                 f'OPS_ERROR(ErrCode::PARAM));']
-    unpack_out = check_out + [f'at::Tensor {args[-out_num + i].name} = out[{i}];' for i in range(out_num)] \
-        if out_num > 1 else ''
-    out_return_type = '::std::tuple<{}>'.format(', '.join(['at::Tensor'] * out_num))
+    unpack_out = ''
 
     has_tensor_options = any(
         isinstance(a, TensorOptionsArguments)
@@ -196,9 +191,9 @@ if (C10_UNLIKELY(at_npu::native::env::CheckOpHookEnable())) {{
 """
 
     return [METHOD_DEFINITION.substitute(
-        return_type=out_return_type if out_num > 1 else cpp.returns_type(f.func.returns).cpp_type(),
+        return_type=cpp.returns_type(f.func.returns).cpp_type(),
         name=name,
-        args_str=','.join(a.defn() for a in args[:-out_num]) + ', at::TensorList out' if out_num > 1 else args_str,
+        args_str=args_str,
         unpack_out=unpack_out,
         unsafe_tensor_check=unsafe_tensor_check,
         device_check=device_check,
@@ -214,13 +209,7 @@ class RegisterCustomSchema:
 
     @method_with_native_function
     def __call__(self, f: NativeFunction):
-        out_num = len(f.func.arguments.out)
-        if out_num > 1:
-            decl = re.compile(r"(?P<name>[^\(]+)\((?P<args>.*)\) -> (?P<returns>.*)").findall(str(f.func))[0]
-            func_schema = decl[0] + '(' + ','.join(decl[1].split(',')[:-out_num]) + ', Tensor[] out) -> (' + ', '.join(
-                ['Tensor'] * out_num) + ')'
-        else:
-            func_schema = str(f.func)
+        func_schema = str(f.func)
 
         tags = "{" + ", ".join(f"at::Tag::{tag}" for tag in sorted(f.tags)) + "}"
         maybe_tags = ""
