@@ -15,9 +15,10 @@ ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
 
 import torch
-import torch_npu
 from torch.distributed.fsdp import sharded_grad_scaler
 from torch.utils.checkpoint import DefaultDeviceType
+
+import torch_npu
 
 
 acc = torch._C._get_accelerator()
@@ -80,7 +81,6 @@ from torch_npu.asd.asd import _asd_patch
 from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
 from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
-from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
 from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
 from torch_npu.dynamo import _patch_npu_trace_rules
 from torch_npu.multiprocessing.reductions import _add_reductions_methods
@@ -207,7 +207,6 @@ def _apply_class_patches():
     _apply_mstx_patch()
     _add_reductions_methods()
     _apply_npu_format_patch()
-    _apply_fsdp_patch()
     _apply_npugraph_tree_methods()
     npu_patch_meta()
 
