@@ -1,0 +1,30 @@
+diff --git a/test/test_jit.py b/test/test_jit.py
+index 1cafa30..ed9fe1f 100644
+--- a/test/test_jit.py
++++ b/test/test_jit.py
+@@ -2,6 +2,7 @@
+ # ruff: noqa: F841
+ 
+ import torch
++import torch_npu
+ 
+ if __name__ == '__main__':
+     from torch.testing._internal.common_utils import parse_cmd_line_args
+@@ -9795,7 +9796,7 @@ dedent """
+             else:
+                 return x - 1
+ 
+-        inp = torch.randn(3, 3)
++        inp = torch.randn(3, 3).npu()
+         self.checkScript(test_if_tracing, (inp,))
+ 
+     def test_script_is_tracing(self):
+@@ -9805,7 +9806,7 @@ dedent """
+             else:
+                 return x - 1
+ 
+-        inp = torch.randn(3, 3)
++        inp = torch.randn(3, 3).npu()
+         self.checkScript(test_is_tracing, (inp,))
+ 
+     def test_is_scripting(self):
