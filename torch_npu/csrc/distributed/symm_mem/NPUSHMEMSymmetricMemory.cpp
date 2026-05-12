@@ -1,9 +1,9 @@
-#include "torch_npu/csrc/core/npu/NPUException.h"
-#include "torch_npu/csrc/core/npu/NPUFunctions.h"
-#include "torch_npu/csrc/logging/LogContext.h"
-#include "torch_npu/csrc/distributed/symm_mem/NPUSymmetricMemoryUtils.hpp"
-#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMExtension.h"
-#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMSymmetricMemory.hpp"
+#include <torch_npu/csrc/distributed/symm_mem/NPUSHMEMSymmetricMemory.hpp>
+#include <torch_npu/csrc/core/npu/NPUException.h>
+#include <torch_npu/csrc/core/npu/NPUFunctions.h>
+#include <torch_npu/csrc/distributed/symm_mem/NPUSHMEMExtension.h>
+#include <torch_npu/csrc/distributed/symm_mem/NPUSymmetricMemoryUtils.hpp>
+#include <torch_npu/csrc/logging/LogContext.h>
 
 namespace c10d {
 namespace symmetric_memory {
@@ -127,7 +127,7 @@ void* NPUSHMEMSymmetricMemory::get_multicast_ptr()
 void NPUSHMEMSymmetricMemory::barrier(int channel, size_t timeout_ms)
 {
     // to be done
-    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support barrier" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+    TORCH_CHECK(false, "NPUSHMEMSymmetricMemory does not support barrier", DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 void NPUSHMEMSymmetricMemory::put_signal(
@@ -145,7 +145,7 @@ void NPUSHMEMSymmetricMemory::wait_signal(
     size_t timeout_ms)
 {
     // to be done
-    throw std::runtime_error("NPUSHMEMSymmetricMemory does not support wait_signal" + DIST_ERROR(ErrCode::NOT_SUPPORT));
+    TORCH_CHECK(false, "NPUSHMEMSymmetricMemory does not support wait_signal", DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 int NPUSHMEMSymmetricMemory::get_rank()
