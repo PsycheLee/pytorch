@@ -202,3 +202,18 @@ at::Tensor NPUNativeFunctions::_reshape_alias(const at::Tensor& self, at::IntArr
 
 } // namespace native
 } // namespace at_npu
+
+namespace {
+
+at::Tensor npu_quantized_view_symint(const at::Tensor& self, c10::SymIntArrayRef size)
+{
+    return at_npu::native::NPUNativeFunctions::view(self, c10::asIntArrayRefUnchecked(size));
+}
+
+} // namespace
+
+// Quantized NPU tensors carry DispatchKey::QuantizedPrivateUse1; core aten::view is not
+// registered for that key (unlike QuantizedCPU/CUDA), so flatten/ravel—which call view—fail.
+TORCH_LIBRARY_IMPL(aten, QuantizedPrivateUse1, m) {
+    m.impl("view", TORCH_FN(npu_quantized_view_symint));
+}
