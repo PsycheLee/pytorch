@@ -4,13 +4,13 @@
 #include <torch/csrc/jit/frontend/tracer.h>
 #include <torch/csrc/jit/runtime/interpreter.h>
 
-#include "torch_npu/csrc/core/npu/npu_log.h"
-#include "torch_npu/csrc/core/npu/NPUException.h"
-#include "torch_npu/csrc/core/npu/interface/AclInterface.h"
-#include "torch_npu/csrc/profiler/npu_profiler.h"
+#include <torch_npu/csrc/core/npu/npu_log.h>
+#include <torch_npu/csrc/core/npu/NPUException.h>
+#include <torch_npu/csrc/core/npu/interface/AclInterface.h>
+#include <torch_npu/csrc/profiler/npu_profiler.h>
 
-#include "torch_npu/csrc/toolkit/profiler/common/utils.h"
-#include "torch_npu/csrc/toolkit/profiler/inc/data_reporter.h"
+#include <torch_npu/csrc/toolkit/profiler/common/utils.h>
+#include <torch_npu/csrc/toolkit/profiler/inc/data_reporter.h>
 namespace torch_npu {
 namespace profiler {
 namespace python_tracer {

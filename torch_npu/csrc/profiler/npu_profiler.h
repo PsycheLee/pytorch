@@ -10,10 +10,10 @@
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
 
-#include "torch_npu/csrc/toolkit/profiler/inc/data_reporter.h"
-#include "torch_npu/csrc/profiler/profiler_mgr.h"
-#include "torch_npu/csrc/profiler/mstx_mgr.h"
-#include "torch_npu/csrc/framework/interface/MsProfilerInterface.h"
+#include <torch_npu/csrc/toolkit/profiler/inc/data_reporter.h>
+#include <torch_npu/csrc/profiler/profiler_mgr.h>
+#include <torch_npu/csrc/profiler/mstx_mgr.h>
+#include <torch_npu/csrc/framework/interface/MsProfilerInterface.h>
 
 namespace torch_npu {
 namespace profiler {

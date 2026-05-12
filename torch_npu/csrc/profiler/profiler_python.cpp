@@ -1,5 +1,5 @@
-#include "torch_npu/csrc/profiler/containers.h"
-#include "torch_npu/csrc/profiler/profiler_python.h"
+#include <torch_npu/csrc/profiler/containers.h>
+#include <torch_npu/csrc/profiler/profiler_python.h>
 
 #include <deque>
 #include <memory>
@@ -9,9 +9,9 @@
 #include <Python.h>
 #include <frameobject.h>
 
-#include "torch_npu/csrc/profiler/npu_profiler.h"
-#include "torch_npu/csrc/profiler/profiler_mgr.h"
-#include "torch_npu/csrc/profiler/utils.h"
+#include <torch_npu/csrc/profiler/npu_profiler.h>
+#include <torch_npu/csrc/profiler/profiler_mgr.h>
+#include <torch_npu/csrc/profiler/utils.h>
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/toolkit/profiler/inc/data_reporter.h"
