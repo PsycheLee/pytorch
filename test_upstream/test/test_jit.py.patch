@@ -1,18 +1,28 @@
 diff --git a/test/test_jit.py b/test/test_jit.py
-index 0a49ab3..ec7c14f 100644
+index 0a49ab3..ce8fad6 100644
 --- a/test/test_jit.py
 +++ b/test/test_jit.py
-@@ -1,8 +1,12 @@
- # Owner(s): ["oncall: jit"]
- # ruff: noqa: F841
-+import torch_npu
-+from torch_npu.utils import _dynamo
-+_dynamo.use_jit_script = True
-+from torch_npu.contrib import transfer_to_npu
- 
+@@ -4,4 +4,5 @@
  import torch
--
-+torch.cuda.get_device_capability = lambda :(10, 0)
++import torch_npu
+ 
  # This is how we include tests located in test/jit/...
  # They are included here so that they are invoked when you call `test_jit.py`,
- # do not run these test files directly.
+@@ -9787,7 +9788,7 @@ dedent """
+             else:
+                 return x - 1
+ 
+-        inp = torch.randn(3, 3)
++        inp = torch.randn(3, 3).npu()
+         self.checkScript(test_if_tracing, (inp,))
+ 
+     def test_script_is_tracing(self):
+@@ -9797,7 +9798,7 @@ dedent """
+             else:
+                 return x - 1
+ 
+-        inp = torch.randn(3, 3)
++        inp = torch.randn(3, 3).npu()
+         self.checkScript(test_is_tracing, (inp,))
+ 
+     def test_is_scripting(self):
