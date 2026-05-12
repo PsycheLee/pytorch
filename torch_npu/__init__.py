@@ -192,6 +192,82 @@ def _apply_sharded_grad_scaler_patch():
     torch.distributed.fsdp.sharded_grad_scaler.ShardedGradScaler = _ShardedGradScaler
 
 
+def _patch_triton_device_checks():
+    """Patch torch.utils._triton to handle NPU where get_device_capability() returns None."""
+    try:
+        from torch.utils import _triton
+    except ImportError:
+        return
+
+    import functools as _functools
+
+    # Patch has_triton_tma: add None guard for get_device_capability()
+    @_functools.lru_cache(None)
+    def _patched_has_triton_tma():
+        if _triton.has_triton_package():
+            import torch
+            device_capability = torch.cuda.get_device_capability() if torch.cuda.is_available() else None
+            if (
+                device_capability is not None
+                and device_capability >= (9, 0)
+                and not torch.version.hip
+            ):
+                try:
+                    from triton.tools.experimental_descriptor import (
+                        create_1d_tma_descriptor,
+                        create_2d_tma_descriptor,
+                    )
+                    return True
+                except ImportError:
+                    pass
+        return False
+
+    _triton.has_triton_tma = _patched_has_triton_tma
+
+    # Patch has_triton: wrap cuda_extra_check with None guard
+    _original_has_triton = _triton.has_triton.__wrapped__ if hasattr(_triton.has_triton, '__wrapped__') else None
+
+    @_functools.lru_cache(None)
+    def _patched_has_triton():
+        if not _triton.has_triton_package():
+            return False
+
+        from torch._dynamo.device_interface import get_interface_for_device
+
+        def cuda_extra_check(device_interface):
+            try:
+                props = device_interface.Worker.get_device_properties()
+                if props is None or getattr(props, 'major', None) is None:
+                    return False
+                return props.major >= 7
+            except Exception:
+                return False
+
+        def cpu_extra_check(device_interface):
+            try:
+                import triton.backends
+                return "cpu" in triton.backends.backends
+            except Exception:
+                return False
+
+        def _return_true(device_interface):
+            return True
+
+        triton_supported_devices = {
+            "cuda": cuda_extra_check,
+            "xpu": _return_true,
+            "cpu": cpu_extra_check,
+        }
+
+        for device, extra_check in triton_supported_devices.items():
+            device_interface = get_interface_for_device(device)
+            if device_interface.is_available() and extra_check(device_interface):
+                return True
+        return False
+
+    _triton.has_triton = _patched_has_triton
+
+
 def _apply_class_patches():
     _apply_npu_show_warning()
     _add_storage_methods()
@@ -212,6 +288,7 @@ def _apply_class_patches():
     _apply_fsdp_patch()
     _apply_npugraph_tree_methods()
     npu_patch_meta()
+    _patch_triton_device_checks()
 
 
 def _apply_distributed_methods_patch():
