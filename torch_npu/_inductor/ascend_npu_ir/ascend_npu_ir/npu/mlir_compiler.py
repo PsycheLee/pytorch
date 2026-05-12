@@ -32,11 +32,9 @@ akg_spec = importlib.util.find_spec("akg")
 if akg_spec is not None:
     from akg.kernel import Kernel as MlirKernel
 
-FORCE_FALLBACK_KERNELS = {}
 
 reinterpret_tensor = torch.ops.inductor._reinterpret_tensor
 global_cache = set()
-_dump_id_iter: Iterator[int] = count()
 
 class NpuMlirCompiler(MetaCompiler):
     def __init__(self, 
@@ -515,7 +513,7 @@ class AkgCompiler(MetaCompiler):
         k = self.kernel_name
         if not k:
             return False
-        return k in FORCE_FALLBACK_KERNELS
+        return k in anir_config.force_fallback_kernel_names
 
     def compile(self, input_mlir: str):
         if self.force_fallback(self.kernel_name):

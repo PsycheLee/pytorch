@@ -115,12 +115,9 @@ class MetaCompiler:
         launcher_fx(*fx_args, **kwargs)
 
         if self.dynamic:
-            args_new = ()
-            for arg in args:
-                if not torch.is_tensor(arg):
-                    args_new = args_new + (arg, )
-                    continue
-                args_new = args_new + (arg, arg, 0) + arg.size() + arg.stride()
+            args_new = self.prepare_runtime_args(
+                list(args),
+            )
         else:
             args_new = args
         
@@ -191,23 +188,14 @@ class MetaCompiler:
     def prepare_runtime_args(
         self,
         args_list: List[Any],
-        is_fallback_kernel: bool,
-        original_outputs: Optional[List[torch.Tensor]],
-        **kwargs,
     ) -> List[Any]:
-        if anir_config.online_acc_comp and not is_fallback_kernel:
-            output = self.acc_compare_and_dump(*args_list, **kwargs)
-            self._copy_back_non_contiguous_outputs(args_list, original_outputs)
-            return args_list
-
-        if self.dynamic and not is_fallback_kernel:
-            args_new = ()
-            for arg in args_list:
-                if not torch.is_tensor(arg):
-                    args_new = args_new + (arg,)
-                    continue
-                args_new = args_new + (arg, arg, 0) + arg.size() + arg.stride()
-            args_list = list(args_new)
+        args_new = ()
+        for arg in args_list:
+            if not torch.is_tensor(arg):
+                args_new = args_new + (arg,)
+                continue
+            args_new = args_new + (arg, arg, 0) + arg.size() + arg.stride()
+        args_list = list(args_new)
         return args_list
 
     def autotune_to_one_config(self, *args, **kwargs):
@@ -329,12 +317,14 @@ class MetaCompiler:
         launcher_idx = self.get_primary_launcher_index()
         launcher = self.launchers[launcher_idx]
         is_fallback_kernel = self.is_fallback_kernels[launcher_idx]
-        args_list = self.prepare_runtime_args(
-            args_list,
-            is_fallback_kernel,
-            original_outputs,
-            **kwargs,
-        )
+        if anir_config.online_acc_comp and not is_fallback_kernel:
+            output = self.acc_compare_and_dump(*args_list, **kwargs)
+            self._copy_back_non_contiguous_outputs(args_list, original_outputs)
+            return output
+        if self.dynamic and not is_fallback_kernel:
+            args_list = self.prepare_runtime_args(
+                args_list,
+            )
         ret = launcher(*tuple(args_list), **kwargs)
         self._copy_back_non_contiguous_outputs(args_list, original_outputs)
         return ret
