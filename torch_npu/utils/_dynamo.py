@@ -5,7 +5,6 @@ import os
 import sys
 
 import torch
-import torch_npu
 from torch import _TorchCompileWrapper
 from torch._dynamo import optimize
 from torch._dynamo.utils import tensortype_to_dtype
@@ -20,6 +19,8 @@ from torch._dynamo.variables.torch import (
     TorchInGraphFunctionVariable,
 )
 from torch._dynamo.variables.user_defined import UserDefinedClassVariable
+
+import torch_npu
 from torch_npu.dynamo import _get_global_npu_backend
 
 
@@ -212,11 +213,7 @@ def patch_inductor_wrapper():
 
     def new_init(self, mode, options, dynamic):
         src_init(self, mode, options, dynamic)
-        if (
-            self.config.get("npu_backend") == "mlir"
-            or torch._inductor.config.npu_backend == "mlir"
-        ):
-            os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "mlir"
+        if os.environ.get("TORCHINDUCTOR_NPU_BACKEND") == "mlir":
             device_id = torch_npu.npu.current_device()
             torch_npu._C._recovery_all_npu_stream(device_id)
             try:
@@ -232,20 +229,14 @@ def patch_inductor_wrapper():
                 "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.torch_mlir_patch"
             )
 
-        elif (
-            self.config.get("npu_backend") == "dvm"
-            or torch._inductor.config.npu_backend == "dvm"
-        ):
+        elif os.environ.get("TORCHINDUCTOR_NPU_BACKEND") == "dvm":
             os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "dvm"
             importlib.import_module(
                 "torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu.npu_inductor_plugin"
             )
             importlib.import_module("torch_npu._inductor.dvm.mlir_fusion")
 
-        elif (
-            self.config.get("npu_backend") == "default"
-            or torch._inductor.config.npu_backend == "default"
-        ):
+        elif os.environ.get("TORCHINDUCTOR_NPU_BACKEND") == "default":
             os.environ["TORCHINDUCTOR_COMPREHENSIVE_PADDING"] = "0"
             torch._inductor.config.comprehensive_padding = False
 
