@@ -188,6 +188,9 @@ void parseDeviceCoreRange(
       continue;
     }
     std::string key = option.substr(0, colonPos);
+    if (key == "npu_affine") {
+      continue; // Ignore npu_affine option in this function
+    }
     std::string value = option.substr(colonPos + 1);
 
     std::regex npuPattern("^npu[0-9]{1,2}$");
