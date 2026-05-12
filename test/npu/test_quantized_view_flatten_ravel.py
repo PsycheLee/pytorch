@@ -1,8 +1,7 @@
-"""Regressions for aten::view on QuantizedPrivateUse1 (Quantizednpu).
+"""Regressions for aten::view / aten::as_strided on QuantizedPrivateUse1 (Quantizednpu).
 
-PyTorch dispatches quantized NPU tensors under QuantizedPrivateUse1. Without an
-aten::view kernel, flatten/ravel and other view-based shape ops fail even though
-NPUNativeFunctions::view already supports QTensorImpl.
+Quantized NPU tensors need explicit QuantizedPrivateUse1 registrations; transpose uses
+as_strided, and contiguous ravel uses view after copy.
 """
 import unittest
 
@@ -45,6 +44,21 @@ class TestQuantizedViewFlattenRavel(TestCase):
             r = q_npu.ravel()
             self.assertEqual(q_cpu.ravel(), r.cpu())
             self.assertTrue(r.is_contiguous())
+
+    def test_quantized_transpose_ravel_matches_cpu(self):
+        """Mirror TestOldViewOps.test_ravel nc=True for QTensor (transpose -> as_strided)."""
+        if not torch.npu.is_available():
+            raise unittest.SkipTest("NPU not available")
+
+        q_cpu = self._qtensor([5, 5], "cpu")
+        q_npu = self._qtensor([5, 5], "npu")
+        nc_cpu = q_cpu.t()
+        nc_npu = q_npu.t()
+        self.assertFalse(nc_npu.is_contiguous())
+        flat_cpu = nc_cpu.contiguous().view(-1)
+        flat_npu = nc_npu.ravel()
+        self.assertEqual(flat_cpu, flat_npu.cpu())
+        self.assertTrue(flat_npu.is_contiguous())
 
 
 if __name__ == "__main__":

@@ -9,6 +9,8 @@
 #include <ATen/native/Copy.h>
 #include <ATen/native/Resize.h>
 #include <ATen/quantized/QTensorImpl.h>
+#include <ATen/quantized/Quantizer.h>
+#include <c10/core/ScalarType.h>
 #include <c10/util/Optional.h>
 #include <algorithm>
 #include <vector>
@@ -133,6 +135,16 @@ at::Tensor NPUNativeFunctions::as_strided(
         }
     }
     auto storage_offset = storage_offset_.value_or(dst.storage_offset());
+    if (dst.is_quantized()) {
+        auto result = at::detail::make_tensor<at::QTensorImpl>(
+            c10::TensorImpl::VIEW,
+            c10::Storage(dst.storage()),
+            dst.key_set(),
+            dst.dtype(),
+            get_qtensorimpl(dst)->quantizer());
+        at::native::setStrided(result, size, stride, storage_offset);
+        return result;
+    }
     auto result = at::detail::make_tensor<at::TensorImpl>(
         c10::TensorImpl::VIEW,
         c10::Storage(dst.storage()),
@@ -210,10 +222,81 @@ at::Tensor npu_quantized_view_symint(const at::Tensor& self, c10::SymIntArrayRef
     return at_npu::native::NPUNativeFunctions::view(self, c10::asIntArrayRefUnchecked(size));
 }
 
+at::Tensor npu_quantized_as_strided_symint(
+    const at::Tensor& self,
+    c10::SymIntArrayRef size,
+    c10::SymIntArrayRef stride,
+    c10::optional<c10::SymInt> storage_offset)
+{
+    return at_npu::native::NPUNativeFunctions::as_strided(
+        self,
+        c10::asIntArrayRefUnchecked(size),
+        c10::asIntArrayRefUnchecked(stride),
+        storage_offset.has_value() ? c10::make_optional(storage_offset->expect_int()) : c10::nullopt);
+}
+
+at::Tensor npu_quantized_empty_memory_format_symint(
+    c10::SymIntArrayRef size,
+    c10::optional<at::ScalarType> dtype_opt,
+    c10::optional<c10::Layout> layout_opt,
+    c10::optional<c10::Device> device_opt,
+    c10::optional<bool> pin_memory_opt,
+    c10::optional<c10::MemoryFormat> memory_format_opt)
+{
+    const auto device = c10::device_or_default(device_opt);
+    TORCH_CHECK(
+        device.is_privateuseone(),
+        "QuantizedPrivateUse1 empty.memory_format expects an NPU (PrivateUse1) device.");
+
+    TORCH_CHECK(
+        !c10::pinned_memory_or_default(pin_memory_opt),
+        "Quantized tensors do not support pin_memory.");
+
+    const auto layout = layout_opt.value_or(c10::Layout::Strided);
+    TORCH_CHECK(
+        layout == c10::Layout::Strided,
+        "Quantized tensors only support strided layout, got ",
+        layout);
+
+    at::TensorOptions options =
+        at::TensorOptions().dtype(dtype_opt).layout(layout_opt).device(device_opt).pinned_memory(pin_memory_opt);
+    TORCH_CHECK(
+        !(options.has_memory_format() && memory_format_opt.has_value()),
+        "Cannot set memory_format both in TensorOptions and explicit argument; ",
+        "please delete the redundant setter.");
+    if (memory_format_opt.has_value()) {
+        options = options.memory_format(*memory_format_opt);
+    }
+
+    TORCH_CHECK(
+        options.has_dtype(),
+        "Must provide dtype for quantized empty.memory_format.");
+
+    auto qt = c10::typeMetaToScalarType(options.dtype());
+    TORCH_CHECK(
+        c10::isQIntType(qt),
+        "empty.memory_format on QuantizedPrivateUse1 expects a quantized dtype, got ",
+        qt);
+
+    at::QuantizerPtr quantizer = at::make_unknown_quantizer(qt);
+    return at::new_qtensor(c10::asIntArrayRefUnchecked(size), options, std::move(quantizer));
+}
+
+at::Tensor npu_quantized_copy_from(const at::Tensor& self, const at::Tensor& dst, bool non_blocking)
+{
+    // Match PrivateUse1: contiguous materialization uses _copy_from; delegate to existing NPU copy_.
+    at::Tensor dst_mut = dst;
+    at_npu::native::NPUNativeFunctions::copy_(dst_mut, self, non_blocking);
+    return dst_mut;
+}
+
 } // namespace
 
-// Quantized NPU tensors carry DispatchKey::QuantizedPrivateUse1; core aten::view is not
-// registered for that key (unlike QuantizedCPU/CUDA), so flatten/ravel—which call view—fail.
+// Quantized NPU tensors carry DispatchKey::QuantizedPrivateUse1; core aten::view/as_strided
+// are not registered for that key (unlike QuantizedCPU/CUDA).
 TORCH_LIBRARY_IMPL(aten, QuantizedPrivateUse1, m) {
     m.impl("view", TORCH_FN(npu_quantized_view_symint));
+    m.impl("as_strided", TORCH_FN(npu_quantized_as_strided_symint));
+    m.impl("empty.memory_format", TORCH_FN(npu_quantized_empty_memory_format_symint));
+    m.impl("_copy_from", TORCH_FN(npu_quantized_copy_from));
 }
