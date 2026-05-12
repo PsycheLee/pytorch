@@ -7,6 +7,7 @@ os.environ["PYTORCH_NO_NPU_MEMORY_CACHING"] = "1"
 import torch
 
 import torch_npu
+from torch_npu.testing.common_utils import SupportedDevices
 from torch_npu.testing.testcase import run_tests, TestCase
 
 
