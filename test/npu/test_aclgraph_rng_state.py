@@ -1,0 +1,149 @@
+import torch
+import torch_npu
+import torch_npu.utils._inductor  # noqa: F401
+from torch._prims.rng_prims import graphsafe_run_with_rng_state
+
+from torch_npu.testing.common_utils import SupportedDevices
+from torch_npu.testing.testcase import TestCase, run_tests
+
+
+class TestAclgraphRngState(TestCase):
+    @SupportedDevices(["Ascend910B", "Ascend910_93"])
+    def test_get_set_rng_state_during_capture(self):
+        torch.npu.set_device(0)
+
+        torch_npu.npu.manual_seed(123)
+        eager_state = torch_npu.npu.get_rng_state()
+        eager_first = torch.rand(8, device="npu")
+        torch_npu.npu.set_rng_state(eager_state)
+        eager_second = torch.rand(8, device="npu")
+        eager_next = torch.rand(8, device="npu")
+
+        torch_npu.npu.manual_seed(123)
+        g = torch.npu.NPUGraph()
+        with torch.npu.graph(g):
+            graph_state = torch_npu.npu.get_rng_state()
+            graph_first = torch.rand(8, device="npu")
+            torch_npu.npu.set_rng_state(graph_state)
+            graph_second = torch.rand(8, device="npu")
+
+        torch_npu.npu.manual_seed(123)
+        g.replay()
+        torch.npu.synchronize()
+        graph_next = torch.rand(8, device="npu")
+
+        self.assertEqual(eager_first, eager_second)
+        self.assertEqual(graph_first, graph_second)
+        self.assertEqual(graph_first, eager_first)
+        self.assertEqual(graph_next, eager_next)
+
+    @SupportedDevices(["Ascend910B", "Ascend910_93"])
+    def test_graphsafe_set_get_rng_state(self):
+        torch.npu.set_device(0)
+
+        def create_states(generator):
+            torch.rand(1, device="npu")
+            generator.manual_seed(0)
+            old_state = generator.graphsafe_get_state()
+            new_state = generator.clone_state()
+            return generator, old_state, new_state
+
+        def register_states_to_graph(generator_state, graph):
+            _, old_state, new_state = generator_state
+            graph.register_generator_state(old_state)
+            graph.register_generator_state(new_state)
+
+        def perform_random_generation_steps(generator_state):
+            generator, old_state, new_state = generator_state
+            random_values = []
+
+            generator.graphsafe_set_state(new_state)
+            random_values.append(torch.rand(5, device="npu", generator=generator))
+
+            generator.graphsafe_set_state(old_state)
+            random_values.extend(
+                [torch.rand(5, device="npu", generator=generator) for _ in range(2)]
+            )
+
+            return random_values
+
+        def get_final_offsets_of_states(generator_state):
+            _, old_state, new_state = generator_state
+            return old_state.get_offset(), new_state.get_offset()
+
+        generator = torch.Generator(device="npu")
+        generator_state = create_states(generator)
+
+        graph = torch.npu.NPUGraph()
+        default_generator = torch.npu.default_generators[0]
+        default_generator_state = create_states(default_generator)
+        register_states_to_graph(default_generator_state, graph)
+
+        with torch.npu.graph(graph):
+            graphed_random_values = perform_random_generation_steps(
+                default_generator_state
+            )
+
+        for _ in range(3):
+            random_values = perform_random_generation_steps(generator_state)
+            graph.replay()
+            torch.npu.synchronize()
+
+            self.assertEqual(
+                get_final_offsets_of_states(generator_state),
+                get_final_offsets_of_states(default_generator_state),
+            )
+            self.assertEqual(random_values, graphed_random_values)
+
+    @SupportedDevices(["Ascend910B", "Ascend910_93"])
+    def test_graphsafe_run_with_rng_state_during_capture(self):
+        torch.npu.set_device(0)
+
+        generator = torch.npu.default_generators[0]
+        generator.manual_seed(0)
+        rng_state = generator.clone_state()
+        like = torch.empty(8, device="npu")
+
+        graph = torch.npu.NPUGraph()
+        graph.register_generator_state(rng_state)
+        with torch.npu.graph(graph):
+            graph_out = graphsafe_run_with_rng_state(
+                torch.ops.aten.rand_like.default,
+                like,
+                rng_state=rng_state,
+            )
+
+        generator.manual_seed(0)
+        eager_ref = torch.rand_like(like)
+
+        generator.manual_seed(0)
+        graph.replay()
+        torch.npu.synchronize()
+
+        self.assertEqual(graph_out, eager_ref)
+
+    @SupportedDevices(["Ascend910B", "Ascend910_93"])
+    def test_graph_set_rng_state_seed_mismatch_raises(self):
+        torch.npu.set_device(0)
+
+        torch_npu.npu.manual_seed(0)
+        torch.rand(1, device="npu")
+        torch_npu.npu.manual_seed(1)
+        mismatched_state = torch_npu.npu.get_rng_state()
+        torch_npu.npu.manual_seed(0)
+
+        graph = torch.npu.NPUGraph()
+        seed_mismatch_error = (
+            "NPUGeneratorImpl::set_current_seed can be called during stream "
+            "capture only if new seed is the same as the original seed."
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            seed_mismatch_error,
+        ):
+            with torch.npu.graph(graph):
+                torch_npu.npu.set_rng_state(mismatched_state)
+
+
+if __name__ == "__main__":
+    run_tests()
