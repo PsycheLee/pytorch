@@ -1,17 +1,17 @@
-from functools import wraps, partial
 import sys
+from functools import partial, wraps
+
 import torch
 
 import torch_npu
 from torch_npu._C.dvm import (
-    NDObject,
     DataType,
+    DynGraphSplitKernel,
     DynKernel,
     GraphSplitKernel,
-    DynGraphSplitKernel,
+    NDObject,
     TorchKernel as Kernel,
 )
-
 from torch_npu._inductor.compare import check_accuracy_dvm
 
 
@@ -29,9 +29,7 @@ KERNEL_FACTORY = {
     ("mix", False): partial(Kernel, Kernel.K_MIX, 0),
     ("split", True): DynGraphSplitKernel,
     ("split", False): GraphSplitKernel,
-    ("spec", True): partial(
-        DynKernel, Kernel.K_VEC, Kernel.F_DYN | Kernel.F_SPEC
-    ),
+    ("spec", True): partial(DynKernel, Kernel.K_VEC, Kernel.F_DYN | Kernel.F_SPEC),
     ("spec", False): partial(Kernel, Kernel.K_VEC, Kernel.F_SPEC),
     ("vector", True): partial(DynKernel, Kernel.K_VEC, Kernel.F_DYN),
     ("vector", False): partial(Kernel, Kernel.K_VEC, 0),

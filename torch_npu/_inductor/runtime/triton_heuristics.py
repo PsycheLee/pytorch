@@ -1,100 +1,88 @@
 # This file is based on triton_heuristics with heuristics designed for NPU
 import copy
-import functools
-from functools import lru_cache
-import importlib
-import logging
+import csv
 import dataclasses
+import functools
+import hashlib
+import logging
 import os
 import re
-import sys
-import time
 import shutil
-import hashlib
-import csv
-import uuid
 import threading
-from itertools import count
-from typing import Any, Callable, Literal, Optional, TYPE_CHECKING, Union, List
+import time
+import uuid
+from concurrent.futures import as_completed, ThreadPoolExecutor
 from contextlib import contextmanager
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from functools import lru_cache
+from itertools import count
+from typing import Any, Callable, List, Literal, Optional, Union
+
 import torch
-from torch._logging import warning_once
 import triton
 from torch._dynamo.utils import dynamo_timed
 from torch._inductor import config
-from torch._inductor.compile_fx import clone_preserve_strides
 from torch._inductor.runtime.autotune_cache import AutotuneCache
 from torch._inductor.runtime.benchmarking import benchmarker
 from torch._inductor.runtime.runtime_utils import (
     create_bandwidth_info_str,
     get_num_bytes,
-    next_power_of_2,
+    triton_hash_to_path_key,
 )
-from torch_npu._inductor.compare import check_accuracy_triton
+
+# used for wrapper codegen, do not remove this
+from torch._inductor.runtime.triton_heuristics import (  # noqa: F401
+    _dump_launch_params,
+    _find_names,
+    ASTSource,
+    builtins,
+    CachingAutotuner,
+    collected_calls,
+    Config,
+    config_to_dict,
+    fixed_config,
+    get_first_attr,
+    GridExpr,
+    hash_configs,
+    HeuristicType,
+    NoTritonConfigsError,
+    template,
+    TritonCompileResult,
+    unique_configs,
+    user_autotune,
+)
+from torch._inductor.triton_bundler import TritonBundler
 from torch._inductor.utils import triton_version_uses_attrs_dict
 from torch.utils._ordered_set import OrderedSet
-from torch._inductor.runtime.triton_heuristics import (
-    CachingAutotuner,
-    HeuristicType,
-    unique_configs,
-    hash_configs,
-    Config,
-    ASTSource,
-    _find_names,
-    get_first_attr,
-    collected_calls,
-    _dump_launch_params,
-    builtins,
-    NoTritonConfigsError,
-    TritonCompileResult,
-    GridExpr,
-    config_to_dict,
-    config_from_dict,
-    FixedGrid,
-    PrecomputedGrid,
-    SequentialComboKernelGrid,
-    PrecomputedGrid,
-    Grid1D,
-    Grid2D,
-    Grid2DWithYZOverflow,
-    Grid3D
-)
-# used for wrapper codegen, do not remove this
-from torch._inductor.runtime.triton_heuristics import ( # noqa: F401
-    fixed_config,
-    user_autotune,
-    template
-)
 
-from torch._inductor.runtime.runtime_utils import triton_hash_to_path_key
-from triton.compiler import CompiledKernel
-from torch._inductor.triton_bundler import TritonBundler
+from torch_npu._inductor.compare import check_accuracy_triton
+
 
 try:
+    import torch.autograd.profiler as autograd_profiler
     from triton.backends.compiler import GPUTarget
     from triton.runtime.autotuner import OutOfResources
-    import torch.autograd.profiler as autograd_profiler
 except ImportError:
     GPUTarget = None
     OutOfResources = None
     autograd_profiler = None
 
 import torch_npu
-from torch_npu.utils._error_code import ErrCode, pta_error
 
+from .. import config as npu_config
 from ..codegen.tile_generator import TileGenerator
 from ..codegen.triton_utils import NPUKernelType
 from ..config import log
-from .. import config as npu_config
-from ..profiler import simple_trace_handler, mspti_batch_benchmark
+from ..profiler import mspti_batch_benchmark, simple_trace_handler
+
 
 kernel_idx = count()
 
 
 class CompileThreadPool:
     def __init__(self):
-        self.pool = ThreadPoolExecutor(max_workers=npu_config.max_precompiled_thread_num)
+        self.pool = ThreadPoolExecutor(
+            max_workers=npu_config.max_precompiled_thread_num
+        )
         self.warmup()
 
     def warmup(self):
@@ -121,16 +109,24 @@ compile_thread_pool = CompileThreadPool()
 def create_profiler(torch_path, wait=0, warmup=1, active=1, repeat=1, skip_first=1):
     experimental_config = torch_npu.profiler._ExperimentalConfig(
         aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone,
-        profiler_level=torch_npu.profiler.ProfilerLevel.Level0, )
+        profiler_level=torch_npu.profiler.ProfilerLevel.Level0,
+    )
     profile_path = torch_path
     with torch_npu.profiler.profile(
-            activities=[torch_npu.profiler.ProfilerActivity.NPU],
-            record_shapes=False,
-            profile_memory=False,
-            with_stack=False,
-            schedule=torch_npu.profiler.schedule(wait=wait, warmup=warmup, active=active, repeat=repeat, skip_first=skip_first),
-            on_trace_ready=simple_trace_handler(profile_path),
-            experimental_config=experimental_config) as prof:
+        activities=[torch_npu.profiler.ProfilerActivity.NPU],
+        record_shapes=False,
+        profile_memory=False,
+        with_stack=False,
+        schedule=torch_npu.profiler.schedule(
+            wait=wait,
+            warmup=warmup,
+            active=active,
+            repeat=repeat,
+            skip_first=skip_first,
+        ),
+        on_trace_ready=simple_trace_handler(profile_path),
+        experimental_config=experimental_config,
+    ) as prof:
         yield prof
 
 
@@ -142,14 +138,14 @@ def delete_file_base(base_path):
 def read_device_time(torch_path, triton_only=True, return_list=True):
     for root, _, files in os.walk(torch_path):
         for file in files:
-            if file != 'kernel_details.csv':
+            if file != "kernel_details.csv":
                 continue
             target_file = os.path.join(root, file)
-            with open(target_file, newline='') as csvfile:
+            with open(target_file, newline="") as csvfile:
                 durations = []
                 reader = csv.DictReader(csvfile)
                 for row_read in reader:
-                    durations.append(float(row_read['Duration(us)']))
+                    durations.append(float(row_read["Duration(us)"]))
             if return_list:
                 return durations
             ret = sum(durations) / len(durations)
@@ -169,9 +165,13 @@ def _summarize_statistics(times, quantiles, return_mode):
     return getattr(torch, return_mode)(times).item()
 
 
-def do_bench_using_profiling_npu(fn, warmup=2, rep=10, grad_to_none=None, quantiles=None, return_mode="mean"):
+def do_bench_using_profiling_npu(
+    fn, warmup=2, rep=10, grad_to_none=None, quantiles=None, return_mode="mean"
+):
     if return_mode not in ["min", "max", "mean", "median", "all"]:
-        raise RuntimeError("return_mode must be one of 'min', 'max', 'mean', 'median', 'all'")
+        raise RuntimeError(
+            "return_mode must be one of 'min', 'max', 'mean', 'median', 'all'"
+        )
 
     stream = torch.npu.current_stream()
     stream.synchronize()
@@ -202,8 +202,8 @@ class GridNpu(GridExpr):
 
     def generate(self, meta: dict[str, int]) -> None:
         numel_args = []
-        split_axis = meta.get("split_axis", None)
-        split_blocks = meta.get("split_blocks", None)
+        split_axis = meta.get("split_axis")
+        split_blocks = meta.get("split_blocks")
         if split_axis is None or split_blocks is None:
             raise RuntimeError(
                 f"Could not get split_axis or split_blocks from meta {meta}."
@@ -228,10 +228,10 @@ class GridNpu(GridExpr):
 
 def is_namedtuple_isinstance(obj):
     return (
-        isinstance(obj, tuple) and
-        hasattr(obj, '_fields') and
-        hasattr(obj, '_asdict') and
-        callable(getattr(obj, '_asdict'))
+        isinstance(obj, tuple)
+        and hasattr(obj, "_fields")
+        and hasattr(obj, "_asdict")
+        and callable(obj._asdict)
     )
 
 
@@ -285,9 +285,7 @@ class TritonCompileResultNpu(TritonCompileResult):
                 # num_warps/num_stages are special implicit args that are not in the signature
                 # see test_triton_kernel_special_params
                 def_args = [
-                    arg
-                    for arg in def_args
-                    if arg not in ("num_warps", "num_stages")
+                    arg for arg in def_args if arg not in ("num_warps", "num_stages")
                 ]
                 repl = {
                     k: str(compile_meta["constants"].get(k))
@@ -382,14 +380,10 @@ class TritonCompileResultNpu(TritonCompileResult):
         if "extra_launcher_args" in self.inductor_meta:
             def_args = [*def_args, *self.inductor_meta["extra_launcher_args"]]
 
-        numels = [
-            arg
-            for arg in fn.arg_names
-            if "_numel" in arg
-        ]
-        linear_mode = self.inductor_meta.get('inductor_ascend_linear_mode', 'no_linear')
+        numels = [arg for arg in fn.arg_names if "_numel" in arg]
+        linear_mode = self.inductor_meta.get("inductor_ascend_linear_mode", "no_linear")
         grid = None
-        if linear_mode == 'no_linear':
+        if linear_mode == "no_linear":
             grid = GridExpr.from_meta(self.inductor_meta, cfg)
         else:
             grid = GridExprNpu.from_meta_and_set_numel(self.inductor_meta, cfg, numels)
@@ -432,22 +426,34 @@ class TritonCompileResultNpu(TritonCompileResult):
 
 class NPUCachingAutotuner(CachingAutotuner):
     def __init__(
-            self,
+        self,
+        fn,
+        triton_meta,  # passed directly to triton
+        configs,
+        save_cache_hook,
+        mutated_arg_names: List[str],  # see [Note: clone mutated buffers]
+        optimize_mem,
+        heuristic_type,
+        size_hints=None,
+        inductor_meta=None,  # metadata not relevant to triton
+        custom_kernel=False,  # whether the kernel is inductor-generated or custom
+        filename: Optional[str] = None,
+        reset_to_zero_arg_names: Optional[List[str]] = None,
+    ):
+        super().__init__(
             fn,
-            triton_meta,  # passed directly to triton
+            triton_meta,
             configs,
             save_cache_hook,
-            mutated_arg_names: List[str],  # see [Note: clone mutated buffers]
+            mutated_arg_names,
             optimize_mem,
             heuristic_type,
-            size_hints=None,
-            inductor_meta=None,  # metadata not relevant to triton
-            custom_kernel=False,  # whether the kernel is inductor-generated or custom
-            filename: Optional[str] = None,
-            reset_to_zero_arg_names: Optional[List[str]] = None,
-    ):
-        super().__init__(fn, triton_meta, configs, save_cache_hook, mutated_arg_names, optimize_mem, heuristic_type,
-                         size_hints, inductor_meta, custom_kernel, filename, reset_to_zero_arg_names)
+            size_hints,
+            inductor_meta,
+            custom_kernel,
+            filename,
+            reset_to_zero_arg_names,
+        )
 
         self.exceptions = []
         self.fn_name = None
@@ -493,25 +499,28 @@ class NPUCachingAutotuner(CachingAutotuner):
             compile_meta["num_warps"] = cfg.num_warps
             compile_meta["num_stages"] = cfg.num_stages
             compile_meta["debug"] = (
-                os.getenv("INDUCTOR_ASCEND_DEBUG", 'false').lower() in ('true', '1')
+                os.getenv("INDUCTOR_ASCEND_DEBUG", "false").lower() in ("true", "1")
                 and self.inductor_meta.get("assert_indirect_indexing", True)
                 and not self.inductor_meta.get("is_hip", False)
             )
 
-            compile_meta['compile_mode'] = cfg_kwargs.get('compile_mode')
+            compile_meta["compile_mode"] = cfg_kwargs.get("compile_mode")
 
             # device type will be "hip" rather than "cuda" here
             compile_meta["device_type"] = self.device_props.type
             compile_meta["cc"] = self.device_props.cc
 
             if not ASTSource:
-                raise RuntimeError(
-                    "Installed triton version too old, please upgrade")
+                raise RuntimeError("Installed triton version too old, please upgrade")
 
-            src_attrs = compile_meta["configs"][0] if compile_meta.get(
-                "configs", None) else None
-            src = ASTSource(self.fn, compile_meta["signature"],
-                            compile_meta["constants"], src_attrs)
+            src_attrs = (
+                compile_meta["configs"][0]
+                if compile_meta.get("configs", None)
+                else None
+            )
+            src = ASTSource(
+                self.fn, compile_meta["signature"], compile_meta["constants"], src_attrs
+            )
             cc_warp_size = 32
             target = GPUTarget(
                 compile_meta["device_type"],
@@ -522,28 +531,29 @@ class NPUCachingAutotuner(CachingAutotuner):
                 "num_warps": compile_meta["num_warps"],
                 "num_stages": compile_meta["num_stages"],
                 "debug": compile_meta["debug"],
-                "multibuffer": cfg_kwargs.get('multibuffer', False),
-                "compile_mode": compile_meta['compile_mode'],
-                "enable_vf_fusion": cfg_kwargs.get('enable_vf_fusion', False),
+                "multibuffer": cfg_kwargs.get("multibuffer", False),
+                "compile_mode": compile_meta["compile_mode"],
+                "enable_vf_fusion": cfg_kwargs.get("enable_vf_fusion", False),
             }
             # pure simt stack overflow check
-            if compile_meta['compile_mode'] == NPUKernelType.SIMT_ONLY.compile_mode():
-                options['simt_stack_limit'] = npu_config.simt_default_warp_stacksize
+            if compile_meta["compile_mode"] == NPUKernelType.SIMT_ONLY.compile_mode():
+                options["simt_stack_limit"] = npu_config.simt_default_warp_stacksize
 
             try:
-                from triton.compiler.code_generator import ast_to_ttir
-                from triton.compiler.compiler import make_backend
                 from triton._C.libtriton import ir
                 from triton._C.libtriton.ascend import ir as ascend_ir
+                from triton.compiler.code_generator import ast_to_ttir
+                from triton.compiler.compiler import make_backend
 
                 backend = make_backend(target)
                 extra_options = src.parse_options()
-                options = backend.parse_options(dict(options or dict(), **extra_options))
+                options = backend.parse_options(
+                    dict(options or dict(), **extra_options)
+                )
                 context = ir.context()
                 ir.load_dialects(context)
                 ascend_ir.load_dialects(context)
-                ttir_module = ast_to_ttir(self.fn, src, context, options, {},
-                                          {})
+                ttir_module = ast_to_ttir(self.fn, src, context, options, {}, {})
                 log.debug(
                     "Triton precompile success: %s\n%s\nmodule: %s",
                     self.inductor_meta.get("kernel_name", "triton_"),
@@ -569,6 +579,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             compile_results.append(make_ttir_from_cfg(test_config))
         except Exception as e:
             import traceback
+
             exc_stack = traceback.format_exc()
             exc = e
         if len(compile_results) == 0:
@@ -600,13 +611,16 @@ class NPUCachingAutotuner(CachingAutotuner):
                 compile_results.append(self._precompile_config(c))
             except Exception as e:
                 import traceback
+
                 exc_stack = traceback.format_exc()
                 exc = e
         if len(compile_results) == 0:
             raise NoTritonConfigsError(
                 f"No valid triton configs. {type(exc).__name__}: {exc} \nStack trace:{exc_stack}"
             )
-        log.info(f"kernel: {self.get_fn_name()} compile cost time: {time.perf_counter() - compile_start_time}s")
+        log.info(
+            f"kernel: {self.get_fn_name()} compile cost time: {time.perf_counter() - compile_start_time}s"
+        )
         self.compile_results = compile_results
         self.configs = None
 
@@ -628,12 +642,12 @@ class NPUCachingAutotuner(CachingAutotuner):
         compile_meta["num_warps"] = cfg.num_warps
         compile_meta["num_stages"] = cfg.num_stages
         compile_meta["debug"] = (
-            os.getenv("INDUCTOR_ASCEND_DEBUG", 'false').lower() in ('true', '1')
+            os.getenv("INDUCTOR_ASCEND_DEBUG", "false").lower() in ("true", "1")
             and self.inductor_meta.get("assert_indirect_indexing", True)
             and not self.inductor_meta.get("is_hip", False)
         )
 
-        compile_meta['compile_mode'] = cfg_kwargs.get('compile_mode')
+        compile_meta["compile_mode"] = cfg_kwargs.get("compile_mode")
 
         # device type will be "hip" rather than "cuda" here
         compile_meta["device_type"] = self.device_props.type
@@ -671,13 +685,13 @@ class NPUCachingAutotuner(CachingAutotuner):
             "num_warps": compile_meta["num_warps"],
             "num_stages": compile_meta["num_stages"],
             "debug": compile_meta["debug"],
-            "multibuffer": cfg_kwargs.get('multibuffer', False),
-            "compile_mode": compile_meta['compile_mode'],
-            "enable_vf_fusion": cfg_kwargs.get('enable_vf_fusion', False),
+            "multibuffer": cfg_kwargs.get("multibuffer", False),
+            "compile_mode": compile_meta["compile_mode"],
+            "enable_vf_fusion": cfg_kwargs.get("enable_vf_fusion", False),
         }
         # pure simt stack overflow check
-        if compile_meta['compile_mode'] == NPUKernelType.SIMT_ONLY.compile_mode():
-            options['simt_stack_limit'] = npu_config.simt_default_warp_stacksize
+        if compile_meta["compile_mode"] == NPUKernelType.SIMT_ONLY.compile_mode():
+            options["simt_stack_limit"] = npu_config.simt_default_warp_stacksize
 
         compile_kwargs = {
             "target": target,
@@ -694,7 +708,9 @@ class NPUCachingAutotuner(CachingAutotuner):
 
         except AttributeError as e:
             # 该错误表示编译无法通过（一些情况下也会被这个Exception捕获）
-            log.debug(f"config: {cfg_kwargs} compile failed, cost time: {time.perf_counter() - start_time}s")
+            log.debug(
+                f"config: {cfg_kwargs} compile failed, cost time: {time.perf_counter() - start_time}s"
+            )
             if binary is None:
                 raise Exception("Triton compilation failed") from e
 
@@ -708,15 +724,20 @@ class NPUCachingAutotuner(CachingAutotuner):
                 self.fn.src,
                 compile_meta,
             )
-            log.debug(f"config: {cfg_kwargs} compile failed, cost time: {time.perf_counter() - start_time}s")
+            log.debug(
+                f"config: {cfg_kwargs} compile failed, cost time: {time.perf_counter() - start_time}s"
+            )
             import traceback
+
             ts = traceback.format_exc()
             match = re.search(r"ub overflow.*?requires (\d+) bits", ts)
             if match:
                 required_ub_bits = int(match.group(1))
                 cfg.real_ub_size = required_ub_bits
             raise
-        log.debug(f"config: {cfg_kwargs} compile success, cost time: {time.perf_counter() - start_time}s")
+        log.debug(
+            f"config: {cfg_kwargs} compile success, cost time: {time.perf_counter() - start_time}s"
+        )
         return TritonCompileResultNpu(binary, cfg, compile_meta, self.inductor_meta)
 
     def _make_launchers(self):
@@ -739,12 +760,15 @@ class NPUCachingAutotuner(CachingAutotuner):
                     launchers.append(result.make_launcher())
                 except Exception as e:
                     import traceback
+
                     exc_stack = traceback.format_exc()
                     exc = e
 
         if len(launchers) == 0:
-            raise RuntimeError(f"No valid triton configs. {type(exc).__name__}: {exc}\n"
-                               f"Stack trace: {exc_stack}")
+            raise RuntimeError(
+                f"No valid triton configs. {type(exc).__name__}: {exc}\n"
+                f"Stack trace: {exc_stack}"
+            )
         self.launchers = launchers
 
     def save_gpu_kernel(self, stream, launcher):
@@ -781,17 +805,21 @@ class NPUCachingAutotuner(CachingAutotuner):
             "call_args": input_launcher.call_args,
             "mix_mode": input_launcher.bin.metadata.mix_mode,
             "parallel_mode": input_launcher.bin.metadata.parallel_mode,
-            "force_simt_only": input_launcher.bin.metadata.force_simt_only
+            "force_simt_only": input_launcher.bin.metadata.force_simt_only,
         }
         enable_simt = ("simt" in params["parallel_mode"]) or params["force_simt_only"]
         if npu_config.is_ascend950 and enable_simt:
-            params["shared_mem_dynamic_size"] = input_launcher.bin.metadata.shared_mem_dynamic_size
+            params["shared_mem_dynamic_size"] = (
+                input_launcher.bin.metadata.shared_mem_dynamic_size
+            )
 
         from torch._inductor.codecache import CudaKernelParamCache
 
         bin_type = "npubin"
         binary = input_launcher.bin.asm[bin_type]  # npubin type = npubin
-        CudaKernelParamCache.set(key, params, binary, bin_type='cubin')  # CudaKernelParam
+        CudaKernelParamCache.set(
+            key, params, binary, bin_type="cubin"
+        )  # CudaKernelParam
 
         self.cuda_kernel_saved = True
 
@@ -819,6 +847,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 return self._precompile_config(kernel_config)
             except Exception as e:
                 import traceback
+
                 compile_exc_stack_results[i] = traceback.format_exc()
                 compile_exc_results[i] = e
                 return None
@@ -829,6 +858,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             tasks.append(task_handler)
 
         from torch._dynamo.device_interface import DeviceGuard
+
         device_interface = self.get_device_interface()
         # load binary to the correct device
         compile_results = []
@@ -875,7 +905,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         """Measure the performance of a given launcher"""
 
         if not self.custom_kernel and launcher.n_spills > self.inductor_meta.get(
-                "spill_threshold", 16
+            "spill_threshold", 16
         ):
             return float("inf")
 
@@ -891,7 +921,9 @@ class NPUCachingAutotuner(CachingAutotuner):
                 stream=stream,
             )
 
-        if self.inductor_meta.get("profile_bandwidth_with_do_bench_using_profiling", False):
+        if self.inductor_meta.get(
+            "profile_bandwidth_with_do_bench_using_profiling", False
+        ):
             return do_bench_using_profiling_npu(kernel_call, rep=1)
 
         return benchmarker.benchmark_gpu(kernel_call, rep=1)
@@ -905,12 +937,11 @@ class NPUCachingAutotuner(CachingAutotuner):
         Pointwise kernels are unaffected because their tiling does not change
         floating-point numerics.
         """
-        return (
-            self.inductor_meta.get("are_deterministic_algorithms_enabled")
-            and self.heuristic_type in (
-                HeuristicType.REDUCTION,
-                HeuristicType.PERSISTENT_REDUCTION,
-            )
+        return self.inductor_meta.get(
+            "are_deterministic_algorithms_enabled"
+        ) and self.heuristic_type in (
+            HeuristicType.REDUCTION,
+            HeuristicType.PERSISTENT_REDUCTION,
         )
 
     def autotune_to_one_config(self, *args, **kwargs):
@@ -920,7 +951,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         benchmark_time_taken_ns = time.time_ns() - start_time
         self.launchers = [builtins.min(timings, key=timings.get)]
         self.autotune_time_taken_ns = (
-                self.precompile_time_taken_ns + benchmark_time_taken_ns
+            self.precompile_time_taken_ns + benchmark_time_taken_ns
         )
         if self.save_cache_hook:
             self.save_cache_hook(self.launchers[0].config, self.autotune_time_taken_ns)
@@ -937,9 +968,11 @@ class NPUCachingAutotuner(CachingAutotuner):
     def data_dump(self, *args, dump_path=None):
         dump_path = self.get_fx_graph_dump_path() if dump_path is None else dump_path
         if dump_path is None:
-            log.warning(f"data dump for kernel {self.get_fn_name()} failed, no valid dump_path is supplied.")
+            log.warning(
+                f"data dump for kernel {self.get_fn_name()} failed, no valid dump_path is supplied."
+            )
             return False
-        data_dump_path = os.path.join(dump_path, 'data.pth')
+        data_dump_path = os.path.join(dump_path, "data.pth")
         torch.save(args, data_dump_path)
         return True
 
@@ -950,7 +983,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             self.fn_name = self.fn.fn.__name__
         except AttributeError:
             self.fn_name = "unknown"
-            if hasattr(self, 'kernel_name'):
+            if hasattr(self, "kernel_name"):
                 self.fn_name = self.kernel_name
         return self.fn_name
 
@@ -965,29 +998,29 @@ class NPUCachingAutotuner(CachingAutotuner):
             if config.triton.cudagraphs:
                 raise RuntimeError(
                     "Accuracy checking tool (INDUCTOR_ASCEND_CHECK_ACCURACY=1) is not compatible with aclgraph.\n"
-                   "Please set torch._inductor.config.triton.cudagraphs = False before using accuracy checking tool."
+                    "Please set torch._inductor.config.triton.cudagraphs = False before using accuracy checking tool."
                 )
             _ = self.data_dump(*args)
 
         if npu_config.check_accuracy:
             if check_accuracy_triton(
-                *args, 
-                launcher=launcher, 
-                grid=grid_, 
-                stream=stream, 
-                inductor_meta=self.inductor_meta, 
-                **kwargs
+                *args,
+                launcher=launcher,
+                grid=grid_,
+                stream=stream,
+                inductor_meta=self.inductor_meta,
+                **kwargs,
             ):
                 return "check_accuracy"
 
         log.info(f"No debug mode is activated for kernel {kernel_name}.")
         return None
 
-    def run(
-        self, *args, stream, benchmark_run=False, **kwargs
-    ):  # type:ignore[override]
-        xnumel_names = {'x0_numel', 'xnumel', 'r0_numel', 'y0_numel', 'rnumel', 'n_elements'}
-        
+    def run(self, *args, stream, benchmark_run=False, **kwargs):  # type:ignore[override]
+        xnumel_names = OrderedSet(
+            ["x0_numel", "xnumel", "r0_numel", "y0_numel", "rnumel", "n_elements"]
+        )
+
         # 1. 优先检查 kwargs（最快路径）
         # 2. 只有当 kwargs 里没找到 numel 相关参数时，才检查 args
         for name, val in kwargs.items():
@@ -1005,8 +1038,8 @@ class NPUCachingAutotuner(CachingAutotuner):
         if self.triton_interpret:
             args, grid = self._interpret_args_grid(args, self.configs[0])
             copied_kwargs = copy.copy(self.configs[0].kwargs)
-            copied_kwargs.pop('split_axis', None)
-            copied_kwargs.pop('split_blocks', None)
+            copied_kwargs.pop("split_axis", None)
+            copied_kwargs.pop("split_blocks", None)
 
             return self.fn[grid](
                 *args,
@@ -1023,12 +1056,10 @@ class NPUCachingAutotuner(CachingAutotuner):
         self.autotuner(*args, stream=stream, benchmark_run=benchmark_run, **kwargs)
 
         if not getattr(
-                self.launchers[0].config, "found_by_coordesc", False
+            self.launchers[0].config, "found_by_coordesc", False
         ) and self.inductor_meta.get("coordinate_descent_tuning", False):
             self.launchers = [
-                self.coordinate_descent_tuning(
-                    self.launchers[0], *args, **kwargs
-                )
+                self.coordinate_descent_tuning(self.launchers[0], *args, **kwargs)
             ]
 
         (launcher,) = self.launchers
@@ -1040,23 +1071,27 @@ class NPUCachingAutotuner(CachingAutotuner):
 
         if self.is_run_debug():
             _, grid = self._interpret_args_grid(args, launcher.config)
-            debug_mode = self.maybe_run_debug(*args, grid_=grid, stream=stream, launcher=launcher, **kwargs)
+            debug_mode = self.maybe_run_debug(
+                *args, grid_=grid, stream=stream, launcher=launcher, **kwargs
+            )
             if debug_mode:
-                log.info(f"Kernel {self.get_fn_name()} goes into {debug_mode} and return.")
+                log.info(
+                    f"Kernel {self.get_fn_name()} goes into {debug_mode} and return."
+                )
                 return
 
         # it is faster than entering and exiting a context manager, even if the context
         # manager is a nullcontext.
         if autograd_profiler._is_profiler_enabled:
             with torch._C._profiler._RecordFunctionFast(
-                    self.inductor_meta.get("kernel_name", "triton kernel"),
-                    args,
-                    {
-                        "kernel_file": (self.filename or ""),
-                        "kernel_hash": self.kernel_hash,
-                        "kernel_backend": "triton",
-                        "stream": stream,
-                    },
+                self.inductor_meta.get("kernel_name", "triton kernel"),
+                args,
+                {
+                    "kernel_file": (self.filename or ""),
+                    "kernel_hash": self.kernel_hash,
+                    "kernel_backend": "triton",
+                    "stream": stream,
+                },
             ):
                 return launcher(
                     *args,
@@ -1084,18 +1119,17 @@ class NPUCachingAutotuner(CachingAutotuner):
                         self.save_cache_hook(self.launchers[0].config, 0)
                 else:
                     self.autotune_to_one_config(*args, **kwargs)
-            log.info(f"{self.get_fn_name()} benchmark elapsed time {time.perf_counter() - autotune_start_time}s")
+            log.info(
+                f"{self.get_fn_name()} benchmark elapsed time {time.perf_counter() - autotune_start_time}s"
+            )
 
     def _interpret_args_grid(
-            self, args: tuple[Any, ...], cfg: Config
+        self, args: tuple[Any, ...], cfg: Config
     ) -> tuple[tuple[Any, ...], tuple[int, int, int]]:
-
-        numels = [
-            arg
-            for arg in self.fn.arg_names
-            if "_numel" in arg
-        ]
-        grid = GridExprNpu.from_meta_and_set_numel(self.inductor_meta, cfg, numels).eval_slow(
+        numels = [arg for arg in self.fn.arg_names if "_numel" in arg]
+        grid = GridExprNpu.from_meta_and_set_numel(
+            self.inductor_meta, cfg, numels
+        ).eval_slow(
             dict(
                 zip(
                     [
@@ -1146,13 +1180,13 @@ class NPUDebugAutotuner(NPUCachingAutotuner):
 
 
 def cached_autotune(
-        size_hints: Optional[List[int]],
-        configs: List[Config],
-        triton_meta,
-        heuristic_type,
-        filename=None,
-        inductor_meta=None,
-        custom_kernel=False,
+    size_hints: Optional[List[int]],
+    configs: List[Config],
+    triton_meta,
+    heuristic_type,
+    filename=None,
+    inductor_meta=None,
+    custom_kernel=False,
 ):
     """
     A copy of triton.autotune that calls our subclass.  Our subclass
@@ -1168,10 +1202,10 @@ def cached_autotune(
     # on disk caching logic and/or remote caching
     autotune_cache = None
     if (
-            not disabled
-            and filename is not None
-            and (len(configs) > 1 or inductor_meta.get("coordinate_descent_tuning"))
-            and not os.environ.get("TRITON_INTERPRET", "0") == "1"
+        not disabled
+        and filename is not None
+        and (len(configs) > 1 or inductor_meta.get("coordinate_descent_tuning"))
+        and not os.environ.get("TRITON_INTERPRET", "0") == "1"
     ):
         configs_hash = hash_configs(configs)
 
@@ -1195,7 +1229,6 @@ def cached_autotune(
         reset_to_zero_arg_names.extend(triton_meta.pop("reset_to_zero"))
 
     def decorator(fn):
-
         if inductor_meta.get("profile_bandwidth"):
             return NPUDebugAutotuner(
                 fn,
@@ -1219,6 +1252,7 @@ def cached_autotune(
 
         if npu_config.fasta_autotune:
             from .fasta_autotune import NPUFastAutotuner
+
             return NPUFastAutotuner(
                 fn,
                 triton_meta=triton_meta,
@@ -1258,6 +1292,7 @@ def patch_triton_heuristics_cached_autotune():
 
 def brutal_prune_tiling_configs_if_fast_run(configs, inductor_meta) -> List[Config]:
     import os
+
     max_num_str = os.environ.get("FAST_RUN_WITH_MAX_TILING_NUM", "-1")
     try:
         max_num = int(max_num_str)
@@ -1265,21 +1300,22 @@ def brutal_prune_tiling_configs_if_fast_run(configs, inductor_meta) -> List[Conf
         max_num = -1
 
     if max_num > 0 and len(configs) > max_num:
-        configs = configs[-1 * max_num:]
-        logging.debug("[%s], prune tiling configs to [%s]",
-                    inductor_meta["kernel_name"],
-                    len(configs))
+        configs = configs[-1 * max_num :]
+        logging.debug(
+            "[%s], prune tiling configs to [%s]",
+            inductor_meta["kernel_name"],
+            len(configs),
+        )
     return configs
 
 
 # split:sizeof split, xblock:axis1 length, rblock:axis2 length
 def triton_config_npu_index(
-        size_hints,
-        inductor_meta,
-        triton_meta=None,
-        is_reduction=False,
-        is_persistent_reduction=False,
-
+    size_hints,
+    inductor_meta,
+    triton_meta=None,
+    is_reduction=False,
+    is_persistent_reduction=False,
 ) -> List[Config]:
     num_warps = 1
     num_stages = 1
@@ -1292,24 +1328,45 @@ def triton_config_npu_index(
     axis_names = inductor_meta["axis_names"]
     dual_reduction = inductor_meta["dual_reduction"]
     input_signature = triton_meta["signature"]
-    input_ptr_num = len(list(filter(lambda k: 'ptr' in k, input_signature))) if triton_meta is not None else 0
+    input_ptr_num = (
+        len(list(filter(lambda k: "ptr" in k, input_signature)))
+        if triton_meta is not None
+        else 0
+    )
     npu_kernel_type = NPUKernelType(inductor_meta.get("npu_kernel_type", "simd"))
     size_hints = [size_hints.get(axis_name, 1) for axis_name in axis_names]
 
     if npu_config.fasta_autotune:
         from .fasta_autotune import FastATileGenerator
-        tile_generator = FastATileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
-                                            persistent_reduction=is_persistent_reduction,
-                                            dtype=split_axis_dtype,
-                                            npu_kernel_type=npu_kernel_type,
-                                            input_ptr_num=input_ptr_num, dual_reduction=dual_reduction)
+
+        tile_generator = FastATileGenerator(
+            size_hints,
+            axis_names,
+            tiling_axis,
+            no_loop_axis,
+            split_axis,
+            low_dims,
+            persistent_reduction=is_persistent_reduction,
+            dtype=split_axis_dtype,
+            npu_kernel_type=npu_kernel_type,
+            input_ptr_num=input_ptr_num,
+            dual_reduction=dual_reduction,
+        )
         configs = tile_generator.descend_split_tiling()
     else:
-        tile_generator = TileGenerator(size_hints, axis_names, tiling_axis, no_loop_axis, split_axis, low_dims,
-                                       persistent_reduction=is_persistent_reduction,
-                                       dtype=split_axis_dtype,
-                                       npu_kernel_type=npu_kernel_type,
-                                       input_ptr_num=input_ptr_num, dual_reduction=dual_reduction)
+        tile_generator = TileGenerator(
+            size_hints,
+            axis_names,
+            tiling_axis,
+            no_loop_axis,
+            split_axis,
+            low_dims,
+            persistent_reduction=is_persistent_reduction,
+            dtype=split_axis_dtype,
+            npu_kernel_type=npu_kernel_type,
+            input_ptr_num=input_ptr_num,
+            dual_reduction=dual_reduction,
+        )
         if npu_kernel_type == NPUKernelType.SIMD_SIMT_MIX:
             tile_generator.set_kernel_type(NPUKernelType.SIMT_ONLY)
             configs.extend(tile_generator.descend_split_tiling())
@@ -1353,17 +1410,23 @@ def triton_config_npu_index(
         for tiling_cfg in configs:
             tiling_kwargs = copy.deepcopy(tiling_cfg.kwargs)
             for tiling, tling_value in tiling_kwargs.items():
-                if isinstance(tiling, str) and tiling.endswith(
-                        "SUB") and tiling.startswith("R"):
+                if (
+                    isinstance(tiling, str)
+                    and tiling.endswith("SUB")
+                    and tiling.startswith("R")
+                ):
                     tiling_cfg.kwargs[tiling.rstrip("_SUB")] = tling_value
 
-    logging.debug("[%s], generate candidate tiling count: [%s]",
-                inductor_meta["kernel_name"],
-                len(configs))
+    logging.debug(
+        "[%s], generate candidate tiling count: [%s]",
+        inductor_meta["kernel_name"],
+        len(configs),
+    )
 
     # if fast run, we prune the configs to the last max_num configs
     configs = brutal_prune_tiling_configs_if_fast_run(configs, inductor_meta)
     return configs
+
 
 def pointwise(
     size_hints,
@@ -1445,6 +1508,7 @@ def persistent_reduction(
         heuristic_type=HeuristicType.PERSISTENT_REDUCTION,
     )
 
+
 def foreach(size_hints, triton_meta, num_warps, filename=None, inductor_meta=None):
     """
     Compile a triton foreach kernel
@@ -1467,6 +1531,7 @@ def foreach(size_hints, triton_meta, num_warps, filename=None, inductor_meta=Non
         heuristic_type=HeuristicType.TEMPLATE,
         filename=filename,
     )
+
 
 def benchmark_all_configs(self, *args, **kwargs):
     with dynamo_timed("benchmark_all_configs"):
@@ -1508,17 +1573,22 @@ def _benchmark_all_configs(self, *args, **kwargs):
         try:
             kernel_call_fn()
             torch.npu.synchronize()
-            log.debug(f"PreRun [{self.fn.__name__}], index: {idx}\n tiling [{launcher.config}] success")
+            log.debug(
+                f"PreRun [{self.fn.__name__}], index: {idx}\n tiling [{launcher.config}] success"
+            )
         except Exception as e:
             launcher.runnable = False
-            log.warning(f"PreRun [{self.fn.__name__}], index: {idx}\n tiling [{launcher.config}] \n err: {e}")
+            log.warning(
+                f"PreRun [{self.fn.__name__}], index: {idx}\n tiling [{launcher.config}] \n err: {e}"
+            )
 
-    valid_tiling_length = len([launcher for launcher in self.launchers if launcher.runnable])
+    valid_tiling_length = len(
+        [launcher for launcher in self.launchers if launcher.runnable]
+    )
     if not valid_tiling_length:
         raise RuntimeError(f"All tiling for [{self.fn.__name__}] are not runnable.")
 
     def do_batch_benchmark(tilling_kernel_list):
-
         def delete_file(base_path):
             if os.path.exists(base_path):
                 shutil.rmtree(base_path)
@@ -1529,14 +1599,18 @@ def _benchmark_all_configs(self, *args, **kwargs):
         md5_hash = hashlib.md5(random_uuid.encode()).hexdigest()
 
         tiling_length = len(tilling_kernel_list)
-        autotune_path = os.path.join(os.getcwd(), "profile_result", f"triton_{md5_hash}")
+        autotune_path = os.path.join(
+            os.getcwd(), "profile_result", f"triton_{md5_hash}"
+        )
         WAIT = 1
         WARMUP = 1
         ACTIVE = 10
         REPEAT = 1
         SKIP_FIRST = 1
         TOTAL_STEP = (WAIT + WARMUP + ACTIVE + SKIP_FIRST) * REPEAT
-        with create_profiler(autotune_path, WAIT, WARMUP, ACTIVE, REPEAT, SKIP_FIRST) as prof:
+        with create_profiler(
+            autotune_path, WAIT, WARMUP, ACTIVE, REPEAT, SKIP_FIRST
+        ) as prof:
             stream.synchronize()
             for _ in range(TOTAL_STEP):
                 for fn in tilling_kernel_list:
@@ -1546,26 +1620,31 @@ def _benchmark_all_configs(self, *args, **kwargs):
             stream.synchronize()
 
         import pandas as pd
+
         for root, _, files in os.walk(autotune_path):
             for file in files:
-                if file != 'kernel_details.csv':
+                if file != "kernel_details.csv":
                     continue
                 target_file = os.path.join(root, file)
                 df = pd.read_csv(target_file)
-                triton_rows = df[df['Name'].str.startswith('triton', na=False)]
+                triton_rows = df[df["Name"].str.startswith("triton", na=False)]
                 time_cost = [0] * tiling_length
                 valid_tiling_index = 0
 
                 if len(triton_rows) != valid_tiling_length * ACTIVE:
-                    raise RuntimeError(f"Expected {valid_tiling_length * ACTIVE} rows for triton kernels, but got {len(triton_rows)}. "
-                                f"This may be due to profiling errors. Please check the profiling result at {target_file} for more details.")
+                    raise RuntimeError(
+                        f"Expected {valid_tiling_length * ACTIVE} rows for triton kernels, but got {len(triton_rows)}. "
+                        f"This may be due to profiling errors. Please check the profiling result at {target_file} for more details."
+                    )
 
                 for tiling_index in range(tiling_length):
                     if not self.launchers[tiling_index].runnable:
-                        time_cost[tiling_index] = float('inf')
+                        time_cost[tiling_index] = float("inf")
                         continue
                     for active_index in range(ACTIVE):
-                        time_cost[tiling_index] += triton_rows.iloc[valid_tiling_index + valid_tiling_length * active_index]['Duration(us)']
+                        time_cost[tiling_index] += triton_rows.iloc[
+                            valid_tiling_index + valid_tiling_length * active_index
+                        ]["Duration(us)"]
                     valid_tiling_index += 1
 
                 time_cost = list(map(lambda x: x / ACTIVE, time_cost))
@@ -1577,8 +1656,10 @@ def _benchmark_all_configs(self, *args, **kwargs):
 
     def try_do_benchmark_using_mspti(tilling_kernel_list):
         try:
-            timinglist = mspti_batch_benchmark(tilling_kernel_list, filter_list=["triton"])
-        except Exception as e:
+            timinglist = mspti_batch_benchmark(
+                tilling_kernel_list, filter_list=["triton"]
+            )
+        except Exception:
             # mspti profiling failed, fallback to pta profiling
             timinglist = []
 
@@ -1590,13 +1671,17 @@ def _benchmark_all_configs(self, *args, **kwargs):
         timinglist = try_do_benchmark_using_mspti(tilling_kernel_list)
         if not len(timinglist) == len(self.launchers):
             raise RuntimeError("not len(timinglist) == len(self.launchers)")
-        timings = {launcher: timing for launcher, timing in zip(self.launchers, timinglist)}
+        timings = {
+            launcher: timing for launcher, timing in zip(self.launchers, timinglist)
+        }
     except Exception as e:
         print("some cases in batch benchmark has error! Logging Exception as:")
         print(e)
         print("switched to single bench...")
         timings = {
-            launcher: self.bench(launcher, *args, **kwargs) if launcher.runnable else float("inf")
+            launcher: self.bench(launcher, *args, **kwargs)
+            if launcher.runnable
+            else float("inf")
             for launcher in self.launchers
         }
 
@@ -1616,9 +1701,9 @@ def _benchmark_all_configs(self, *args, **kwargs):
 
 
 def precompile_parallel(
-        self,
-        warm_cache_only=False,
-        reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
+    self,
+    warm_cache_only=False,
+    reload_kernel: Optional[Callable[[], CachingAutotuner]] = None,
 ):
     start_time = time.perf_counter()
     if hasattr(self, "skip_precompile"):
@@ -1628,7 +1713,9 @@ def precompile_parallel(
     if warm_cache_only:
         self.kernel_name = self.get_fn_name()
         self._precompile_worker_parallel()
-        log.info(f"kernel: {self.get_fn_name()} precompile elapsed time: {time.perf_counter() - start_time}s")
+        log.info(
+            f"kernel: {self.get_fn_name()} precompile elapsed time: {time.perf_counter() - start_time}s"
+        )
         return
 
     if self.compile_results:
@@ -1642,4 +1729,6 @@ def precompile_parallel(
 
     self._precompile_worker_parallel()
     self._make_launchers()
-    log.info(f"kernel: {self.get_fn_name()} precompile elapsed time: {time.perf_counter() - start_time}s")
+    log.info(
+        f"kernel: {self.get_fn_name()} precompile elapsed time: {time.perf_counter() - start_time}s"
+    )
