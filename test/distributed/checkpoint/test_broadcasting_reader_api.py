@@ -14,9 +14,6 @@
 import os
 import tempfile
 
-from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU, with_comms
-from torch_npu.testing.testcase import run_tests, TestCase
-
 import torch
 import torch.distributed as dist
 import torch.distributed.checkpoint as dcp
@@ -28,6 +25,9 @@ from torch.distributed.checkpoint.metadata import Metadata, MetadataIndex
 from torch.distributed.checkpoint.planner import LoadItemType, LoadPlan, ReadItem
 from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
 from torch.testing._internal.distributed.checkpoint_utils import with_temp_dir
+
+from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU, with_comms
+from torch_npu.testing.testcase import run_tests, TestCase
 
 
 device_type = acc.type if (acc := torch.accelerator.current_accelerator()) else "cpu"
