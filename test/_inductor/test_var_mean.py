@@ -19,7 +19,9 @@ class TestVarMean(TestUtils):
 
         compiled_op_calc = torch.compile(self.op_calc, backend="inductor", dynamic=False)
         inductor_var, inductor_mean = compiled_op_calc(input_element, dim)
-
+        if dim == (0, 2) and shape == (8, 256, 8192):
+            torch.set_printoptions(threshold=float("inf"))
+            print(f"input_element = {input_element} , input_element = {input_element}, std_var = {std_var}")
         self.assertEqual(std_var, inductor_var, atol=1e-1, rtol=1e-1, equal_nan=True)
         self.assertEqual(std_mean, inductor_mean, atol=1e-1, rtol=1e-1, equal_nan=True)
 
