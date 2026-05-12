@@ -98,6 +98,7 @@
 |torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.get|否|-|
 |torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.set|否|-|
 |torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.wait|否|-|
+|torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.set_timeout|否|-|
 |torch.distributed.elastic.rendezvous.etcd_server.EtcdServer|否|-|
 |torch.distributed.elastic.timer.configure|是|-|
 |torch.distributed.elastic.timer.expires|是|-|
