@@ -45,6 +45,7 @@ Ascend Extension for PyTorch插件从内存资源优化、通信性能优化、�
 
 - 原生PyTorch API在昇腾NPU设备上的支持情况请参见《[PyTorch 原生API支持度](https://gitcode.com/Ascend/pytorch/blob/v2.7.1/docs/zh/native_apis/menu_pt_native_apis.md)》。
 - Ascend Extension for PyTorch插件提供了部分自定义API接口，具体使用请参见《[Ascend Extension for PyTorch自定义API](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/menu_Pytorch_API.md)》。
+- 如需开发基于 stable ABI 的 LibTorch / NPU C++ 扩展，请参见《[torch_npu 中的 LibTorch Stable ABI 说明](docs/libtorch_stable_abi.zh.md)》。
 
 ## 分支维护策略
 
