@@ -5,7 +5,6 @@ import os
 import sys
 
 import torch
-import torch_npu
 from torch import _TorchCompileWrapper
 from torch._dynamo import optimize
 from torch._dynamo.utils import tensortype_to_dtype
@@ -20,6 +19,8 @@ from torch._dynamo.variables.torch import (
     TorchInGraphFunctionVariable,
 )
 from torch._dynamo.variables.user_defined import UserDefinedClassVariable
+
+import torch_npu
 from torch_npu.dynamo import _get_global_npu_backend
 
 
