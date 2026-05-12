@@ -674,15 +674,36 @@ def create_compile_kwargs(final_kernel, fx_call_args, fx_args):
     for idx, call_arg in enumerate(fx_call_args):
         if call_arg in final_kernel.args.inplace_buffers:
             fx_call_args[idx] = final_kernel.args.inplace_buffers[call_arg].other_names[-1]
-    fx_arg_shapes = [fx_arg.shape for fx_arg in fx_args if isinstance(fx_arg, torch.Tensor)]
+    fx_arg_shapes = [fx_arg.shape if isinstance(fx_arg, torch.Tensor) else ['ushape'] for fx_arg in fx_args]
 
-    if set(kernel_call_args) != set(fx_call_args):
+    fx_call_args_no_dy = [arg for arg in fx_call_args if not (arg.startswith(("_", "u")))]
+
+    if set(kernel_call_args) != set(fx_call_args_no_dy):
+        # Handle NonOwningLayout alias
+        kernel_call_args_set = set(kernel_call_args)
+        for idx, call_arg in enumerate(fx_call_args):
+            if call_arg in kernel_call_args_set:
+                continue
+            buf = V.graph.try_get_buffer(call_arg)
+            if buf is None:
+                continue
+            for alias_target in buf.get_inputs_that_alias_output():
+                if alias_target in kernel_call_args_set:
+                    fx_call_args[idx] = alias_target
+                    break
+
+    fx_call_args_no_dy = [arg for arg in fx_call_args if not (arg.startswith(("_", "u")))]
+    if set(kernel_call_args) != set(fx_call_args_no_dy):
         return None
     final_kernel.add_numel_to_call_args(final_kernel.kernel_name, kernel_call_args, arg_types)
 
+    kernel_call_args = [
+        map_operators_to_strings(str(item.inner_expr)) if isinstance(item, torch._inductor.codegen.wrapper.SymbolicCallArg)
+        else item
+        for item in kernel_call_args
+    ]
     index_map = {str(element): idx for idx, element in enumerate(kernel_call_args)}
-    call_args_mapping = [index_map[str(element)] for element in fx_call_args]
-
+    call_args_mapping = [index_map[str(element)] if str(element) in index_map else index_map['u1'] if element.startswith('u') for element in fx_call_args]
     mismatch_indices_shapes = {}
 
     def is_dynamic_shape_dim(d):
