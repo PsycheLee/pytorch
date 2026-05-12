@@ -123,6 +123,35 @@ class TestAclgraphRngState(TestCase):
         self.assertEqual(graph_out, eager_ref)
 
     @SupportedDevices(["Ascend910B", "Ascend910_93"])
+    def test_register_generator_state_under_inference_mode(self):
+        torch.npu.set_device(0)
+
+        generator = torch.npu.default_generators[0]
+        generator.manual_seed(0)
+        rng_state = generator.clone_state()
+        like = torch.empty(8, device="npu")
+
+        graph = torch.npu.NPUGraph()
+        with torch.inference_mode():
+            graph.register_generator_state(rng_state)
+
+        with torch.npu.graph(graph):
+            graph_out = graphsafe_run_with_rng_state(
+                torch.ops.aten.rand_like.default,
+                like,
+                rng_state=rng_state,
+            )
+
+        generator.manual_seed(0)
+        eager_ref = torch.rand_like(like)
+
+        generator.manual_seed(0)
+        graph.replay()
+        torch.npu.synchronize()
+
+        self.assertEqual(graph_out, eager_ref)
+
+    @SupportedDevices(["Ascend910B", "Ascend910_93"])
     def test_graph_set_rng_state_seed_mismatch_raises(self):
         torch.npu.set_device(0)
 

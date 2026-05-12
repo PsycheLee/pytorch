@@ -1,6 +1,7 @@
 #include <ATen/Functions.h>
 #include <ATen/Tensor.h>
 #include <ATen/Utils.h>
+#include <c10/core/InferenceMode.h>
 #include <c10/core/StreamGuard.h>
 #include <ATen/core/GeneratorForPrivateuseone.h>
 
@@ -142,6 +143,9 @@ void NPUGeneratorState::register_graph(c10_npu::NPUGraph* graph)
     // and offset on the GPU.
     if (registered_graphs_.empty()) {
         auto options = at::TensorOptions().device(at::kPrivateUse1).dtype(at::kLong);
+        // Keep these tensors mutable outside inference mode. Replay prologue
+        // updates them in-place with fill_().
+        c10::InferenceMode guard(false);
         seed_extragraph_ = at::empty({1}, options);
         offset_extragraph_ = at::empty({1}, options);
     }
