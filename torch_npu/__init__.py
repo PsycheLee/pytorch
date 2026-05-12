@@ -78,6 +78,7 @@ import torch_npu.utils._afd_ops
 import torch_npu.utils.custom_ops
 import torch_npu.distributed.rpc
 import torch_npu.op_plugin
+from torch.fx.experimental import symbolic_shapes as _symbolic_shapes
 from torch_npu.profiler._add_mstx_patch import _apply_mstx_patch
 from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
 from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
@@ -203,6 +204,19 @@ def _apply_distributed_methods_patch():
     torch.distributed.distributed_c10d._add_ephemeral_timeout_for_all_pgs = torch_npu.distributed.distributed_c10d._hccl_add_ephemeral_timeout_for_all_pgs
 
 
+def _apply_symbolic_shapes_compat_patches():
+    if not hasattr(_symbolic_shapes, "definitely_true") and hasattr(_symbolic_shapes, "guard_or_false"):
+        def _definitely_true(a):
+            return _symbolic_shapes.guard_or_false(a)
+
+        setattr(_symbolic_shapes, "definitely_true", _definitely_true)
+    if not hasattr(_symbolic_shapes, "definitely_false") and hasattr(_symbolic_shapes, "guard_or_true"):
+        def _definitely_false(a):
+            return not _symbolic_shapes.guard_or_true(a)
+
+        setattr(_symbolic_shapes, "definitely_false", _definitely_false)
+
+
 torch.utils.rename_privateuse1_backend("npu")
 # rename device name to 'npu' and register funcs
 torch._register_device_module('npu', torch_npu.npu)
@@ -217,6 +231,7 @@ _dynamo_register_interface_for_device()
 # Apply monkey-patches.
 _apply_patches(all_monkey_patches)
 _apply_class_patches()
+_apply_symbolic_shapes_compat_patches()
 _asd_patch()
 _except_handler.patch_excepthook()
 
