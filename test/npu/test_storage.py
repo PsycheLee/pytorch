@@ -1,15 +1,14 @@
-
-import unittest
 import copy
-import torch
-import torch_npu
 
-from torch_npu.testing.testcase import TestCase, run_tests
+import torch
+
+import torch_npu
+from torch_npu import npu
 from torch_npu.testing.common_utils import SupportedDevices
+from torch_npu.testing.testcase import run_tests, TestCase
 
 
 class TestStorage(TestCase):
-
     def test_storage_method(self):
         # The commented out part are unsupported data types by operators.
         storage_types = [
@@ -205,8 +204,8 @@ class TestStorage(TestCase):
                     self.assertEqual(cpu_res.size(), npu_res.size())
                     self.assertEqual(cpu_res, npu_res.cpu())
                     self.assertEqual(cpu_res.tolist(), npu_res.cpu().tolist())
-            
-            @SupportedDevices(['Ascend910B'])
+
+            @SupportedDevices(["Ascend910B"])
             def _test_datatype_cast_complex(cpu_storage, npu_storage):
                 dtypes = [
                     "complex_double",
@@ -223,7 +222,7 @@ class TestStorage(TestCase):
                 cpu_res = torch.ByteStorage.from_buffer(cpu_buffer)
                 self.assertEqual(cpu_res.tolist(), cpu_list)
 
-            ''' test TypedStorage, FloatStorage and so on '''
+            """ test TypedStorage, FloatStorage and so on """
             cpu_tensor = torch.randn([3, 1, 2, 2])
             npu_tensor = cpu_tensor.npu()
             cpu_storage = cpu_tensor.to(dtype).storage()
@@ -254,8 +253,9 @@ class TestStorage(TestCase):
             _test_datatype_cast_complex(cpu_storage, npu_storage)
             _test_from_buffer(cpu_storage, npu_storage)
 
-            ''' test untyped storage only on a certain data type'''
+            """ test untyped storage only on a certain data type"""
             if dtype == torch.int8:
+
                 def _test_mps(cpu_storage, npu_storage):
                     npu_res = npu_storage.mps()
                     cpu_res = cpu_storage.mps()
@@ -286,7 +286,7 @@ class TestStorage(TestCase):
                 cpu_storage = cpu_tensor.untyped_storage()
                 npu_storage = npu_tensor.untyped_storage()
 
-                ''' test typed storage '''
+                """ test typed storage """
                 _test_new(cpu_storage, npu_storage)
                 _test_cpu(cpu_storage, npu_storage)
                 _test_npu(cpu_storage, npu_storage)
@@ -310,23 +310,43 @@ class TestStorage(TestCase):
                 _test_datatype_cast(cpu_storage, npu_storage)
                 _test_datatype_cast_complex(cpu_storage, npu_storage)
                 _test_from_buffer(cpu_storage, npu_storage)
-                with self.assertRaisesRegex(RuntimeError, "Storage device not recognized: mps"):
+                with self.assertRaisesRegex(
+                    RuntimeError, "Storage device not recognized: mps"
+                ):
                     _test_mps(cpu_storage, npu_storage)
 
     def test_type_conversions(self):
         x = torch.randn(5, 5)
-        supported_dtypes = ["float", "half", "long", "short", "int", "bool", "char", "byte"]
+        supported_dtypes = [
+            "float",
+            "half",
+            "long",
+            "short",
+            "int",
+            "bool",
+            "char",
+            "byte",
+        ]
 
         for dtype in supported_dtypes:
-            self.assertIsInstance(getattr(x.npu(), dtype)(), getattr(torch.npu, dtype.title() + "Tensor"))
-            self.assertIsInstance(getattr(x.float().cpu(), dtype)(), getattr(torch, dtype.title() + "Tensor"))
+            self.assertIsInstance(
+                getattr(x.npu(), dtype)(), getattr(torch.npu, dtype.title() + "Tensor")
+            )
+            self.assertIsInstance(
+                getattr(x.float().cpu(), dtype)(),
+                getattr(torch, dtype.title() + "Tensor"),
+            )
 
         y = x.storage()
         for dtype in supported_dtypes:
-            self.assertIsInstance(getattr(y.npu(), dtype)(), getattr(torch.npu, dtype.title() + "Storage"))
-            self.assertIsInstance(getattr(y.float().cpu(), dtype)(), getattr(torch, dtype.title() + "Storage"))
-    
-    @unittest.skip("Temporarily disabled")
+            self.assertIsInstance(
+                getattr(y.npu(), dtype)(), getattr(torch.npu, dtype.title() + "Storage")
+            )
+            self.assertIsInstance(
+                getattr(y.float().cpu(), dtype)(),
+                getattr(torch, dtype.title() + "Storage"),
+            )
+
     def test_deepcopy(self):
         torch_npu.npu.config.allow_internal_format = True
         x = torch.tensor([1])
@@ -343,5 +363,5 @@ class TestStorage(TestCase):
         self.assertEqual(x, y)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     run_tests()
