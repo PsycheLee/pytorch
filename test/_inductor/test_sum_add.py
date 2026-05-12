@@ -2,7 +2,11 @@ import torch
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
 from testutils import TestUtils
 import torch_npu
+<<<<<<< HEAD
 import torch_npu._inductor
+=======
+
+>>>>>>> origin/v2.7.1
 
 class TestSumAdd(TestUtils):
     def op_calc(self, input_element, dim, input_element2):

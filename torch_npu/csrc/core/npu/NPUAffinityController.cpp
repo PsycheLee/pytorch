@@ -399,6 +399,46 @@ CoreIdList getCoreList(c10::DeviceIndex device_id, ThreadType type) {
         device_thread_core_maps.end()) {
       device_thread_core_maps.emplace(
           device_id, getCpuAffinityMap(device_id, devices_aff_cores));
+<<<<<<< HEAD
+    }
+    core_list = device_thread_core_maps.at(device_id).at(type);
+  }
+  return core_list;
+}
+
+bool setThreadAffinityImpl(pthread_t thread, CoreIdList core_list) {
+  cpu_set_t mask;
+  CPU_ZERO(&mask);
+  for (auto core : core_list) {
+    CPU_SET(core, &mask);
+  }
+  return pthread_setaffinity_np(thread, sizeof(mask), &mask) == 0;
+}
+
+inline bool needToSetThreadAffinity() {
+  static bool need_to_set_affinity = getThreadAffinityInfo();
+  return need_to_set_affinity;
+}
+
+} // namespace
+
+void SetThreadType(ThreadType type) {
+  // Called at the start of the thread's execution to avoid frequent triggering
+  // of this function.
+  local_thread = type;
+  if (type == ThreadType::OTHER_THREAD || type == ThreadType::MAIN_THREAD) {
+    return;
+  }
+  if (prctl(PR_SET_NAME, threadTypeToNameMap.at(type).c_str()) != 0) {
+    ASCEND_LOGW(
+        "Set thread name to %s failed!", threadTypeToNameMap.at(type).c_str());
+  }
+  ASCEND_LOGD(
+      "Set thread name to %s success.", threadTypeToNameMap.at(type).c_str());
+}
+
+void SetThreadAffinity(c10::DeviceIndex device_id) {
+=======
     }
     core_list = device_thread_core_maps.at(device_id).at(type);
   }
@@ -525,6 +565,96 @@ bool SetThreadAffinityInInitialize() {
 }
 
 void StartMainThreadBind(c10::DeviceIndex device_id) {
+>>>>>>> origin/v2.7.1
+  if (!needToSetThreadAffinity() || local_thread == ThreadType::USER_THREAD) {
+    return;
+  }
+
+<<<<<<< HEAD
+  CoreIdList core_list = getCoreList(device_id, local_thread);
+  std::string range_str = formatCoreRange(core_list);
+  if (setThreadAffinityImpl(pthread_self(), core_list)) {
+    ASCEND_LOGD(
+        "Device %d set %s affinity to %s success.",
+        device_id,
+        threadTypeToNameMap.at(local_thread).c_str(),
+        range_str.c_str());
+  } else {
+    ASCEND_LOGE(
+        "Device %d set %s affinity to %s failed.",
+        device_id,
+        threadTypeToNameMap.at(local_thread).c_str(),
+        range_str.c_str());
+  }
+}
+
+void SetThreadAffinity(ThreadType type) {
+  if (!needToSetThreadAffinity()) {
+    return;
+  }
+  int device_index;
+  NPU_CHECK_ERROR_WITHOUT_UCE(GetDevice(&device_index));
+  c10::DeviceIndex device = static_cast<c10::DeviceIndex>(device_index);
+  local_thread = type;
+  if (local_thread == ThreadType::MAIN_THREAD) {
+    start_main_thread_bind = true;
+  }
+  SetThreadAffinity(device);
+}
+
+void SetThreadAffinity(const CoreIdList core_ids) {
+  if (!needToSetThreadAffinity()) {
+    return;
+  }
+  CoreIdList processed_core_ids = core_ids;
+  static int core_nums = sysconf(_SC_NPROCESSORS_ONLN);
+  for (auto it = processed_core_ids.begin(); it != processed_core_ids.end();) {
+    if (static_cast<int>(*it) >= core_nums) {
+      ASCEND_LOGW(
+          "core id %d >= core_nums %d, it will be ignored when setting thread affinity.",
+          *it,
+          core_nums);
+      it = processed_core_ids.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  local_thread = ThreadType::USER_THREAD;
+  if (setThreadAffinityImpl(pthread_self(), processed_core_ids)) {
+    ASCEND_LOGD(
+        "Set thread affinity to user-defined range %s success.",
+        formatCoreRange(processed_core_ids).c_str());
+  } else {
+    ASCEND_LOGE(
+        "Set thread affinity to user-defined range %s failed.",
+        formatCoreRange(processed_core_ids).c_str());
+  }
+}
+
+void SetThreadAffinity(int core_start, int core_end) {
+  CoreIdList core_list;
+  for (int i = core_start; i <= core_end; ++i) {
+    core_list.insert(static_cast<CoreId>(i));
+  }
+  SetThreadAffinity(core_list);
+}
+
+void SetMainThread() {
+  main_thread = pthread_self();
+}
+
+bool NeedMainThreadBind() {
+  return start_main_thread_bind && (local_thread == ThreadType::MAIN_THREAD);
+}
+
+bool SetThreadAffinityInInitialize() {
+  if (needToSetThreadAffinity() && !lazy_bind) {
+    return true;
+  }
+  return false;
+}
+
+void StartMainThreadBind(c10::DeviceIndex device_id) {
   if (!needToSetThreadAffinity() || local_thread == ThreadType::USER_THREAD) {
     return;
   }
@@ -552,6 +682,31 @@ void StartMainThreadBind(c10::DeviceIndex device_id) {
           formatCoreRange(core_list).c_str());
     }
   }
+=======
+  static thread_local bool seted = false;
+  if (seted) {
+    return;
+  }
+  seted = true;
+  if (syscall(SYS_gettid) != getpid()) {
+    start_main_thread_bind = true;
+    SetThreadAffinity(device_id);
+    CoreIdList core_list = getCoreList(device_id, ThreadType::MAIN_THREAD);
+    if (setThreadAffinityImpl(main_thread, core_list)) {
+      ASCEND_LOGD(
+          "Device %d set %s affinity to %s success.",
+          device_id,
+          threadTypeToNameMap.at(ThreadType::MAIN_THREAD).c_str(),
+          formatCoreRange(core_list).c_str());
+    } else {
+      ASCEND_LOGE(
+          "Device %d set %s affinity to %s failed.",
+          device_id,
+          threadTypeToNameMap.at(ThreadType::MAIN_THREAD).c_str(),
+          formatCoreRange(core_list).c_str());
+    }
+  }
+>>>>>>> origin/v2.7.1
 }
 
 } // namespace c10_npu

@@ -150,4 +150,8 @@ CoreIdList GetAffinityCores(int card_id) {
       std::to_string(card_id),
       PTA_ERROR(ErrCode::VALUE));
 }
+<<<<<<< HEAD
 } // namespace c10_npu
+=======
+} // namespace c10_npu
+>>>>>>> origin/v2.7.1

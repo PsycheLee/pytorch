@@ -74,6 +74,7 @@ class TestAccelerator(TestCase):
         self.assertTrue(t_host.is_pinned())
         self.assertEqual(t_acc.cpu(), t_host)
 
+<<<<<<< HEAD
     def test_generic_event_behavior(self):
         event1 = torch.Event(enable_timing=False)
         event2 = torch.Event(enable_timing=False)
@@ -100,6 +101,8 @@ class TestAccelerator(TestCase):
         ):
             event1.elapsed_time(event2)
 
+=======
+>>>>>>> origin/v2.7.1
     def test_event_elapsed_time(self):
         start_event = torch.Event(enable_timing=True)
         end_event = torch.Event(enable_timing=True)

@@ -22,6 +22,10 @@
 
 #include <op_plugin/utils/custom_functions/opapi/FFTCommonOpApi.h>
 #include <third_party/acl/inc/acl/acl.h>
+<<<<<<< HEAD
+=======
+#include <third_party/dvm/dvm/include/dvm.h>
+>>>>>>> origin/v2.7.1
 #include <third_party/fmt/include/fmt/format.h>
 #include <torch_npu/csrc/aten/NPUGeneratorImpl.h>
 #include <torch_npu/csrc/aten/NPUNativeFunctions.h>
@@ -89,6 +93,7 @@ c10::DeviceIndex num_npus = -1;
 std::deque<c10::once_flag> device_flags;
 std::vector<NPUDeviceProp> device_properties;
 
+<<<<<<< HEAD
 void initNPUContextVectors() {
   static bool init_flag [[maybe_unused]] = []() {
     num_npus = c10_npu::device_count();
@@ -127,6 +132,55 @@ std::string uuid_to_string(const char* uuid_bytes) {
       (uint8_t)uuid_bytes[15]); // 15
 }
 
+=======
+void SetDvmDeterministic(bool enable) {
+  auto& conf = dvm::Config::Instance();
+  if (enable) {
+    conf.SetDeterm();
+  } else {
+    conf.UnsetDeterm();
+  }
+}
+
+void initNPUContextVectors() {
+  static bool init_flag [[maybe_unused]] = []() {
+    num_npus = c10_npu::device_count();
+    device_flags.resize(num_npus);
+    device_properties.resize(num_npus);
+    return true;
+  }();
+}
+} // anonymous namespace
+
+std::string uuid_to_string(const char* uuid_bytes) {
+  // UUIDs store as char[16].
+  // For string representation, the code here expands this to
+  // 8-4-4-4-12 hex format, so each byte becomes 2 hex characters.
+  return fmt::format(
+      "{:02x}{:02x}{:02x}{:02x}-"
+      "{:02x}{:02x}-"
+      "{:02x}{:02x}-"
+      "{:02x}{:02x}-"
+      "{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+      (uint8_t)uuid_bytes[0], // 0
+      (uint8_t)uuid_bytes[1], // 1
+      (uint8_t)uuid_bytes[2], // 2
+      (uint8_t)uuid_bytes[3], // 3
+      (uint8_t)uuid_bytes[4], // 4
+      (uint8_t)uuid_bytes[5], // 5
+      (uint8_t)uuid_bytes[6], // 6
+      (uint8_t)uuid_bytes[7], // 7
+      (uint8_t)uuid_bytes[8], // 8
+      (uint8_t)uuid_bytes[9], // 9
+      (uint8_t)uuid_bytes[10], // 10
+      (uint8_t)uuid_bytes[11], // 11
+      (uint8_t)uuid_bytes[12], // 12
+      (uint8_t)uuid_bytes[13], // 13
+      (uint8_t)uuid_bytes[14], // 14
+      (uint8_t)uuid_bytes[15]); // 15
+}
+
+>>>>>>> origin/v2.7.1
 void RegisterNPUDeviceProperties(PyObject* module) {
   auto m = py::handle(module).cast<py::module>();
   py::class_<aclrtUuid>(m, "_CUuuid")
@@ -548,7 +602,15 @@ void RegisterNpuPluggableAllocator(PyObject* module) {
         }
         return true;
       });
+<<<<<<< HEAD
 
+=======
+  m.def("_storage_Use_Count", [](size_t storage_impl_ptr) {
+    // NOLINTNEXTLINE(performance-no-int-to-ptr)
+    c10::StorageImpl* storage_impl = (c10::StorageImpl*)storage_impl_ptr;
+    return c10::raw::weak_intrusive_ptr::use_count(storage_impl);
+  });
+>>>>>>> origin/v2.7.1
   m.def(
       "_npu_getCheckpointState",
       [](c10::DeviceIndex device, c10_npu::MempoolId_t id) {
@@ -1256,7 +1318,11 @@ PyObject* THNPModule_emptyCache(PyObject* _unused, PyObject* noargs) {
 
 PyObject* THNPModule_npu_hostEmptyCache(PyObject* _unused, PyObject* noargs) {
   HANDLE_TH_ERRORS
+<<<<<<< HEAD
   at::getHostAllocator(at::kPrivateUse1)->empty_cache();
+=======
+  at_npu::native::CachingHostAllocator_emptyCache();
+>>>>>>> origin/v2.7.1
   END_HANDLE_TH_ERRORS
   Py_RETURN_NONE;
 }
@@ -1291,15 +1357,26 @@ PyObject* THNPModule_npu_hostMemoryStats(PyObject* _unused, PyObject* noargs) {
     return dict;
   };
 
+<<<<<<< HEAD
   const HostStats stats = at::getHostAllocator(at::kPrivateUse1)->get_stats();
+=======
+  const HostStats stats = at_npu::native::CachingHostAllocator_getStats();
+>>>>>>> origin/v2.7.1
 
   py::dict result;
   result["num_host_alloc"] = stats.num_host_alloc;
   result["num_host_free"] = stats.num_host_free;
+<<<<<<< HEAD
   result["allocations"] = statToDict(stats.allocations);
   result["active_requests"] = statToDict(stats.active_requests);
   result["allocated_bytes"] = statToDict(stats.allocated_bytes);
   result["active_bytes"] = statToDict(stats.active_bytes);
+=======
+  result["allocation"] = statToDict(stats.allocation);
+  result["segment"] = statToDict(stats.segment);
+  result["allocated_bytes"] = statToDict(stats.allocated_bytes);
+  result["reserved_bytes"] = statToDict(stats.reserved_bytes);
+>>>>>>> origin/v2.7.1
   result["host_alloc_time"] = durationStatToDict(stats.host_alloc_time);
   result["host_free_time"] = durationStatToDict(stats.host_free_time);
 
@@ -1311,7 +1388,11 @@ PyObject* THNPModule_npu_resetAccumulatedHostMemoryStats(
     PyObject* _unused,
     PyObject* noargs) {
   HANDLE_TH_ERRORS
+<<<<<<< HEAD
   at::getHostAllocator(at::kPrivateUse1)->reset_accumulated_stats();
+=======
+  at_npu::native::CachingHostAllocator_resetAccumulatedStats();
+>>>>>>> origin/v2.7.1
   END_HANDLE_TH_ERRORS
   Py_RETURN_NONE;
 }
@@ -1320,7 +1401,11 @@ PyObject* THNPModule_npu_resetPeakHostMemoryStats(
     PyObject* _unused,
     PyObject* noargs) {
   HANDLE_TH_ERRORS
+<<<<<<< HEAD
   at::getHostAllocator(at::kPrivateUse1)->reset_peak_stats();
+=======
+  at_npu::native::CachingHostAllocator_resetPeakStats();
+>>>>>>> origin/v2.7.1
   END_HANDLE_TH_ERRORS
   Py_RETURN_NONE;
 }
@@ -2249,7 +2334,10 @@ PyObject* THNPModule_aclop_stop_dump(PyObject* self, PyObject* noargs) {
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
+<<<<<<< HEAD
 
+=======
+>>>>>>> origin/v2.7.1
 static void DLPack_Capsule_Destructor(PyObject* data) {
   if (C10_LIKELY(!PyCapsule_IsValid(data, "dltensor"))) {
     // early out, see DLPack spec: if a consuming library sets the capsule
@@ -2423,6 +2511,10 @@ PyObject* THNPModule_set_deterministic_level(PyObject* self, PyObject* arg) {
   HANDLE_TH_ERRORS
   uint32_t level = THPUtils_unpackUInt32(arg);
   c10_npu::SetDeterministicLevel(level);
+<<<<<<< HEAD
+=======
+  SetDvmDeterministic(level >= 1);
+>>>>>>> origin/v2.7.1
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }

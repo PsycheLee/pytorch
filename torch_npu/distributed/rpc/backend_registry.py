@@ -295,4 +295,8 @@ def _rpc_backend_registry():
         )
 
     import torch.distributed.rpc as _rpc_module
+<<<<<<< HEAD
     _rpc_module.BackendType = rpc.backend_registry.BackendType
+=======
+    _rpc_module.BackendType = rpc.backend_registry.BackendType
+>>>>>>> origin/v2.7.1

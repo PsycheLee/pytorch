@@ -75,7 +75,10 @@ AT_FORALL_SCALAR_TYPES_WITH_COMPLEX_AND_QINTS(ENUM_PAIR_FUNC)
     _(at::ScalarType::Int6, ACL_DT_UNDEFINED)                                                                          \
     _(at::ScalarType::Int7, ACL_DT_UNDEFINED)                                                                          \
     _(at::ScalarType::Float8_e8m0fnu, ACL_FLOAT8_E8M0)                                                                \
+<<<<<<< HEAD
     _(at::ScalarType::Float4_e2m1fn_x2, ACL_FLOAT4_E2M1)                                                              \
+=======
+>>>>>>> origin/v2.7.1
     _(at::ScalarType::Undefined, ACL_DT_UNDEFINED)                                                                     \
     _(at::ScalarType::NumOptions, ACL_DT_UNDEFINED)
 
@@ -123,7 +126,11 @@ static std::unordered_map<const aclDataType, const at::ScalarType>
                                    {ACL_FLOAT8_E8M0, at::ScalarType::Float8_e8m0fnu},
                                    {ACL_FLOAT6_E3M2, at::ScalarType::Byte},
                                    {ACL_FLOAT6_E2M3, at::ScalarType::Byte},
+<<<<<<< HEAD
                                    {ACL_FLOAT4_E2M1, at::ScalarType::Float4_e2m1fn_x2},
+=======
+                                   {ACL_FLOAT4_E2M1, at::ScalarType::Byte},
+>>>>>>> origin/v2.7.1
                                    {ACL_FLOAT4_E1M2, at::ScalarType::Byte}};
 
 aclError AclrtMemcpyAsyncParamCheck(

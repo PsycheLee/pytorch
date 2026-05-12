@@ -1,5 +1,9 @@
 import os
 from unittest.mock import patch
+<<<<<<< HEAD
+=======
+from unittest import skip
+>>>>>>> origin/v2.7.1
 
 import torch
 import torch.nn.functional as F
@@ -19,7 +23,11 @@ class TestCheckAccuracy(TestUtils):
         def run(x, y):
             return F.relu(x) - y
 
+<<<<<<< HEAD
         from torch_npu._inductor.npu_triton_heuristics import NPUCachingAutotuner
+=======
+        from torch_npu._inductor.runtime.triton_heuristics import NPUCachingAutotuner
+>>>>>>> origin/v2.7.1
         src_data_dump = NPUCachingAutotuner.data_dump
 
         def wrap_data_dump(self, *args, **kwargs):

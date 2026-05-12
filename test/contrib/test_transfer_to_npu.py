@@ -386,6 +386,10 @@ class TestTransferToNpu(TestCase):
         finally:
             if torch.distributed.is_initialized():
                 torch.distributed.destroy_process_group()
+<<<<<<< HEAD
+=======
+                print(f"Process {RANK}: Process group destroyed")
+>>>>>>> origin/v2.7.1
 
     def test_process_group_nccl(self):
         from torch.distributed import ProcessGroupNCCL
@@ -403,6 +407,10 @@ class TestTransferToNpu(TestCase):
         torch.randn(1).npu()
         self.assertEqual(torch.cuda.default_generators, torch_npu.npu.default_generators)
         self.assertNotEqual(torch.cuda.default_generators, ())
+<<<<<<< HEAD
+=======
+        
+>>>>>>> origin/v2.7.1
 
 if __name__ == "__main__":
     run_tests()

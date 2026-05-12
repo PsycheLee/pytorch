@@ -52,8 +52,11 @@ inline std::shared_ptr<npu_logging::Logger>& GetLoggerHccl()
 
 namespace c10d_npu {
 // Environment variable which controls whether or not wait() is blocking or
-// non-blocking.
-constexpr const char* HCCL_BLOCKING_WAIT = "HCCL_BLOCKING_WAIT";
+// non-blocking. Prefer TORCH_HCCL_BLOCKING_WAIT and keep
+// HCCL_BLOCKING_WAIT for backward compatibility.
+static std::vector<std::string> TORCH_HCCL_BLOCKING_WAIT = {
+    "TORCH_HCCL_BLOCKING_WAIT",
+    "HCCL_BLOCKING_WAIT"};
 constexpr const char* HCCL_BACKEND_NAME = "hccl";
 
 constexpr const char* EXCEPTION_DUMP = "exception_dump";
@@ -139,9 +142,16 @@ struct ProcessGroupStatus {
 
 #ifndef BUILD_LIBTORCH
 struct DumpPipe {
+<<<<<<< HEAD
     DumpPipe(int rank, const std::string& fileStem, int traceBufferSize)
     {
         if (fileStem.empty() || traceBufferSize <= 0) {
+=======
+    DumpPipe(int rank)
+    {
+        std::string fileStem = c10d::getCvarString({"TORCH_HCCL_DEBUG_INFO_PIPE_FILE"}, "");
+        if (fileStem.empty() || c10d::getCvarInt({"TORCH_HCCL_TRACE_BUFFER_SIZE"}, 0) <= 0) {
+>>>>>>> origin/v2.7.1
             return;
         }
         TORCH_CHECK(!fileStem.empty(), "TORCH_HCCL_DEBUG_INFO_TEMP_FILE is empty");
@@ -450,6 +460,10 @@ public:
 
         std::vector<at::Tensor> lazy_destroy_tensors_;
 		
+<<<<<<< HEAD
+=======
+        std::vector<at::Tensor> stashed_for_allocator_safety_;
+>>>>>>> origin/v2.7.1
         // unique id used to tell the trace buffer that this
         // work has completed
         c10::optional<uint64_t> trace_id_;
@@ -1003,10 +1017,13 @@ protected:
     // Size of ring buffer where we store HCCL Traces for debugging.
     int hcclTraceBufferSize_;
 
+<<<<<<< HEAD
     // Stores TORCH_HCCL_DEBUG_INFO_PIPE_FILE value, cached in constructor
     // for thread-safe access in heartbeatMonitor thread.
     std::string debugInfoPipeFile_;
 
+=======
+>>>>>>> origin/v2.7.1
     // We gate the heartbeat monitor thread so that we can roll it out gradually.
     static std::atomic<bool> monitorThreadEnabled_;
 

@@ -3,8 +3,13 @@ from unittest import skip
 import torch
 import torch.distributed as dist
 import torch.distributed._symmetric_memory as symm_mem
+<<<<<<< HEAD
 from torch.testing._internal.common_distributed import MultiProcContinuousTest
 from torch.testing._internal.common_utils import instantiate_parametrized_tests, run_tests
+=======
+from torch.testing._internal.common_distributed import MultiProcContinousTest
+from torch.testing._internal.common_utils import instantiate_parametrized_tests
+>>>>>>> origin/v2.7.1
 import torch_npu
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 
@@ -16,9 +21,13 @@ device_module = torch.get_device_module(device_type)
 
 @instantiate_parametrized_tests
 @skip("request shmem")
+<<<<<<< HEAD
 class NPUSHMEMSymmetricMemoryTest(MultiProcContinuousTest):
     world_size = 2
 
+=======
+class NPUSHMEMSymmetricMemoryTest(MultiProcContinousTest):
+>>>>>>> origin/v2.7.1
     @classmethod
     def backend_str(cls) -> str:
         # Testing with HCCL backend
@@ -137,4 +146,23 @@ class NPUSHMEMSymmetricMemoryTest(MultiProcContinuousTest):
 
 
 if __name__ == "__main__":
+<<<<<<< HEAD
     run_tests()
+=======
+    os.environ['MASTER_ADDR'] = '127.0.0.1'
+    os.environ['MASTER_PORT'] = '29500'
+    rank = int(os.getenv("RANK", -1))
+    world_size = int(os.getenv("WORLD_SIZE", 2))
+
+    if rank != -1:
+        # Launched with torchrun or other multi-proc launchers. Directly run the test.
+        NPUSHMEMSymmetricMemoryTest.run_rank(rank, world_size)
+    else:
+        # Launched as a single process. Spawn subprocess to run the tests.
+        # Also need a rendezvous file for `init_process_group` purpose.
+        torch.multiprocessing.spawn(
+            NPUSHMEMSymmetricMemoryTest.run_rank,
+            nprocs=world_size,
+            args=(world_size,),
+        )
+>>>>>>> origin/v2.7.1

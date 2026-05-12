@@ -283,7 +283,14 @@ static PyObject* THNPStorage_newSharedNpu(PyObject* _unused, PyObject* args)
     base->set_resizable(false);
     base->set_received_cuda(true);
 
+<<<<<<< HEAD
     return THPStorage_NewWithStorage(THPStorageClass, std::move(base));
+=======
+    return THPStorage_NewWithStorage(
+        THPStorageClass,
+        std::move(base),
+        c10::impl::PyInterpreterStatus::TAGGED_BY_US);
+>>>>>>> origin/v2.7.1
     END_HANDLE_TH_ERRORS
 }
 
