@@ -1,9 +1,9 @@
+import functools
 import inspect
+import logging
 import os
-import sys
 
 import torch
-import torch_npu
 from torch import _TorchCompileWrapper
 from torch._dynamo import optimize
 from torch._dynamo.utils import tensortype_to_dtype
@@ -18,10 +18,13 @@ from torch._dynamo.variables.torch import (
     TorchInGraphFunctionVariable,
 )
 from torch._dynamo.variables.user_defined import UserDefinedClassVariable
+
+import torch_npu
 from torch_npu.dynamo import _get_global_npu_backend
 
 
 use_jit_script = False
+log = logging.getLogger(__name__)
 
 
 class NPUTorchCtxManagerClassVariable(TorchCtxManagerClassVariable):
@@ -113,15 +116,18 @@ def TensorVariable_call_method(self, tx, name, args, kwargs):
 
 class _InductorNpuRegistry:
     _disabled_register = False
-    _has_inited = False
+    _loaded_backend: str | None = None
 
     @classmethod
     def register_inductor_npu(cls):
-        if cls.has_initialized() or cls._disabled_register:
+        if cls._disabled_register:
             return
-        from torch_npu import _inductor  # noqa: F401
 
-        cls._has_inited = True
+        current = os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default")
+        if cls._loaded_backend != current:
+            import torch_npu._inductor  # noqa:F401
+
+            cls._loaded_backend = current
 
     @classmethod
     def disable_register(cls):
@@ -133,12 +139,7 @@ class _InductorNpuRegistry:
 
     @classmethod
     def has_initialized(cls):
-        if cls._has_inited:
-            return True
-        # Maybe initialized by call `import torch_npu._inductor` manually.
-        if "torch_npu._inductor" in sys.modules:
-            cls._has_inited = True
-        return cls._has_inited
+        return cls._loaded_backend is not None
 
 
 def is_inductor_npu_initialized():
@@ -158,18 +159,21 @@ def register_inductor_npu():
 
 
 def patch_inductor_wrapper():
-    from typing import Any, Literal
+    from typing import Any, Literal, Optional
 
     from torch import _TorchCompileInductorWrapper
     from torch.utils._config_module import _ConfigEntry, Config, ConfigModule
 
-    src_call = _TorchCompileInductorWrapper.__call__
+    src_apply_options = _TorchCompileInductorWrapper.apply_options
     src_init = _TorchCompileInductorWrapper.__init__
     src_get_config_copy = ConfigModule.get_config_copy
 
-    def new_call(self, model_, inputs_):
-        register_inductor_npu()
-        return src_call(self, model_, inputs_)
+    def new_apply_options(self, options: Optional[dict[str, Any]]):  # noqa: UP045
+        if options is not None and options.get("enable_shape_handling", False):
+            if not is_inductor_npu_initialized():
+                register_inductor_npu()
+            torch_npu._inductor.patch_shape_handling()
+        src_apply_options(self, options)
 
     def new_get_config_copy(self) -> dict[str, Any]:
         ori_dict = src_get_config_copy(self)
@@ -178,6 +182,24 @@ def patch_inductor_wrapper():
             ori_dict["npu_backend"] = "default"
             self._config["npu_backend"] = _ConfigEntry(
                 Config(default="default", value_type=NpuBackendType)
+            )
+
+        if "enable_shape_handling" not in ori_dict:
+            ori_dict["enable_shape_handling"] = False
+            self._config["enable_shape_handling"] = _ConfigEntry(
+                Config(default=False, value_type=bool)
+            )
+
+        if "shape_handling_configs" not in ori_dict:
+            ori_dict["shape_handling_configs"] = None
+            self._config["shape_handling_configs"] = _ConfigEntry(
+                Config(default=None, value_type=list)
+            )
+
+        if "shape_handling_dict" not in ori_dict:
+            ori_dict["shape_handling_dict"] = None
+            self._config["shape_handling_dict"] = _ConfigEntry(
+                Config(default=None, value_type=dict)
             )
         return ori_dict
 
@@ -188,39 +210,15 @@ def patch_inductor_wrapper():
             or torch._inductor.config.npu_backend == "mlir"
         ):
             os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "mlir"
-            device_id = torch_npu.npu.current_device()
-            torch_npu._C._recovery_all_npu_stream(device_id)
-            try:
-                import torch_mlir  # noqa: F401
-                from torch_mlir import ir  # noqa: F401
-            except ImportError as e:
-                raise ImportError(
-                    "torch_mlir is not installed, install it first."
-                ) from e
-            from torch_npu._inductor import ori_make_fallback
-
-            torch._inductor.lowering.make_fallback = ori_make_fallback
-            from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir.npu import (  # noqa: F401
-                npu_inductor_plugin,
-                torch_mlir_patch,
-            )
-
         elif (
             self.config.get("npu_backend") == "dvm"
             or torch._inductor.config.npu_backend == "dvm"
         ):
             os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "dvm"
 
-        elif (
-            self.config.get("npu_backend") == "default"
-            or torch._inductor.config.npu_backend == "default"
-        ):
-            os.environ["TORCHINDUCTOR_COMPREHENSIVE_PADDING"] = "0"
-            torch._inductor.config.comprehensive_padding = False
-            os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
-            torch._inductor.config.compile_threads = 1
+        register_inductor_npu()
 
-    _TorchCompileInductorWrapper.__call__ = new_call
+    _TorchCompileInductorWrapper.apply_options = new_apply_options
     _TorchCompileInductorWrapper.__init__ = new_init
     ConfigModule.get_config_copy = new_get_config_copy
     torch._inductor.config.get_config_copy()
@@ -272,8 +270,6 @@ def patch_base_schedulernode():
 
 
 def patch_user_defined_class_variable():
-    import functools
-
     original_method = UserDefinedClassVariable._in_graph_classes
 
     @staticmethod
