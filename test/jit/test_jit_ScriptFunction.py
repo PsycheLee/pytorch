@@ -1,6 +1,6 @@
 # Owner(s): ["oncall: jit"]
 """
-Add validation cases for torch.jit.ScriptFunction APIs:
+add validation cases for torch.jit.ScriptFunction APIs:
 torch.jit.ScriptFunction
 torch.jit.ScriptFunction.get_debug_state
 torch.jit.ScriptFunction.save
