@@ -516,6 +516,44 @@ def _patch_squeezenet1_1():
     patch_remove_ops_from_generate_list(["aten.div"])
 
 
+@register_patch("T5ForConditionalGeneration")
+def _patch_model_24():
+    try:
+        from transformers.models.distilbert.modeling_distilbert import MultiHeadSelfAttention
+
+        MultiHeadSelfAttention.forward = _hf_distilbert_multiheadselfattention_forward_new
+    except ImportError:
+        log.warning("Import transformers failed or could not get MultiHeadSelfAttention "
+                    "from module transformers.models.distilbert.modeling_distilbert")
+
+    try:
+        from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
+        anir_config.force_fallback_kernel_names['mlir_fused_add_lt_neg_where_13'] = True
+    except ImportError:
+        log.warning("import config failed for T5ForConditionalGeneration patch")
+
+
+@register_patch("BartForCausalLM")
+def _patch_model_25():
+    try:
+        import torch
+        from torch_npu._inductor.ascend_npu_ir.ascend_npu_ir import config as anir_config
+        from torch._inductor import decomposition as inductor_decomp
+        from torch._decomp import remove_decompositions
+        aten = torch.ops.aten
+        ops_to_add = [
+            aten.native_layer_norm,
+            aten.native_layer_norm_backward,
+        ]
+        
+        if hasattr(anir_config, 'decomps_to_exclude_npu') and isinstance(anir_config.decomps_to_exclude_npu, list):
+            for op in ops_to_add:
+                if op not in anir_config.decomps_to_exclude_npu:
+                    anir_config.decomps_to_exclude_npu.append(op)
+            remove_decompositions(inductor_decomp.decompositions, ops_to_add)
+    except Exception as e:
+        log.warning(f"import config failed for BartForCausalLM patch: {e}")
+
 def patch_model(model_name):
     if model_name not in _patch_table:
         return
