@@ -38,6 +38,38 @@ class TestAclgraphRngState(TestCase):
         self.assertEqual(graph_next, eager_next)
 
     @SupportedDevices(["Ascend910B", "Ascend910_93"])
+    def test_set_rng_state_with_nonzero_offset_during_capture(self):
+        torch.npu.set_device(0)
+
+        torch_npu.npu.manual_seed(123)
+        eager_pre = torch.rand(8, device="npu")
+        eager_state = torch_npu.npu.get_rng_state()
+        eager_first = torch.rand(8, device="npu")
+        torch_npu.npu.set_rng_state(eager_state)
+        eager_second = torch.rand(8, device="npu")
+        eager_next = torch.rand(8, device="npu")
+
+        torch_npu.npu.manual_seed(123)
+        graph = torch.npu.NPUGraph()
+        with torch.npu.graph(graph):
+            graph_pre = torch.rand(8, device="npu")
+            graph_state = torch_npu.npu.get_rng_state()
+            graph_first = torch.rand(8, device="npu")
+            torch_npu.npu.set_rng_state(graph_state)
+            graph_second = torch.rand(8, device="npu")
+
+        torch_npu.npu.manual_seed(123)
+        graph.replay()
+        torch.npu.synchronize()
+        graph_next = torch.rand(8, device="npu")
+
+        self.assertEqual(graph_pre, eager_pre)
+        self.assertEqual(eager_first, eager_second)
+        self.assertEqual(graph_first, graph_second)
+        self.assertEqual(graph_first, eager_first)
+        self.assertEqual(graph_next, eager_next)
+
+    @SupportedDevices(["Ascend910B", "Ascend910_93"])
     def test_graphsafe_set_get_rng_state(self):
         torch.npu.set_device(0)
 
@@ -115,6 +147,33 @@ class TestAclgraphRngState(TestCase):
 
         generator.manual_seed(0)
         eager_ref = torch.rand_like(like)
+
+        generator.manual_seed(0)
+        graph.replay()
+        torch.npu.synchronize()
+
+        self.assertEqual(graph_out, eager_ref)
+
+    @SupportedDevices(["Ascend910B", "Ascend910_93"])
+    def test_graphsafe_run_with_rng_state_backend_select_device_kwarg(self):
+        torch.npu.set_device(0)
+
+        generator = torch.npu.default_generators[0]
+        generator.manual_seed(0)
+        rng_state = generator.clone_state()
+
+        graph = torch.npu.NPUGraph()
+        graph.register_generator_state(rng_state)
+        with torch.npu.graph(graph):
+            graph_out = graphsafe_run_with_rng_state(
+                torch.ops.aten.rand.default,
+                [8],
+                device="npu",
+                rng_state=rng_state,
+            )
+
+        generator.manual_seed(0)
+        eager_ref = torch.rand(8, device="npu")
 
         generator.manual_seed(0)
         graph.replay()
