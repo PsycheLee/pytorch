@@ -123,16 +123,13 @@ class NPUEventHandler(csan.EventHandler):
     but before tensor deallocation, which is the typical usage pattern.
     """
 
-    def __init__(self, check_record_stream: bool = False) -> None:
+    def __init__(self) -> None:
         super().__init__()
-        self.check_record_stream = check_record_stream
         self._npu_tensors: dict[csan.DataPtr, NPUTensorInfo] = {}
         self.record_stream_errors: list[MissingRecordStreamError] = []
 
     def _handle_memory_allocation(self, data_ptr: csan.DataPtr) -> None:
         super()._handle_memory_allocation(data_ptr)
-        if not self.check_record_stream:
-            return
         alloc_trace = None
         try:
             alloc_trace = self.tensors_accessed.get_allocation_stack_trace(data_ptr)
@@ -149,7 +146,7 @@ class NPUEventHandler(csan.EventHandler):
         )
 
     def _handle_memory_deallocation(self, data_ptr: csan.DataPtr) -> None:
-        if self.check_record_stream and data_ptr in self._npu_tensors:
+        if data_ptr in self._npu_tensors:
             for error in self._get_record_stream_errors(data_ptr):
                 print(error, file=sys.stderr)
                 self.record_stream_errors.append(error)
@@ -169,16 +166,15 @@ class NPUEventHandler(csan.EventHandler):
         errors = super()._handle_kernel_launch(
             stream, read_only, read_write, outputs, operator, tensor_aliases
         )
-        if self.check_record_stream:
-            # Use storage-level data_ptrs (matches the allocation callback and
-            # the C++ recordStream trace), falling back to tensor data_ptrs
-            # only when not provided by the dispatch mode.
-            accessed = (
-                storage_dataptrs_accessed
-                if storage_dataptrs_accessed is not None
-                else (read_only | read_write)
-            )
-            self._record_cross_stream_usage(stream, accessed, operator)
+        # Use storage-level data_ptrs (matches the allocation callback and
+        # the C++ recordStream trace), falling back to tensor data_ptrs
+        # only when not provided by the dispatch mode.
+        accessed = (
+            storage_dataptrs_accessed
+            if storage_dataptrs_accessed is not None
+            else (read_only | read_write)
+        )
+        self._record_cross_stream_usage(stream, accessed, operator)
         return errors
 
     def _record_cross_stream_usage(
@@ -202,6 +198,14 @@ class NPUEventHandler(csan.EventHandler):
             existing = info.cross_stream_usages.get(stream)
             if existing is not None:
                 existing.seq_num = current_seq
+                existing.operator = operator
+                if stack_trace is None:
+                    stack_trace = traceback.StackSummary.extract(
+                        traceback.walk_stack(inspect.currentframe()),
+                        lookup_lines=False,
+                    )
+                    stack_trace.reverse()
+                existing.stack_trace = stack_trace
                 continue
             if stack_trace is None:
                 stack_trace = traceback.StackSummary.extract(
@@ -281,6 +285,15 @@ class NPUEventHandler(csan.EventHandler):
             self._npu_tensors[data_ptr] = NPUTensorInfo()
         self._npu_tensors[data_ptr].recorded_streams.add(stream)
 
+    def _handle_erase_stream(
+        self, data_ptr: csan.DataPtr, stream: csan.StreamId
+    ) -> None:
+        """Track eraseStream after a communication work no longer owns a stream."""
+        info = self._npu_tensors.get(data_ptr)
+        if info is None:
+            return
+        info.recorded_streams.discard(stream)
+
 
 class NPUArgumentHandler:
     def __init__(self):
@@ -298,28 +311,35 @@ class NPUArgumentHandler:
         name: str | None = None,
         is_output: bool = False,
     ) -> None:
-        if isinstance(value, torch.Tensor) and value.is_npu:
-            data_ptr = value.data_ptr() if value.data_ptr() else id(value)
-            if is_write:
-                self.dataptrs_written.add(data_ptr)
-            elif not metadata_only:
-                self.dataptrs_read.add(data_ptr)
+        if not isinstance(value, torch.Tensor) or not value.is_npu:
+            return
 
-            self.tensor_aliases.setdefault(data_ptr, [])
-            if name is not None:
-                self.tensor_aliases[data_ptr].append(name)
-            if is_output:
-                self.outputs.add(data_ptr)
+        # View / metadata_only tensor arguments do not represent real data access.
+        # Do not record read/write/storage access for them.
+        if metadata_only:
+            return
 
-            # Also collect the storage start for record_stream tracking.
-            try:
-                storage = value.untyped_storage()
-                if storage is not None:
-                    storage_ptr = storage.data_ptr()
-                    if storage_ptr:
-                        self.storage_dataptrs_accessed.add(storage_ptr)
-            except (RuntimeError, AttributeError):
-                pass
+        data_ptr = value.data_ptr() if value.data_ptr() else id(value)
+        if is_write:
+            self.dataptrs_written.add(data_ptr)
+        else:
+            self.dataptrs_read.add(data_ptr)
+
+        self.tensor_aliases.setdefault(data_ptr, [])
+        if name is not None:
+            self.tensor_aliases[data_ptr].append(name)
+        if is_output:
+            self.outputs.add(data_ptr)
+
+        # Also collect the storage start for record_stream tracking.
+        try:
+            storage = value.untyped_storage()
+            if storage is not None:
+                storage_ptr = storage.data_ptr()
+                if storage_ptr:
+                    self.storage_dataptrs_accessed.add(storage_ptr)
+        except (RuntimeError, AttributeError):
+            pass
 
     def parse_inputs(self, schema, args, kwargs, *, is_factory: bool = False) -> None:
         from torch.cuda._sanitizer import zip_arguments
@@ -341,9 +361,7 @@ class NPUArgumentHandler:
     def parse_outputs(self, schema, outputs, *, is_factory: bool = False) -> None:
         from torch.cuda._sanitizer import zip_arguments
         for res, value in zip(schema.returns, (outputs,)):
-            metadata_only = is_factory or (
-                res.alias_info is not None and not res.alias_info.is_write
-            )
+            metadata_only = res.alias_info is not None and not res.alias_info.is_write
             pytree.tree_map_(
                 functools.partial(
                     self._handle_argument,
@@ -357,11 +375,10 @@ class NPUArgumentHandler:
 
 class NPUSanitizerDispatchMode(TorchDispatchMode):
 
-    def __init__(self, event_handler: csan.EventHandler, check_record_stream: bool = False):
+    def __init__(self, event_handler: csan.EventHandler):
         super().__init__()
         self.event_handler = event_handler
         self.args_handler = None
-        self.check_record_stream = check_record_stream
         self.npu_adjust_autograd = [
             "adaptive_avg_pool2d", "batch_norm",
             "log_softmax", "nll_loss", "to"
@@ -388,6 +405,13 @@ class NPUSanitizerDispatchMode(TorchDispatchMode):
         outputs = func(*args, **kwargs)
 
         self.parse_outputs(func._schema, outputs, is_factory=is_factory)
+        if (
+            not self.args_handler.dataptrs_read
+            and not self.args_handler.dataptrs_written
+            and not self.args_handler.outputs
+            and not self.args_handler.storage_dataptrs_accessed
+        ):
+            return outputs
 
         npu_stream = 0
         try:

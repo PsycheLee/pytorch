@@ -3386,7 +3386,7 @@ public:
         if (C10_UNLIKELY(trigger)) {
             trigger->traceNpuRecordStream(
                 reinterpret_cast<uintptr_t>(ptr.get()),
-                reinterpret_cast<uintptr_t>(stream.stream()));
+                reinterpret_cast<uintptr_t>(stream.stream(false)));
         }
 #endif
         device_allocator[block->device]->recordStream(block, stream);
@@ -3422,6 +3422,14 @@ public:
         }
 
         device_allocator[block->device]->eraseStream(block, stream);
+#ifndef BUILD_LIBTORCH
+        const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
+        if (C10_UNLIKELY(trigger)) {
+            trigger->traceNpuEraseStream(
+                reinterpret_cast<uintptr_t>(ptr.get()),
+                reinterpret_cast<uintptr_t>(stream.stream(false)));
+        }
+#endif
     }
 
     void eraseStreamWithBlockPtr(void* block_ptr, c10_npu::NPUStream stream, void* work_ptr) override
@@ -3444,6 +3452,14 @@ public:
         }
 
         device_allocator[block->device]->eraseStream(block, stream);
+#ifndef BUILD_LIBTORCH
+        const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
+        if (C10_UNLIKELY(trigger)) {
+            trigger->traceNpuEraseStream(
+                reinterpret_cast<uintptr_t>(block->ptr),
+                reinterpret_cast<uintptr_t>(stream.stream(false)));
+        }
+#endif
     }
 
     void* getBlockPtr(const c10::DataPtr& ptr) override

@@ -65,6 +65,9 @@ NPUEventSynchronizationCallbacks: "CallbackRegistry" = CallbackRegistry(
 NPURecordStreamCallbacks: "CallbackRegistry" = CallbackRegistry(
     "[stream check] NPU record_stream"
 )
+NPUEraseStreamCallbacks: "CallbackRegistry" = CallbackRegistry(
+        "[stream check] NPU erase_stream"
+    )
 
 
 def register_callback_for_acl_start_execution(cb: Callable[[str], None], cb_name: str) -> None:
@@ -123,3 +126,10 @@ def register_callback_for_npu_record_stream(cb: Callable[[int, int], None], cb_n
         cb_name: Name of the callback for debugging
     """
     NPURecordStreamCallbacks.add_callback(cb, cb_name)
+
+
+def register_callback_for_npu_erase_stream(
+        cb: Callable[[int, int], None], cb_name: str
+    ) -> None:
+        """Register callback for eraseStream calls."""
+        NPUEraseStreamCallbacks.add_callback(cb, cb_name)
