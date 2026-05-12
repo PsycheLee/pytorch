@@ -1,4 +1,4 @@
-# HCCL\_ASYNC\_ERROR\_HANDLING
+# TORCH\_HCCL\_ASYNC\_ERROR\_HANDLING
 
 ## 功能描述
 
@@ -9,13 +9,15 @@
 
 当PyTorch版本为1.11.0时，默认值为0；当PyTorch版本大于等于2.1.0时，默认值为1。
 
+兼容旧名：`HCCL_ASYNC_ERROR_HANDLING`（仅为向后兼容，建议使用新名称）
+
 > [!NOTE]  
 > 当前版本，开启异步处理时，若出现ERROR CQE错误，进程会终止；其他错误信息，仅屏显信息提示，不会终止进程。
 
 ## 配置示例
 
 ```bash
-export HCCL_ASYNC_ERROR_HANDLING=1
+export TORCH_HCCL_ASYNC_ERROR_HANDLING=1
 ```
 
 ## 使用约束
