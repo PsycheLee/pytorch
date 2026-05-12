@@ -1,23 +1,197 @@
 diff --git a/test/distributed/checkpoint/e2e/test_e2e_save_and_load.py b/test/distributed/checkpoint/e2e/test_e2e_save_and_load.py
-index e0a4b89..92137bc 100644
+index e0a4b89..e643210 100644
 --- a/test/distributed/checkpoint/e2e/test_e2e_save_and_load.py
 +++ b/test/distributed/checkpoint/e2e/test_e2e_save_and_load.py
-@@ -1,3 +1,7 @@
-+import torch_npu.testing
-+import torch_npu
-+from torch_npu.contrib import transfer_to_npu
-+
- # Owner(s): ["oncall: distributed"]
+@@ -8,6 +8,7 @@ from io import BytesIO
+ from typing import Any
  
- import time
-@@ -43,8 +47,9 @@ from torch.testing._internal.common_utils import (
- from torch.testing._internal.distributed._tensor.common_dtensor import (
-     DTensorTestBase,
-     skip_if_lt_x_gpu,
--    with_comms,
-+    # with_comms,
+ import torch
++import torch_npu
+ import torch.distributed as dist
+ import torch.distributed.checkpoint as DCP
+ import torch.distributed.checkpoint.state_dict_saver as saver
+@@ -40,15 +41,15 @@ from torch.testing._internal.common_utils import (
+     parametrize,
+     run_tests,
  )
-+from torch_npu.testing.common_distributed import with_comms
+-from torch.testing._internal.distributed._tensor.common_dtensor import (
+-    DTensorTestBase,
+-    skip_if_lt_x_gpu,
+-    with_comms,
+-)
++from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
++from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU, with_comms
  from torch.testing._internal.distributed.checkpoint_utils import with_temp_dir
  from torch.testing._internal.distributed.common_state_dict import VerifyStateDictMixin
  
+ 
++device_type = acc.type if (acc := torch.accelerator.current_accelerator()) else "cpu"
++
++
+ # Simple and boring model
+ class TestDummyModel(torch.nn.Module):
+     def __init__(self) -> None:
+@@ -67,12 +68,12 @@ class TestDummyModel(torch.nn.Module):
+         return x
+ 
+     def get_input(self):
+-        return torch.rand(8, 8, device="cuda")
++        return torch.rand(8, 8, device=device_type)
+ 
+ 
+ class TestStatefulObj:
+     def __init__(self) -> None:
+-        self.data = torch.rand(10, 10, device="cuda")
++        self.data = torch.rand(10, 10, device=device_type)
+ 
+     def state_dict(self):
+         return {"data": self.data}
+@@ -146,10 +147,10 @@ def _train(model, optim, train_steps=1):
+ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+     @property
+     def backend(self):
+-        return "cpu:gloo,cuda:nccl"
++        return "cpu:gloo,npu:hccl"
+ 
+     def _create_model(self, compile, model_type, state_dict_options=None):
+-        dummy_model = TestDummyModel().cuda()
++        dummy_model = TestDummyModel().to(device_type)
+ 
+         assert model_type in ModelType, f"{model_type} is not supported."
+         if model_type == ModelType.FSDP:
+@@ -188,7 +189,7 @@ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+         if compile:
+             # TODO: enable dynamic=True when dynamic shape support is enabled.
+             # model = torch.compile(model)
+-            model = torch.compile(model, dynamic=False)
++            model = torch.compile(model, backend="eager", dynamic=False)
+ 
+         optim = self._optim(model)
+         if model_type is not ModelType.NONE:
+@@ -203,7 +204,7 @@ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+         return torch.optim.Adam(model.parameters(), lr=0.1)
+ 
+     @with_comms
+-    @skip_if_lt_x_gpu(4)
++    @skipIfUnsupportMultiNPU(4)
+     @with_temp_dir
+     @parametrize("compile", [True, False])
+     # TODO: Previously PairwiseParallel does not shard properly, passing ModelType.FSDP_TP test where it
+@@ -213,7 +214,7 @@ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+         self._run_e2e_test(compile, model_type)
+ 
+     @with_comms
+-    @skip_if_lt_x_gpu(4)
++    @skipIfUnsupportMultiNPU(4)
+     @with_temp_dir
+     @parametrize(
+         "cache_staged_state_dict, async_checkpointer_type",
+@@ -259,19 +260,24 @@ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+             writer = DCP.FileSystemWriter(
+                 self.temp_dir, cache_staged_state_dict=cache_staged_state_dict
+             )
+-            f = saver.async_save(
+-                sd,
+-                storage_writer=writer,
+-                async_checkpointer_type=async_checkpointer_type
+-                if async_checkpointer_type
+-                else AsyncCheckpointerType.THREAD,
+-            )
+-            t = time.monotonic()
+-            while not f.done():
+-                time.sleep(1)
+-                print(f"still waiting... {time.monotonic() - t}")
+-
+-            f.result()
++            cpu_pg = dist.new_group(backend="gloo")
++            try:
++                f = saver.async_save(
++                    sd,
++                    storage_writer=writer,
++                    process_group=cpu_pg,
++                    async_checkpointer_type=async_checkpointer_type
++                    if async_checkpointer_type
++                    else AsyncCheckpointerType.THREAD,
++                )
++                t = time.monotonic()
++                while not f.done():
++                    time.sleep(1)
++                    print(f"still waiting... {time.monotonic() - t}")
++
++                f.result()
++            finally:
++                dist.destroy_process_group(cpu_pg)
+         else:
+             DCP.save(sd, checkpoint_id=self.temp_dir)
+ 
+@@ -348,7 +354,7 @@ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+ 
+     @with_comms
+     @with_temp_dir
+-    @skip_if_lt_x_gpu(4)
++    @skipIfUnsupportMultiNPU(4)
+     def test_different_ordered_state_dict_keys(self):
+         """Tests that the order of keys in the state dict does not matter when loading
+         If order was not accounted for, the following test would cause a deadlock.
+@@ -362,11 +368,11 @@ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+ 
+             def load_state_dict(self, state_dict):
+                 tl = [
+-                    torch.ones(2, dtype=torch.int64, device="cuda")
++                    torch.ones(2, dtype=torch.int64, device=device_type)
+                     for _ in range(world_size)
+                 ]
+                 t = (
+-                    torch.arange(2, dtype=torch.int64, device="cuda")
++                    torch.arange(2, dtype=torch.int64, device=device_type)
+                     + 1
+                     + 2 * dist.get_rank()
+                 )
+@@ -378,7 +384,7 @@ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+ 
+             def load_state_dict(self, state_dict):
+                 tensor = (
+-                    torch.arange(2, dtype=torch.int64, device="cuda")
++                    torch.arange(2, dtype=torch.int64, device=device_type)
+                     + 1
+                     + 2 * dist.get_rank()
+                 )
+@@ -406,7 +412,7 @@ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+         DCP.load({}, checkpoint_id=self.temp_dir)
+ 
+     @with_comms
+-    @skip_if_lt_x_gpu(4)
++    @skipIfUnsupportMultiNPU(4)
+     @with_temp_dir
+     def test_partial_load(self):
+         model, optim = self._create_model(compile=False, model_type=ModelType.NONE)
+@@ -445,17 +451,17 @@ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+                 )
+ 
+     @with_comms
+-    @skip_if_lt_x_gpu(4)
++    @skipIfUnsupportMultiNPU(4)
+     @with_temp_dir
+     def test_overwrite(self):
+-        t1, t2 = torch.randn(10), torch.randn(10)
++        t1, t2 = torch.randn(10).to(device_type), torch.randn(10).to(device_type)
+         DCP.save({"random": t1}, checkpoint_id=self.temp_dir)
+         DCP.save(
+             {"random": t2},
+             storage_writer=DCP.FileSystemWriter(self.temp_dir, overwrite=True),
+         )
+ 
+-        sd = {"random": torch.zeros(10)}
++        sd = {"random": torch.zeros(10).to(device_type)}
+         DCP.load(sd, checkpoint_id=self.temp_dir)
+ 
+         self.assertTrue(torch.allclose(sd["random"], t2))
+@@ -472,7 +478,7 @@ class TestE2ESaveAndLoad(DTensorTestBase, VerifyStateDictMixin):
+ class TestNoCPU(DTensorTestBase):
+     @property
+     def backend(self):
+-        return "nccl"
++        return "hccl"
+ 
+     @with_comms
+     def test_no_cpu(self):
