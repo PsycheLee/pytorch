@@ -14,8 +14,9 @@ from torch_npu.npu.utils import get_cann_version
 from torch_npu.utils._error_code import ErrCode, pta_error
 
 from ._dynamo import add_dynamo_methods
+
 from ._graph_tree import _apply_npugraph_tree_methods
-from ._inductor import _inductor_register_device_op_overrides
+from ._inductor import _max_unpoolnd_patch
 from ._module import _apply_module_patch
 from ._npu_meta_registration import npu_patch_meta
 from ._optim import add_optim_method

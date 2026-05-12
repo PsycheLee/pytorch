@@ -15,10 +15,10 @@ ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
 
 import torch
-import torch_npu
 from torch.distributed.fsdp import sharded_grad_scaler
 from torch.utils.checkpoint import DefaultDeviceType
 
+import torch_npu
 
 acc = torch._C._get_accelerator()
 if acc.type != "cpu":
@@ -80,6 +80,7 @@ from torch_npu.asd.asd import _asd_patch
 from torch_npu.asd.checksum import _matmul_checksum as matmul_checksum
 from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
+
 from torch_npu.distributed.fsdp._add_fsdp_patch import _apply_fsdp_patch
 from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
 from torch_npu.dynamo import _patch_npu_trace_rules
@@ -100,7 +101,7 @@ from torch_npu.utils import (
     _apply_npu_show_warning,
     _apply_npugraph_tree_methods,
     _cann_package_check,
-    _inductor_register_device_op_overrides,
+    _max_unpoolnd_patch,
     add_dynamo_methods,
     add_optim_method,
     add_perf_dump_patch,
@@ -396,8 +397,6 @@ if "TORCH_NPU_SANITIZER" in os.environ:
 
     csan.enable_npu_sanitizer()
 
-# register npu device op overrides for inductor
-_inductor_register_device_op_overrides()
 
 # Support stream into Dynamo charts
 _patch_npu_trace_rules()
