@@ -1,13 +1,13 @@
 #include <torch/csrc/distributed/c10d/symm_mem/SymmetricMemory.hpp>
-#include "torch_npu/csrc/core/npu/NPUException.h"
-#include "torch_npu/csrc/core/npu/NPUFunctions.h"
-#include "torch_npu/csrc/core/npu/NPUStream.h"
-#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
-#include "torch_npu/csrc/logging/LogContext.h"
-#include "torch_npu/csrc/distributed/symm_mem/NPUSymmetricMemoryUtils.hpp"
-#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
-#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMExtension.h"
-#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMSymmetricMemory.hpp"
+#include <torch_npu/csrc/core/npu/NPUException.h>
+#include <torch_npu/csrc/core/npu/NPUFunctions.h>
+#include <torch_npu/csrc/core/npu/NPUStream.h>
+#include <torch_npu/csrc/core/npu/register/OptionsManager.h>
+#include <torch_npu/csrc/logging/LogContext.h>
+#include <torch_npu/csrc/distributed/symm_mem/NPUSymmetricMemoryUtils.hpp>
+#include <torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h>
+#include <torch_npu/csrc/distributed/symm_mem/NPUSHMEMExtension.h>
+#include <torch_npu/csrc/distributed/symm_mem/NPUSHMEMSymmetricMemory.hpp>
 
 namespace c10d::npushmem_extension {
 
