@@ -64,7 +64,7 @@ NPUAllocatorConfig& NPUAllocatorConfig::instance()
                 NPU_CHECK_ERROR(status, "aclrtReserveMemAddress failed.");
                 const char* const report_msg = "expandable_segments setting failure, now change to `False`.";
                 TORCH_NPU_WARN_ONCE(report_msg);
-                TORCH_NPU_MEMORY_LOGW(report_msg);
+                TORCH_NPU_MEMORY_LOGW("%s", report_msg);
                 accAllocConfIns.parseArgs("expandable_segments:False");
             }
         }
