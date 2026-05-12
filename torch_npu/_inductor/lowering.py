@@ -929,6 +929,12 @@ def _register_npu_inductor_fallbacks():
         if len(inputs) == 1:
             return clone(inputs[0])
 
+        dim = _validate_dim(inputs[0], dim, 0)
+        dtype = get_promoted_dtype(
+            *inputs, type_promotion_kind=ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT
+        )
+        inputs = [to_dtype(inp, dtype) for inp in inputs]
+
         # for NPU, we never cat tensor with mask+where, except config.force_pointwise_cat = True
         if torch._inductor.config.force_pointwise_cat:
             return pointwise_cat(inputs, dim)
