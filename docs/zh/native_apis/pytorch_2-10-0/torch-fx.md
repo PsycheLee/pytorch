@@ -90,4 +90,14 @@
 |torch.fx.Transformer.placeholder|鏄瘄鏀寔fp32|
 |torch.fx.Transformer.transform|鏄瘄-|
 |torch.fx.replace_pattern|鏄瘄-|
-|torch.fx.passes.regional_inductor.regional_inductor|鏄瘄-|
+|torch.fx.experimental.symbolic_shapes.definitely_false|鏄瘄-|
+|torch.fx.experimental.symbolic_shapes.definitely_true|鏄瘄-|
+|torch.fx.experimental.symbolic_shapes.DimConstraints|鏄瘄-|
+|torch.fx.experimental.symbolic_shapes.DimConstraints.add|鏄瘄-|
+|torch.fx.experimental.symbolic_shapes.DimConstraints.add_equality|鏄瘄-|
+
+|torch.fx.experimental.symbolic_shapes.definitely_false|是|-|
+|torch.fx.experimental.symbolic_shapes.definitely_true|是|-|
+|torch.fx.experimental.symbolic_shapes.DimConstraints|是|-|
+|torch.fx.experimental.symbolic_shapes.DimConstraints.add|是|-|
+|torch.fx.experimental.symbolic_shapes.DimConstraints.add_equality|是|-|
