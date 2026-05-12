@@ -31,7 +31,7 @@ class CollNpuStreamIdTest(TestCase):
         input1 = torch.tensor([1]).npu()
         dist_group.all_reduce(input1)
 
-        stream_id = backend.get_coll_npu_stream_id(device)
+        stream_id = backend.get_coll_stream_id(device)
 
         assert0 = (stream_id != -1)
         if stream_id != -1:
@@ -53,8 +53,8 @@ class CollNpuStreamIdTest(TestCase):
         input1 = torch.tensor([1]).npu()
         dist_group.all_reduce(input1)
 
-        stream_id_first = backend.get_coll_npu_stream_id(device)
-        stream_id_second = backend.get_coll_npu_stream_id(device)
+        stream_id_first = backend.get_coll_stream_id(device)
+        stream_id_second = backend.get_coll_stream_id(device)
 
         assert0 = (stream_id_first == stream_id_second)
 
@@ -68,7 +68,7 @@ class CollNpuStreamIdTest(TestCase):
         backend = _world.default_pg._get_backend(torch.device('npu'))
         device = torch.device(f'npu:{rank}')
 
-        stream_id = backend.get_coll_npu_stream_id(device)
+        stream_id = backend.get_coll_stream_id(device)
 
         assert0 = (stream_id != -1)
         if stream_id != -1:
