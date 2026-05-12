@@ -29,7 +29,7 @@ def include_paths(npu: bool = False) -> List[str]:
 
     Args:
         npu: If 'True', includes NPU-specific include paths.
-    
+
     Returns:
         A list if include path strings.
     """
@@ -88,10 +88,10 @@ def get_cpp_torch_device_options(
     aot_mode: bool = False,
     compile_only: bool = False,
 ) -> Tuple[List[str], List[str], List[str], List[str], List[str], List[str], List[str]]:
-    
+
     npu = "npu" == device_type
 
-    definations: List[str] = []
+    definitions: List[str] = []
     include_dirs: List[str] = []
     cflags: List[str] = []
     ldflags: List[str] = []
@@ -103,15 +103,15 @@ def get_cpp_torch_device_options(
     libraries_dirs = library_paths(npu)
 
     if npu:
-        definations.append("USE_NPU")
+        definitions.append("USE_NPU")
         libraries += ["torch_npu", "runtime", "ascendcl"]
 
-        # Could not add BUILD_LIBTORCH=ON to definations because it cannot
-        # process defination include "=" like -DXXX=xx.
+        # Could not add BUILD_LIBTORCH=ON to definitions because it cannot
+        # process definition include "=" like -DXXX=xx.
         passthough_args += ["-DBUILD_LIBTORCH=ON -Wno-unused-function"]
 
     return (
-        definations,
+        definitions,
         include_dirs,
         cflags,
         ldflags,
@@ -142,7 +142,7 @@ def _get_optimization_cflags(
         cflags.append(f"ffp-contract={config.cpp.enable_floating_point_contract_flag}")
 
         if sys.platform != "darwin":
-            # on macos, unknown argument: '-fno-tree-loop-vectorize' 
+            # on macos, unknown argument: '-fno-tree-loop-vectorize'
             if _is_gcc(cpp_compiler):
                 cflags.append("fno-tree-loop-vectorize")
             # -march=native is unrecognized option on M1

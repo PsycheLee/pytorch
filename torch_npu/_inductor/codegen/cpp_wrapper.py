@@ -6,7 +6,6 @@ from typing import Any
 from typing_extensions import Self
 
 import sympy
-
 import torch
 from torch import dtype as torch_dtype
 from torch._inductor import config

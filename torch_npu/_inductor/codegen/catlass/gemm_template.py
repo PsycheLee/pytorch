@@ -122,7 +122,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         input_reorder: list[int] | None = None,
     ) -> None:
         from .catlass_utils import (
-            _catlass_tensor_from_node, 
+            _catlass_tensor_from_node,
             _catlass_tensor_from_node_for_bias,
         )
 
@@ -141,7 +141,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         self.is_group_mm = len(input_nodes) == 4
         self.offsets_size = input_nodes[3].get_size()[0] if self.is_group_mm else None
         self.is_batchmm = (
-            any(len(node.get_size()) == 3 for node in input_nodes) 
+            any(len(node.get_size()) == 3 for node in input_nodes)
             and not self.is_group_mm
         )
         self.shape_desc = self.get_shape_desc(self.input_nodes)
@@ -377,9 +377,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         return res
 
     @staticmethod
-    def catlass_layout(
-        torch_layout: ir.Layout
-    ) -> catlass_lib_layout.Layout | None:  # type: ignore[name-defined]  # noqa: F821
+    def catlass_layout(torch_layout: ir.Layout) -> catlass_lib_layout.Layout | None:  # type: ignore[name-defined]  # noqa: F821
         """
         Converts an ir.Layout instance into the corresponding catlass layout str
         (RowMajor, ColumnMajor, VectorLayout or None if no matching value is found ).
@@ -657,23 +655,23 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
 
         if a_layout is not None:
             new_op.layout_A = infer_layout_from_stride(
-                a_layout.size, 
+                a_layout.size,
                 a_layout.stride
             )
         if b_layout is not None:
             new_op.layout_B = infer_layout_from_stride(
-                b_layout.size, 
+                b_layout.size,
                 b_layout.stride
             )
         if bias_layout is not None:
             new_op.layout_Bias = infer_layout_from_stride(
-                bias_layout.size, 
+                bias_layout.size,
                 bias_layout.stride
             )
             new_op.element_Bias = DataType.from_dtype(bias_layout.dtype)
         if c_layout is not None:
             new_op.layout_C = infer_layout_from_stride(
-                c_layout.size, 
+                c_layout.size,
                 c_layout.stride
             )
         return new_op
@@ -743,10 +741,10 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         **extra_kwargs,
     ) -> None:
         template = CATLASS1xGemmTemplate(
-            input_nodes, 
-            layout, 
-            alpha, 
-            beta, 
+            input_nodes,
+            layout,
+            alpha,
+            beta,
             input_reorder,
         )
         template._add_catlass_gemm_choices(
@@ -758,8 +756,8 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         op: GemmKernelBase = None,  # type: ignore[name-defined]  # noqa: F821
     ) -> tuple[Buffer | None, list[Buffer | None], list[str]]:
         Bias = (
-            None 
-            if (len(self.input_nodes) == 2 or self.is_group_mm) 
+            None
+            if (len(self.input_nodes) == 2 or self.is_group_mm)
             else self.input_nodes[2]
         )
         if self.is_group_mm:

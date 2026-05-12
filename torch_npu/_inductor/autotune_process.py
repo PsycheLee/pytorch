@@ -4,17 +4,18 @@ import copy
 import functools
 import logging
 import os
+from collections.abc import Callable, Iterable, Sequence
 from ctypes import byref, c_size_t, c_void_p
 from typing import Any
-from collections.abc import Callable, Iterable, Sequence
 
 import torch
 import torch._inductor.async_compile  # noqa: F401 required to warm up AsyncCompile pools
 from torch._inductor import config
 from torch._inductor.autotune_process import (
-    BenchmarkRequest, 
-    NonzeroWorkspaceNotSupportedError, 
-    TensorMeta)
+    BenchmarkRequest,
+    NonzeroWorkspaceNotSupportedError,
+    TensorMeta.
+)
 from torch._inductor.codecache import DLLWrapper
 from torch._inductor.virtualized import V
 

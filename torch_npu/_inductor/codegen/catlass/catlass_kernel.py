@@ -8,9 +8,9 @@ import torch
 from sympy import Expr, symbols
 from torch import dtype as torch_dtype
 from torch._inductor.codegen.common import (
-    CSEVariable, 
-    IndentedBuffer, 
-    Kernel, 
+    CSEVariable,
+    IndentedBuffer,
+    Kernel,
     KernelArgs,
     OpOverrides, WorkspaceArg,
     WorkspaceZeroMode
@@ -18,12 +18,12 @@ from torch._inductor.codegen.common import (
 from torch._inductor.codegen.cpp_utils import CppPrinter, DTYPE_TO_CPP
 from torch._inductor.codegen.cpp_wrapper_cpu import CppWrapperCpu
 from torch._inductor.ir import (
-    Buffer, 
-    ChoiceCaller, 
-    IRNode, 
+    Buffer,
+    ChoiceCaller,
+    IRNode,
     Layout,
-    PrimitiveInfoType, 
-    TemplateBuffer, 
+    PrimitiveInfoType,
+    TemplateBuffer,
     TensorBox
 )
 from torch._inductor.utils import sympy_product
@@ -173,9 +173,7 @@ class CATLASSTemplateKernel(Kernel):
     def get_signature(self) -> str:
         return self.signature
 
-    def find_symbol(
-        self, node: IRNode, attr: ValidLayoutAttrs, dim: int
-    ) -> str | None:
+    def find_symbol(self, node: IRNode, attr: ValidLayoutAttrs, dim: int) -> str | None:
         arg = self.find_layout_arg(node, attr, dim)
         return arg.symbol if arg else None
 
@@ -513,9 +511,7 @@ class CATLASSTemplateCaller(ChoiceCaller):
         category: str,
         input_nodes: list[Buffer],
         layout: Layout,
-        make_kernel_render: Callable[
-            [CATLASSTemplateBuffer, list[IRNode] | None], str
-        ],
+        make_kernel_render: Callable[[CATLASSTemplateBuffer, list[IRNode] | None], str],
         bmreq: CATLASSBenchmarkRequest,
         epilogue_fusion_type: int,
         template: "CATLASSTemplate",  # type: ignore[name-defined]

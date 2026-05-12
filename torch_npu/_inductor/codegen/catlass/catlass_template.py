@@ -66,10 +66,10 @@ class CATLASSTemplate(KernelTemplate):
         """
         kernel_name = self.name
         with (
-            patch.object(V.graph, "get_dtype", self._fake_get_dtype(self.output_node)), 
+            patch.object(V.graph, "get_dtype", self._fake_get_dtype(self.output_node)),
             CATLASSTemplateKernel(
                 kernel_name=kernel_name,
-            ) as kernel
+            ) as kernel,
         ):
             code = self.render(kernel=kernel, **kwargs)
             _, call_args, _, _ = kernel.args.python_argdefs()
@@ -217,13 +217,11 @@ class CATLASSTemplate(KernelTemplate):
         )
         return res
 
-
     def catlass_type_cast(self, node: IRNode, ptr: str) -> str:
         if node is None:
             return ptr
         else:
             return f"(uint8_t*)({ptr})"
-
 
     def render(self, **kwargs) -> str:
         raise NotImplementedError

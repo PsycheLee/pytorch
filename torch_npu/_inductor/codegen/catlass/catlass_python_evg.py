@@ -5,7 +5,6 @@ from os import linesep
 from typing import Any
 
 import sympy
-
 import torch
 import torch._inductor.virtualized as virtualized
 from torch._inductor.ir import ComputedBuffer, Pointwise

@@ -8,6 +8,7 @@ from typing import Any
 import sympy
 from torch._inductor.runtime.runtime_utils import cache_dir
 from torch._inductor.virtualized import V
+
 from torch_npu.npu import matmul
 
 from ... import config as npu_config
@@ -87,6 +88,7 @@ def try_import_catlass() -> bool:
             import catlass_cppgen.common
             import catlass_cppgen.kernel
             import catlass_cppgen.op
+
             return True
         except ImportError as e:
             log.debug(
@@ -182,6 +184,7 @@ def _gen_ops_cached(arch: str, op_tensors=None, is_group_mm=False) -> list[Any]:
     from catlass_cppgen.common.data_type import DataType
     from catlass_cppgen.op.gemm import Gemm
     from catlass_cppgen.op.group_gemm import GroupGemm
+    
     from .catlass_library.gemm_autotune import generate_configs
 
     arch = _normalize_npu_arch_to_atlas(arch)
@@ -190,8 +193,8 @@ def _gen_ops_cached(arch: str, op_tensors=None, is_group_mm=False) -> list[Any]:
 
     use_hf32 = False
     if (
-        matmul.allow_hf32 
-        and op_tensors[0].dtype == DataType.FLOAT 
+        matmul.allow_hf32
+        and op_tensors[0].dtype == DataType.FLOAT
         and op_tensors[1].dtype == DataType.FLOAT
     ):
         use_hf32 = True
@@ -204,19 +207,19 @@ def _gen_ops_cached(arch: str, op_tensors=None, is_group_mm=False) -> list[Any]:
         kernels = gemm_plan.get_kernels()
     elif not is_group_mm: # mm with bias
         gemm_plan = Gemm(
-            atlas_arch=arch, 
-            element_C=element_C, 
-            A=op_tensors[0], 
-            B=op_tensors[1], 
+            atlas_arch=arch,
+            element_C=element_C,
+            A=op_tensors[0],
+            B=op_tensors[1],
             Bias=op_tensors[2],
         )
         kernels = gemm_plan.get_kernels()
     else: # group mm
         gemm_plan = GroupGemm(
-            atlas_arch=arch, 
-            element_C=element_C, 
-            A=op_tensors[0], 
-            B=op_tensors[1], 
+            atlas_arch=arch,
+            element_C=element_C,
+            A=op_tensors[0],
+            B=op_tensors[1],
             grouplist=op_tensors[2],
         )
         kernels = gemm_plan.get_kernels()

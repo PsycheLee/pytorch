@@ -133,9 +133,9 @@ def _patch_reduction_create(
                 return inner_fn(index, reduction_index)
 
         return ir.Pointwise.create(
-            device=device, 
-            dtype=dst_dtype, 
-            inner_fn=fn, 
+            device=device,
+            dtype=dst_dtype,
+            inner_fn=fn,
             ranges=ranges,
             traced_graph=traced_graph,
             node_name=node_name,
@@ -288,7 +288,7 @@ def _patch_baseview_realize(self):
         if not buffer:
             return r
         if isinstance(
-            buffer, 
+            buffer,
             (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, ir.ExternKernelOut),
         ):
             return r
@@ -318,7 +318,7 @@ def _patch_baseview_realize_hint(self):
         if not buffer:
             return r
         if isinstance(
-            buffer, 
+            buffer,
             (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, ir.ExternKernelOut),
         ):
             return r
@@ -348,7 +348,7 @@ def _patch_mark_reuse(self, users):
         if not buffer:
             return r
         if isinstance(
-            buffer, 
+            buffer,
             (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, ir.ExternKernelOut),
         ):
             return r

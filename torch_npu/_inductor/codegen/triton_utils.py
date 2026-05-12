@@ -1,6 +1,5 @@
-from enum import Enum
-
 import re
+from enum import Enum
 
 import torch
 
@@ -19,7 +18,7 @@ byte_per_numel = {
     torch.bool: 1,  # torch.bool
     torch.complex32: 4,  # torch.complex32 (not yet available in PyTorch as of the latest stable release)
     torch.complex64: 8,  # torch.complex64
-    torch.complex128: 16  # torch.complex128
+    torch.complex128: 16,  # torch.complex128
 }
 
 
@@ -54,7 +53,7 @@ def get_aligned_numel(dtype):
 def get_indirect_var(node_name):
     match = re.compile(r"indirect").search(node_name)
     if match is None:
-        return None 
+        return None
     return node_name[match.start():]
 
 
@@ -62,5 +61,5 @@ def get_indirect_mem_var(node_name):
     indirect_mem_pattern = r'index_select|gather_template|indexput_template|scatter_template'
     match = re.compile(indirect_mem_pattern).search(node_name)
     if match is None:
-        return None 
+        return None
     return node_name[match.start():]

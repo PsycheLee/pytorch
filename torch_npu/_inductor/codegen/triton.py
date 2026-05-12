@@ -8,7 +8,6 @@ from collections.abc import Callable, Iterable, Sequence
 from typing import Any, cast, Optional
 
 import sympy
-
 import torch
 from torch._inductor import config, ir
 from torch._inductor.bounds import ValueRangeAnalysis
@@ -30,6 +29,7 @@ from torch._inductor.codegen.triton import (
     IterationRangesEntry,
     IterationRangesRoot,
     prefix_is_reduction,
+    TMACompatibilityChecker,
     triton_acc_type,
     triton_compute_type,
     triton_reshape,
@@ -38,7 +38,6 @@ from torch._inductor.codegen.triton import (
     TritonKernelOverrides,
     TritonScheduling,
     upcast_acc_dtype,
-    TMACompatibilityChecker
 )
 from torch._inductor.codegen.triton_utils import (
     config_of,
@@ -3615,7 +3614,7 @@ class NPUIndexTritonKernel(TritonKernel):
         block_ptr=False,
         index_analyze=None,
         is_index_expr=False,
-        tma_compatibility_checker: Optional[TMACompatibilityChecker] = None
+        tma_compatibility_checker: TMACompatibilityChecker | None = None,
     ) -> IndexingOptions | BlockPtrOptions:
         """
         Compute the index and mask to pass to tl.load() or tl.store()
@@ -3681,7 +3680,12 @@ class NPUIndexTritonKernel(TritonKernel):
             else:
                 index_str = "tl.arange(0,1)"
             return IndexingOptions(
-                index_str, OrderedSet(), expand_str, has_rindex, index, expand_shape=expand_shape
+                index_str,
+                OrderedSet(),
+                expand_str,
+                has_rindex,
+                index,
+                expand_shape=expand_shape,
             )
 
         if override_mask:
@@ -3689,7 +3693,14 @@ class NPUIndexTritonKernel(TritonKernel):
         if self._load_mask:
             mask_vars.add(self._load_mask)
         self.filter_masks(mask_vars, index_vars)
-        return IndexingOptions(index_str, mask_vars, expand_str, has_rindex, index, expand_shape=expand_shape)  # type: ignore[arg-type]
+        return IndexingOptions(
+            index_str,
+            mask_vars,
+            expand_str,
+            has_rindex,
+            index,
+            expand_shape=expand_shape
+        )  # type: ignore[arg-type]
 
     def codegen_indexing(self, expr: sympy.Expr):
         expr = V.graph.sizevars.simplify_with_ranges(expr, self.var_ranges())

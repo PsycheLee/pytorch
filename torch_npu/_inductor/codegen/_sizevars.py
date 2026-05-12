@@ -1,6 +1,5 @@
 import sympy
 from sympy import Expr
-
 from torch._inductor import sizevars
 
 
@@ -12,4 +11,3 @@ def simplify(self, expr: Expr):
 
 def patch_simplify():
     sizevars.SizeVarAllocator.simplify = simplify
-  

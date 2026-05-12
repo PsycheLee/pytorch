@@ -5,6 +5,7 @@ import re
 import torch
 import torch._inductor.config as inductor_config
 from torch._inductor import config
+
 from torch_npu.npu._backends import get_soc_version
 
 from .utils import classproperty

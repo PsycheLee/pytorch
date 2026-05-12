@@ -5,6 +5,7 @@ Base class for Python EVG fronted
 from __future__ import annotations
 
 from collections.abc import Callable
+
 from catlass_cppgen.common.data_type import DataType
 from catlass_cppgen.common.op_tensor import OpTensor
 from sympy import Expr

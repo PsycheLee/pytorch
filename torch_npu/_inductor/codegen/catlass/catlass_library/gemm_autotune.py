@@ -9,7 +9,7 @@ from torch_npu._inductor import config
 
 def _generate_tile_desc(Block_M, Block_N, Block_K_l1, Block_K_l0):
     return [
-        GemmShape(Block_M, Block_N, Block_K_l1), 
+        GemmShape(Block_M, Block_N, Block_K_l1),
         GemmShape(Block_M, Block_N, Block_K_l0),
     ]
 
@@ -311,11 +311,11 @@ class GemmAutotune:
 
         l1_tile = tile[0]
         new_l1_tile = may_adjust_l1_tileshape(
-            dtype_size, 
-            l1_tile.m, 
-            l1_tile.n, 
-            l1_tile.k, 
-            l1_stages=l1_stages, 
+            dtype_size,
+            l1_tile.m,
+            l1_tile.n,
+            l1_tile.k,
+            l1_stages=l1_stages,
             l1_size=l1_size,
         )
         self.set_l1_tile(tile, new_l1_tile)

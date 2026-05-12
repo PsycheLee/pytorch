@@ -3,13 +3,13 @@ from functools import reduce
 import sympy as sympy
 
 import torch
-from torch._inductor.codegen.simd import DisableReduction, EnableReduction 
+from torch._inductor.codegen.simd import DisableReduction, EnableReduction
 from torch._inductor.codegen.triton import TritonKernel
 from torch._inductor.loop_body import MemoryUsageType
 from torch._inductor.utils import ModularIndexing
 from torch._inductor.virtualized import V
 
-from ..config import num_vector_core, log
+from ..config import log, num_vector_core
 from .triton_utils import get_byte_per_numel
 
 
@@ -156,11 +156,11 @@ class SplitTiling:
             # currently, the maximum dim that triton-ascend support is 2
             def can_stop():
                 return (
-                    self.kernel.numof_reduction_axis() > 1 
+                    self.kernel.numof_reduction_axis() > 1
                     and all(
                         self.kernel.range_tree_nodes[var].is_tiling_axis
                         for var in self.kernel.reduction_axis_list()
-                    ) 
+                    )
                     and not self.contiguous_reduction
                 )
 

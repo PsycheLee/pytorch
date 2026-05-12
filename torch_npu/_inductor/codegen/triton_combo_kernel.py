@@ -1,6 +1,5 @@
-from typing import Any, cast, Optional
+from typing import Any, cast
 
-import numpy as np
 import sympy
 from sympy import Integer
 from torch._inductor import config
@@ -8,7 +7,7 @@ from torch._inductor.codegen.common import ArgName, ConstexprArg
 from torch._inductor.codegen.simd_kernel_features import SIMDKernelFeatures
 from torch._inductor.codegen.triton import TritonKernel
 from torch._inductor.codegen.triton_combo_kernel import ComboKernel
-from torch._inductor.codegen.triton_utils import signature_to_meta, config_of
+from torch._inductor.codegen.triton_utils import config_of, signature_to_meta
 from torch._inductor.runtime.hints import DeviceProperties
 from torch._inductor.runtime.runtime_utils import next_power_of_2
 from torch._inductor.runtime.triton_heuristics import SequentialComboKernelGrid
@@ -76,9 +75,13 @@ class NPUComboKernel(ComboKernel):
                 else:
                     continue
                 if sub_kernel.is_unified_simt_kernel():
-                    code.writeline(f"{tree.name.upper()}BLOCK_SUB: tl.constexpr = {next_power_of_2(val)}")
+                    code.writeline(
+                        f"{tree.name.upper()}BLOCK_SUB: tl.constexpr = {next_power_of_2(val)}"
+                    )
                 else:
-                    code.writeline(f"{tree.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
+                    code.writeline(
+                        f"{tree.name.upper()}BLOCK_SUB: tl.constexpr = {val}"
+                    )
 
 
     def jit_line(
@@ -101,7 +104,7 @@ class NPUComboKernel(ComboKernel):
             ),
             "device": DeviceProperties.create(V.graph.get_current_device_or_throw()),
             "constants": {},
-            "mix_mode": "aiv"
+            "mix_mode": "aiv",
         }
 
         triton_meta["configs"] = [config_of(signature)]
@@ -155,7 +158,6 @@ class NPUComboKernel(ComboKernel):
         return heuristics_line
 
     class SIMDDispatch:
-
         grid_expr = SequentialComboKernelGrid
 
         @classmethod
@@ -174,22 +176,24 @@ class NPUComboKernel(ComboKernel):
 
         @classmethod
         def _calculate_xblocks(
-                cls, kernel: "ComboKernel", code: IndentedBuffer
+            cls, kernel: "ComboKernel", code: IndentedBuffer
         ) -> None:
             x_numels_list = kernel.x_numels_list
             for i in range(len(x_numels_list)):
                 xnumels, no_x_dim = (
                     (x_numels_list[i], False)
                     if isinstance(x_numels_list[i], str)
-                       and cast(str, x_numels_list[i])[0] != "-"
-                       or (
-                               isinstance(x_numels_list[i], int)
-                               and cast(int, x_numels_list[i]) > 0
-                       )
+                    and cast(str, x_numels_list[i])[0] != "-"
+                    or (
+                        isinstance(x_numels_list[i], int)
+                        and cast(int, x_numels_list[i]) > 0
+                    )
                     else (kernel.min_x_blocks_list[i], True)
                 )
                 xblock_str = (
-                    f"tl.cdiv({xnumels}, {kernel.block_args[0]})" if not no_x_dim else f"{xnumels}"
+                    f"tl.cdiv({xnumels}, {kernel.block_args[0]})" 
+                    if not no_x_dim 
+                    else f"{xnumels}"
                 )
                 if i == 0:
                     code.splice(f"num_xblocks_{i} = {xblock_str}")
@@ -203,7 +207,7 @@ class NPUComboKernel(ComboKernel):
                 argdefs.append(ArgName(f"{axis.name.upper()}BLOCK", is_constexpr=True))
 
         for axis in kernel.tiling_axis:
-            if axis.name[0] == 'r' and kernel.persistent_reduction:
+            if axis.name[0] == "r" and kernel.persistent_reduction:
                 continue
             if axis.is_no_loop_axis:
                 continue
@@ -227,9 +231,9 @@ class NPUComboKernel(ComboKernel):
                 block_names[f"{tree.name.upper()}BLOCK"] = tree.name
         self.block_args = list(block_names.keys())
 
-        return [ConstexprArg(x) for x in block_names.keys()]
+        return [ConstexprArg(x) for x in block_names]
 
-    def codegen_kernel(self, name: Optional[str] = None) -> str:
+    def codegen_kernel(self, name: str | None = None) -> str:
         # TODO: is it correct to use the first sub kernel's heuristics?
         heuristics_list, size_hints_list = [], []
         for subkernel in self.sub_kernels:

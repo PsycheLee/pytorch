@@ -1,10 +1,10 @@
 import functools
-from typing import Iterable
 from collections.abc import Iterable
+from typing import Iterable
 
 import sympy
 from torch._inductor.codegen.simd_kernel_features import (
-    SIMDKernelFeatures, 
+    SIMDKernelFeatures,
     NodeScheduleEntry,
 )
 
@@ -87,5 +87,8 @@ class NPUKernelFeatures(SIMDKernelFeatures):
     ):
         super().__init__(node_schedule, numel, reduction_numel)
         self.numel = NumelList(self.numel) if isinstance(self.numel, Iterable) else self.numel
-        self.reduction_numel = NumelList(self.reduction_numel) if isinstance(self.reduction_numel,
-                                                                             Iterable) else self.reduction_numel
+        self.reduction_numel = (
+            NumelList(self.reduction_numel) 
+            if isinstance(self.reduction_numel, Iterable) 
+            else self.reduction_numel
+        )

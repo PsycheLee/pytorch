@@ -1,16 +1,13 @@
-import dataclasses
-import os
 import contextlib
+import dataclasses
 import hashlib
 import json
 import logging
-import subprocess 
+import os
+import subprocess
 import sysconfig
 from time import time
-from typing import (
-    Any,
-)
-
+from typing import Any
 import torch
 from torch._inductor import config
 from torch._inductor.codecache import (
@@ -22,16 +19,15 @@ from torch._inductor.codecache import (
 )
 from torch._inductor.exc import CppCompileError
 from torch._inductor.graph import GraphLowering
-from torch._inductor.utils import (
-    clear_on_fresh_inductor_cache,
-    is_linux,
-)
+from torch._inductor.utils import clear_on_fresh_inductor_cache, is_linux
+
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error
 
 from .cpp_builder import library_paths
 from . import config as npu_config
-from .codegen.catlass.catlass_utils import get_npu_arch, _normalize_npu_arch
+from .codegen.catlass.catlass_utils import _normalize_npu_arch, get_npu_arch
+
 
 empty_json = "{}"
 
@@ -81,7 +77,7 @@ def patch_cache_base_get_system():
                 system["device"]["name"] = device_properties.gcnArchName
                 system["version"]["hip"] = torch.version.hip
         except (AssertionError, RuntimeError):
-            # If deivce is not installed, none of the above config is relevant.
+            # If device is not installed, none of the above config is relevant.
             system = {}
 
         system["hash"] = hashlib.sha256(
@@ -318,10 +314,10 @@ class CATLASSCodeCache:
 
     @classmethod
     def compile(
-        cls, 
-        source_code: str, 
-        dst_file_ext: str, 
-        extra_args: list[str] | None = None, 
+        cls,
+        source_code: str,
+        dst_file_ext: str,
+        extra_args: list[str] | None = None,
         is_mix: bool = False,
     ) -> tuple[str, str, str]:
         """

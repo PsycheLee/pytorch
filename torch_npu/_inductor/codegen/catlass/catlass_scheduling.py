@@ -1,6 +1,6 @@
 import logging
-from typing import cast
 from collections.abc import Sequence
+from typing import cast
 
 import torch
 from torch._dynamo.utils import counters
@@ -27,6 +27,7 @@ from torch_npu._inductor.codegen.catlass.catlass_python_evg import (
     CatlassEVGCodegen,
     MockCatlassHandler,
 )
+
 from ...autotune_process import FusedCATLASSBenchmarkRequest
 from ...config import catlass as catlass_config
 from ...fx_passes.utils.schedule_node_utils import is_multi_stream

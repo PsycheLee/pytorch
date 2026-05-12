@@ -1,10 +1,10 @@
 import functools
 import itertools
 import os
-from typing import Any
 from collections.abc import Sequence, Iterable
-import sympy
+from typing import Any
 
+import sympy
 import torch
 from torch._dynamo.utils import counters, preserve_rng_state
 from torch._inductor import metrics
@@ -12,8 +12,8 @@ from torch._inductor.codecache import code_hash, PyCodeCache
 from torch._inductor.codegen.multi_kernel import MultiKernel
 from torch._inductor.codegen.simd import (
     CandidateTiling,
-    DisableReduction, 
-    EnableReduction, 
+    DisableReduction,
+    EnableReduction,
     schedule_log,
     scheduler,
     SIMDKernel,
@@ -32,7 +32,7 @@ from torch._inductor.codegen.triton import (
     IndentedBuffer,
     Placeholder,
     schedule_log,
-    TritonScheduling,   
+    TritonScheduling,
 )
 from torch._inductor.dependencies import MemoryDep, StarDep
 from torch._inductor.ir import TritonTemplateBuffer
@@ -47,10 +47,10 @@ from .triton import NPUIndexTritonKernel, NPUTritonKernel, NPUTritonKernelWithLo
 from .triton_combo_kernel import NPUComboKernel
 from .. import config as npu_config
 from ..lowering import (
-    create_fx_from_snodes_by_traced_graph,
     create_compile_kwargs,
+    create_fx_from_snodes_by_traced_graph,
+    dump_fx_graph_code,
     generate_fx_graph_code,
-    dump_fx_graph_code
 )
 from ..fx_passes.utils.schedule_node_utils import is_multi_stream
 from ..config import log
@@ -71,8 +71,9 @@ class NPUNoLinearTritonScheduling(TritonScheduling):
     def __init__(self, input_scheduler):
         super().__init__(input_scheduler)
         from ..config import inductor_ascend_linear_mode
+
         self.kernel_type = NPUTritonKernelWithLoop
-        if inductor_ascend_linear_mode == 'no_linear':
+        if inductor_ascend_linear_mode == "no_linear":
             self.kernel_type = NPUTritonKernel
 
 
@@ -177,7 +178,7 @@ class NPUTritonScheduling(TritonScheduling):
             if npu_config.dump_fx_graph:
                 if not npu_config.traced_fx_graph_cache:
                     npu_config.traced_fx_graph_cache = os.path.join(
-                        os.getenv("TORCHINDUCTOR_CACHE_DIR"), 'traced_fx_graph_cache'
+                        os.getenv("TORCHINDUCTOR_CACHE_DIR"), "traced_fx_graph_cache"
                     )
                 os.makedirs(npu_config.traced_fx_graph_cache, exist_ok=True)
                 traced_graph, fx_call_args, fx_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(nodes)
@@ -417,8 +418,8 @@ class NPUTritonScheduling(TritonScheduling):
             src_code = src_code.replace(str(Placeholder.DESCRIPTIVE_NAME), kernel_name)
             src_code = src_code.replace(str(Placeholder.KERNEL_NAME), subs_name)
             if traced_graph_hash:
-                src_code = src_code.replace('TRACED_GRAPH_HASH', traced_graph_hash)
-                src_code = src_code.replace('TRACED_GRAPH_DIR', npu_config.traced_fx_graph_cache)
+                src_code = src_code.replace("TRACED_GRAPH_HASH", traced_graph_hash)
+                src_code = src_code.replace("TRACED_GRAPH_DIR", npu_config.traced_fx_graph_cache)
 
             src_code = src_code.replace("#pragma CMT", "#")
 
@@ -436,8 +437,8 @@ class NPUTritonScheduling(TritonScheduling):
             # Extra debug message for npu.
             snode_str = ""
             snodes = [
-                node 
-                for node in node_schedule 
+                node
+                for node in node_schedule
                 if node not in (DisableReduction, EnableReduction)
             ]
             snode_str = f"\n# SchedulerNodes: {snodes}"
@@ -463,7 +464,7 @@ class NPUTritonScheduling(TritonScheduling):
 
     def benchmark_fused_nodes(self, nodes):
         with (
-            preserve_rng_state(), 
+            preserve_rng_state(),
             torch.npu.device(V.graph.get_current_device_or_throw())
         ):
             src_code = self.generate_kernel_code_from_nodes(
@@ -713,14 +714,14 @@ class NPUTritonScheduling(TritonScheduling):
                     )
                     valid_tiling_group.add(
                         (*numel2, *rnumel2, 1)
-                        if isinstance(numel2, NumelList) 
-                        and isinstance(rnumel2, NumelList) 
+                        if isinstance(numel2, NumelList)
+                        and isinstance(rnumel2, NumelList)
                         else (numel2, rnumel2, 1)
                     )
                     valid_tiling_group.add(numel1)
 
                     is_reduction_tiling_valid = (
-                        tuple(self.select_tiling(node1.get_nodes(), numel1).values()) 
+                        tuple(self.select_tiling(node1.get_nodes(), numel1).values())
                         in valid_tiling_group
                     )
                     if not is_reduction_tiling_valid:

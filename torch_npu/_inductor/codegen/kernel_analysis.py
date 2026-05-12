@@ -12,8 +12,8 @@ from torch.utils._sympy.symbol import SymT
 def _append_stride_info(index, current_entry, symbol_stride_map):
     for var, stride in index.as_coefficients_dict().items():
         if (
-            var.is_Symbol 
-            and var not in symbol_stride_map 
+            var.is_Symbol
+            and var not in symbol_stride_map
             and not free_symbol_is_type(var, SymT.INDIRECT)
         ):
             symbol_stride_map[var] = stride

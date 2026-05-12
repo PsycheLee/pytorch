@@ -21,18 +21,18 @@ def aligned_numel_32byte(numel, dtype_bytes):
 class TileGenerator:
 
     def __init__(
-        self, 
-        numels, 
-        axis_names, 
-        tiling_axis, 
-        no_loop_axis, 
-        split_axis, 
-        low_dims, 
+        self,
+        numels,
+        axis_names,
+        tiling_axis,
+        no_loop_axis,
+        split_axis,
+        low_dims,
         persistent_reduction,
-        dtype, 
-        npu_kernel_type=NPUKernelType.SIMD, 
-        input_ptr_num=0, 
-        dual_reduction=False
+        dtype,
+        npu_kernel_type=NPUKernelType.SIMD,
+        input_ptr_num=0,
+        dual_reduction=False,
     ):
         self.numels = copy.deepcopy(numels)
         self.blocks = [x for x in self.numels]
@@ -55,16 +55,16 @@ class TileGenerator:
         self.input_ptr_num = 3 if input_ptr_num == 0 else min(input_ptr_num, 3)
 
         local_mem_size = (
-            128 * 1024 
-            if self.npu_kernel_type == NPUKernelType.SIMT_ONLY 
+            128 * 1024
+            if self.npu_kernel_type == NPUKernelType.SIMT_ONLY
             else config.ub_size
         )
         self.max_numel_threshold = local_mem_size // self.input_ptr_num // self.dtype_bytes
         self.stop_numel = (
             min(
-                self.max_numel_threshold, 
+                self.max_numel_threshold,
                 self.max_total_numel // (config.num_vector_core * self.dtype_bytes),
-            ) 
+            )
             // 8
         )
         for axis, name in enumerate(self.axis_name):
@@ -151,7 +151,9 @@ class TileGenerator:
 
     def fill_config(self, cfg, blocks):
         for axis in self.split_axis:
-            cfg[self.block_name[axis]] = aligned_numel_32byte(blocks[axis], self.dtype_bytes)
+            cfg[self.block_name[axis]] = aligned_numel_32byte(
+                blocks[axis], self.dtype_bytes
+            )
         for axis in self.tiling_axis:
             if self.npu_kernel_type == NPUKernelType.SIMT_ONLY:
                 tiling_numel = next_power_of_2(self.sub_blocks[axis])
@@ -159,7 +161,9 @@ class TileGenerator:
                     tiling_numel = tiling_numel // 2
             else:
                 tiling_numel = min(self.sub_blocks[axis], blocks[axis])
-            cfg[self.sub_block_name[axis]] = aligned_numel_32byte(tiling_numel, self.dtype_bytes)
+            cfg[self.sub_block_name[axis]] = aligned_numel_32byte(
+                tiling_numel, self.dtype_bytes
+            )
         cfg["compile_mode"] = self.npu_kernel_type.compile_mode()
         cfg["remain_programs"] = self.cal_cfg_remain_programs(cfg)
         cfg["using_programs"] = self.calc_cfg_programs(cfg)
@@ -197,7 +201,9 @@ class TileGenerator:
         newcfg = {}
         self.fill_config(newcfg, candi_block)
         total_numel = self.calculate_config_numel(newcfg)
-        stop_numel_threshold = 0 if len(self.configs) < 10 or self.tiny_kernel else self.stop_numel + 100
+        stop_numel_threshold = (
+            0 if len(self.configs) < 10 or self.tiny_kernel else self.stop_numel + 100
+        )
         if not self.valid_tile_numel(total_numel):
             return False
         if self.find_config(newcfg):
@@ -207,7 +213,7 @@ class TileGenerator:
 
         # This is tmp check for simt overflow, and will be removed latter
         if (
-            self.npu_kernel_type == NPUKernelType.SIMT_ONLY 
+            self.npu_kernel_type == NPUKernelType.SIMT_ONLY
             and total_numel * self.dtype_bytes > 8 * 1024
         ):
             return False
@@ -242,7 +248,9 @@ class TileGenerator:
                 if do_tiling_axis_index + 1 < len(self.real_tiling_axis):
                     tmp_block = copy.deepcopy(self.blocks)
                     tmp_sub_block = copy.deepcopy(self.sub_blocks)
-                    self.descend_tiling_axis(self.real_tiling_axis[do_tiling_axis_index + 1])
+                    self.descend_tiling_axis(
+                        self.real_tiling_axis[do_tiling_axis_index + 1]
+                    )
                     self.blocks = tmp_block
                     self.sub_blocks = tmp_sub_block
 
@@ -351,8 +359,8 @@ class TileGenerator:
 
             total_programs = calc_total_programs()
             if (
-                self.blocks[axis] == 1 
-                and (total_programs > self.program_threshold or self.dual_reduction) 
+                self.blocks[axis] == 1
+                and (total_programs > self.program_threshold or self.dual_reduction)
                 and tuple(self.blocks) not in self.candidate_blocks
             ):
                 if total_programs > config.num_vector_core:
@@ -388,7 +396,7 @@ class TileGenerator:
                     numel = self.sub_blocks[axis]
                     numel = numel // 2
                     self.sub_blocks[axis] = min(
-                        aligned_numel_32byte(numel, self.dtype_bytes), 
+                        aligned_numel_32byte(numel, self.dtype_bytes),
                         next_power_of_2(numel),
                     )
 
