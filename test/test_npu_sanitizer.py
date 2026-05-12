@@ -5,7 +5,12 @@ import sys
 import torch
 import torch.cuda._sanitizer as csan
 from torch.testing._internal.common_utils import NoTest, run_tests, TEST_PRIVATEUSE1, TestCase
-from torch_npu.npu._stream_check import apply_sanitizer_patch
+
+from torch_npu.npu._stream_check import (
+    NPUArgumentHandler,
+    NPUEventHandler,
+    NPUTensorInfo,
+)
 
 
 if not TEST_PRIVATEUSE1:
@@ -125,7 +130,72 @@ class TestArgumentHandler(TestCase):
         )
         self.assertEqual({out.data_ptr()}, argument_handler.outputs)
 
+    def test_empty_like_factory_input_not_read_but_output_written(self):
+        """Factory-like op: input tensor is metadata-only, but output is a real allocation."""
+        empty_like_func = torch.ops.aten.empty_like.default
+        a = torch.ones(5, 3, device="npu")
+
+        argument_handler = NPUArgumentHandler()
+
+        # empty_like uses a only as metadata source: shape/dtype/device/layout.
+        # It should not read a's data.
+        argument_handler.parse_inputs(
+            empty_like_func._schema,
+            (a,),
+            {},
+            is_factory=True,
+        )
+
+        out = torch.empty_like(a)
+
+        # Even though this is a factory-like op, the output is a real newly allocated tensor
+        # and should be treated as written/output.
+        argument_handler.parse_outputs(
+            empty_like_func._schema,
+            out,
+            is_factory=True,
+        )
+
+        self.assertEqual(set(), argument_handler.dataptrs_read)
+        self.assertNotIn(a.data_ptr(), argument_handler.dataptrs_read)
+
+        self.assertEqual({out.data_ptr()}, argument_handler.dataptrs_written)
+        self.assertEqual({out.data_ptr()}, argument_handler.outputs)
+ 	 
+        def test_equal_reads_inputs_but_no_tensor_output_written(self):
+            """Data-reading op with non-tensor output should not record tensor writes."""
+            equal_func = torch.ops.aten.equal.default
+            a = torch.ones(5, 3, device="npu")
+            b = torch.ones(5, 3, device="npu")
+
+            argument_handler = NPUArgumentHandler()
+            argument_handler.parse_inputs(equal_func._schema, (a, b), {}, is_factory=False)
+            out = torch.equal(a, b)
+            argument_handler.parse_outputs(equal_func._schema, out, is_factory=False)
+
+            self.assertEqual({a.data_ptr(), b.data_ptr()}, argument_handler.dataptrs_read)
+            self.assertEqual(set(), argument_handler.dataptrs_written)
+            self.assertEqual(set(), argument_handler.outputs)
+            self.assertTrue(isinstance(out, bool))
+
+ 	 
+class TestRecordStreamHandler(TestCase):
+    def test_erase_stream_removes_recorded_stream(self):
+        """Communication eraseStream should clear the matching recorded stream."""
+        handler = NPUEventHandler()
+        handler._npu_tensors[123] = NPUTensorInfo(recorded_streams={11, 22})
+
+        handler._handle_erase_stream(123, 11)
+
+        self.assertEqual({22}, handler._npu_tensors[123].recorded_streams)
+
+    def test_erase_stream_unknown_tensor_is_noop(self):
+        """Late eraseStream callbacks for already-freed tensors should be ignored."""
+        handler = NPUEventHandler()
+
+        handler._handle_erase_stream(123, 11)
+
+        self.assertEqual({}, handler._npu_tensors)
 
 if __name__ == "__main__":
-    apply_sanitizer_patch()
     run_tests()
