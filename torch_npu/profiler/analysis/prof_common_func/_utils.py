@@ -1,8 +1,13 @@
 import functools
+<<<<<<< HEAD
+from ._constant import print_error_msg, print_warn_msg
+from ._constant import Constant
+=======
 import os
 
 from ._constant import Constant, print_error_msg, print_warn_msg
 
+>>>>>>> origin/v2.7.1
 
 def collect_env_vars():
     collected_env_vars = {
@@ -22,7 +27,11 @@ def collect_env_vars():
 
 def check_msprof_env() -> bool:
     """Check if msprof environment variables are set."""
+<<<<<<< HEAD
+    if hasattr(check_msprof_env, '_called'):
+=======
     if hasattr(check_msprof_env, "_called"):
+>>>>>>> origin/v2.7.1
         return check_msprof_env._cached_result
 
     check_msprof_env._called = True
@@ -31,22 +40,34 @@ def check_msprof_env() -> bool:
     dynamic_env = os.getenv(Constant.MSPROF_DYNAMIC_ENV)
 
     if static_env:
+<<<<<<< HEAD
+        print_warn_msg("If performance data is collected using the 'msprof' tool. "
+                       "torch_npu profiler api is not effective.")
+=======
         print_warn_msg(
             "If performance data is collected using the 'msprof' tool. "
             "torch_npu profiler api is not effective."
         )
+>>>>>>> origin/v2.7.1
 
     if dynamic_env:
         print_warn_msg(
             f"Environment variable '{Constant.MSPROF_DYNAMIC_ENV}' is set. "
             f"torch_npu profiler api is not effective. "
+<<<<<<< HEAD
+            f"Please execute 'unset {Constant.MSPROF_DYNAMIC_ENV}'.")
+=======
             f"Please execute 'unset {Constant.MSPROF_DYNAMIC_ENV}'."
         )
+>>>>>>> origin/v2.7.1
 
     check_msprof_env._cached_result = not (static_env or dynamic_env)
     return check_msprof_env._cached_result
 
+<<<<<<< HEAD
+=======
 
+>>>>>>> origin/v2.7.1
 def no_exception_func(default_ret=None):
     def decorator(func):
         @functools.wraps(func)

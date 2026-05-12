@@ -1,16 +1,27 @@
 import os
+<<<<<<< HEAD
+import sys
+=======
+>>>>>>> origin/v2.7.1
 import importlib
 import inspect
 import pkgutil
 
 __all__ = list(module for _, module, _ in pkgutil.iter_modules([os.path.dirname(__file__)]))
 
+<<<<<<< HEAD
+from . import ir
+from . import lowering as npu_lowering
+from torch._inductor import lowering
+
+=======
 from torch._inductor import graph
 
 from . import ir
 from . import lowering as npu_lowering
 from torch._inductor import lowering
 from .scheduler import _patch_scheduler
+>>>>>>> origin/v2.7.1
 
 def get_functions_from_module(module):
     functions = {}
@@ -19,6 +30,17 @@ def get_functions_from_module(module):
     for name, func in members:
         if inspect.getmodule(func) == module:
             functions[name] = func
+<<<<<<< HEAD
+
+    return functions
+
+
+npu_functions = get_functions_from_module(npu_lowering)
+functions = get_functions_from_module(lowering)
+for name, _ in functions.items():
+    if name in npu_functions:
+        setattr(lowering, name, npu_functions[name])
+=======
     
     return functions
 
@@ -26,6 +48,7 @@ npu_functions = get_functions_from_module(npu_lowering)
 functions = get_functions_from_module(lowering)
 for name, _ in functions.items():
     setattr(lowering, name, npu_functions[name])
+>>>>>>> origin/v2.7.1
 
 extra_lowerings = set(lowering.lowerings.keys()) - set(npu_lowering.lowerings.keys())
 npu_lowering.lowerings.update({k: lowering.lowerings[k] for k in extra_lowerings})
@@ -37,6 +60,12 @@ lowering.foreach_ops = npu_lowering.foreach_ops
 lowering.inplace_foreach_ops = npu_lowering.inplace_foreach_ops
 lowering.inplaceable_foreach_ops = npu_lowering.inplaceable_foreach_ops
 
+<<<<<<< HEAD
+from torch._inductor import graph
+
+importlib.reload(graph)
+=======
 importlib.reload(graph)
 
 _patch_scheduler()
+>>>>>>> origin/v2.7.1

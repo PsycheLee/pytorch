@@ -9,6 +9,10 @@ import torch
 import torch.distributed as dist
 from torch import rand, randn, Tensor
 from torch.distributed.tensor import DeviceMesh, distribute_tensor, Replicate, Shard
+<<<<<<< HEAD
+from torch.distributed.tensor.debug import CommDebugMode
+=======
+>>>>>>> origin/v2.7.1
 from torch.distributed.tensor._ops._view_ops import (
     Broadcast,
     dim_maps,
@@ -19,13 +23,21 @@ from torch.distributed.tensor._ops._view_ops import (
     Split,
     view_groups,
 )
+<<<<<<< HEAD
+=======
 from torch.distributed.tensor.debug import CommDebugMode
+>>>>>>> origin/v2.7.1
 from torch.distributed.tensor.placement_types import Placement
 from torch.testing._internal.common_utils import run_tests
 from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
 from torch.utils import _pytree as pytree
 
+<<<<<<< HEAD
+import torch_npu
+from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
+=======
 
+>>>>>>> origin/v2.7.1
 npu = torch.ops.npu
 
 

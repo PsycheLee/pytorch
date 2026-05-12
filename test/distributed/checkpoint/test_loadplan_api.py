@@ -19,8 +19,11 @@
 import io
 import tempfile
 
+<<<<<<< HEAD
+=======
 from torch_npu.testing.testcase import run_tests, TestCase
 
+>>>>>>> origin/v2.7.1
 import torch
 from torch.distributed.checkpoint import (
     FileSystemReader,
@@ -44,6 +47,12 @@ from torch.distributed.checkpoint.planner import LoadItemType, LoadPlan
 from torch.distributed.checkpoint.planner_helpers import _create_read_item_for_tensor
 
 
+<<<<<<< HEAD
+from torch_npu.testing.testcase import run_tests, TestCase  # usort: skip
+
+
+=======
+>>>>>>> origin/v2.7.1
 device_type = acc.type if (acc := torch.accelerator.current_accelerator()) else "cpu"
 
 

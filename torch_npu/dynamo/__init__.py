@@ -142,6 +142,10 @@ def _get_default_backend(name):
                 "Register eager implementation for the 'npu' backend of dynamo, "
                 "as torch_npu was not compiled with torchair.")
         return _eager_npu_backend
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/v2.7.1
     global _global_backend_name
     _global_backend_name = name
     sys.modules['torchair'] = _LazyTorchair('torchair')

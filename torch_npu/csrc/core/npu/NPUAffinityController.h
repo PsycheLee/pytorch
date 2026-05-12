@@ -36,4 +36,8 @@ inline bool isAllDigits(const std::string& str) {
       str.begin(), str.end(), [](unsigned char c) { return std::isdigit(c); });
 }
 
+<<<<<<< HEAD
 } // namespace c10_npu
+=======
+} // namespace c10_npu
+>>>>>>> origin/v2.7.1

@@ -1,15 +1,29 @@
+<<<<<<< HEAD
+--extra-index-url https://download.pytorch.org/whl/test/cpu
+-f https://data.pyg.org/whl/torch-2.11.0+cpu.html
+=======
 --extra-index-url https://download.pytorch.org/whl/cpu
 -f https://data.pyg.org/whl/torch-2.7.0+cpu.html
+>>>>>>> origin/v2.7.1
 
 coverage
 beartype==0.17.0
 expecttest==0.1.3
 hypothesis
+<<<<<<< HEAD
+mypy==1.16.0
+numpy==1.25.2
+onnx==1.21.0
+onnxruntime==1.23.1
+onnx-ir==0.1.16
+onnxscript==0.6.2
+=======
 mypy==1.14.0
 numpy==1.24.4
 onnx==1.17.0
 onnxruntime==1.18.1
 onnxscript==0.2.2
+>>>>>>> origin/v2.7.1
 Pillow==10.3.0
 requests==2.32.0
 torch_geometric==2.5.3
@@ -17,6 +31,10 @@ transformers==4.40.0
 pytest==8.1.1
 parameterized==0.9.0
 torch-scatter==2.1.2
-torchvision==0.22.0
+torchvision==0.27.0
 ml-dtypes==0.2.0
+<<<<<<< HEAD
+protobuf==6.33.5
+=======
 protobuf==3.20.2
+>>>>>>> origin/v2.7.1

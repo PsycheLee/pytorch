@@ -1,8 +1,12 @@
 # Copyright (c) Meta Platforms, Inc. and affiliates
 # Owner(s): ["oncall: distributed"]
 
+<<<<<<< HEAD
+from typing import Any, Callable, Dict, Optional, Sequence
+=======
 from collections.abc import Callable, Sequence
 from typing import Any
+>>>>>>> origin/v2.7.1
 from unittest import skip
 
 import torch_npu
@@ -22,7 +26,12 @@ from torch.distributed.distributed_c10d import ReduceOp
 from torch.testing._internal.common_utils import run_tests
 from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
 
+<<<<<<< HEAD
+import torch_npu
+from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
+=======
 
+>>>>>>> origin/v2.7.1
 npu = torch.ops.npu
 
 
@@ -283,6 +292,13 @@ class DistElementwiseOpsTest(DTensorTestBase):
         local_result = torch_npu.npu_dtype_cast(npu_input, dst_dtype)
 
         # distributed tensor
+<<<<<<< HEAD
+        device_mesh = init_device_mesh(self.device_type, [1, 4], mesh_dim_names=["dp", "tp"])
+        shard0_spec = Shard(0)
+        strided_shard0_spec = _StridedShard(0, split_factor=4)
+        replica_spec = Replicate()
+        dt_input = distribute_tensor(npu_input, device_mesh, [strided_shard0_spec, shard0_spec])
+=======
         device_mesh = init_device_mesh(
             self.device_type, [1, 4], mesh_dim_names=["dp", "tp"]
         )
@@ -292,12 +308,16 @@ class DistElementwiseOpsTest(DTensorTestBase):
         dt_input = distribute_tensor(
             npu_input, device_mesh, [strided_shard0_spec, shard0_spec]
         )
+>>>>>>> origin/v2.7.1
         dist_res: DTensor = torch_npu.npu_dtype_cast(dt_input, dst_dtype).redistribute(
             device_mesh, [replica_spec, replica_spec]
         )
         self.assertEqual(dist_res.to_local().dtype, dst_dtype)
         self.assertEqual(dist_res.to_local(), local_result)
+<<<<<<< HEAD
+=======
 
+>>>>>>> origin/v2.7.1
 
 if __name__ == "__main__":
     run_tests()

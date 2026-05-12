@@ -190,4 +190,8 @@ class TestNpuGraphEx(TestCase):
 if __name__ == "__main__":
     from torch._dynamo.test_case import run_tests
 
+<<<<<<< HEAD
     run_tests()
+=======
+    run_tests()
+>>>>>>> origin/v2.7.1

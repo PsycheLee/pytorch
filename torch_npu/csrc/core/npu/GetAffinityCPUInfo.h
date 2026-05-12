@@ -8,4 +8,8 @@ using CoreIdList = std::set<CoreId>;
 
 CoreIdList GetAffinityCores(int card_id);
 } // namespace c10_npu
+<<<<<<< HEAD
 #endif
+=======
+#endif
+>>>>>>> origin/v2.7.1

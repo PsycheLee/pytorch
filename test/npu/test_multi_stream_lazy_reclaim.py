@@ -223,8 +223,13 @@ class TestMultiStreamLazyReclaim(TestCase):
         # Core validation: aclrtQueryEventStatus call count in lazy mode must be less than eager mode
         # This is direct evidence that multi_stream_lazy_reclaim feature is working
         self.assertLessEqual(
+<<<<<<< HEAD
+            lazy_counts, 
+            eager_counts, 
+=======
             lazy_counts,
             eager_counts,
+>>>>>>> origin/v2.7.1
             f"Lazy reclaim mode should reduce event queries. "
             f"Eager: {eager_counts}, Lazy: {lazy_counts}. "
             f"If lazy >= eager, the optimization may not be working."

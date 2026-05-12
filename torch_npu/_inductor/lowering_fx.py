@@ -1,4 +1,7 @@
+<<<<<<< HEAD
+=======
 import collections
+>>>>>>> origin/v2.7.1
 import functools
 import itertools
 import os
@@ -21,7 +24,10 @@ from torch._inductor import ir
 from torch._inductor import lowering
 from torch._inductor import scheduler
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
+<<<<<<< HEAD
+=======
 from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
+>>>>>>> origin/v2.7.1
 from torch._inductor.fx_passes.post_grad import view_to_reshape
 from torch._inductor.ir import (
     ExpandView,
@@ -37,6 +43,8 @@ from torch._inductor.ir import (
     validate_ir,
     View,
 )
+<<<<<<< HEAD
+=======
 from torch._inductor.lowering import mul
 from torch._inductor.scheduler import (
     Dep,
@@ -49,6 +57,7 @@ from torch._inductor.scheduler import (
     ExternKernelSchedulerNode,
     NopKernelSchedulerNode,
     )
+>>>>>>> origin/v2.7.1
 from torch._inductor.utils import ModularIndexing, FloorDiv
 from torch._inductor.utils import (
     decode_device,
@@ -67,14 +76,22 @@ from torch._prims_common import (
     Number,
 )
 from torch.fx.experimental.proxy_tensor import make_fx
+<<<<<<< HEAD
+=======
 from torch.utils._ordered_set import OrderedSet
+>>>>>>> origin/v2.7.1
 from torch.utils._sympy.functions import (
     FloorDiv,
     Identity,
     ModularIndexing,
 )
+<<<<<<< HEAD
+from .config import log
+from .lowering_op_list import GENERATE_LIST, GENERATE_LIST2, FALLBACK_LIST, LOWERING_OVERLOAD_OP
+=======
 from torch_npu._inductor import ir as npu_ir
 from .config import log
+>>>>>>> origin/v2.7.1
 
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
@@ -86,6 +103,8 @@ fn_to_aten_fn = {}
 node_id = itertools.count(0)
 snodes_to_fx = {}
 
+<<<<<<< HEAD
+=======
 DUMP_FX_GRAPH_LOWERING_OPS = [
     prims.convert_element_type,
     aten.where,
@@ -228,6 +247,7 @@ DUMP_FX_GRAPH_LOWERING_OPS = [
     aten.gather,
 ]
 
+>>>>>>> origin/v2.7.1
 
 def register_fn_to_aten_fn(fn, aten_fn=None):
     if fn not in fn_to_aten_fn:
@@ -265,6 +285,8 @@ operator_to_string = {
     '.': 'p',
 }
 
+<<<<<<< HEAD
+=======
 
 def npu_compute_ancestors(self) -> None:
     """
@@ -349,6 +371,7 @@ def _npu_get_unmet_dep_nodes(self, snode: BaseSchedulerNode) -> List[BaseSchedul
     unmet_dep_ops = (self.name_to_buf[dep].defining_op for dep in unmet_deps if dep in self.name_to_buf)
     return list({self.name_to_fused_node[n.get_name()] for n in unmet_dep_ops})
 
+>>>>>>> origin/v2.7.1
 string_to_operator = {v: k for k, v in operator_to_string.items()}
 
 
@@ -437,7 +460,11 @@ def process_ir_constant(inp: ExpandView) -> Union[TracedGraph, int, float]:
 
 
 def fetch_graphs(inputs: Optional[List[TensorBox]]):
+<<<<<<< HEAD
+    if isinstance(inputs, (TensorBox, ir.StorageBox, ir.View, sympy.Symbol, ir.Constant)):
+=======
     if isinstance(inputs, (TensorBox, ir.StorageBox, ir.View, sympy.Symbol, ir.Constant, ir.ReinterpretView)):
+>>>>>>> origin/v2.7.1
         inputs = [inputs]
     input_graphs = []
     for inp in inputs:
@@ -455,9 +482,13 @@ def fetch_graphs(inputs: Optional[List[TensorBox]]):
                 continue
         name = inp.get_name()
         traced_graph = inp.get_traced_graph()
+<<<<<<< HEAD
+        if traced_graph is not None:
+=======
         if (
             traced_graph is not None
         ):
+>>>>>>> origin/v2.7.1
             input_graphs.append(traced_graph)
             continue
         traced_graph = TracedGraph()
@@ -718,7 +749,11 @@ from torch._inductor.codegen.multi_kernel import MultiKernelCall
 import triton
 import triton.language as tl
 from torch._inductor.runtime.triton_heuristics import start_graph, end_graph
+<<<<<<< HEAD
+from torch_npu._inductor import get_current_raw_stream as get_raw_stream
+=======
 from torch_npu._C import _npu_getCurrentRawStream as get_raw_stream
+>>>>>>> origin/v2.7.1
 from torch_npu._inductor import config as npu_config
 
 aten = torch.ops.aten
@@ -745,17 +780,27 @@ num_inputs = {compile_kwargs['num_inputs']}
 num_outputs = {compile_kwargs['num_outputs']}
 non_contiguous_indices = {compile_kwargs['non_contiguous_indices']}
 mismatch_indices_shapes = {compile_kwargs['mismatch_indices_shapes']}
+<<<<<<< HEAD
+async_compile = AsyncCompile()
+{kernel_name} = async_compile.triton('{kernel_name}', '''
+{kernel_code}
+''', device_str='npu')
+=======
 
 async_compile = AsyncCompile()
 {kernel_name} = async_compile.triton('{kernel_name}', '''
 {kernel_code}
     ''', device_str='npu')
+>>>>>>> origin/v2.7.1
 
 async_compile.wait(globals())
 del async_compile
 
 def run():
+<<<<<<< HEAD
+=======
 
+>>>>>>> origin/v2.7.1
     stream0 = get_raw_stream(0)
 
     
@@ -796,7 +841,11 @@ def run():
         rtol = acc_comp_tol['rtol']
         atol = acc_comp_tol['atol']
         try:
+<<<<<<< HEAD
+            torch.testing.assert_close(actual, expected, rtol=rtol, atol=atol, equal_nan=False)
+=======
             torch.testing.assert_close(actual, expected, rtol=rtol, atol=atol, equal_nan=True)
+>>>>>>> origin/v2.7.1
         except Exception as e:
             print(e)
 
@@ -806,6 +855,8 @@ if __name__ == "__main__":
     return code_template
 
 
+<<<<<<< HEAD
+=======
 def dump_fx_graph_code(code, dump_path, traced_graph_hash):
     py_path = os.path.join(dump_path, traced_graph_hash + '.py')
     with open(py_path, 'w') as f:
@@ -827,6 +878,7 @@ def clone(x, *, memory_format=None):
     )
 
 
+>>>>>>> origin/v2.7.1
 def make_pointwise(
         fn,
         override_return_dtype=None,
@@ -994,6 +1046,30 @@ def _make_reduction_inner(x, *, axis, keepdims, dtype, override_return_dtype):
     )
 
 
+<<<<<<< HEAD
+def dump_fx_graph_code(code, dump_path, traced_graph_hash):
+    py_path = os.path.join(dump_path, traced_graph_hash + '.py')
+    with open(py_path, 'w') as f:
+        f.write(code)
+
+
+def clone(x, *, memory_format=None):
+    # TODO(jansel): memory format
+    input_graphs = fetch_graphs(x)
+    node_name = f'clone_{next(node_id)}'
+    new_graph = merge_traced_graphs(input_graphs, aten.clone, node_name)
+    return Pointwise.create(
+        device=x.get_device(),
+        dtype=x.get_dtype(),
+        inner_fn=x.make_loader(),
+        ranges=list(x.get_size()),
+        traced_graph=new_graph,
+        node_name=node_name
+    )
+
+
+=======
+>>>>>>> origin/v2.7.1
 def _register_npu_inductor_fallbacks_fx(make_reduction):
 
     def transform_args(
@@ -1134,6 +1210,53 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
         )
 
 
+<<<<<<< HEAD
+    def make_reduction(reduction_type: str, override_return_dtype=None):
+        def inner(x, axis=None, keepdims=False, *, dtype=None):
+            kwargs = _make_reduction_inner(
+                x,
+                axis=axis,
+                keepdims=keepdims,
+                dtype=dtype,
+                override_return_dtype=override_return_dtype,
+            )
+            node_name = f'reduction_{next(node_id)}'
+            input_graphs = fetch_graphs([x, axis if axis is not None else list(range(len(x.get_size())))])
+            new_graph = merge_traced_graphs(input_graphs, reduction_type_to_aten_fn[reduction_type],
+                                            node_name, keepdim=keepdims)
+
+            result = Reduction.create(reduction_type=reduction_type,
+                                      input_node=x,
+                                      node_name=node_name,
+                                      traced_graph=new_graph,
+                                      **kwargs)
+            if isinstance(
+                    result.data.data, Reduction
+            ):
+                # Only realize if reduction isn't unrolled
+                size = x.get_size()
+                axis = set(lowering._validate_reduction_axis(x, axis))
+                kept_idx = []
+                reduced_idx = []
+                for i in range(len(size)):
+                    if i in axis:
+                        reduced_idx.append(i)
+                    else:
+                        kept_idx.append(i)
+
+                object.__setattr__(result.data.data, "kept_idx", kept_idx)
+                object.__setattr__(result.data.data, "reduced_idx", reduced_idx)
+
+                result.realize()
+            return result
+
+        return inner
+
+    lowering.make_reduction = make_reduction
+
+
+=======
+>>>>>>> origin/v2.7.1
     @register_lowering(prims.convert_element_type, type_promotion_kind=None)
     def _convert_element_type(x: TensorBox, dtype: torch.dtype):
         if dtype.is_complex or x.get_dtype().is_complex:
@@ -1203,8 +1326,11 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
             )(fn)
         return fn
 
+<<<<<<< HEAD
+=======
     
 
+>>>>>>> origin/v2.7.1
     @register_lowering(aten.where, broadcast=False, type_promotion_kind=None)
     def where(cond, a, b):
         def fn(*args):
@@ -1285,7 +1411,11 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
         for d, s in enumerate(x.get_size()):
             if not (
                     d in dims
+<<<<<<< HEAD
+                    and V.graph.sizevars.evaluate_expr(sympy.Eq(s, 1, size_oblivious=True))
+=======
                     and V.graph.sizevars.evaluate_expr(sympy.Eq(s, 1), size_oblivious=True)
+>>>>>>> origin/v2.7.1
             ):
                 new_shape.append(s)
 
@@ -1385,6 +1515,8 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
     def expand_as(x, y):
         return expand(x, y.get_size())
 
+<<<<<<< HEAD
+=======
     def to_device(x: TensorBox, device: torch.device, *, copy=False, non_blocking=False):
         device = decode_device(device)
         if x.get_device() == device:
@@ -1402,6 +1534,7 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
     def _device_put(x: TensorBox, device: torch.device, non_blocking=False):
         return to_device(x, device, copy=True, non_blocking=non_blocking)
     
+>>>>>>> origin/v2.7.1
     @register_lowering(aten.repeat)
     def repeat(x, repeats):
         input_graphs = fetch_graphs([x, repeats])
@@ -1499,6 +1632,41 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
         idx = View.handle_negative_index(idx, x.get_size()[dim])
         return squeeze(slice_(x, dim, idx, idx + 1), dim)
 
+<<<<<<< HEAD
+    @register_lowering(aten.split, type_promotion_kind=None)
+    def split(x, sizes, dim=0):
+        dim = _validate_dim(x, dim, 0)
+        sizes_ = sizes
+
+        # If sizes is an integer (or a SymInt), we turn it into a list of sizes
+        # by computing what the actual size of each chunk should be.
+        if not isinstance(sizes, (list, tuple)):
+            x_size = x.get_size()[dim]
+            chunks = V.graph.sizevars.evaluate_static_shape(
+                FloorDiv(x_size + sizes - 1, sizes)
+            )
+            sizes_ = [sizes] * chunks
+            # The last chunk might have a smaller size than the rest.
+            sizes_[-1] = x_size - (chunks - 1) * sizes
+
+        # From this point, we assume that the sum of the sizes of all chunks
+        # equals the size of the base tensor.
+        result = []
+        start = 0
+        for size in sizes_:
+            end = start + size
+            # No need for clamping here, since we compute the exact
+            # start and end values.
+            result.append(slice_(x, dim, start, end, clamp=False))
+            start = end
+        return result
+
+    @register_lowering(aten.split_with_sizes, type_promotion_kind=None)
+    def split_with_sizes(x, sizes, dim=0):
+        return split(x, sizes, dim)
+
+=======
+>>>>>>> origin/v2.7.1
     @register_lowering(aten.unbind, type_promotion_kind=None)
     def unbind(x, dim=0):
         dim = _validate_dim(x, dim, 0)
@@ -2152,7 +2320,40 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
         x = to_dtype(x, torch.bool)
         return make_reduction("any")(x, axis=dim, keepdims=keepdim)
 
+<<<<<<< HEAD
+    @register_lowering(aten.max, type_promotion_kind=None)
+    def reduce_max(x, dim=None, keepdim=False):
+        if dim is not None:
+            return (
+                reduce_amax(x, axis=dim, keepdims=keepdim),
+                reduce_argmax(x, axis=dim, keepdims=keepdim),
+            )
+
+        return reduce_amax(x, axis=None, keepdims=keepdim)
+
+    @register_lowering(aten.min, type_promotion_kind=None)
+    def reduce_min(x, dim=None, keepdim=False):
+        if dim is not None:
+            return (
+                reduce_amin(x, axis=dim, keepdims=keepdim),
+                reduce_argmin(x, axis=dim, keepdims=keepdim),
+            )
+
+        return reduce_amin(x, axis=None, keepdims=keepdim)
+
     register_lowering(prims.xor_sum)(make_reduction("xor_sum"))
+    reduce_amax = register_lowering(aten.amax)(make_reduction("max"))
+    reduce_amin = register_lowering(aten.amin)(make_reduction("min"))
+    reduce_argmax = register_lowering(aten.argmax)(
+        make_reduction("argmax", override_return_dtype=torch.int64)
+    )
+    reduce_argmin = register_lowering(aten.argmin)(
+        make_reduction("argmin", override_return_dtype=torch.int64)
+    )
+
+=======
+    register_lowering(prims.xor_sum)(make_reduction("xor_sum"))
+>>>>>>> origin/v2.7.1
     add = register_pointwise(
         aten.add, allow_alpha=True, override_fn_when_input_bool="logical_or"
     )
@@ -2303,6 +2504,10 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
     register_inplace(aten.__ixor__, aten.__xor__)
 
     ##########################################################################
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/v2.7.1
     @register_lowering([aten.sum, prims.sum])
     def sum_(x, axis=None, keepdims=False, *, dtype=None):
         if (
@@ -2313,6 +2518,12 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
         fn = make_reduction("sum", override_return_dtype=dtype)
         return fn(x, axis, keepdims, dtype=dtype)
 
+<<<<<<< HEAD
+    lowering.make_fallback(aten._log_softmax)
+    lowering.make_fallback(aten.gather)
+    lowering.make_fallback(aten.nll_loss_forward)
+    return (squeeze, _validate_dim, div, square, sub, sum_)
+=======
     def inductor_embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
         if sparse:
             raise ValueError("Sparse tensors are not supported.")
@@ -2416,3 +2627,4 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
     lowering.gather=inductor_gather
 
     return (squeeze, expand, view, unsqueeze, _validate_dim, full_like, mul, div, rsqrt, add, square, sub)
+>>>>>>> origin/v2.7.1

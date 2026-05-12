@@ -1,10 +1,16 @@
 import os
+<<<<<<< HEAD
+from typing import Any, List, Optional, Sequence, Tuple, Union
+
+import torch
+=======
 import sys
 import platform
 from typing import Any, List, Optional, Sequence, Tuple, Union
 
 import torch
 import torch._inductor.cpp_builder as cpp_builder
+>>>>>>> origin/v2.7.1
 from torch.utils.cpp_extension import _HERE, _TORCH_PATH, TORCH_LIB_PATH
 
 from torch_npu.utils.cpp_extension import PYTORCH_NPU_INSTALL_PATH
@@ -121,6 +127,10 @@ def get_cpp_torch_device_options(
     )
 
 
+<<<<<<< HEAD
+def patch_get_cpp_torch_device_options():
+    torch._inductor.cpp_builder.get_cpp_torch_device_options = get_cpp_torch_device_options
+=======
 def _get_optimization_cflags(
     cpp_compiler: str, min_optimize: bool = False
 ) -> list[str]:
@@ -159,3 +169,4 @@ def patch_get_cpp_torch_device_options():
 
 def patch_get_optimization_cflags():
     cpp_builder._get_optimization_cflags = _get_optimization_cflags
+>>>>>>> origin/v2.7.1

@@ -34,6 +34,8 @@ class TestCat(TestUtils):
         inductor_cat = compiled_op_calc(input_element, dim)
         self.assertEqual(std_cat, inductor_cat, atol=1e-4, rtol=1e-4, equal_nan=True)
 
+<<<<<<< HEAD
+=======
     def op_calc_constant_cpu(self):
         x = torch.full((2, 32), 1.0, device="cpu")
         y = torch.full((2, 32), 2.0, device="cpu")
@@ -82,6 +84,7 @@ class TestCat(TestUtils):
         inductor_cat = compiled_op_calc(input_element, dim)
         self.assertEqual(std_cat, inductor_cat, atol=1e-4, rtol=1e-4, equal_nan=True)
 
+>>>>>>> origin/v2.7.1
     class PatternModel(torch.nn.Module):
         def __init__(self, dim):
             super().__init__()

@@ -6,11 +6,19 @@ from torch.distributed._tensor import distribute_tensor, Replicate, Shard
 from torch.testing._internal.common_utils import (
     instantiate_parametrized_tests,
     parametrize,
+<<<<<<< HEAD
+    run_tests,
+)
+
+import torch_npu
+from torch_npu.testing._internal.common_dtensor import NPUDTensorTestBase
+=======
 )
 from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
 
 import torch_npu
 from torch_npu.testing.testcase import run_tests
+>>>>>>> origin/v2.7.1
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 from torch_npu.testing.common_utils import SupportedDevices
 
@@ -33,6 +41,9 @@ def get_shape_from_layout(batch: int, num_head: int, seq_length: int, dimension:
     return tuple(shape)
 
 
+<<<<<<< HEAD
+class TestMathOps(NPUDTensorTestBase):
+=======
 class TestMathOps(DTensorTestBase):
     @property
     def world_size(self):
@@ -42,6 +53,7 @@ class TestMathOps(DTensorTestBase):
             device_num = min(device_num, device_count)
         return device_num
 
+>>>>>>> origin/v2.7.1
     @SupportedDevices(['Ascend910B'])
     @skipIfUnsupportMultiNPU(2)
     @with_comms
@@ -233,6 +245,9 @@ class TestMathOps(DTensorTestBase):
                 test_placement_comb([placement], [placement], [placement])
 
 
+<<<<<<< HEAD
+class TestConv2d(NPUDTensorTestBase):
+=======
 class TestConv2d(DTensorTestBase):
     @property
     def world_size(self):
@@ -242,6 +257,7 @@ class TestConv2d(DTensorTestBase):
             device_num = min(device_num, device_count)
         return device_num
 
+>>>>>>> origin/v2.7.1
     @SupportedDevices(['Ascend910B'])
     @skipIfUnsupportMultiNPU(2)
     @with_comms
@@ -566,6 +582,9 @@ class TestConv2d(DTensorTestBase):
         self.assertEqual(weight_dgrad.full_tensor(), weight_grad)
 
 
+<<<<<<< HEAD
+class TestGroupedMatmulAdd(NPUDTensorTestBase):
+=======
 class TestGroupedMatmulAdd(DTensorTestBase):
     @property
     def world_size(self):
@@ -575,6 +594,7 @@ class TestGroupedMatmulAdd(DTensorTestBase):
             device_num = min(device_num, device_count)
         return device_num
 
+>>>>>>> origin/v2.7.1
     @SupportedDevices(['Ascend910B'])
     @skipIfUnsupportMultiNPU(2)
     @with_comms
@@ -620,6 +640,9 @@ class TestGroupedMatmulAdd(DTensorTestBase):
         self.assertEqual(y_dtensor.full_tensor(), y)
 
 
+<<<<<<< HEAD
+class TestCrossEntropyLoss(NPUDTensorTestBase):
+=======
 class TestCrossEntropyLoss(DTensorTestBase):
     @property
     def world_size(self):
@@ -629,6 +652,7 @@ class TestCrossEntropyLoss(DTensorTestBase):
             device_num = min(device_num, device_count)
         return device_num
 
+>>>>>>> origin/v2.7.1
     def generate_data_cross_entropy_loss(self, N, C, input_strategy, target_strategy, weight_strategy=None):
         mesh = self.build_device_mesh()
 
@@ -754,6 +778,9 @@ class TestCrossEntropyLoss(DTensorTestBase):
         self.assertEqual(input_dtensor.grad.full_tensor(), x.grad)
 
 
+<<<<<<< HEAD
+class TestRepeatInterleaveSelfInt(NPUDTensorTestBase):
+=======
 class TestRepeatInterleaveSelfInt(DTensorTestBase):
     @property
     def world_size(self):
@@ -763,6 +790,7 @@ class TestRepeatInterleaveSelfInt(DTensorTestBase):
             device_num = min(device_num, device_count)
         return device_num
 
+>>>>>>> origin/v2.7.1
     def generate_data_repeat_interleave_self_int(self, size, repeats_value, input_strategy):
         mesh = self.build_device_mesh()
 
@@ -992,7 +1020,11 @@ class TestRepeatInterleaveSelfInt(DTensorTestBase):
             self.assertEqual(input_dtensor.grad.full_tensor(), input_tensor.grad)
 
 
+<<<<<<< HEAD
+class TestKLDivLoss(NPUDTensorTestBase):
+=======
 class TestKLDivLoss(DTensorTestBase):
+>>>>>>> origin/v2.7.1
     @SupportedDevices(['Ascend910B'])
     @skipIfUnsupportMultiNPU(2)
     @with_comms

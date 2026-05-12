@@ -2,6 +2,7 @@
 import os
 import time
 from typing import Union
+from enum import Enum
 
 from torch_npu.utils import _should_print_warning
 from torch_npu.utils._error_code import ErrCode, prof_error
@@ -360,6 +361,10 @@ class DbConstant:
 
     # pytorch start connection id
     START_CONNECTION_ID_FWK_API = 5 << 28
+<<<<<<< HEAD
+
+=======
+>>>>>>> origin/v2.7.1
 
 
 class TableColumnsManager:
@@ -391,7 +396,11 @@ class TableColumnsManager:
         ],
         DbConstant.TABLE_ENUM_API_TYPE: [
             ("id", Constant.SQL_INTEGER_TYPE),
+<<<<<<< HEAD
+            ("name", Constant.SQL_TEXT_TYPE)
+=======
             ("name", Constant.SQL_TEXT_TYPE),
+>>>>>>> origin/v2.7.1
         ],
         DbConstant.TABLE_PYTORCH_API: [
             ("startNs", Constant.SQL_TEXT_TYPE),
@@ -471,7 +480,11 @@ class TableColumnsManager:
             ("step", Constant.SQL_TEXT_TYPE),
             ("type", Constant.SQL_TEXT_TYPE),
         ],
+<<<<<<< HEAD
+        DbConstant.TABLE_STEP_TRACE_TIME : [
+=======
         DbConstant.TABLE_STEP_TRACE_TIME: [
+>>>>>>> origin/v2.7.1
             ("deviceId", Constant.SQL_INTEGER_TYPE),
             ("step", Constant.SQL_TEXT_TYPE),
             ("computing", Constant.SQL_NUMERIC_TYPE),

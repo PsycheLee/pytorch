@@ -1,5 +1,9 @@
 #include <c10/util/Exception.h>
+<<<<<<< HEAD
+#include <torch_npu/csrc/inductor/aoti_torch/oss_proxy_executor.h>
+=======
 #include <torch/csrc/inductor/aoti_torch/oss_proxy_executor.h>
+>>>>>>> origin/v2.7.1
 
 #include <fstream>
 #include <iostream>
