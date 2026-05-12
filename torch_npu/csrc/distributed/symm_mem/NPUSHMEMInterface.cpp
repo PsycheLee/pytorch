@@ -1,6 +1,6 @@
-#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
-#include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
+#include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
 
 namespace c10d {
 namespace symmetric_memory {
@@ -124,7 +124,8 @@ int Aclshmemx_set_attr_uniqueid_args(int rank_id, int nranks, int64_t local_mem_
 
 int Aclshmemx_init_attr(aclshmemx_bootstrap_t bootstrap_flags, aclshmemx_init_attr_t *attributes)
 {
-    typedef int32_t (*ShmemApiFunc)(aclshmemx_bootstrap_t, aclshmemx_init_attr_t *);
+    typedef int32_t (*ShmemApiFunc)(
+        aclshmemx_bootstrap_t, aclshmemx_init_attr_t *);
     static ShmemApiFunc aclshmemx_init_attr_func = nullptr;
     if (aclshmemx_init_attr_func == nullptr) {
         aclshmemx_init_attr_func = (ShmemApiFunc)GET_FUNC(aclshmemx_init_attr);
