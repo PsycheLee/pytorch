@@ -21,6 +21,7 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/common/ResizeNpu.h"
 #include "third_party/acl/inc/acl/acl_base.h"
+#include "op_plugin/OpInterface.h"
 
 namespace {
 // Named type instead of a pair/tuple so that we can be sure to
@@ -217,9 +218,12 @@ at::Tensor NPUNativeFunctions::_reshape_alias(const at::Tensor& self, at::IntArr
 
 namespace {
 
+// reshape(-1)/ravel on non-contiguous tensors uses clone(Contiguous) + at::_unsafe_view in native
+// TensorShape.cpp - that bypasses dispatched aten::view. QuantizedPrivateUse1 must expose the same
+// logic as upstream view_impl; delegating avoids mismatch with `.contiguous().view(-1)` in tests.
 at::Tensor npu_quantized_view_symint(const at::Tensor& self, c10::SymIntArrayRef size)
 {
-    return at_npu::native::NPUNativeFunctions::view(self, c10::asIntArrayRefUnchecked(size));
+    return at::_unsafe_view_symint(self, size);
 }
 
 at::Tensor npu_quantized_as_strided_symint(
@@ -284,16 +288,53 @@ at::Tensor npu_quantized_empty_memory_format_symint(
 
 at::Tensor npu_quantized_copy_from(const at::Tensor& self, const at::Tensor& dst, bool non_blocking)
 {
-    // Match PrivateUse1: contiguous materialization uses _copy_from; delegate to existing NPU copy_.
     at::Tensor dst_mut = dst;
+
+    if (self.is_quantized() && dst_mut.is_quantized()) {
+        TORCH_CHECK(self.numel() == dst_mut.numel(), "QuantizedPrivateUse1 _copy_from: numel mismatch.");
+        TORCH_CHECK(
+            self.scalar_type() == dst_mut.scalar_type(),
+            "QuantizedPrivateUse1 _copy_from: quantized dtype mismatch.");
+
+        if (self.qscheme() == at::kPerTensorAffine) {
+            at::set_quantizer_(
+                dst_mut,
+                at::make_per_tensor_affine_quantizer(
+                    self.q_scale(), self.q_zero_point(), self.scalar_type()));
+        } else if (self.qscheme() == at::kPerChannelAffine) {
+            at::set_quantizer_(
+                dst_mut,
+                at::make_per_channel_affine_quantizer(
+                    self.q_per_channel_scales(),
+                    self.q_per_channel_zero_points(),
+                    self.q_per_channel_axis(),
+                    self.scalar_type()));
+        } else {
+            TORCH_CHECK(
+                false,
+                "QuantizedPrivateUse1 _copy_from: unsupported qscheme for NPU int_repr copy path.");
+        }
+
+        const at::Tensor src_repr = self.int_repr();
+        at::Tensor dst_repr_same_shape = dst_mut.int_repr().reshape(self.sizes());
+        op_plugin::npu_stride_copy_out(
+            src_repr,
+            src_repr.sizes(),
+            src_repr.strides(),
+            c10::Scalar(static_cast<int64_t>(src_repr.storage_offset())),
+            dst_repr_same_shape);
+        (void)non_blocking;
+        return dst_mut;
+    }
+
     at_npu::native::NPUNativeFunctions::copy_(dst_mut, self, non_blocking);
     return dst_mut;
 }
 
 } // namespace
 
-// Quantized NPU tensors carry DispatchKey::QuantizedPrivateUse1; core aten::view/as_strided
-// are not registered for that key (unlike QuantizedCPU/CUDA).
+// Quantized NPU tensors carry DispatchKey::QuantizedPrivateUse1; register view to match native
+// _unsafe_view (reshape copy path) and wire other factory/copy hooks used by functionalization.
 TORCH_LIBRARY_IMPL(aten, QuantizedPrivateUse1, m) {
     m.impl("view", TORCH_FN(npu_quantized_view_symint));
     m.impl("as_strided", TORCH_FN(npu_quantized_as_strided_symint));
