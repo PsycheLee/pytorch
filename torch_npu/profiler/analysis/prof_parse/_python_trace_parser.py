@@ -225,23 +225,6 @@ class PythonTraceParser:
 
     def _gen_hash_map(self):
         self._hash_map = {hash_bean.key: hash_bean.value for hash_bean in self._hash_data}
-        self._append_ccall_tags()
-
-    def _append_ccall_tags(self):
-        """Append human-readable tags like (torch.add) or (tensor.add) to C_CALL hash values."""
-        import re
-        pattern = re.compile(
-            r"<built-in method (\w+) of (type object|Tensor object) at 0x[0-9a-fA-F]+>"
-        )
-        for key, value in list(self._hash_map.items()):
-            if not isinstance(value, str) or not value.startswith("<built-in method "):
-                continue
-            match = pattern.search(value)
-            if match:
-                func_name = match.group(1)
-                owner_type = match.group(2)
-                prefix = "torch" if owner_type == "type object" else "tensor"
-                self._hash_map[key] = value + f" ({prefix}.{func_name})"
     
     def _gen_param_map(self):
         if self._param_data is not None:
