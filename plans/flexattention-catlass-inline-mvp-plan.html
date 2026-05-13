@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FlexAttention CATLASS 子图内联 MVP 路线</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17202a;
+      --muted: #5c6672;
+      --line: #d7dde5;
+      --panel: #ffffff;
+      --paper: #f6f7f9;
+      --green: #18745d;
+      --blue: #245a9c;
+      --red: #9a3d3d;
+      --gold: #8a6817;
+      --violet: #6b4a8e;
+      --shadow: 0 16px 40px rgba(31, 41, 55, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      line-height: 1.5;
+    }
+
+    header {
+      min-height: 78vh;
+      display: grid;
+      align-items: end;
+      background:
+        linear-gradient(180deg, rgba(10, 16, 24, 0.12), rgba(10, 16, 24, 0.78)),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900'%3E%3Crect width='1600' height='900' fill='%23232d3b'/%3E%3Cg fill='none' stroke='%23d8e0ea' stroke-opacity='.18'%3E%3Cpath d='M150 190h260l95 95h230l95-95h620'/%3E%3Cpath d='M150 360h390l80 80h260l80-80h490'/%3E%3Cpath d='M150 530h260l95-95h330l95 95h520'/%3E%3Cpath d='M150 700h430l70-70h290l70 70h440'/%3E%3C/g%3E%3Cg fill='%23ffffff' fill-opacity='.72'%3E%3Ccircle cx='150' cy='190' r='7'/%3E%3Ccircle cx='505' cy='285' r='7'/%3E%3Ccircle cx='830' cy='190' r='7'/%3E%3Ccircle cx='1450' cy='190' r='7'/%3E%3Ccircle cx='540' cy='360' r='7'/%3E%3Ccircle cx='620' cy='440' r='7'/%3E%3Ccircle cx='960' cy='360' r='7'/%3E%3Ccircle cx='1450' cy='360' r='7'/%3E%3Ccircle cx='410' cy='530' r='7'/%3E%3Ccircle cx='505' cy='435' r='7'/%3E%3Ccircle cx='930' cy='530' r='7'/%3E%3Ccircle cx='1450' cy='530' r='7'/%3E%3C/g%3E%3Cg font-family='monospace' font-size='26' fill='%23ffffff' fill-opacity='.75'%3E%3Ctext x='175' y='180'%3EQK%3C/text%3E%3Ctext x='525' y='278'%3Escore_mod%3C/text%3E%3Ctext x='850' y='180'%3Emask_mod%3C/text%3E%3Ctext x='1230' y='180'%3Esoftmax%3C/text%3E%3Ctext x='640' y='435'%3Einline%3C/text%3E%3Ctext x='985' y='352'%3EPV%3C/text%3E%3C/g%3E%3C/svg%3E");
+      background-size: cover;
+      background-position: center;
+    }
+
+    .hero {
+      width: min(1180px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 0 0 56px;
+      color: #fff;
+    }
+
+    .hero h1 {
+      margin: 0;
+      max-width: 980px;
+      font-size: clamp(40px, 7vw, 86px);
+      line-height: 1.02;
+      font-weight: 780;
+      letter-spacing: 0;
+    }
+
+    .hero p {
+      max-width: 830px;
+      margin: 22px 0 0;
+      font-size: clamp(18px, 2vw, 25px);
+      color: rgba(255,255,255,.86);
+    }
+
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: rgba(246,247,249,.92);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    nav .inner {
+      width: min(1180px, calc(100% - 40px));
+      margin: 0 auto;
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 10px 0;
+    }
+
+    nav a {
+      color: var(--ink);
+      text-decoration: none;
+      border: 1px solid var(--line);
+      background: #fff;
+      padding: 8px 12px;
+      border-radius: 6px;
+      white-space: nowrap;
+      font-size: 14px;
+    }
+
+    main {
+      width: min(1180px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 44px 0 80px;
+    }
+
+    section {
+      margin: 0 0 52px;
+    }
+
+    h2 {
+      margin: 0 0 18px;
+      font-size: clamp(25px, 3vw, 38px);
+      letter-spacing: 0;
+    }
+
+    h3 {
+      margin: 0 0 8px;
+      font-size: 20px;
+      letter-spacing: 0;
+    }
+
+    p {
+      color: var(--muted);
+      margin: 0 0 14px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      padding: 20px;
+    }
+
+    .panel strong {
+      display: block;
+      color: var(--ink);
+      font-size: 18px;
+      margin-bottom: 8px;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      min-height: 28px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      border: 1px solid currentColor;
+      margin: 0 6px 8px 0;
+      background: #fff;
+    }
+
+    .tag.green { color: var(--green); }
+    .tag.blue { color: var(--blue); }
+    .tag.red { color: var(--red); }
+    .tag.gold { color: var(--gold); }
+    .tag.violet { color: var(--violet); }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .step {
+      position: relative;
+      min-height: 126px;
+      padding: 16px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: #fff;
+    }
+
+    .step::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      right: -8px;
+      width: 14px;
+      height: 2px;
+      background: var(--line);
+    }
+
+    .step:last-child::after {
+      display: none;
+    }
+
+    .step .num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 800;
+      color: var(--blue);
+      margin-bottom: 8px;
+    }
+
+    .compare {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .compare .panel {
+      box-shadow: none;
+    }
+
+    .code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: #101820;
+      color: #e7edf4;
+      border-radius: 8px;
+      padding: 16px;
+      overflow-x: auto;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .timeline {
+      display: grid;
+      gap: 14px;
+    }
+
+    .phase {
+      display: grid;
+      grid-template-columns: 120px 1fr 220px;
+      gap: 18px;
+      align-items: start;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-left: 6px solid var(--blue);
+      border-radius: 8px;
+      padding: 18px;
+    }
+
+    .phase:nth-child(3n+1) { border-left-color: var(--green); }
+    .phase:nth-child(3n+2) { border-left-color: var(--gold); }
+    .phase:nth-child(3n) { border-left-color: var(--violet); }
+
+    .phase-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 18px;
+      font-weight: 850;
+    }
+
+    .phase ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      color: var(--muted);
+    }
+
+    .deliver {
+      border-left: 1px solid var(--line);
+      padding-left: 16px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .milestones {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .milestone {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-top: 6px solid var(--green);
+      border-radius: 8px;
+      padding: 18px;
+      min-height: 165px;
+    }
+
+    .milestone:nth-child(2) { border-top-color: var(--blue); }
+    .milestone:nth-child(3) { border-top-color: var(--gold); }
+    .milestone:nth-child(4) { border-top-color: var(--violet); }
+
+    .callout {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-left: 6px solid var(--red);
+      border-radius: 8px;
+      padding: 20px;
+    }
+
+    footer {
+      width: min(1180px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 0 0 48px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    @media (max-width: 900px) {
+      .summary-grid,
+      .flow,
+      .compare,
+      .milestones {
+        grid-template-columns: 1fr;
+      }
+
+      .step::after {
+        display: none;
+      }
+
+      .phase {
+        grid-template-columns: 1fr;
+      }
+
+      .deliver {
+        border-left: 0;
+        border-top: 1px solid var(--line);
+        padding: 14px 0 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="hero">
+      <h1>FlexAttention CATLASS 子图内联 MVP</h1>
+      <p>目标从“调用固定 FAI example kernel”升级为“把 score_mod / mask_mod 子图生成到 attention kernel 内部”。先完成语义闭环，再做性能专门化。</p>
+    </div>
+  </header>
+
+  <nav aria-label="页面导航">
+    <div class="inner">
+      <a href="#goal">目标</a>
+      <a href="#why">为什么要改</a>
+      <a href="#architecture">架构</a>
+      <a href="#phases">阶段</a>
+      <a href="#milestones">里程碑</a>
+      <a href="#risks">风险</a>
+    </div>
+  </nav>
+
+  <main>
+    <section id="goal">
+      <h2>目标定义</h2>
+      <div class="summary-grid">
+        <div class="panel">
+          <strong>要做什么</strong>
+          <p>实现 CATLASS/AscendC 版 modification，把 `score_mod` 和 `mask_mod` 子图插入到 QK 后、softmax 前。</p>
+          <span class="tag green">语义优先</span>
+          <span class="tag blue">forward only</span>
+        </div>
+        <div class="panel">
+          <strong>暂时不做什么</strong>
+          <p>不追求第一版极致性能，不先做 paged KV、GQA、varlen、自动 pattern specialization。</p>
+          <span class="tag gold">性能后置</span>
+          <span class="tag red">不做黑盒 FAI</span>
+        </div>
+        <div class="panel">
+          <strong>MVP 范围</strong>
+          <p>fp16、B=1、Hq=Hkv、S=128、D=128、静态 shape、推理 forward。</p>
+          <span class="tag violet">静态形状</span>
+          <span class="tag blue">captured tensor</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="why">
+      <h2>为什么当前方式不够</h2>
+      <div class="compare">
+        <div class="panel">
+          <h3>当前 FAI 接入</h3>
+          <p>pattern match 后变成 `maskType` 和 `scoreScaleMultiplier`，wrapper 调 `FAInferFp16`。</p>
+          <div class="code">score_mod/mask_mod
+  -> pattern match
+  -> maskType + scale
+  -> FAInferFp16</div>
+        </div>
+        <div class="panel">
+          <h3>目标 inline 接入</h3>
+          <p>子图进入 template，在 device kernel 内部生成 score/mask 代码。</p>
+          <div class="code">score_mod/mask_mod
+  -> subgraph IR
+  -> CATLASS codegen
+  -> QK 与 softmax 之间</div>
+        </div>
+        <div class="panel">
+          <h3>EVG 的位置</h3>
+          <p>EVG 是 GEMM epilogue，不在 attention score 和 softmax 中间。</p>
+          <div class="code">C = A @ B
+D = epilogue(C)</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <h2>目标架构</h2>
+      <div class="flow">
+        <div class="step">
+          <div class="num">01</div>
+          <h3>Lowering</h3>
+          <p>保留 `score_mod` / `mask_mod` 的 subgraph buffer。</p>
+        </div>
+        <div class="step">
+          <div class="num">02</div>
+          <h3>Inline Plan</h3>
+          <p>记录 shape、layout、captures、score graph、mask graph。</p>
+        </div>
+        <div class="step">
+          <div class="num">03</div>
+          <h3>Template</h3>
+          <p>生成 wrapper 和可插 hook 的 attention kernel source。</p>
+        </div>
+        <div class="step">
+          <div class="num">04</div>
+          <h3>Modification</h3>
+          <p>把 IR op 翻译成 CATLASS/AscendC 表达式和 load。</p>
+        </div>
+        <div class="step">
+          <div class="num">05</div>
+          <h3>Compile</h3>
+          <p>走 `async_compile.catlass` 和 `CATLASSCodeCache` 编译加载。</p>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top: 18px;">
+        <h3>内联插入点</h3>
+        <div class="code">QK score tile
+  -> generated score_mod(score, b, h, q_idx, kv_idx, captures)
+  -> generated mask_mod(b, h, q_idx, kv_idx, captures)
+  -> score = keep ? score : -INF
+  -> online softmax
+  -> PV</div>
+      </div>
+    </section>
+
+    <section id="phases">
+      <h2>阶段划分</h2>
+      <div class="timeline">
+        <article class="phase">
+          <div class="phase-id">Phase 0</div>
+          <div>
+            <h3>基线梳理和插入点定位</h3>
+            <p>阅读 FAI example kernel，定位 QK 后、softmax 前的 score tile 修改点。</p>
+            <ul>
+              <li>分析 `FAInferFp16` 数据流。</li>
+              <li>记录 score tile dtype、shape、索引变量。</li>
+              <li>确认当前 mask 应用位置。</li>
+            </ul>
+          </div>
+          <div class="deliver">交付：插入点分析文档，明确 kernel 内修改位置。</div>
+        </article>
+
+        <article class="phase">
+          <div class="phase-id">Phase 1</div>
+          <div>
+            <h3>新增 CATLASS_INLINE backend</h3>
+            <p>加显式 backend，不影响当前 FAI 和 Triton 路径。</p>
+            <ul>
+              <li>增加 `CATLASS_FAI_INLINE`。</li>
+              <li>AUTO 暂不默认启用。</li>
+              <li>unsupported 直接报错。</li>
+            </ul>
+          </div>
+          <div class="deliver">交付：显式 backend 可进入新路径。</div>
+        </article>
+
+        <article class="phase">
+          <div class="phase-id">Phase 2</div>
+          <div>
+            <h3>保留并传递子图</h3>
+            <p>让 CATLASS inline backend 拿到完整 score/mask 子图和 captured buffers。</p>
+            <ul>
+              <li>新增 `flex_attention_fai_inline.py`。</li>
+              <li>定义 `AttentionInlinePlan`。</li>
+              <li>传递 `subgraph_buffer` 和 `mask_graph_buffer`。</li>
+            </ul>
+          </div>
+          <div class="deliver">交付：不再用 `maskType + scale` 表达语义。</div>
+        </article>
+
+        <article class="phase">
+          <div class="phase-id">Phase 3</div>
+          <div>
+            <h3>建立 inline template 框架</h3>
+            <p>新增能接收 subgraphs 的 CATLASS FAI inline template。</p>
+            <ul>
+              <li>新增 `fai_inline_template.py`。</li>
+              <li>接入 `autotune_select_algorithm`。</li>
+              <li>生成新的 wrapper/source。</li>
+            </ul>
+          </div>
+          <div class="deliver">交付：能生成 C++ source 并进入 CATLASS compile。</div>
+        </article>
+
+        <article class="phase">
+          <div class="phase-id">Phase 4</div>
+          <div>
+            <h3>fork FAInferFp16 为 inline kernel skeleton</h3>
+            <p>不再黑盒调用 example kernel，而是生成带 hook 的 kernel。</p>
+            <ul>
+              <li>复制必要 kernel/tiling/common 文件。</li>
+              <li>新增 `FAInferFp16Inline`。</li>
+              <li>插入 `ApplyGeneratedScoreMod` 和 `ApplyGeneratedMaskMod`。</li>
+            </ul>
+          </div>
+          <div class="deliver">交付：identity/no-mask 能跑通并对齐当前 FAI。</div>
+        </article>
+
+        <article class="phase">
+          <div class="phase-id">Phase 5</div>
+          <div>
+            <h3>最小 Modification Codegen</h3>
+            <p>把 Inductor IR 翻译成 CATLASS/AscendC 表达式。</p>
+            <ul>
+              <li>支持 add/sub/mul/div。</li>
+              <li>支持 ge/le/gt/lt/eq/ne。</li>
+              <li>支持 logical、where、常量。</li>
+            </ul>
+          </div>
+          <div class="deliver">交付：`score * 0.5` 和 `q >= kv` 可生成。</div>
+        </article>
+
+        <article class="phase">
+          <div class="phase-id">Phase 6</div>
+          <div>
+            <h3>tile 逐元素内联</h3>
+            <p>先用逐元素方式在 score tile 上应用 generated score/mask code。</p>
+            <ul>
+              <li>构造 score、b、h、q_idx、kv_idx。</li>
+              <li>逐元素应用 score_mod。</li>
+              <li>逐元素应用 mask_mod 和 -INF。</li>
+            </ul>
+          </div>
+          <div class="deliver">交付：causal/scale 不再依赖 wrapper enum。</div>
+        </article>
+
+        <article class="phase">
+          <div class="phase-id">Phase 7</div>
+          <div>
+            <h3>captured tensor load</h3>
+            <p>支持 bias 和 bool mask 这类外部 tensor。</p>
+            <ul>
+              <li>captured buffers 成为 kernel 参数。</li>
+              <li>生成 rank 1/2/3/4 的地址计算。</li>
+              <li>支持 fp16/fp32/bool/int32。</li>
+            </ul>
+          </div>
+          <div class="deliver">交付：additive bias 和 captured mask correctness 通过。</div>
+        </article>
+
+        <article class="phase">
+          <div class="phase-id">Phase 8</div>
+          <div>
+            <h3>正确性测试矩阵</h3>
+            <p>建立和 PyTorch/Triton FlexAttention 对齐的测试。</p>
+            <ul>
+              <li>identity、scale、causal。</li>
+              <li>sliding window、additive bias。</li>
+              <li>captured bool mask、组合场景。</li>
+            </ul>
+          </div>
+          <div class="deliver">交付：MVP 语义闭环。</div>
+        </article>
+
+        <article class="phase">
+          <div class="phase-id">Phase 9</div>
+          <div>
+            <h3>文档和调试能力</h3>
+            <p>让生成失败、编译失败、精度失败可定位。</p>
+            <ul>
+              <li>dump score/mask graph summary。</li>
+              <li>dump generated device code。</li>
+              <li>记录 kernel source path。</li>
+            </ul>
+          </div>
+          <div class="deliver">交付：可调试的 inline backend。</div>
+        </article>
+      </div>
+    </section>
+
+    <section id="milestones">
+      <h2>里程碑</h2>
+      <div class="milestones">
+        <div class="milestone">
+          <h3>A. Skeleton</h3>
+          <p>`CATLASS_FAI_INLINE` 可进入新路径，identity/no-mask 可生成、编译、运行。</p>
+        </div>
+        <div class="milestone">
+          <h3>B. Scalar Inline</h3>
+          <p>`score * const` 和 causal mask 通过子图内联实现，并与 PyTorch 对齐。</p>
+        </div>
+        <div class="milestone">
+          <h3>C. Captures</h3>
+          <p>支持 additive bias 和 captured bool mask，生成源码可 dump。</p>
+        </div>
+        <div class="milestone">
+          <h3>D. MVP</h3>
+          <p>最小 op 集通过 correctness matrix，unsupported op 清晰报错。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="risks">
+      <h2>主要风险</h2>
+      <div class="callout">
+        <h3>最关键风险：FAInferFp16 是否适合改造成 skeleton</h3>
+        <p>如果 example kernel 内部没有清晰的 score tile 插入点，或者 score/mask 逻辑被分散在多个 epilogue block 里，就需要写一个更小的 reference attention kernel template 作为 inline MVP 的基线。</p>
+      </div>
+      <div class="summary-grid" style="margin-top: 14px;">
+        <div class="panel">
+          <strong>Codegen 复杂</strong>
+          <p>CATLASS/AscendC 没有 Triton `tl.*` 那样完整的表达系统，需要自己实现小型 ops handler。</p>
+        </div>
+        <div class="panel">
+          <strong>索引容易错</strong>
+          <p>captured tensor 的 shape、stride、broadcast、dtype 都要明确限制并测试。</p>
+        </div>
+        <div class="panel">
+          <strong>性能可能一般</strong>
+          <p>generic inline 第一版会慢，后续再用 pattern specialization 和 kernel variants 优化。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    源计划文档：plans/flexattention-catlass-inline-mvp-plan.md。此页面用于快速沟通目标、阶段和交付边界。
+  </footer>
+</body>
+</html>
