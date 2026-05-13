@@ -253,7 +253,6 @@ def _patch_model_10():
         from torch._inductor import decomposition as inductor_decomp
 
         import torch_npu._inductor  # noqa: F401
-        from torch_npu.contrib import transfer_to_npu  # noqa: F401
     except ImportError:
         log.warning("NPU_FlAG is False!")
         return
@@ -273,6 +272,14 @@ def _patch_model_10():
         self, device="cpu", jit=False, batch_size=256, process_command_line=False
     ):
         self.TrainInit("cuda", jit, batch_size, process_command_line)
+        if hasattr(self, "args"):
+            self.args.use_cuda = True
+
+        if hasattr(self, "rencoder"):
+            self.rencoder = self.rencoder.npu()
+
+        if hasattr(self, "toyinputs"):
+            self.toyinputs = self.toyinputs.to("npu")
 
     DeepRecommenderTrainBenchmark.__init__ = new_init
 
@@ -514,6 +521,75 @@ def _patch_squeezenet1_1():
     fallbackdiv
     """
     patch_remove_ops_from_generate_list(["aten.div"])
+
+
+@register_patch("hf_DistilBert")
+def _patch_model_24():
+    try:
+        from transformers.models.distilbert.modeling_distilbert import MultiHeadSelfAttention
+    except ImportError:
+        log.warning(
+            "from from transformers.models.distilbert.modeling_distilbert import MultiHeadSelfAttention failed"
+        )
+        return
+    check_transformers_version("4.36.0")
+    import math
+    from typing import Optional, Tuple
+    
+    def new_forward(
+        self,
+        query: torch.Tensor,
+        key: torch.Tensor,
+        value: torch.Tensor,
+        mask: torch.Tensor,
+        head_mask: Optional[torch.Tensor] = None,
+        output_attentions: bool = False,
+    ) -> Tuple[torch.Tensor, ...]:
+        bs, q_length, dim = query.size()
+        k_length = key.size(1)
+        # assert dim == self.dim, f'Dimensions do not match: {dim} input vs {self.dim} configured'
+        # assert key.size() == value.size()
+
+        dim_per_head = self.dim // self.n_heads
+
+        mask_reshp = (bs, 1, 1, k_length)
+
+        def shape(x: torch.Tensor) -> torch.Tensor:
+            """separate heads"""
+            return x.view(bs, -1, self.n_heads, dim_per_head).transpose(1, 2)
+
+        def unshape(x: torch.Tensor) -> torch.Tensor:
+            """group heads"""
+            return x.transpose(1, 2).contiguous().view(bs, -1, self.n_heads * dim_per_head)
+
+        q = shape(self.q_lin(query))  # (bs, n_heads, q_length, dim_per_head)
+        k = shape(self.k_lin(key))  # (bs, n_heads, k_length, dim_per_head)
+        v = shape(self.v_lin(value))  # (bs, n_heads, k_length, dim_per_head)
+
+        q = q / math.sqrt(dim_per_head)  # (bs, n_heads, q_length, dim_per_head)
+        scores = torch.matmul(q, k.transpose(2, 3))  # (bs, n_heads, q_length, k_length)
+        mask = (mask == 0).view(mask_reshp).expand_as(scores)  # (bs, n_heads, q_length, k_length)
+        scores = scores.masked_fill(
+            mask, torch.finfo(scores.dtype).min
+        )  # (bs, n_heads, q_length, k_length)
+
+        weights = nn.functional.softmax(scores, dim=-1)  # (bs, n_heads, q_length, k_length)
+        weights = self.dropout(weights)  # (bs, n_heads, q_length, k_length)
+
+        # Mask heads if we want to
+        if head_mask is not None:
+            weights = weights * head_mask
+
+        context = torch.matmul(weights, v)  # (bs, n_heads, q_length, dim_per_head)
+        context = unshape(context)  # (bs, q_length, dim)
+        context = self.out_lin(context)  # (bs, q_length, dim)
+
+        if output_attentions:
+            return (context, weights)
+        else:
+            return (context,)
+
+    MultiHeadSelfAttention.forward = new_forward
 
 
 def patch_model(model_name):
