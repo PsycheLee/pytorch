@@ -8,6 +8,7 @@ ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
 
 import torch
+from torch.fx.experimental import symbolic_shapes as _symbolic_shapes
 
 # Import-time env access logging patch. Keep early to capture initialization-time getenv.
 import torch_npu.utils.patch_getenv
@@ -40,6 +41,20 @@ def _check_device_conflict():
         )
 
 
+def _apply_symbolic_shapes_compat_patches():
+    if not hasattr(_symbolic_shapes, "definitely_true") and hasattr(_symbolic_shapes, "guard_or_false"):
+        def _definitely_true(value):
+            return _symbolic_shapes.guard_or_false(value)
+
+        setattr(_symbolic_shapes, "definitely_true", _definitely_true)
+
+    if not hasattr(_symbolic_shapes, "definitely_false") and hasattr(_symbolic_shapes, "guard_or_true"):
+        def _definitely_false(value):
+            return not _symbolic_shapes.guard_or_true(value)
+
+        setattr(_symbolic_shapes, "definitely_false", _definitely_false)
+
+
 def _initialize():
     # 1. pre-init checks
     _check_device_conflict()
@@ -52,6 +67,7 @@ def _initialize():
 
     # 4. apply patches
     _apply_patches()
+    _apply_symbolic_shapes_compat_patches()
 
     # 5. optional runtime features
     _enable_optional_features()
