@@ -1434,7 +1434,6 @@ PCIe带宽数据。
 |with_flops|可选|记录算子浮点操作，Bool类型（该参数暂不支持解析性能数据）。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认关闭。<br/>开启torch_npu.profiler.ProfilerActivity.CPU时生效。|
 |experimental_config|可选|扩展参数，通过扩展配置性能分析工具常用的采集项。支持采集项和详细介绍请参见[experimental_config参数说明](#experimental_config参数说明)。|
 |custom_trace_id_callback|可选|为每一份Profiler数据生成一个trace_id进行标识。<br>调用示例请参见[torch_npu.profiler.profile](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-profiler/torch_npu-profiler-profile.md)<br>trace_id输出在profiler\_metadata.json文件中。|
-|use_cuda|可选|昇腾环境不支持。开启采集cuda性能数据开关，Bool类型。取值为：<br/>&#8226; True：开启。<br/>&#8226; False：关闭。<br/>默认关闭。<br/>torch_npu.profiler._KinetoProfile不支持该参数。|
 
 **表 2**  torch\_npu.profiler.profile和torch\_npu.profiler.\_KinetoProfile方法说明
 
