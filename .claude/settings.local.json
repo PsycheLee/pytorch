@@ -1,0 +1,38 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git checkout:*)",
+      "Bash(git reset:*)",
+      "Bash(awk '{if\\(NF==3\\){add+=$1; del+=$2}} END{print add, del}')",
+      "Bash(awk '{print $1, $2}')",
+      "Bash(xargs -I {} git diff-tree --no-commit-id --name-only -r {})",
+      "Bash(git branch:*)",
+      "Bash(GIT_SEQUENCE_EDITOR=\"cat\" git rebase -i master)",
+      "Bash(git rebase:*)",
+      "Bash(chmod +x /tmp/rebase_editor.sh)",
+      "Bash(GIT_SEQUENCE_EDITOR=\"/tmp/rebase_editor.sh\" git rebase -i master)",
+      "Bash(git apply:*)",
+      "Bash(git ls-tree:*)",
+      "Bash(chmod +x /tmp/rebase_editor2.sh)",
+      "Bash(GIT_SEQUENCE_EDITOR=\"/tmp/rebase_editor2.sh\" git rebase -i master)",
+      "Bash(git cherry-pick:*)",
+      "Bash(chmod +x /tmp/rebase_editor3.sh)",
+      "Bash(GIT_SEQUENCE_EDITOR=\"/tmp/rebase_editor3.sh\" git rebase -i master)",
+      "Bash(git rm:*)",
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(git revert:*)",
+      "Bash(where uv:*)",
+      "Bash(pip install:*)",
+      "Bash(python3 -m pip install uv)",
+      "Bash(uv:*)",
+      "Read(//c/Users/chenxingying/AppData/Local/Python/pythoncore-3.14-64/Scripts/**)",
+      "Bash(export PATH=\"$PATH:/c/Users/chenxingying/AppData/Local/Python/pythoncore-3.14-64/Scripts\")",
+      "Bash(lintrunner init:*)",
+      "Bash(git submodule:*)",
+      "Bash(git:*)",
+      "Bash(ls -la D:/Dataall/dev/open-source/pytorch/Dockerfile*)",
+      "Bash(ls -la D:/Dataall/dev/open-source/pytorch/*.Dockerfile)"
+    ]
+  }
+}
