@@ -159,4 +159,3 @@ torch.get_num_interop_threads()
 | 图模式 | NPUGraph | torch\_npu / CANN | 图模式 capture/replay。GE 不创建独立命名线程，复用 ACL Runtime 线程。`make_graphed_callables` 会触发 `CaffeTaskThread` 和 `pt_autograd_*`，但非 GE 专属。 |
 | 多设备并行 | data\_parallel worker | torch\_npu | 多设备并行推理 worker 线程（Python 名 `_worker`，OS 级 python3 无区分）。`_parallel_apply` 执行期间存在，执行完毕即 join 销毁。需 `threading.enumerate()` 高频采样捕获。 |
 | 多设备并行 | DataParallelComm HCCL 通信线程 | torch\_npu | C++ 层多设备 broadcast 临时线程，操作完成即 join 销毁。 |
-
