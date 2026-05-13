@@ -204,6 +204,7 @@ public:
         PyFrameObject* frame,
         int what,
         PyObject* arg);
+    static void setTracePythonFrames(bool val);
 
     struct StartPyCall {
         explicit StartPyCall(size_t key)
@@ -221,7 +222,6 @@ private:
     void start(size_t max_threads = max_py_threads, bool trace_python_frames = true);
     void startOne(bool trace_python_frames = true);
     void stop();
-    void setTracePythonFrames(bool val);
     void stopOne();
     void clear();
     size_t genPyCallHashId(PyFrameObject* frame);
@@ -697,11 +697,6 @@ void PythonTracer::setTracePythonFrames(bool val)
     tracePythonFrames_ = val;
 }
 
-void setTracePythonFrames(bool val)
-{
-    PythonTracer::singleton().setTracePythonFrames(val);
-}
-
 void PythonTracer::call(Command c)
 {
     switch (c) {
@@ -739,7 +734,8 @@ void init()
     pybind11::gil_scoped_acquire gil;
     TORCH_CHECK(PyType_Ready(&TraceContextType) == 0, PROF_ERROR(ErrCode::INTERNAL));
     registerFunctions(
-        &PythonTracer::call
+        &PythonTracer::call,
+        &PythonTracer::setTracePythonFrames
     );
 }
 } // python_tracer

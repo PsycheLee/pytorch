@@ -20,7 +20,8 @@ namespace profiler {
 namespace python_tracer {
 enum class Command { kStartOne = 0, kStartAll, kStop, kStopOne, kClear };
 using CallFn = void (*)(Command);
-void registerFunctions(CallFn call);
+using SetTraceFn = void (*)(bool);
+void registerFunctions(CallFn call, SetTraceFn set_trace);
 void setTracePythonFrames(bool val);
 } // python_tracer
 

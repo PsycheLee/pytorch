@@ -16,17 +16,26 @@ namespace profiler {
 namespace python_tracer {
 namespace {
 CallFn call_fn;
+SetTraceFn set_trace_fn;
 }
 
-void registerFunctions(CallFn call)
+void registerFunctions(CallFn call, SetTraceFn set_trace)
 {
     call_fn = call;
+    set_trace_fn = set_trace;
 }
 
 void call(Command c)
 {
     if (call_fn != nullptr) {
         call_fn(c);
+    }
+}
+
+void setTracePythonFrames(bool val)
+{
+    if (set_trace_fn != nullptr) {
+        set_trace_fn(val);
     }
 }
 } // python_tracer
