@@ -220,12 +220,27 @@ at::Tensor NPUNativeFunctions::_reshape_alias(const at::Tensor& self, at::IntArr
 
 namespace {
 
-// reshape(-1)/ravel on non-contiguous tensors uses clone(Contiguous) + at::_unsafe_view in native
-// TensorShape.cpp - that bypasses dispatched aten::view. QuantizedPrivateUse1 must expose the same
-// logic as upstream view_impl; delegating avoids mismatch with `.contiguous().view(-1)` in tests.
+// ATen's _unsafe_view wraps view_impl and still validates strides via computeStride. For quantized
+// NPU, ravel()/view(-1) after a buggy is_contiguous() short-circuit (or contiguous() passthrough)
+// must match reshape(): contiguous clone then view — but only when the inferred shape truly
+// collapses rank to one dim of numel (see test_view_ops.TestOldViewOpsPRIVATEUSE1.test_ravel_npu).
 at::Tensor npu_quantized_view_symint(const at::Tensor& self, c10::SymIntArrayRef size)
 {
-    return at::_unsafe_view_symint(self, size);
+    const auto inferred_size = at::infer_size(c10::asIntArrayRefUnchecked(size), self.numel());
+    const auto stride = at::detail::computeStride(self.sizes(), self.strides(), inferred_size);
+    if (stride.has_value()) {
+        return at::_unsafe_view_symint(self, size);
+    }
+    const bool flatten_to_rank1 = static_cast<int64_t>(inferred_size.size()) == 1 &&
+        inferred_size[0] == static_cast<int64_t>(self.numel());
+    TORCH_CHECK(
+        flatten_to_rank1,
+        "view size is "
+        "not compatible with input tensor's size and stride (at least one dimension"
+        " spans across two contiguous subspaces). Use .reshape(...) instead.",
+        OPS_ERROR(ErrCode::PARAM));
+    return at::_unsafe_view_symint(
+        self.clone(c10::MemoryFormat::Contiguous), size);
 }
 
 at::Tensor npu_quantized_as_strided_symint(
@@ -334,6 +349,38 @@ at::Tensor npu_quantized_empty_strided_symint(
     return t;
 }
 
+// Stride pattern for row-major memory (sizes with 1 are neutral for contiguity checks).
+bool npu_quantized_row_major_dense(const at::Tensor& self)
+{
+    if (!self.dim() || self.numel() == 0) {
+        return true;
+    }
+    int64_t expected = 1;
+    for (int64_t d = static_cast<int64_t>(self.dim()) - 1; d >= 0; --d) {
+        const int64_t sz = self.size(d);
+        if (sz != 1) {
+            if (self.stride(d) != expected) {
+                return false;
+            }
+            expected *= sz;
+        }
+    }
+    return true;
+}
+
+// ravel() trusts is_contiguous() before calling view(-1). If that flag disagrees with
+// actual strides, return self unchanged and view fails — force materialization via clone().
+at::Tensor npu_quantized_contiguous(const at::Tensor& self, c10::MemoryFormat memory_format)
+{
+    TORCH_CHECK(
+        memory_format == c10::MemoryFormat::Contiguous,
+        "NPU quantized contiguous supports Contiguous memory format only.", OPS_ERROR(ErrCode::NOT_SUPPORT));
+    if (self.is_contiguous(memory_format) && npu_quantized_row_major_dense(self)) {
+        return self;
+    }
+    return at_npu::native::NPUNativeFunctions::clone(self, memory_format);
+}
+
 // contiguous() -> clone(); without this registration, QuantizedPrivateUse1 uses the generic
 // composite clone and never reaches NPUNativeFunctions::clone (int_repr stride_copy) in TensorFactories.cpp.
 at::Tensor npu_quantized_clone(
@@ -397,6 +444,7 @@ TORCH_LIBRARY_IMPL(aten, QuantizedPrivateUse1, m) {
     m.impl("as_strided", TORCH_FN(npu_quantized_as_strided_symint));
     m.impl("empty.memory_format", TORCH_FN(npu_quantized_empty_memory_format_symint));
     m.impl("empty_strided", TORCH_FN(npu_quantized_empty_strided_symint));
+    m.impl("contiguous", TORCH_FN(npu_quantized_contiguous));
     m.impl("clone", TORCH_FN(npu_quantized_clone));
     m.impl("_copy_from", TORCH_FN(npu_quantized_copy_from));
 }
