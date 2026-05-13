@@ -2,6 +2,7 @@ import torch
 from torch._dynamo.variables import TorchInGraphFunctionVariable
 from torch._dynamo.trace_rules import manual_torch_name_rule_map, SkipFunctionVariable
 import torch._dynamo.variables.torch as torch_module
+import torch._dynamo.utils as dynamo_utils
 from torch._dynamo.utils import common_constant_types
 import torch_npu
 
@@ -40,6 +41,9 @@ torch_non_c_binding_in_graph_functions_npu = dict.fromkeys(
         "torch.npu.random.seed",
         "torch.npu.set_sync_debug_mode",
         "torch.npu._set_rng_state_offset",
+        "torch.npu._get_rng_state_offset",
+        "torch_npu.npu._set_rng_state_offset",
+        "torch_npu.npu._get_rng_state_offset",
         "torch.npu._get_generator",
         "torch.npu._memory_viz._frames_fmt",
         "torch.npu._memory_viz._frame_fmt",
@@ -82,10 +86,48 @@ torch_c_binding_in_graph_functions_npu = dict.fromkeys(
 
 skip_functions_npu = dict.fromkeys(
     [
+        "torch.npu.get_rng_state",
+        "torch.npu.set_rng_state",
+        "torch.npu.random.get_rng_state",
+        "torch.npu.random.set_rng_state",
+        "torch_npu.npu.get_rng_state",
+        "torch_npu.npu.set_rng_state",
+        "torch_npu.npu.random.get_rng_state",
+        "torch_npu.npu.random.set_rng_state",
         "torch.npu.set_device",
     ],
     SkipFunctionVariable
 )
+
+
+def _patch_npu_rng_state_getter_or_setter():
+    original = dynamo_utils.is_rng_state_getter_or_setter
+    if getattr(original, "_npu_patched", False):
+        return
+
+    torch_npu_random = getattr(torch.npu, "random", None)
+    torch_npu_module_random = getattr(torch_npu.npu, "random", None)
+    npu_rng_state_functions = tuple(
+        fn
+        for fn in (
+            getattr(torch.npu, "get_rng_state", None),
+            getattr(torch.npu, "set_rng_state", None),
+            getattr(torch_npu_random, "get_rng_state", None),
+            getattr(torch_npu_random, "set_rng_state", None),
+            getattr(torch_npu.npu, "get_rng_state", None),
+            getattr(torch_npu.npu, "set_rng_state", None),
+            getattr(torch_npu_module_random, "get_rng_state", None),
+            getattr(torch_npu_module_random, "set_rng_state", None),
+        )
+        if fn is not None
+    )
+
+    def is_rng_state_getter_or_setter_with_npu(value):
+        return value in npu_rng_state_functions or original(value)
+
+    is_rng_state_getter_or_setter_with_npu._npu_patched = True
+    is_rng_state_getter_or_setter_with_npu._npu_original = original
+    dynamo_utils.is_rng_state_getter_or_setter = is_rng_state_getter_or_setter_with_npu
 
 
 def _patch_npu_trace_rules():
@@ -98,4 +140,5 @@ def _patch_npu_trace_rules():
     torch_module.constant_fold_functions_need_guards[torch.npu.current_device] = True
     torch_module.constant_fold_functions[torch.npu.is_available] = True
     common_constant_types.add(torch_npu._C._NPUDeviceProperties)
+    _patch_npu_rng_state_getter_or_setter()
 

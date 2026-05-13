@@ -1,4 +1,5 @@
 import torch
+import torch.nn.functional as F
 import torch_npu
 import torch_npu.utils._inductor  # noqa: F401
 from torch._prims.rng_prims import graphsafe_run_with_rng_state
@@ -8,6 +9,50 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 
 class TestAclgraphRngState(TestCase):
+    def _assert_graph_replay_matches_eager(self, op, seed=123):
+        torch_npu.npu.manual_seed(seed)
+        eager_out = op()
+        eager_next = torch.rand(8, device="npu")
+
+        torch_npu.npu.manual_seed(seed)
+        graph = torch.npu.NPUGraph()
+        with torch.npu.graph(graph):
+            graph_out = op()
+
+        torch_npu.npu.manual_seed(seed)
+        graph.replay()
+        torch.npu.synchronize()
+        graph_next = torch.rand(8, device="npu")
+
+        self.assertEqual(graph_out, eager_out)
+        self.assertEqual(graph_next, eager_next)
+
+    def _random_op_cases(self):
+        x = torch.arange(24, device="npu", dtype=torch.float32).reshape(4, 6) / 10
+        probs = torch.tensor(
+            [[0.1, 0.2, 0.3, 0.4], [0.4, 0.3, 0.2, 0.1]],
+            device="npu",
+            dtype=torch.float32,
+        )
+
+        return (
+            ("rand", lambda: torch.rand((4, 6), device="npu")),
+            ("rand_like", lambda: torch.rand_like(x)),
+            ("dropout", lambda: F.dropout(x, p=0.35, training=True)),
+            ("native_dropout", lambda: torch.native_dropout(x, 0.35, True)),
+            ("normal", lambda: torch.empty((4, 6), device="npu").normal_(0.25, 1.5)),
+            ("uniform", lambda: torch.empty((4, 6), device="npu").uniform_(-1.0, 1.0)),
+            ("multinomial", lambda: torch.multinomial(probs, 3, replacement=True)),
+        )
+
+    @SupportedDevices(["Ascend910B", "Ascend910_93"])
+    def test_random_ops_capture_replay_match_eager(self):
+        torch.npu.set_device(0)
+
+        for name, op in self._random_op_cases():
+            with self.subTest(op=name):
+                self._assert_graph_replay_matches_eager(op, seed=2024)
+
     @SupportedDevices(["Ascend910B", "Ascend910_93"])
     def test_get_set_rng_state_during_capture(self):
         torch.npu.set_device(0)
