@@ -116,38 +116,26 @@ enum ShareableHandleType : char {
     SHAREABLE_NPU_EXPANDABLE_SEGMENT = 'e'
 };
 
-using StatTypes = std::array<bool, static_cast<size_t>(StatType::NUM_TYPES)>;
+using c10::CachingAllocator::StatTypes;
+using c10::CachingAllocator::for_each_selected_stat_type;
 
 void update_stat(Stat &stat, int64_t amount)
 {
-    stat.current += amount;
-    stat.peak = std::max(stat.current, stat.peak);
     if (amount > 0) {
-        stat.allocated += amount;
-    }
-    if (amount < 0) {
-        stat.freed += -amount;
+        stat.increase(static_cast<size_t>(amount));
+    } else if (amount < 0) {
+        stat.decrease(static_cast<size_t>(-amount));
     }
 }
 
 void reset_accumulated_stat(Stat &stat)
 {
-    stat.allocated = 0;
-    stat.freed = 0;
+    stat.reset_accumulated();
 }
 
 void reset_peak_stat(Stat &stat)
 {
-    stat.peak = stat.current;
-}
-
-template <typename Func> void for_each_selected_stat_type(const StatTypes &stat_types, Func f)
-{
-    for (const auto stat_type : c10::irange(stat_types.size())) {
-        if (stat_types[stat_type]) {
-            f(stat_type);
-        }
-    }
+    stat.reset_peak();
 }
 
 void update_stat_array(StatArray &stat_array, int64_t amount, const StatTypes &stat_types)
@@ -1717,6 +1705,10 @@ public:
 
         stats.num_alloc_retries = 0;
         stats.num_ooms = 0;
+        stats.num_sync_all_streams = 0;
+        stats.num_device_alloc = 0;
+        stats.num_device_free = 0;
+        stats.num_oom_rejections = 0;
         reset_accumulated_stat(stats.oversize_allocations);
         reset_accumulated_stat(stats.oversize_segments);
     }
@@ -2311,6 +2303,8 @@ private:
 
         pool.blocks.insert(to_map);
 
+        stats.num_device_alloc++;
+
         // update statistics
         total_allocated_memory += mapped_range.size;
         StatTypes stat_types = get_stat_types_for_pool(*to_map->pool);
@@ -2678,6 +2672,7 @@ private:
 
         if (allowed_memory_maximum.has_value() &&
             total_allocated_memory + size > allowed_memory_maximum.value()) {
+            stats.num_oom_rejections++;
             p.err = ACL_ERROR_RT_MEMORY_ALLOCATION;
             return false;
         } else if (CachingAllocatorConfig::expandable_segments()) {
@@ -2708,6 +2703,8 @@ private:
                 return false;
             }
         }
+
+        stats.num_device_alloc++;
 
         TORCH_NPU_MEMORY_LOGD("NPUCachingAllocator malloc by AclrtMallocAlign32: size=%zu", size);
 
@@ -2836,6 +2833,8 @@ private:
         TORCH_NPU_MEMORY_LOGD("NPUCachingAllocator free by aclrtFree: size=%zu, ptr=%p, device=%d",
             block->size, block->ptr, block->device);
 
+        stats.num_device_free++;
+
         record_trace(TraceEntry::SEGMENT_FREE, int64_t(block->ptr), block->size, block->stream, block->device,
             context ? context : block->context_when_segment_allocated);
 
@@ -2879,6 +2878,7 @@ private:
         if (unmapped.size == 0) {
             return;
         }
+        stats.num_device_free++;
         block->pool->blocks.erase(block);
 
         ptrdiff_t before_size = static_cast<char *>(unmapped.ptr) - static_cast<char *>(block->ptr);
@@ -2966,6 +2966,7 @@ private:
 
     void synchronize_and_free_events(bool check_error, const std::shared_ptr<c10::GatheredContext> &context)
     {
+        stats.num_sync_all_streams++;
         // This function syncs, so capture should not be underway. Might as well
         // make sure capture-deferred end of life events get processed too.
         TORCH_INTERNAL_ASSERT(captures_underway.empty());
@@ -3642,22 +3643,35 @@ public:
             ": did you call init?", PTA_ERROR(ErrCode::PARAM));
     }
 
-    DeviceStats getDeviceStats(int device) override
+    DeviceStats getDeviceStats(c10::DeviceIndex device) override
     {
         assertValidDevice(device);
         return device_allocator[device]->getStats();
     }
 
-    void resetAccumulatedStats(int device) override
+    void resetAccumulatedStats(c10::DeviceIndex device) override
     {
         assertValidDevice(device);
         device_allocator[device]->resetAccumulatedStats();
     }
 
-    void resetPeakStats(int device) override
+    void resetPeakStats(c10::DeviceIndex device) override
     {
         assertValidDevice(device);
         device_allocator[device]->resetPeakStats();
+    }
+
+    std::pair<size_t, size_t> getMemoryInfo(c10::DeviceIndex device) override
+    {
+        assertValidDevice(device);
+        int prev_device = 0;
+        NPU_CHECK_ERROR(c10_npu::GetDevice(&prev_device));
+        NPU_CHECK_ERROR(c10_npu::SetDevice(device));
+        size_t free = 0;
+        size_t total = 0;
+        NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &free, &total));
+        NPU_CHECK_ERROR(c10_npu::MaybeSetDevice(prev_device));
+        return {free, total};
     }
 
     void *raw_alloc(size_t nbytes) override
@@ -3886,6 +3900,11 @@ std::mutex *getFreeMutex()
 {
     static std::mutex npu_free_mutex;
     return &npu_free_mutex;
+}
+
+std::pair<size_t, size_t> NPUAllocator::getMemoryInfo(c10::DeviceIndex device)
+{
+    return get()->getMemoryInfo(device);
 }
 } // namespace NPUCachingAllocator
 } // namespace c10_npu
