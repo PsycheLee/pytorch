@@ -24,6 +24,7 @@ from copy import deepcopy
 from collections import namedtuple
 from functorch.experimental import control_flow
 import torch
+import torch_npu
 from torch.multiprocessing import Process
 import torch.utils._pytree as pytree
 import torch.fx._pytree as fx_pytree
@@ -2166,8 +2167,8 @@ class TestFX(JitTestCase):
 
         gm = torch.fx.GraphModule(torch.nn.Module(), graph)
 
-        input_x = torch.randn(33, 44)
-        input_y = torch.randn(11, 22)
+        input_x = torch.randn(33, 44).npu()
+        input_y = torch.randn(11, 22).npu()
         self.assertEqual(gm(input_x, input_y), torch.relu(input_y))
 
     def test_insertion_point(self):
