@@ -20,6 +20,8 @@
 #include "torch_npu/csrc/aten/common/FormatCastHelper.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/common/ResizeNpu.h"
+#include "torch_npu/csrc/framework/StorageDescHelper.h"
+#include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "op_plugin/OpInterface.h"
 
@@ -286,6 +288,52 @@ at::Tensor npu_quantized_empty_memory_format_symint(
     return at::new_qtensor(c10::asIntArrayRefUnchecked(size), options, std::move(quantizer));
 }
 
+// empty_like / composite paths call empty_strided; PrivateUse1 has NPUNativeFunctions::empty_strided
+// but QuantizedPrivateUse1 does not use that registration.
+at::Tensor npu_quantized_empty_strided_symint(
+    c10::SymIntArrayRef sym_size,
+    c10::SymIntArrayRef sym_stride,
+    c10::optional<at::ScalarType> dtype_opt,
+    c10::optional<c10::Layout> layout_opt,
+    c10::optional<c10::Device> device_opt,
+    c10::optional<bool> pin_memory_opt)
+{
+    const c10::IntArrayRef size = c10::asIntArrayRefUnchecked(sym_size);
+    const c10::IntArrayRef stride = c10::asIntArrayRefUnchecked(sym_stride);
+    const auto device = c10::device_or_default(device_opt);
+
+    TORCH_CHECK(
+        device.is_privateuseone(),
+        "QuantizedPrivateUse1 empty_strided expects PrivateUse1 (NPU) device.");
+
+    TORCH_CHECK(
+        !c10::pinned_memory_or_default(pin_memory_opt),
+        "Quantized tensors do not support pin_memory.");
+
+    const auto layout = layout_opt.value_or(c10::Layout::Strided);
+    TORCH_CHECK(
+        layout == c10::Layout::Strided,
+        "Quantized tensors only support strided layout, got ",
+        layout);
+
+    TORCH_CHECK(dtype_opt.has_value(), "Must provide dtype for quantized empty_strided.");
+    TORCH_CHECK(
+        c10::isQIntType(*dtype_opt),
+        "QuantizedPrivateUse1 empty_strided expects a quantized dtype, got ",
+        *dtype_opt);
+
+    at::TensorOptions options =
+        at::TensorOptions().dtype(dtype_opt).layout(layout).device(device).pinned_memory(pin_memory_opt);
+
+    at::QuantizerPtr quantizer = at::make_unknown_quantizer(*dtype_opt);
+    at::Tensor t = at::new_qtensor(size, options, std::move(quantizer));
+
+    c10_npu::NPUGuard guard(device);
+    at_npu::native::StorageDescHelper::SetDesc(t, size, stride);
+    at_npu::native::resize_impl_npu_(t.unsafeGetTensorImpl(), size, stride);
+    return t;
+}
+
 // contiguous() -> clone(); without this registration, QuantizedPrivateUse1 uses the generic
 // composite clone and never reaches NPUNativeFunctions::clone (int_repr stride_copy) in TensorFactories.cpp.
 at::Tensor npu_quantized_clone(
@@ -348,6 +396,7 @@ TORCH_LIBRARY_IMPL(aten, QuantizedPrivateUse1, m) {
     m.impl("view", TORCH_FN(npu_quantized_view_symint));
     m.impl("as_strided", TORCH_FN(npu_quantized_as_strided_symint));
     m.impl("empty.memory_format", TORCH_FN(npu_quantized_empty_memory_format_symint));
+    m.impl("empty_strided", TORCH_FN(npu_quantized_empty_strided_symint));
     m.impl("clone", TORCH_FN(npu_quantized_clone));
     m.impl("_copy_from", TORCH_FN(npu_quantized_copy_from));
 }
