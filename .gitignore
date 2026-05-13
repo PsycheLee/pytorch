@@ -205,3 +205,8 @@ torch_npu/csrc/aten/RegisterCPU.cpp
 torch_npu/csrc/aten/RegisterNPU.cpp
 torch_npu/csrc/aten/python_custom_functions.cpp
 torch_npu/_op_plugin_docs.py
+
+# CI timing files (managed via OBS, not git)
+ci/test_timing.json
+ci/test_timing_session*.json
+ci/*.tmp
