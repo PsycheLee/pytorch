@@ -1,14 +1,11 @@
 # Owner(s): ["module: test"]
 
-import torch
-
 from torch.fx.experimental.symbolic_shapes import SymbolicContext
 from torch.fx.graph import _custom_builtins, _CustomBuiltin
 from torch.testing._internal.common_utils import run_tests, TestCase
 
 
 class TestFxCustomBuiltins(TestCase):
-
     def test_custom_builtins_items(self):
         items = _custom_builtins.items()
         self.assertIsNotNone(items)
