@@ -176,8 +176,11 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
         device=None,
         triton=True,
         arg_types=None,
+        raw_keys=None,
         raw_args=None,
         triton_meta=None,
+        original_fxnode_name=None,
+        debug_handle: int | None = None,
     ):
         if is_multi_stream():
             """

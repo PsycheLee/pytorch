@@ -127,8 +127,12 @@ def _get_optimization_cflags(
     from torch._inductor.cpp_builder import _get_ffast_math_flags, _is_gcc
     from torch._inductor import config
     from torch._inductor.utils import _IS_WINDOWS
+
+    cflags: list[str] = []
+    ldflags: list[str] = []
     if _IS_WINDOWS:
-        return ["O1" if min_optimize else "O2"]
+        ldflags = ["DEBUG", "ASSEMBLYDEBUG ", "OPT:REF", "OPT:ICF"]
+        return ["O1" if min_optimize else "O2"], ldflags
     else:
         cflags = (
             ["O0", "g"]
@@ -150,7 +154,7 @@ def _get_optimization_cflags(
                 if platform.machine() == "ppc64le":
                     cflags.append("mcpu=native")
                              
-        return cflags
+        return cflags, ldflags
 
 
 def patch_get_cpp_torch_device_options():

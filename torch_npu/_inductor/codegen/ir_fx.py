@@ -689,7 +689,7 @@ def _patch_concatkernel_realize_into(cls, src, dst):
         src.realize()
         # ExternKernelAlloc has specific requirements for output layout, should create a copy
         if not hasattr(src.data, "layout"):
-            raise RuntimeError("assert src.data has no attribute "layout"")
+            raise RuntimeError("assert src.data has no attribute 'layout'")
         if cls.can_realize_into_without_copy(src):
             src.data.layout = ir.NonOwningLayout(dst)
             return src.data
