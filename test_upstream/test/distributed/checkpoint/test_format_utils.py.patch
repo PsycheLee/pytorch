@@ -1,8 +1,8 @@
 diff --git a/test/distributed/checkpoint/test_format_utils.py b/test/distributed/checkpoint/test_format_utils.py
-index 248d7a2..883f52e 100644
+index 248d7a2..708ea69 100644
 --- a/test/distributed/checkpoint/test_format_utils.py
 +++ b/test/distributed/checkpoint/test_format_utils.py
-@@ -1,20 +1,24 @@
+@@ -1,6 +1,10 @@
  # Owner(s): ["oncall: distributed"]
  
 +import tempfile
@@ -13,15 +13,9 @@ index 248d7a2..883f52e 100644
  import torch.distributed as dist
  import torch.distributed.checkpoint as dcp
  import torch.nn as nn
- import torch.nn.functional as F
-+from torch.distributed.device_mesh import init_device_mesh
- from torch.distributed.checkpoint.format_utils import (
-     BroadcastingTorchSaveReader,
-     dcp_to_torch_save,
-     DynamicMetaLoadPlanner,
-     torch_save_to_dcp,
+@@ -13,8 +17,8 @@ from torch.distributed.checkpoint.format_utils import (
  )
--from torch.distributed.device_mesh import init_device_mesh
+ from torch.distributed.device_mesh import init_device_mesh
  from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
 -from torch.testing._internal.common_distributed import skip_if_lt_x_gpu
 -from torch.testing._internal.common_utils import run_tests
@@ -40,7 +34,7 @@ index 248d7a2..883f52e 100644
  class SimpleModelUneven(nn.Module):
      def __init__(self) -> None:
          super().__init__()
-@@ -40,43 +47,66 @@ class SimpleModelUneven(nn.Module):
+@@ -40,38 +47,62 @@ class SimpleModelUneven(nn.Module):
          return x
  
      def get_input(self):
@@ -122,16 +116,9 @@ index 248d7a2..883f52e 100644
      def test_online_torch_save_to_dcp(self) -> None:
          """Tests loading a model saved by torch.save directly into a sharded model
          using dcp.load
-         """
--        # Save a model with torch.save
-         model = SimpleModelUneven()
-         sd = {"model": model.state_dict()}
+@@ -87,7 +118,7 @@ class TestFormatUtils(DTensorTestBase):
  
-@@ -85,9 +115,8 @@ class TestFormatUtils(DTensorTestBase):
-             torch.save(sd, torch_fn)
-         dist.barrier()
- 
--        # Load into a sharded model
+         # Load into a sharded model
          device_mesh = init_device_mesh(self.device_type, (self.world_size,))
 -        model = SimpleModelUneven().cuda()
 +        model = SimpleModelUneven().to(self.device_type)
