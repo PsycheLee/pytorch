@@ -137,7 +137,66 @@ def _typed_storage_release_ipc_counter_npu(*args, device: Union[str, torch.devic
     return torch.UntypedStorage._release_ipc_counter_npu(*args, **kwargs)
 
 
+_ORIGIN_STORAGE_BASE_NPU = None
+_ORIGIN_TYPED_STORAGE_NPU = None
+_ORIGIN_TYPED_STORAGE_INIT = None
+_QUANTIZED_STORAGE_DTYPES = {
+    torch.quint8,
+    torch.quint4x2,
+    torch.quint2x4,
+    torch.qint8,
+    torch.qint32,
+}
+
+
+def _normalize_npu_storage_device(device):
+    if device is None:
+        return torch.device("npu")
+    if isinstance(device, int):
+        return torch.device("npu", device)
+    device = torch.device(device)
+    if device.type == "cuda":
+        return torch.device("npu", device.index)
+    return device
+
+
+def _storage_base_npu(self, device=None, non_blocking=False, **kwargs):
+    if getattr(self, "dtype", None) in _QUANTIZED_STORAGE_DTYPES:
+        raise RuntimeError("Cannot create NPU storage with quantized dtype")
+    if self.device.type != "npu" and self.size() == 0:
+        return torch.empty(0, device=_normalize_npu_storage_device(device)).untyped_storage()
+    return _ORIGIN_STORAGE_BASE_NPU(self, device=device, non_blocking=non_blocking, **kwargs)
+
+
+def _typed_storage_npu(self, device=None, non_blocking=False, **kwargs):
+    if self.dtype in _QUANTIZED_STORAGE_DTYPES:
+        raise RuntimeError("Cannot create NPU storage with quantized dtype")
+    if self._untyped_storage.device.type != "npu" and self._untyped_storage.size() == 0:
+        return torch.empty(0, dtype=self.dtype, device=_normalize_npu_storage_device(device))._typed_storage()
+    return _ORIGIN_TYPED_STORAGE_NPU(self, device=device, non_blocking=non_blocking, **kwargs)
+
+
+def _typed_storage_init(self, *args, device=None, dtype=None, wrap_storage=None, _internal=False):
+    target_device = torch.device("cpu" if device is None else device)
+    if wrap_storage is None and dtype in _QUANTIZED_STORAGE_DTYPES and target_device.type == "npu":
+        raise RuntimeError("Cannot create NPU storage with quantized dtype")
+    return _ORIGIN_TYPED_STORAGE_INIT(
+        self, *args, device=device, dtype=dtype, wrap_storage=wrap_storage, _internal=_internal
+    )
+
+
 def _add_storage_methods():
+    global _ORIGIN_STORAGE_BASE_NPU, _ORIGIN_TYPED_STORAGE_NPU, _ORIGIN_TYPED_STORAGE_INIT
+    if hasattr(torch.storage._StorageBase, "npu") and _ORIGIN_STORAGE_BASE_NPU is None:
+        _ORIGIN_STORAGE_BASE_NPU = torch.storage._StorageBase.npu
+        torch.storage._StorageBase.npu = _storage_base_npu
+    if hasattr(torch.storage.TypedStorage, "npu") and _ORIGIN_TYPED_STORAGE_NPU is None:
+        _ORIGIN_TYPED_STORAGE_NPU = torch.storage.TypedStorage.npu
+        torch.storage.TypedStorage.npu = _typed_storage_npu
+    if _ORIGIN_TYPED_STORAGE_INIT is None:
+        _ORIGIN_TYPED_STORAGE_INIT = torch.storage.TypedStorage.__init__
+        torch.storage.TypedStorage.__init__ = _typed_storage_init
+
     torch.storage.UntypedStorage.cpu = _cpu
     torch.storage.TypedStorage._deepcopy = _deepcopy
 
