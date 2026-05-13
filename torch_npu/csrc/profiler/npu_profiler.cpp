@@ -16,17 +16,26 @@ namespace profiler {
 namespace python_tracer {
 namespace {
 CallFn call_fn;
+SetTraceFn set_trace_fn;
 }
 
-void registerFunctions(CallFn call)
+void registerFunctions(CallFn call, SetTraceFn set_trace)
 {
     call_fn = call;
+    set_trace_fn = set_trace;
 }
 
 void call(Command c)
 {
     if (call_fn != nullptr) {
         call_fn(c);
+    }
+}
+
+void setTracePythonFrames(bool val)
+{
+    if (set_trace_fn != nullptr) {
+        set_trace_fn(val);
     }
 }
 } // python_tracer
@@ -93,7 +102,7 @@ struct NpuProfilerThreadLocalState : public ProfilerStateBase {
 
     bool tracePython()
     {
-        return (config_.with_stack || config_.with_modules) && activities_.count(NpuActivityType::CPU);
+        return activities_.count(NpuActivityType::CPU);
     }
 
     void setCallbackHandle(at::CallbackHandle handle)
@@ -327,6 +336,7 @@ void enableProfilerInChildThread(const NpuProfilerConfig &config)
     c10::ThreadLocalDebugInfo::_push(c10::DebugInfoKind::PROFILER_STATE, state);
     registerCallback({});
     if (state->tracePython()) {
+        python_tracer::setTracePythonFrames(config.with_stack || config.with_modules);
         python_tracer::call(python_tracer::Command::kStartOne);
     }
 }
@@ -349,6 +359,7 @@ void startNpuProfiler(const NpuProfilerConfig &config,
         experimental_config.mstx_domain_exclude, experimental_config.sys_io, experimental_config.sys_interconnection};
     ProfilerMgr::GetInstance()->Start(npu_config, cpu_trace);
     if (state->tracePython()) {
+        python_tracer::setTracePythonFrames(config.with_stack || config.with_modules);
         python_tracer::call(python_tracer::Command::kStartAll);
     }
     if (cpu_trace) {
