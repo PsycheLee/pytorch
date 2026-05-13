@@ -2166,8 +2166,8 @@ class TestFX(JitTestCase):
 
         gm = torch.fx.GraphModule(torch.nn.Module(), graph)
 
-        input_x = torch.randn(33, 44)
-        input_y = torch.randn(11, 22)
+        input_x = torch.randn(33, 44).npu()
+        input_y = torch.randn(11, 22).npu()
         self.assertEqual(gm(input_x, input_y), torch.relu(input_y))
 
     def test_insertion_point(self):
