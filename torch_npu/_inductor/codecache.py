@@ -244,7 +244,7 @@ def catlass_compile_command(
     src_files: list[str],
     dst_file: str,
     dst_file_ext: str,
-    extra_args: list[str] | None,
+    extra_args: list[str] | None = None,
     is_mix: bool = False,
 ) -> str:
     if extra_args is None:

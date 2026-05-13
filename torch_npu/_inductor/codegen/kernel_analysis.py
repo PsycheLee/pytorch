@@ -331,7 +331,7 @@ class ReductionAnalysis:
         return reduction_sizes
 
     def dense_post_reduction_list(self) -> list[str]:
-        reduction_list_str = f"{" * ".join(self.dense_reduction_list())}"
+        reduction_list_str = f"{' * '.join(self.dense_reduction_list())}"
         no_reduction_list = []
         # ensure order
         for dense_size in self.dense_size_list():

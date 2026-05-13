@@ -203,7 +203,7 @@ class CATLASSScheduling(BaseScheduling):
         size_args = V.graph.sizevars.size_hints(kernel.get_layout_args())
         return src_code, size_args
 
-    def generate_kernel_code_from_nodes(self, nodes, benchmark_kernel=False):
+    def generate_kernel_code_from_nodes(self, nodes, benchmark_kernel=False, hint_override: int | None = None):
         template_node = nodes[0]
         epilogue_nodes = nodes[1:]
         src_code, extra_args = self.codegen_template(

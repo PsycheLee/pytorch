@@ -14,7 +14,7 @@ from torch._inductor import config
 from torch._inductor.autotune_process import (
     BenchmarkRequest,
     NonzeroWorkspaceNotSupportedError,
-    TensorMeta.
+    TensorMeta,
 )
 from torch._inductor.codecache import DLLWrapper
 from torch._inductor.virtualized import V

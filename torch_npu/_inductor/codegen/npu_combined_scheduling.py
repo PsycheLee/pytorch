@@ -102,7 +102,7 @@ class NPUCombinedScheduling(CUDACombinedScheduling):
             return module.benchmark()
         return self._triton_scheduling.benchmark_codegened_module(module)
 
-    def generate_kernel_code_from_nodes(self, nodes, benchmark_kernel=False):
+    def generate_kernel_code_from_nodes(self, nodes, benchmark_kernel=False, hint_override: int | None = None):
         if self._catlass_scheduling.is_catlass_template(nodes[0]):
             return self._catlass_scheduling.generate_kernel_code_from_nodes(
                 nodes, benchmark_kernel

@@ -542,7 +542,7 @@ class NPUTritonScheduling(TritonScheduling):
             store_cache()
             return ms, mod.__file__
 
-    def generate_kernel_code_from_nodes(self, nodes, benchmark_kernel=False):
+    def generate_kernel_code_from_nodes(self, nodes, benchmark_kernel=False, hint_override: int | None = None):
         if not nodes[0].is_template():
             _, (numel, rnumel) = max(nodes, key=lambda x: int(x.is_reduction())).group
             node_schedule = self.generate_node_schedule(nodes, numel, rnumel)
