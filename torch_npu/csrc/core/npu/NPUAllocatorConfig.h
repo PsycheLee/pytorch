@@ -47,6 +47,11 @@ public:
         return c10::CachingAllocator::AcceleratorAllocatorConfig::use_expandable_segments();
     }
 
+    static size_t large_segment_size()
+    {
+        return c10::CachingAllocator::AcceleratorAllocatorConfig::large_segment_size();
+    }
+
     static bool pin_memory_expandable_segments()
     {
         return instance().m_pin_memory_expandable_segments;
@@ -74,11 +79,6 @@ public:
     static size_t segment_size_mb()
     {
         return instance().m_segment_size_mb;
-    }
-
-    static size_t large_segment_size()
-    {
-        return instance().large_segment_size_;
     }
 
     static double per_process_memory_fraction()
@@ -138,7 +138,6 @@ private:
     size_t m_base_addr_aligned_size;
     bool m_page_size_1g; // 新增1G页配置标志
     size_t m_segment_size_mb;
-    std::atomic<size_t> large_segment_size_{kLargeBuffer};
     bool m_multi_stream_lazy_reclaim = false;
     double m_per_process_memory_fraction = 1.0;
     size_t m_pinned_reserve_segment_size_mb;

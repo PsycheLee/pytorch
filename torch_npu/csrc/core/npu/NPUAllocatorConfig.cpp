@@ -268,13 +268,13 @@ void NPUAllocatorConfig::parseArgs(const std::string& env, std::set<std::string>
         }
     }
 
-    if (large_segment_size_ != kLargeBuffer && m_segment_size_mb != 0) {
+    if (c10::CachingAllocator::AcceleratorAllocatorConfig::large_segment_size() != kLargeBuffer && m_segment_size_mb != 0) {
         TORCH_NPU_WARN_ONCE("Both `segment_size_mb` and `large_segment_size_mb` are set. "
             "`segment_size_mb` is deprecated. It is recommended to use only `large_segment_size_mb`.");
     }
 
     if (m_page_size_1g) {
-        if (large_segment_size_ != kLargeBuffer || m_segment_size_mb != 0) {
+        if (c10::CachingAllocator::AcceleratorAllocatorConfig::large_segment_size() != kLargeBuffer || m_segment_size_mb != 0) {
             TORCH_NPU_WARN_ONCE("`page_size:1g` is set, which will override `large_segment_size_mb` and `segment_size_mb` "
                 "for large pool allocations (size > 1MB). It is recommended to use only `page_size:1g`.");
         }
