@@ -156,6 +156,7 @@ def patch_register_run_and_save_rng_state_op():
     run_and_save_rng_state.python_key_table[
         FakeTensorMode
     ] = fake_tensor_mode_with_npu
+    run_and_save_rng_state._npu_patched = True
 
 
 def patch_register_run_with_rng_state_op():
@@ -220,6 +221,91 @@ def patch_register_run_with_rng_state_op():
     run_with_rng_state.python_key_table[
         FakeTensorMode
     ] = fake_tensor_mode_with_npu
+    run_with_rng_state._npu_patched = True
+
+
+def patch_register_graphsafe_run_with_rng_state_op():
+    from torch._prims import rng_prims
+    from torch._C import DispatchKey
+    from torch._subclasses.fake_tensor import FakeTensorMode
+
+    graphsafe_run_with_rng_state = getattr(
+        rng_prims, "graphsafe_run_with_rng_state", None
+    )
+
+    if graphsafe_run_with_rng_state is None or getattr(
+        graphsafe_run_with_rng_state, "_npu_patched", False
+    ):
+        return
+
+    @graphsafe_run_with_rng_state.py_impl(DispatchKey.PrivateUse1)
+    def impl_npu(op, *args, rng_state=None, **kwargs):
+        import torch_npu
+
+        if rng_state is None:
+            raise AssertionError("GraphSafe RNG operations require rng_state")
+
+        device_idx = rng_state.device.index
+        if device_idx is None:
+            device_idx = torch_npu.npu.current_device()
+        generator = torch_npu.npu.default_generators[device_idx]
+        current_state = generator.graphsafe_get_state()
+
+        generator.graphsafe_set_state(rng_state)
+        try:
+            out = op(*args, **kwargs)
+        finally:
+            generator.graphsafe_set_state(current_state)
+        return out
+
+    backend_select_impl = graphsafe_run_with_rng_state.py_kernels.get(
+        DispatchKey.BackendSelect, None
+    )
+
+    fake_tensor_mode_impl = graphsafe_run_with_rng_state.python_key_table.get(
+        FakeTensorMode, None
+    )
+
+    def backend_select_with_npu(op, *args, rng_state=None, **kwargs):
+        from torch._prims.rng_prims import get_device
+
+        device = get_device(args, kwargs)
+        if (
+            device is None
+            and rng_state is not None
+            and rng_state.device.type == "npu"
+        ):
+            device = "npu"
+
+        if device == "npu":
+            return impl_npu(op, *args, rng_state=rng_state, **kwargs)
+
+        return backend_select_impl(op, *args, rng_state=rng_state, **kwargs)
+
+    def fake_tensor_mode_with_npu(mode, op, *args, rng_state=None, **kwargs):
+        from torch._prims.rng_prims import get_device
+
+        device = get_device(args, kwargs)
+        if (
+            device is None
+            and rng_state is not None
+            and rng_state.device.type == "npu"
+        ):
+            device = "npu"
+
+        if device == "npu":
+            with mode:
+                return op(*args, **kwargs)
+
+        return fake_tensor_mode_impl(mode, op, *args, rng_state=rng_state, **kwargs)
+
+    graphsafe_run_with_rng_state.py_kernels[
+        DispatchKey.BackendSelect
+    ] = backend_select_with_npu
+    graphsafe_run_with_rng_state.python_key_table[
+        FakeTensorMode
+    ] = fake_tensor_mode_with_npu
+    graphsafe_run_with_rng_state._npu_patched = True
 
 
 def patch_rng_prims_device():
@@ -238,6 +324,7 @@ def patch_rng_prims_device():
 
 patch_register_run_and_save_rng_state_op()
 patch_register_run_with_rng_state_op()
+patch_register_graphsafe_run_with_rng_state_op()
 patch_philox_rand_offset()
 patch_register_philox_rand()
 patch_rng_prims_device()
