@@ -31,6 +31,9 @@ class TestFxGraphApiNPU(unittest.TestCase):
 
         nodes = list(graph.nodes)
         self.assertEqual(nodes.index(relu), nodes.index(neg) + 1)
+        self.assertEqual(neg.args, (x,))
+        self.assertEqual(relu.args, (neg,))
+        self.assertEqual(relu.target, torch.relu)
 
         gm = GraphModule(torch.nn.Module(), graph)
         input_tensor = torch.randn(2, 3).to(device_type)
@@ -48,6 +51,10 @@ class TestFxGraphApiNPU(unittest.TestCase):
 
         nodes = list(graph.nodes)
         self.assertLess(nodes.index(neg), nodes.index(relu))
+        self.assertEqual(nodes.index(neg), nodes.index(relu) - 1)
+        self.assertEqual(neg.args, (x,))
+        self.assertEqual(relu.args, (neg,))
+        self.assertEqual(neg.target, torch.neg)
 
         gm = GraphModule(torch.nn.Module(), graph)
         input_tensor = torch.randn(2, 3).to(device_type)
@@ -61,8 +68,17 @@ class TestFxGraphApiNPU(unittest.TestCase):
         input_tensor = torch.LongTensor(10).random_(0, 1024).to(device_type)
         gm = symbolic_trace(MyModule())
         gm.graph.lint()
+
+        nodes = list(gm.graph.nodes)
+        x_node = next(node for node in nodes if node.op == "placeholder")
+        lshift_node = next(node for node in nodes if node.target == operator.lshift)
+        rshift_node = next(node for node in nodes if node.target == operator.rshift)
+        self.assertEqual(lshift_node.args, (x_node, 3))
+        self.assertEqual(rshift_node.args, (x_node, 3))
+
         self.assertIn("x << 3", gm.code)
         self.assertIn("x >> 3", gm.code)
+
         expected = MyModule()(input_tensor)
         torch.testing.assert_close(gm(input_tensor), expected)
 
@@ -70,8 +86,13 @@ class TestFxGraphApiNPU(unittest.TestCase):
         graph = torch.fx.Graph()
         a = graph.placeholder("a")
         b = graph.placeholder("b")
-        graph.call_function(operator.imul, (a, b), {})
+        imul = graph.call_function(operator.imul, (a, b), {})
         graph.output(a)
+        graph.lint()
+
+        self.assertEqual(imul.args, (a, b))
+        self.assertEqual(imul.target, operator.imul)
+
         gm = GraphModule(torch.nn.Module(), graph)
         gm.recompile()
         self.assertIn("a *= b", gm.code)
@@ -80,6 +101,7 @@ class TestFxGraphApiNPU(unittest.TestCase):
         scale = torch.full((2, 3), 3.0).to(device_type)
         output = gm(input_tensor, scale)
         torch.testing.assert_close(output, torch.full((2, 3), 3.0).to(device_type))
+        torch.testing.assert_close(input_tensor, torch.full((2, 3), 3.0).to(device_type))
         self.assertEqual(output.device.type, device_type)
 
 
