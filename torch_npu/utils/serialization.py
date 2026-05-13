@@ -30,7 +30,8 @@ from torch.serialization import (  # noqa: F401
 
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error
-from torch_npu._init.common.warning_utils import _should_print_warning
+
+from .utils import _should_print_warning
 
 
 __all__ = ["load", "save_async"]
@@ -424,6 +425,10 @@ def _npu_save(
 
     pickler = PyTorchPickler(data_buf, protocol=pickle_protocol)
     pickler.dump(obj)
+
+    # The class def keeps the persistent_id closure alive, leaking memory.
+    del persistent_id
+
     data_value = data_buf.getvalue()
     zip_file.write_record("data.pkl", data_value, len(data_value))
     # .format_version is used to track
@@ -644,6 +649,10 @@ def _save(obj, pickle_module, pickle_protocol):
         obj._backward_hooks.update(hook_handle)
     else:
         pickler.dump(obj)
+
+    # The class def keeps the persistent_id closure alive, leaking memory.
+    del persistent_id
+
     data_value = data_buf.getvalue()
     return data_value, serialized_storages
 
