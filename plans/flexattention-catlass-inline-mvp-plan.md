@@ -75,7 +75,58 @@ bool keep = q_idx >= kv_idx;
 score = keep ? score : -INF;
 ```
 
-## 4. 和 EVG 的关系
+## 4. PyTorch 对标路线
+
+看完 PyTorch 当前 FlexAttention 的 Triton 和 Flash/CuteDSL 实现后，可以明确一个原则：
+
+```text
+FlexAttention 的核心不是“识别几个 mask pattern”，
+而是让 score_mod/mask_mod 子图进入 attention template。
+```
+
+PyTorch Triton 路线：
+
+```text
+flex_attention.py
+  -> build_subgraph_buffer(score_mod)
+  -> build_subgraph_buffer(mask_mod)
+  -> TritonTemplate(..., subgraphs=[score_graph, mask_graph])
+  -> common.py.jinja 在 QK 后调用 modification(subgraph_number=0)
+  -> common.py.jinja 在 softmax 前调用 modification(subgraph_number=1)
+```
+
+PyTorch Flash/CuteDSL 路线：
+
+```text
+flex_attention.py
+  -> build score/mask subgraph buffer
+  -> CuteDSLTemplate
+  -> flash_attention.py.jinja 生成 @cute.jit score_mod(...)
+  -> flash_attention.py.jinja 生成 @cute.jit mask_mod(...)
+  -> 把 score_mod/mask_mod callback 传给 flash_attn.cute _flash_attn_fwd
+```
+
+这说明本 MVP 的正确技术目标是：
+
+```text
+实现 CATLASS/AscendC 版 modification(...) 能力
+```
+
+而不是：
+
+```text
+继续扩 maskType / scoreScaleMultiplier enum
+```
+
+对本方案的影响：
+
+- `subgraph_buffer` 和 `mask_graph_buffer` 必须成为 CATLASS inline template 的一等输入。
+- template 里必须有明确的 `score_mod` 和 `mask_mod` 插入点。
+- captured buffers 必须作为 kernel/template 参数参与 codegen。
+- pattern lowering 可以作为后续 fast path，但不能作为主架构。
+- 如果 `FAInferFp16` 无法提供清晰插入点，应改用新写的 reference attention kernel template，而不是继续包黑盒 wrapper。
+
+## 5. 和 EVG 的关系
 
 EVG 不作为本方案的核心机制。
 
@@ -110,7 +161,7 @@ out = P @ V
 
 - GEMM epilogue EVG。
 
-## 5. MVP 范围
+## 6. MVP 范围
 
 为了先完成语义闭环，MVP 限制如下：
 
@@ -158,7 +209,7 @@ MVP 暂不追求：
 - varlen。
 - 自动 pattern specialization。
 
-## 6. 总体架构
+## 7. 总体架构
 
 目标架构：
 
@@ -183,11 +234,75 @@ torch_npu/_inductor/codegen/catlass/fai_modification.py
   -> 将 Inductor IR 子图翻译成 CATLASS/AscendC 表达式
 
 torch_npu/_inductor/codegen/catlass/fai_kernel_inline.cpp.jinja
-  -> 基于 FAInferFp16 skeleton
+  -> 基于 FAInferFp16 skeleton 或新 reference attention kernel
   -> 在 QK 后、softmax 前插入 generated score/mask code
 ```
 
-## 7. FAInferFp16 的使用方式
+## 8. Kernel carrier 选择
+
+本 MVP 不应该把 `FAInferFp16` 绑定成唯一核心。更准确的说法是：
+
+```text
+FAInferFp16 是候选 kernel carrier，不是最终架构本身。
+```
+
+需要先做 Phase 0 插入点分析，然后在两个实现路径之间选择：
+
+### 路径 A: fork FAInferFp16
+
+适用条件：
+
+- 能定位到 QK score tile。
+- QK 后、softmax 前有可修改的中间表示。
+- mask 应用逻辑能被替换或旁路。
+- 改造后仍能保持原有 tiling/workspace/launch 基本结构。
+
+优点：
+
+- 复用已有 FAI tiling、online softmax、PV、workspace。
+- 更容易和当前 baseline 对齐。
+
+风险：
+
+- example kernel 结构可能不适合插入任意子图。
+- 内部可能过度特化，改造成本高于重写 reference kernel。
+
+### 路径 B: 新写 reference inline attention kernel
+
+适用条件：
+
+- `FAInferFp16` 插入点不清晰。
+- 改造黑盒 example 会让主线被绑死。
+- 第一版更需要语义正确性，而不是性能。
+
+优点：
+
+- 插入点完全可控。
+- 更接近 PyTorch Triton template 的结构。
+- 后续更容易演进 generic inline 和 pattern specialization。
+
+风险：
+
+- 第一版性能可能更差。
+- 需要自己写更多 attention 主流程。
+
+建议：
+
+```text
+Phase 0 结束后做技术决策：
+  如果 FAInferFp16 插入点清晰 -> 路径 A
+  如果不清晰 -> 路径 B
+```
+
+无论选哪条路，主架构都必须保持：
+
+```text
+subgraph_buffer/mask_graph_buffer
+  -> CATLASS/AscendC modification codegen
+  -> QK 后、softmax 前 inline
+```
+
+## 9. FAInferFp16 的使用方式
 
 在本目标下，`FAInferFp16` 不能再作为黑盒直接调用。
 
@@ -225,11 +340,11 @@ FAInferFp16 example source
 - mask 应用位置。
 - captured tensor 参数传递和 load。
 
-## 8. 阶段划分
+## 10. 阶段划分
 
 ### Phase 0: 基线梳理和插入点定位
 
-目标：明确 `FAInferFp16` 内部哪里可以插入 `score_mod/mask_mod`。
+目标：明确 `FAInferFp16` 是否适合作为 inline kernel carrier，以及内部哪里可以插入 `score_mod/mask_mod`。
 
 工作：
 
@@ -239,12 +354,14 @@ FAInferFp16 example source
 4. 找到 softmax 前最后一次 score 可修改位置。
 5. 记录 score tile 的数据结构、dtype、shape、索引变量。
 6. 写一份插入点分析文档。
+7. 做出 carrier 决策：fork `FAInferFp16`，还是新写 reference inline attention kernel。
 
 验收：
 
 - 能明确回答：`score_mod` 应插入在哪一行/哪个函数附近。
 - 能明确回答：`mask_mod` 应替换或补充当前哪段 mask 逻辑。
 - 能画出 kernel 内部 `QK -> mask -> softmax -> PV` 数据流。
+- 能明确选择路径 A 或路径 B，并说明原因。
 
 ### Phase 1: 新建 CATLASS_INLINE backend 开关
 
@@ -348,6 +465,12 @@ FAInferFp16 example source
    ```
 
 4. 接入 `autotune_select_algorithm`。
+5. 对齐 PyTorch template 语义，提供 CATLASS/AscendC 版：
+
+   ```python
+   modification(subgraph_number=0, ...)
+   modification(subgraph_number=1, ...)
+   ```
 
 验收：
 
@@ -357,7 +480,7 @@ FAInferFp16 example source
 
 ### Phase 4: fork FAInferFp16 为 inline kernel skeleton
 
-目标：不再黑盒调用 example kernel，而是生成可插 hook 的 kernel。
+目标：不再黑盒调用 example kernel，而是生成可插 hook 的 kernel。如果 Phase 0 判定 `FAInferFp16` 不适合作为 carrier，则本阶段改为实现 reference inline attention kernel skeleton。
 
 工作：
 
@@ -384,11 +507,13 @@ FAInferFp16 example source
    ```
 
 4. 第一版 hook 可以先是 identity/no-mask。
+5. 如果选择 reference kernel 路径，先实现最小 `QK -> online softmax -> PV` 主循环，再插入 hook。
 
 验收：
 
 - 不内联任何复杂逻辑时，结果等价当前 no-mask identity。
 - kernel 名称和 wrapper 调用路径独立于 example `FAInferFp16`。
+- 选定 carrier 后，后续 phase 不再依赖原始黑盒 `FAInferFp16`。
 
 ### Phase 5: 实现最小 CatlassModificationCodegen
 
@@ -564,7 +689,7 @@ FAInferFp16 example source
 
 - 出错时能定位是 lowering、codegen、compile、runtime 还是 accuracy 问题。
 
-## 9. 后续性能阶段
+## 11. 后续性能阶段
 
 在语义 MVP 完成后，再进入性能阶段。
 
@@ -591,6 +716,8 @@ recognized pattern -> specialized kernel variant
 otherwise -> generic inline
 ```
 
+这和 PyTorch 的方向一致：generic inline 保证表达能力，specialized variant 保证高频场景性能。
+
 ### Phase 11: layout 和 workspace 优化
 
 目标：
@@ -613,9 +740,36 @@ decode / prefill
 bf16
 ```
 
-## 10. 风险
+## 12. 路线正确性判断
 
-### 10.1 插入点复杂
+看完 PyTorch Triton/Flash 后，本方案路线需要坚持以下判断：
+
+```text
+正确：
+  template backend + subgraph inline + generated kernel
+
+可以保留但不是主线：
+  pattern match + existing FAI example wrapper
+
+错误主线：
+  继续扩 maskType，让 wrapper 喂 dense mask 给黑盒 FAInferFp16
+```
+
+后续性能是可以继续调优的，因为 inline template 架构天然允许：
+
+- generic inline fallback。
+- trivial mod 消除。
+- causal/window/ALiBi/additive bias 等 pattern specialization。
+- tile/block/autotune choices。
+- layout fast path。
+- captured tensor load 优化。
+- 未来接入更高性能 kernel family。
+
+如果第一版只是为了省事继续调用黑盒 `FAInferFp16`，后续性能和功能都会被黑盒接口限制；如果第一版建立了 `modification(...)` codegen，哪怕慢，也是在正确抽象上变快。
+
+## 13. 风险
+
+### 13.1 插入点复杂
 
 `FAInferFp16` example 可能没有清晰的 score tile 插入点，或者 score 在多个 epilogue/block 里被处理。
 
@@ -624,7 +778,7 @@ bf16
 - Phase 0 必须先完成插入点分析。
 - 如果 example kernel 不适合改造，需要新写一个更简单的 reference attention kernel template。
 
-### 10.2 子图 codegen 工作量大
+### 13.2 子图 codegen 工作量大
 
 CATLASS/AscendC 没有 Triton 那样现成的 `tl.load/tl.where` 表达系统。
 
@@ -634,7 +788,7 @@ CATLASS/AscendC 没有 Triton 那样现成的 `tl.load/tl.where` 表达系统。
 - 先 scalar 逐元素实现。
 - 后续再向 vector/tile codegen 演进。
 
-### 10.3 captured tensor load 容易错
+### 13.3 captured tensor load 容易错
 
 索引、stride、broadcast、dtype 都容易出错。
 
@@ -643,7 +797,7 @@ CATLASS/AscendC 没有 Triton 那样现成的 `tl.load/tl.where` 表达系统。
 - MVP 限制 rank 和 layout。
 - 每种 captured buffer 增加独立 correctness test。
 
-### 10.4 性能可能较差
+### 13.4 性能可能较差
 
 generic inline 可能导致更多分支、更多 load、更多寄存器/UB 压力。
 
@@ -652,7 +806,7 @@ generic inline 可能导致更多分支、更多 load、更多寄存器/UB 压�
 - 这个阶段接受性能一般。
 - 后续用 pattern specialization 优化高频场景。
 
-## 11. 里程碑
+## 14. 里程碑
 
 ### Milestone A: Inline backend skeleton
 
@@ -687,7 +841,7 @@ generic inline 可能导致更多分支、更多 load、更多寄存器/UB 压�
 - unsupported op 有清晰错误。
 - 文档说明完整。
 
-## 12. 最终判断
+## 15. 最终判断
 
 如果目标是先实现真正 FlexAttention 语义，那么正确路线是：
 
@@ -703,4 +857,3 @@ generic inline 可能导致更多分支、更多 load、更多寄存器/UB 压�
 score_mod/mask_mod 子图能够进入 CATLASS template，
 并在 QK 后、softmax 前生成 device 代码完成语义。
 ```
-

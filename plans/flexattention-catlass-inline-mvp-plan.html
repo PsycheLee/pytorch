@@ -331,6 +331,7 @@
     <div class="inner">
       <a href="#goal">目标</a>
       <a href="#why">为什么要改</a>
+      <a href="#pytorch">PyTorch 对标</a>
       <a href="#architecture">架构</a>
       <a href="#phases">阶段</a>
       <a href="#milestones">里程碑</a>
@@ -391,6 +392,34 @@ D = epilogue(C)</div>
       </div>
     </section>
 
+    <section id="pytorch">
+      <h2>PyTorch 对标路线</h2>
+      <div class="compare">
+        <div class="panel">
+          <h3>Triton FlexAttention</h3>
+          <p>lowering 构造 score/mask subgraph buffer，并通过 `subgraphs=[...]` 传给 Triton template。</p>
+          <div class="code">QK score tile
+  -> modification(score_mod)
+  -> modification(mask_mod)
+  -> softmax
+  -> PV</div>
+        </div>
+        <div class="panel">
+          <h3>Flash/CuteDSL FlexAttention</h3>
+          <p>template 生成 `@cute.jit score_mod` 和 `@cute.jit mask_mod`，再传给 flash attention 主 kernel。</p>
+          <div class="code">@cute.jit score_mod(...)
+@cute.jit mask_mod(...)
+_flash_attn_fwd(..., score_mod, mask_mod)</div>
+        </div>
+        <div class="panel">
+          <h3>对本 MVP 的结论</h3>
+          <p>主线必须是 template backend + subgraph inline，而不是继续扩 `maskType` enum。</p>
+          <span class="tag green">路线正确</span>
+          <span class="tag gold">pattern 后置</span>
+        </div>
+      </div>
+    </section>
+
     <section id="architecture">
       <h2>目标架构</h2>
       <div class="flow">
@@ -430,6 +459,24 @@ D = epilogue(C)</div>
   -> online softmax
   -> PV</div>
       </div>
+
+      <div class="compare" style="margin-top: 18px;">
+        <div class="panel">
+          <h3>正确主线</h3>
+          <p>CATLASS/AscendC attention template 接收 subgraphs，并生成 specialized kernel。</p>
+          <span class="tag green">template backend</span>
+        </div>
+        <div class="panel">
+          <h3>可保留但非主线</h3>
+          <p>现有 FAI wrapper 作为 baseline、static fast path 和编译链路验证。</p>
+          <span class="tag blue">baseline</span>
+        </div>
+        <div class="panel">
+          <h3>不建议作为主线</h3>
+          <p>继续扩 `maskType`，让 wrapper 给黑盒 `FAInferFp16` 喂 dense mask。</p>
+          <span class="tag red">不可扩展</span>
+        </div>
+      </div>
     </section>
 
     <section id="phases">
@@ -438,15 +485,16 @@ D = epilogue(C)</div>
         <article class="phase">
           <div class="phase-id">Phase 0</div>
           <div>
-            <h3>基线梳理和插入点定位</h3>
-            <p>阅读 FAI example kernel，定位 QK 后、softmax 前的 score tile 修改点。</p>
+            <h3>插入点定位和 carrier 决策</h3>
+            <p>阅读 FAI example kernel，判断它是否适合作为 inline kernel carrier。</p>
             <ul>
               <li>分析 `FAInferFp16` 数据流。</li>
               <li>记录 score tile dtype、shape、索引变量。</li>
               <li>确认当前 mask 应用位置。</li>
+              <li>决定 fork FAI，还是新写 reference inline attention kernel。</li>
             </ul>
           </div>
-          <div class="deliver">交付：插入点分析文档，明确 kernel 内修改位置。</div>
+          <div class="deliver">交付：插入点分析文档，以及 carrier 路径 A/B 决策。</div>
         </article>
 
         <article class="phase">
@@ -486,6 +534,7 @@ D = epilogue(C)</div>
               <li>新增 `fai_inline_template.py`。</li>
               <li>接入 `autotune_select_algorithm`。</li>
               <li>生成新的 wrapper/source。</li>
+              <li>提供 CATLASS/AscendC 版 `modification(...)` 接口。</li>
             </ul>
           </div>
           <div class="deliver">交付：能生成 C++ source 并进入 CATLASS compile。</div>
@@ -494,15 +543,15 @@ D = epilogue(C)</div>
         <article class="phase">
           <div class="phase-id">Phase 4</div>
           <div>
-            <h3>fork FAInferFp16 为 inline kernel skeleton</h3>
-            <p>不再黑盒调用 example kernel，而是生成带 hook 的 kernel。</p>
+            <h3>实现 inline kernel carrier</h3>
+            <p>根据 Phase 0 决策，fork `FAInferFp16`，或者新写 reference attention kernel。</p>
             <ul>
-              <li>复制必要 kernel/tiling/common 文件。</li>
-              <li>新增 `FAInferFp16Inline`。</li>
+              <li>路径 A：复制必要 kernel/tiling/common 文件。</li>
+              <li>路径 B：实现最小 QK、online softmax、PV 主循环。</li>
               <li>插入 `ApplyGeneratedScoreMod` 和 `ApplyGeneratedMaskMod`。</li>
             </ul>
           </div>
-          <div class="deliver">交付：identity/no-mask 能跑通并对齐当前 FAI。</div>
+          <div class="deliver">交付：identity/no-mask 能跑通，不再依赖黑盒 `FAInferFp16`。</div>
         </article>
 
         <article class="phase">
@@ -604,6 +653,23 @@ D = epilogue(C)</div>
       <div class="callout">
         <h3>最关键风险：FAInferFp16 是否适合改造成 skeleton</h3>
         <p>如果 example kernel 内部没有清晰的 score tile 插入点，或者 score/mask 逻辑被分散在多个 epilogue block 里，就需要写一个更小的 reference attention kernel template 作为 inline MVP 的基线。</p>
+      </div>
+      <div class="compare" style="margin-top: 14px;">
+        <div class="panel">
+          <h3>路径 A</h3>
+          <p>fork `FAInferFp16`，复用 tiling、workspace、online softmax 和 PV。</p>
+          <span class="tag blue">复用多</span>
+        </div>
+        <div class="panel">
+          <h3>路径 B</h3>
+          <p>新写 reference inline attention kernel，插入点完全可控，第一版只保语义。</p>
+          <span class="tag green">架构干净</span>
+        </div>
+        <div class="panel">
+          <h3>决策点</h3>
+          <p>Phase 0 结束后必须选定 carrier，避免被 example 黑盒接口绑死。</p>
+          <span class="tag gold">先决条件</span>
+        </div>
       </div>
       <div class="summary-grid" style="margin-top: 14px;">
         <div class="panel">
