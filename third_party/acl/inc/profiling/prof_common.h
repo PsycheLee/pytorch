@@ -1,11 +1,14 @@
 /**
  * @file prof_common.h
  *
- * Copyright (c) Huawei Technologies Co., Ltd. 2019-2024. All rights reserved.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  *
  */
 #ifndef MSPROFILER_PROF_COMMON_H
@@ -13,111 +16,18 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "aprof_pub.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif // __cplusplus
 
 #define MSPROF_DATA_HEAD_MAGIC_NUM  0x5A5AU
-#define MSPROF_REPORT_DATA_MAGIC_NUM 0x5A5AU
 #define MSPROF_TASK_TIME_L0 0x00000800ULL  // mean PROF_TASK_TIME
-#define MSPROF_EVENT_FLAG 0xFFFFFFFFFFFFFFFFULL
-typedef void* VOID_PTR;
 typedef const void* ConstVoidPtr;
-typedef int32_t (*MsprofReportHandle)(uint32_t moduleId, uint32_t type, VOID_PTR data, uint32_t len);
-typedef int32_t (*MsprofCtrlHandle)(uint32_t type, VOID_PTR data, uint32_t len);
 typedef int32_t (*MsprofSetDeviceHandle)(VOID_PTR data, uint32_t len);
 typedef int32_t (*MsprofCtrlCallback)(uint32_t type, void *data, uint32_t len);
 typedef int32_t (*MsprofReporterCallback)(uint32_t moduleId, uint32_t type, void *data, uint32_t len);
-
-/**
- * @name  ProfCommandHandle
- * @brief callback to start/stop profiling
- * @param type      [IN] enum call back type
- * @param data      [IN] callback data
- * @param len       [IN] callback data size
- * @return enum MsprofErrorCode
- */
-typedef int32_t (*ProfCommandHandle)(uint32_t type, VOID_PTR data, uint32_t len);
-
-/* Msprof report level */
-#define MSPROF_REPORT_PYTORCH_LEVEL     30000U
-#define MSPROF_REPORT_PTA_LEVEL         25000U
-#define MSPROF_REPORT_ACL_LEVEL         20000U
-#define MSPROF_REPORT_MODEL_LEVEL       15000U
-#define MSPROF_REPORT_NODE_LEVEL        10000U
-#define MSPROF_REPORT_AICPU_LEVEL       6000U
-#define MSPROF_REPORT_HCCL_NODE_LEVEL   5500U
-#define MSPROF_REPORT_RUNTIME_LEVEL     5000U
-#define MSPROF_REPORT_PROF_LEVEL        4500U
-#define MSPROF_REPORT_DPU_LEVEL         4000U
-
-/* Msprof report type of acl(20000) level(acl), offset: 0x000000 */
-#define MSPROF_REPORT_ACL_OP_BASE_TYPE            0x010000U
-#define MSPROF_REPORT_ACL_MODEL_BASE_TYPE         0x020000U
-#define MSPROF_REPORT_ACL_RUNTIME_BASE_TYPE       0x030000U
-#define MSPROF_REPORT_ACL_OTHERS_BASE_TYPE        0x040000U
-
-
-/* Msprof report type of acl(20000) level(host api), offset: 0x050000 */
-#define MSPROF_REPORT_ACL_NN_BASE_TYPE            0x050000U
-#define MSPROF_REPORT_ACL_ASCENDC_TYPE            0x060000U
-#define MSPROF_REPORT_ACL_HOST_HCCL_BASE_TYPE     0x070000U
-#define MSPROF_REPORT_ACL_DVPP_BASE_TYPE          0x090000U
-#define MSPROF_REPORT_ACL_GRAPH_BASE_TYPE         0x0A0000U
-
-/* Msprof report type of model(15000) level, offset: 0x000000 */
-#define MSPROF_REPORT_MODEL_GRAPH_ID_MAP_TYPE    0U         /* type info: graph_id_map */
-#define MSPROF_REPORT_MODEL_EXECUTE_TYPE         1U         /* type info: execute */
-#define MSPROF_REPORT_MODEL_LOAD_TYPE            2U         /* type info: load */
-#define MSPROF_REPORT_MODEL_INPUT_COPY_TYPE      3U         /* type info: IntputCopy */
-#define MSPROF_REPORT_MODEL_OUTPUT_COPY_TYPE     4U         /* type info: OutputCopy */
-#define MSPROF_REPORT_MODEL_LOGIC_STREAM_TYPE    7U         /* type info: logic_stream_info */
-#define MSPROF_REPORT_MODEL_EXEOM_TYPE           8U         /* type info: exeom */
-#define MSPROF_REPORT_MODEL_UDF_BASE_TYPE        0x010000U  /* type info: udf_info */
-#define MSPROF_REPORT_MODEL_AICPU_BASE_TYPE      0x020000U  /* type info: aicpu */
-
-/* Msprof report type of node(10000) level, offset: 0x000000 */
-#define MSPROF_REPORT_NODE_BASIC_INFO_TYPE       0U  /* type info: node_basic_info */
-#define MSPROF_REPORT_NODE_TENSOR_INFO_TYPE      1U  /* type info: tensor_info */
-#define MSPROF_REPORT_NODE_FUSION_OP_INFO_TYPE   2U  /* type info: funsion_op_info */
-#define MSPROF_REPORT_NODE_CONTEXT_ID_INFO_TYPE  4U  /* type info: context_id_info */
-#define MSPROF_REPORT_NODE_LAUNCH_TYPE           5U  /* type info: launch */
-#define MSPROF_REPORT_NODE_TASK_MEMORY_TYPE      6U  /* type info: task_memory_info */
-#define MSPROF_REPORT_NODE_HOST_OP_EXEC_TYPE     8U  /* type info: op exec */
-#define MSPROF_REPORT_NODE_ATTR_INFO_TYPE        9U  /* type info: node_attr_info */
-#define MSPROF_REPORT_NODE_HCCL_OP_INFO_TYPE    10U  /* type info: hccl_op_info */
-#define MSPROF_REPORT_NODE_STATIC_OP_MEM_TYPE   11U  /* type info: static_op_mem */
-#define MSPROF_REPORT_NODE_MC2_COMMINFO_TYPE    12U  /* type info: mc2_comm_info */
-
-/* Msprof report type of node(10000) level(ge api), offset: 0x010000 */
-#define MSPROF_REPORT_NODE_GE_API_BASE_TYPE      0x010000U /* type info: ge api */
-#define MSPROF_REPORT_NODE_HCCL_BASE_TYPE        0x020000U /* type info: hccl api */
-#define MSPROF_REPORT_NODE_DVPP_API_BASE_TYPE    0x030000U /* type info: dvpp api */
-/* Msprof report type of aicpu(6000), offset: 0x000000 */
-#define MSPROF_REPORT_AICPU_NODE_TYPE               0U /* type info: DATA_PREPROCESS.AICPU */
-#define MSPROF_REPORT_AICPU_DP_TYPE                 1U /* type info: DATA_PREPROCESS.DP */
-#define MSPROF_REPORT_AICPU_MODEL_TYPE              2U /* type info: DATA_PREPROCESS.AICPU_MODEL */
-#define MSPROF_REPORT_AICPU_MI_TYPE                 3U /* type info: DATA_PREPROCESS.AICPUMI */
-#define MSPROF_REPORT_AICPU_MC2_EXECUTE_COMM_TIME   4U /* 通信时刻信息 */
-#define MSPROF_REPORT_AICPU_MC2_EXECUTE_COMP_TIME   5U /* 计算时刻信息 */
-#define MSPROF_REPORT_AICPU_MC2_HCCL_INFO           6U /* task信息 */
-
-/* Msprof report type of hccl(5500) level(op api), offset: 0x010000 */
-#define MSPROF_REPORT_HCCL_NODE_BASE_TYPE        0x010000U
-#define MSPROF_REPORT_HCCL_MASTER_TYPE           0x010001U
-#define MSPROF_REPORT_HCCL_SLAVE_TYPE            0x010002U
-
-/* Msprof report type of hccl(4000U) level(dpu), offset: 0x000000 */
-#define MSPROF_REPORT_DPU_TRACK_TYPE              0U /* type info: dpu_track */
-
-/* use with AdprofCheckFeatureIsOn */
-#define ADPROF_TASK_TIME_L0 0x00000008ULL
-#define ADPROF_TASK_TIME_L1 0x00000010ULL
-#define ADPROF_TASK_TIME_L2 0x00000020ULL
-
-/* Msprof report type of profiling(4500) */
-#define MSPROF_REPORT_DIAGNOSTIC_INFO_TYPE       0x010000U
 
 enum ProfileCallbackType {
     PROFILE_CTRL_CALLBACK = 0,
@@ -178,29 +88,24 @@ struct MsprofMixData {
     } data;
 };
 
-#define PATH_LEN_MAX 1023
-#define PARAM_LEN_MAX 4095
-struct MsprofCommandHandleParams {
-    uint32_t pathLen;
-    uint32_t storageLimit;  // MB
-    uint32_t profDataLen;
-    char path[PATH_LEN_MAX + 1];
-    char profData[PARAM_LEN_MAX + 1];
-};
-
 /**
- * @brief profiling command info
+ * @brief profiling MsprofStart config
  */
-#define MSPROF_MAX_DEV_NUM 64
-struct MsprofCommandHandle {
+#define  MAX_DUMP_PATH_LEN 1024
+#define  MAX_SAMPLE_CONFIG_LEN 4096
+struct MsprofConfig {
     uint64_t profSwitch;
     uint64_t profSwitchHi;
     uint32_t devNums;
-    uint32_t devIdList[MSPROF_MAX_DEV_NUM];
+    uint32_t devIdList[MSPROF_MAX_DEV_NUM + 1];
     uint32_t modelId;
     uint32_t type;
     uint32_t cacheFlag;
-    struct MsprofCommandHandleParams params;
+    uint32_t storageLimit;
+    uint32_t metrics;
+    uintptr_t fd;
+    char dumpPath[MAX_DUMP_PATH_LEN];
+    char sampleConfig[MAX_SAMPLE_CONFIG_LEN];
 };
 
 /**
@@ -296,20 +201,6 @@ struct MsprofGeProfInferData {
 
 #define MSPROF_GE_TASK_DATA_RESERVE_BYTES 12
 #define MSPROF_GE_OP_TYPE_LEN 56
-enum MsprofGeTaskType {
-    MSPROF_GE_TASK_TYPE_AI_CORE = 0,
-    MSPROF_GE_TASK_TYPE_AI_CPU,
-    MSPROF_GE_TASK_TYPE_AIV,
-    MSPROF_GE_TASK_TYPE_WRITE_BACK,
-    MSPROF_GE_TASK_TYPE_MIX_AIC,
-    MSPROF_GE_TASK_TYPE_MIX_AIV,
-    MSPROF_GE_TASK_TYPE_FFTS_PLUS,
-    MSPROF_GE_TASK_TYPE_DSA,
-    MSPROF_GE_TASK_TYPE_DVPP,
-    MSPROF_GE_TASK_TYPE_HCCL,
-    MSPROF_GE_TASK_TYPE_FUSION,
-    MSPROF_GE_TASK_TYPE_INVALID
-};
 
 enum MsprofGeShapeType {
     MSPROF_GE_SHAPE_TYPE_STATIC = 0,
@@ -347,12 +238,6 @@ struct MsprofGeProfTaskData {
 };
 
 #define MSPROF_GE_TENSOR_DATA_RESERVE_BYTES 8
-#define MSPROF_GE_TENSOR_DATA_SHAPE_LEN 8
-#define MSPROF_GE_TENSOR_DATA_NUM 5
-enum MsprofGeTensorType {
-    MSPROF_GE_TENSOR_TYPE_INPUT = 0,
-    MSPROF_GE_TENSOR_TYPE_OUTPUT,
-};
 struct MsprofGeTensorData {
     uint32_t tensorType;    // MsprofGeTensorType
     uint32_t format;
@@ -493,7 +378,6 @@ struct MsprofAicpuModelProfData {
 #define MSPROF_DP_DATA_RESERVE_BYTES 16
 #define MSPROF_DP_DATA_ACTION_LEN 16
 #define MSPROF_DP_DATA_SOURCE_LEN 64
-#define MSPROF_CTX_ID_MAX_NUM 55
 
 struct MsprofDpProfData {
 #ifdef __cplusplus
@@ -563,13 +447,13 @@ struct MsprofAicpuMiAdditionalData {
 
 // AICPU kfc算子执行时间
 struct AicpuKfcProfCommTurn {
-    uint64_t waitNotifyStartTime;  // 开始等待通信参数
+    uint64_t serverStartTime;      // 进入KFC流程
+    uint64_t waitMsgStartTime;     // 开始等待客户端消息
     uint64_t kfcAlgExeStartTime;   // 开始通信算法执行
     uint64_t sendTaskStartTime;    // 开始下发task
-    uint64_t waitActiveStartTime;  // 开始等待激活
-    uint64_t acitveStartTime;      // 开始激活处理
-    uint64_t waitExeEndStartTime;  // 开始等待任务执行结束
-    uint64_t rtsqExeEndTime;       // 任务执行结束时间
+    uint64_t sendSqeFinishTime;    // task下发完成
+    uint64_t rtsqExeEndTime;       // sq执行结束时间
+    uint64_t serverEndTime;        // KFC流程结束时间
     uint64_t dataLen;              // 本轮通信数据长度
     uint32_t deviceId;
     uint16_t streamId;
@@ -593,6 +477,23 @@ struct AicpuKfcProfComputeTurn {
     uint8_t computeTurn;  // 总计算轮次
     uint8_t currentTurn;
     uint8_t reserve[5];
+};
+
+// 翻转task的上报
+struct MsporfAicpuFlipTask {
+	uint16_t  streamId;
+	uint16_t  taskId; // 值无特殊要求
+	uint32_t  flipNum;
+	uint32_t reserve[2];
+};
+
+struct MsprofAicpuHcclMainStreamTask {
+    uint16_t aicpuStreamId;
+	uint16_t aicpuTaskId;
+	uint16_t streamId;
+	uint16_t taskId;
+    uint16_t type; // 0是头 1是尾
+	uint16_t reserve[3];
 };
 
 /**
@@ -742,44 +643,45 @@ struct MsprofMultiThread {
 
 
 #pragma pack(1)
-struct MsprofNodeBasicInfo {
-    uint64_t opName;
-    uint32_t taskType;
-    uint64_t opType;
-    uint32_t blockDim;
-    uint32_t opFlag;
-};
 
-enum AttrType {
-    OP_ATTR = 0,
-};
-
-struct MsprofAttrInfo {
-    uint64_t opName;
-    uint32_t attrType;
-    uint64_t hashId;
-};
-
-struct MsrofTensorData {
-    uint32_t tensorType;
-    uint32_t format;
-    uint32_t dataType;
-    uint32_t shape[MSPROF_GE_TENSOR_DATA_SHAPE_LEN];
-};
-
-struct MsprofTensorInfo {
-    uint64_t opName;
-    uint32_t tensorNum;
-    struct MsrofTensorData tensorData[MSPROF_GE_TENSOR_DATA_NUM];
-};
-
-struct MsprofHCCLOPInfo {  // for MsprofReportCompactInfo buffer data
+struct MsprofAicpuHCCLOPInfo {
     uint8_t relay : 1;     // 借轨通信
     uint8_t retry : 1;     // 重传标识
     uint8_t dataType;      // 跟HcclDataType类型保存一致
-    uint16_t algType;      // algtype 每4位表示一个算法阶段
+    uint64_t algType;      // 通信算子使用的算法,hash的key,其值是以"-"分隔的字符串
     uint64_t count;        // 发送数据个数
     uint64_t groupName;    // group hash id
+    uint32_t ranksize;
+    uint16_t streamId;
+    uint32_t taskId;
+};
+
+struct MsprofAicpuHcclTaskInfo{
+    uint64_t itemId;
+    uint64_t cclTag;
+    uint64_t groupName;
+    uint32_t localRank;
+    uint32_t remoteRank;
+    uint32_t rankSize;
+    uint32_t stage;
+    uint64_t notifyID;
+    uint64_t timeStamp;
+    double durationEstimated;
+    uint64_t srcAddr;
+    uint64_t dstAddr;
+    uint64_t dataSize; // bytes
+    uint32_t taskId;
+    uint32_t reserve;
+    uint16_t streamId;
+    uint16_t planeID;
+    uint8_t opType; // {0: sum, 1: mul, 2: max, 3: min}
+    uint8_t dataType; // data type {0: INT8, 1: INT16, 2: INT32, 3: FP16, 4:FP32, 5:INT64, 6:UINT64}
+    uint8_t linkType; // link type {0: 'OnChip', 1: 'HCCS', 2: 'PCIe', 3: 'RoCE'}
+    uint8_t transportType; // transport type {0: SDMA, 1: RDMA, 2:LOCAL}
+    uint8_t rdmaType; // RDMA type {0: RDMASendNotify, 1:RDMASendPayload}
+    uint8_t role; // role {0: dst, 1:src}
+    uint8_t workFlowMode;
+    uint8_t reserves[9];
 };
 
 struct ProfFusionOpInfo {
@@ -791,12 +693,6 @@ uint64_t weightMemSize;
 uint64_t workspaceMemSize;
 uint64_t totalMemSize;
 uint64_t fusionOpId[MSPROF_GE_FUSION_OP_NUM];
-};
-
-struct MsprofContextIdInfo {
-    uint64_t opName;
-    uint32_t ctxIdNum;
-    uint32_t ctxIds[MSPROF_CTX_ID_MAX_NUM];
 };
 
 struct MsprofGraphIdInfo {
@@ -819,6 +715,8 @@ struct MsprofMemoryInfo {
  * @name  MsprofStampInfo
  * @brief struct of data reported by msproftx
  */
+#define PAYLOAD_VALUE_LEN 2
+#define MAX_MESSAGE_LEN 128
 struct MsprofStampInfo {
     uint16_t magicNumber;
     uint16_t dataTag;
@@ -831,14 +729,27 @@ struct MsprofStampInfo {
         uint64_t ullValue;
         int64_t llValue;
         double dValue;
-        uint32_t uiValue[2];
-        int32_t iValue[2];
-        float fValue[2];
+        uint32_t uiValue[PAYLOAD_VALUE_LEN];
+        int32_t iValue[PAYLOAD_VALUE_LEN];
+        float fValue[PAYLOAD_VALUE_LEN];
     } payload;            // payload info for marker
     uint64_t startTime;
     uint64_t endTime;
+    uint64_t markId;
+    uint64_t domain;
     int32_t messageType;
-    char message[128];
+    char message[MAX_MESSAGE_LEN];
+};
+
+#define MSPROF_TX_VALUE_MAX_LEN 224 // 224 + 8 = 232: additional data len
+struct MsprofTxInfo {
+    uint16_t infoType; // 0: Mark; 1: MarkEx
+    uint16_t res0;
+    uint32_t res1;
+    union {
+        struct MsprofStampInfo stampInfo;
+        uint8_t data[MSPROF_TX_VALUE_MAX_LEN];
+    } value;
 };
 
 struct MsprofStaticOpMem {
@@ -864,106 +775,6 @@ struct MsprofExeomLoadInfo {
     uint64_t modelName; /* name hash */
 };
 #pragma pack()
-
-struct MsprofApi { // for MsprofReportApi
-#ifdef __cplusplus
-    uint16_t magicNumber = MSPROF_REPORT_DATA_MAGIC_NUM;
-#else
-    uint16_t magicNumber;
-#endif
-    uint16_t level;
-    uint32_t type;
-    uint32_t threadId;
-    uint32_t reserve;
-    uint64_t beginTime;
-    uint64_t endTime;
-    uint64_t itemId;
-};
-
-struct MsprofEvent {  // for MsprofReportEvent
-#ifdef __cplusplus
-    uint16_t magicNumber = MSPROF_REPORT_DATA_MAGIC_NUM;
-#else
-    uint16_t magicNumber;
-#endif
-    uint16_t level;
-    uint32_t type;
-    uint32_t threadId;
-    uint32_t requestId; // 0xFFFF means single event
-    uint64_t timeStamp;
-#ifdef __cplusplus
-    uint64_t eventFlag = MSPROF_EVENT_FLAG;
-#else
-    uint64_t eventFlag;
-#endif
-    uint64_t itemId;
-};
-
-struct MsprofRuntimeTrack {  // for MsprofReportCompactInfo buffer data
-    uint16_t deviceId;
-    uint16_t streamId;
-    uint32_t taskId;
-    uint64_t taskType;       // task message hash id
-};
-
-struct MsprofDpuTrack {  // for MsprofReportCompactInfo buffer data
-    uint16_t deviceId;   // high 4 bits, devType: dpu: 1, low 12 bits device id
-    uint16_t streamId;
-    uint32_t taskId;
-    uint32_t taskType;    // task type enum
-    uint32_t res;
-    uint64_t startTime;   // start time
-};
-
-#define MSPROF_COMPACT_INFO_DATA_LENGTH (40)
-struct MsprofCompactInfo {  // for MsprofReportCompactInfo buffer data
-#ifdef __cplusplus
-    uint16_t magicNumber = MSPROF_REPORT_DATA_MAGIC_NUM;
-#else
-    uint16_t magicNumber;
-#endif
-    uint16_t level;
-    uint32_t type;
-    uint32_t threadId;
-    uint32_t dataLen;
-    uint64_t timeStamp;
-    union {
-        uint8_t info[MSPROF_COMPACT_INFO_DATA_LENGTH];
-        struct MsprofRuntimeTrack runtimeTrack;
-        struct MsprofNodeBasicInfo nodeBasicInfo;
-        struct MsprofHCCLOPInfo hcclopInfo;
-        struct MsprofDpuTrack dpuTack;
-    } data;
-};
-
-#define MSPROF_ADDTIONAL_INFO_DATA_LENGTH (232)
-struct MsprofAdditionalInfo {  // for MsprofReportAdditionalInfo buffer data
-#ifdef __cplusplus
-    uint16_t magicNumber = MSPROF_REPORT_DATA_MAGIC_NUM;
-#else
-    uint16_t magicNumber;
-#endif
-    uint16_t level;
-    uint32_t type;
-    uint32_t threadId;
-    uint32_t dataLen;
-    uint64_t timeStamp;
-    uint8_t  data[MSPROF_ADDTIONAL_INFO_DATA_LENGTH];
-};
-
-/**
- * @name  MsprofErrorCode
- * @brief error code
- */
-enum MsprofErrorCode {
-    MSPROF_ERROR_NONE = 0,
-    MSPROF_ERROR_MEM_NOT_ENOUGH,
-    MSPROF_ERROR_GET_ENV,
-    MSPROF_ERROR_CONFIG_INVALID,
-    MSPROF_ERROR_ACL_JSON_OFF,
-    MSPROF_ERROR,
-    MSPROF_ERROR_UNINITIALIZE,
-};
 
 #define MSPROF_ENGINE_MAX_TAG_LEN (63)
 
@@ -1029,54 +840,8 @@ enum MsprofReporterCallbackType {
     MSPROF_REPORTER_HASH                  // hash data to id
 };
 
-#define MSPROF_OPTIONS_DEF_LEN_MAX (2048U)
-
-/**
- * @name  MsprofGeOptions
- * @brief struct of MSPROF_CTRL_INIT_GE_OPTIONS
- */
-struct MsprofGeOptions {
-    char jobId[MSPROF_OPTIONS_DEF_LEN_MAX];
-    char options[MSPROF_OPTIONS_DEF_LEN_MAX];
-};
-
-/**
- * @name  MsprofCtrlCallbackType
- * @brief ctrl callback request type
- */
-enum MsprofCtrlCallbackType {
-    MSPROF_CTRL_INIT_ACL_ENV = 0,           // start profiling with acl env
-    MSPROF_CTRL_INIT_ACL_JSON = 1,          // start pro with acl.json
-    MSPROF_CTRL_INIT_GE_OPTIONS = 2,        // start profiling with ge env and options
-    MSPROF_CTRL_FINALIZE = 3,               // stop profiling
-    MSPROF_CTRL_INIT_HELPER = 4,            // start profiling in helper device
-    MSPROF_CTRL_INIT_PURE_CPU = 5,          // start profiling in pure cpu
-    MSPROF_CTRL_INIT_DYNA = 0xFF,           // start profiling for dynamic profiling
-};
-
-enum MsprofCommandHandleType {
-    PROF_COMMANDHANDLE_TYPE_INIT = 0,
-    PROF_COMMANDHANDLE_TYPE_START,
-    PROF_COMMANDHANDLE_TYPE_STOP,
-    PROF_COMMANDHANDLE_TYPE_FINALIZE,
-    PROF_COMMANDHANDLE_TYPE_MODEL_SUBSCRIBE,
-    PROF_COMMANDHANDLE_TYPE_MODEL_UNSUBSCRIBE,
-    PROF_COMMANDHANDLE_TYPE_MAX
-};
-
 enum MsprofConfigType {
     MSPROF_CONFIG_HELPER_HOST = 0
-};
-
-/**
- * @brief   profiling command type
- */
-enum ProfCtrlType {
-    PROF_CTRL_INVALID = 0,
-    PROF_CTRL_SWITCH,
-    PROF_CTRL_REPORTER,
-    PROF_CTRL_STEPINFO,
-    PROF_CTRL_BUTT
 };
 
 /**
