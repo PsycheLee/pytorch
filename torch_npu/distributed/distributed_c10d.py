@@ -769,3 +769,4 @@ def _hccl_add_ephemeral_timeout_for_all_pgs(timeout: timedelta) -> None:
             backend = pg._get_backend(torch.device("npu"))
             if isinstance(backend, ProcessGroupHCCL) and hasattr(backend, "_add_ephemeral_timeout"):
                 backend._add_ephemeral_timeout(timeout)
+# ci test
