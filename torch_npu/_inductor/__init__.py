@@ -10,22 +10,43 @@ AsyncCompile.warm_pool()
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = ORG_AUTOLOAD
 
 # all backends need register npu/cpu/mps device_op_overrides
-from .codegen.common import register_device_op_overrides_npu
+# all backends need register npu/cpu/mps device_op_overrides
+from .codecache import patch_cache_base_get_system
 
+# All backends need npu/cpu/mps device_op_overrides.
+from .codegen.common import register_device_op_overrides_npu
+from .graph import patch_codegen_with_cpp_wrapper
+from .utils import patch_has_triton, patch_device_supports_tma, patch_is_gpu, get_current_raw_stream
+from .codegen.cpp_utils import patch_device_to_aten
 
 register_device_op_overrides_npu()
+patch_has_triton()
+patch_is_gpu()
+patch_device_supports_tma()
+patch_cache_base_get_system()
+patch_codegen_with_cpp_wrapper()
+patch_device_to_aten()
 
-if os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "mlir":
+def _get_backend() -> str:
+    return os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default")
+
+if _get_backend() == "mlir":
+    import torch
+    import torch_npu
     try:
         import torch_mlir
         from torch_mlir import ir
     except ImportError as e:
         raise ImportError("torch_mlir is not installed, install it first.") from e
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin, torch_mlir_patch
+    device_id = torch_npu.npu.current_device()
+    torch_npu._C._recovery_all_npu_stream(device_id)
 
-elif os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "dvm":
+
+elif _get_backend() == "dvm":
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
     from .dvm import mlir_fusion
+
 else:
     import os
 

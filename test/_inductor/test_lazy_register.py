@@ -8,7 +8,8 @@ import torch_npu
 
 @skipIf(torch_npu.utils._dynamo.is_inductor_npu_initialized(), reason="Inductor npu has initialized")
 class TestLazyRegister(TestUtils):
-
+    
+       
     
     def test_disable_register_inductor_npu(self):
         torch_npu.utils._dynamo.disable_register_inductor_npu()
