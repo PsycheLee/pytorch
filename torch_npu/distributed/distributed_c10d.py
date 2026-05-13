@@ -770,6 +770,22 @@ def _patched_new_process_group_helper(
 
         pg._register_backend(torch.device(device), backend_type, backend_class)
 
+    # HCCL: register Gloo backend for CPU tensor communication fallback.
+    # This mirrors PyTorch's multi-backend support (e.g. "cpu:gloo,cuda:nccl")
+    # to allow dist.all_reduce() etc. on CPU tensors when HCCL is the primary backend.
+    if (
+        is_gloo_available()
+        and Backend.HCCL in backend_config.get_device_backend_map().values()
+        and "cpu" not in backend_config.get_device_backend_map()
+    ):
+        cpu_prefix_store = PrefixStore("cpu/", prefix_store)
+        gloo_backend = ProcessGroupGloo(
+            cpu_prefix_store, group_rank, group_size, timeout=timeout
+        )
+        pg._register_backend(
+            torch.device("cpu"), ProcessGroup.BackendType.GLOO, gloo_backend
+        )
+
     # set group_name and group_dsec to backend
     if group_name is None:
         raise AssertionError("group_name should not be None")
