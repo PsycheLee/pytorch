@@ -1,7 +1,6 @@
 # 主要进线程说明
 
-本手册描述torch及torch\_npu组件在实际业务场景（训练/推理）中启动的进程和线程。基于CANN构建AI应用过程中CANN自身启动的进线程请参考《[CANN 环境变量参考](https://www.hiascend.com/document/detail/zh/canncommercial/850/maintenref/envvar/envref_07_0001.html)》。
-
+本文档描述torch及torch\_npu组件在实际业务场景（训练/推理）中启动的进程和线程。基于CANN构建AI应用过程中CANN自身启动的进线程请参考《[CANN 环境变量参考](https://www.hiascend.com/document/detail/zh/canncommercial/850/maintenref/envvar/envref_07_0001.html)》。
 本文档仅关注实际业务场景，CI、测试、编译构建等场景启动的进线程不在范围内。
 
 ## 进线程查询方式汇总
@@ -74,30 +73,34 @@ torch.get_num_interop_threads()
 
 ### 线程名速查表
 
-|OS线程名|归属|场景|生命周期|
+| OS线程名 | 归属 | 触发场景 | 生命周期 |
 |--|--|--|--|
-|python3|torch|intra-op/inter-op线程池|永久|
-|AtraceMonitor|CANN|import torch|永久|
-|WatchdogMonitor|CANN|import torch|永久|
-|PlogFlush|CANN|import torch|永久|
-|adx\_data\_dump\_t|CANN|set\_device|永久|
-|PlogReportRecv|CANN|set\_device|永久|
-|TraceClientRecv|CANN|set\_device|永久|
-|MONITOR\_0|CANN|set\_device|永久|
-|REPORT\_RAS|CANN|set\_device|永久|
-|RT\_RECYCLE|CANN|set\_device|永久|
-|acl\_thread|torch\_npu|首次计算|永久|
-|release\_thread|torch\_npu|首次计算|永久|
-|AOE\_RTKB|CANN|首次算子编译|永久|
-|pt\_data\_worker|torch|DataLoader|随DataLoader|
-|pt\_data\_pin|torch|DataLoader pin\_memory|随DataLoader|
-|hccl\_watchdog\_t|torch\_npu|HCCL init|永久|
-|pt\_tcpstore\_uv|torch|分布式init|永久|
-|hccp\_connect|CANN|HCCL通信建立|短生命周期|
-|CaffeTaskThread|torch\_npu|Event管理/集合通信|永久|
-|pt\_autograd\_0~7|torch|torch.compile/反向传播|永久|
-|NPUProfiler|torch\_npu|Profiling|短生命周期|
-|MSVP\_\*|CANN (msprof)|Profiling|短生命周期|
+| python3 | torch | intra-op / inter-op 线程池 | 永久 |
+| AtraceMonitor | CANN | import torch | 永久 |
+| WatchdogMonitor | CANN | import torch | 永久 |
+| PlogFlush | CANN | import torch | 永久 |
+| adx\_data\_dump\_t | CANN | set\_device | 永久 |
+| PlogReportRecv | CANN | set\_device | 永久 |
+| TraceClientRecv | CANN | set\_device | 永久 |
+| MONITOR\_0 | CANN | set\_device | 永久 |
+| REPORT\_RAS | CANN | set\_device | 永久 |
+| RT\_RECYCLE | CANN | set\_device | 永久 |
+| acl\_thread | torch\_npu | 首次 NPU 计算 | 永久 |
+| release\_thread | torch\_npu | 首次 NPU 计算 | 永久 |
+| AOE\_RTKB | CANN | 首次算子编译 | 永久 |
+| pt\_data\_worker | torch | DataLoader(num\_workers>0) | 随 DataLoader |
+| pt\_data\_pin | torch | DataLoader(pin\_memory=True) | 随 DataLoader |
+| hccl\_watchdog\_t | torch\_npu | HCCL init | 永久 |
+| Hccl\_HeartBeat | torch\_npu | 首次集合通信 | 永久 |
+| pt\_tcpstore\_uv | torch | 分布式 init | 永久 |
+| hccp\_connect | CANN | HCCL 通信建立 | 短（连接建立后销毁） |
+| HcclIntra\_0 | CANN | HCCL 节点内通信 | 永久 |
+| hccp\_epoll | CANN | HCCL 通信 epoll | 永久 |
+| Hccl\_TopoDetect | CANN | HCCL 超时 | 短（超时检测期间） |
+| CaffeTaskThread | torch\_npu | Event 大量操作 / 集合通信 | 永久 |
+| pt\_autograd\_0~7 | torch | 反向传播 / torch.compile | 永久 |
+| NPUProfiler | torch\_npu | Profiling | 短（profiling 结束后回收） |
+| MSVP\_\* | CANN (msprof) | Profiling | 短（profiling 结束后回收） |
 
 ---
 
@@ -128,30 +131,32 @@ torch.get_num_interop_threads()
 
 > 需使用特定API或启用特定功能才会出现。
 
-|进线程类型|进线程名称|归属|简介|
+| 功能场景 | 进线程名称 | 归属 | 简介 |
 |--|--|--|--|
-|DataLoader|pt\_data\_worker|torch|DataLoader worker子进程，用于数据预加载与预处理，实现数据加载并行化。使用`DataLoader(num_workers>0)`时创建。|
-|DataLoader|pt\_data\_pin|torch（torch\_npu有扩展适配）|pin\_memory线程，将数据页锁定到物理内存，加速CPU到NPU数据传输。使用`DataLoader(pin_memory=True)`时创建，Python线程名为`_pin_memory_loop`。|
-|多卡训练|torchrun子进程|torch|Elastic多进程管理，每个NPU对应一个独立训练子进程。torchrun自动设置`OMP_NUM_THREADS=1`，每个rank的intra-op线程池缩减为1。|
-|多卡训练|hccl\_watchdog\_t|torch\_npu|HCCL通信看门狗和心跳监控线程，检测通信超时或进程挂起。`init_process_group(backend='hccl')`时创建，可通过`TORCH_HCCL_ENABLE_MONITORING=1`启用增强监控。|
-|多卡训练|pt\_tcpstore\_uv|torch|TCPStore后台通信线程（基于libuv），负责TCP事件循环和进程间键值同步。分布式训练初始化时创建。|
-|多卡训练|hccp\_connect|CANN|HCCL通信连接建立线程，首次集合通信时创建，连接建立后即销毁（短生命周期）。|
-|多卡训练|CaffeTaskThread|torch\_npu|NPUEventManager线程池，负责NPU Event异步销毁和管理。首次集合通信或大量Event操作时创建。|
-|多卡训练|HCCL GIL检查/Traceback Dump|torch\_npu|GIL状态检查线程和Python traceback转储线程，仅在HCCL通信异常/超时时创建，正常通信路径不触发。|
-|反向传播|pt\_autograd\_0~7|torch|Autograd反向传播引擎线程池（固定8个线程），首次执行`loss.backward()`或`torch.compile()`时懒初始化创建，创建后永久驻留。|
-|torch.compile编译|AsyncCompile子进程 + ThreadPoolExecutor|torch|Inductor异步编译子进程和编译线程池，并行处理多个kernel编译任务。`torch.compile()`首次编译时创建，编译完成后不回收。|
-|torch.compile编译|TuningProcess|torch|Inductor kernel参数自动调优子进程，在独立子进程中运行benchmark寻找最优配置。`torch.compile(mode='max-autotune')`时创建，编译完成后不回收。|
-|torch.compile编译|inter-op线程池（python3）|torch|算子间并行执行线程池（懒初始化），首次触发inter-op并行执行时创建（torch.compile、ONNX导出等均可触发），可通过`torch.set_num_interop_threads(n)`控制，创建后不回收。|
-|aclop路径TBE编译|AOE\_RTKB（复用）|CANN|aclop路径算子编译复用AOE\_RTKB线程池完成，**不启动独立TBE编译子进程**。|
-|Profiling|NPUProfiler|torch\_npu|NPU Profiler主控线程，profiling期间创建，结束后回收（短生命周期）。|
-|Profiling|MSVP系列（MSVP\_ProfTask、MSVP\_Dev\_\*、MSVP\_Upld\_\*、MSVP\_ChanPool\_0~7等）|CANN (msprof)|msprof性能数据采集线程组，包括设备数据采集、数据上传、通道管理等，profiling期间创建，结束后全部回收（短生命周期）。|
-|Profiling|Profiling解析子进程|torch\_npu|Profiling数据解析和导出子进程，profiling结束后的数据解析阶段创建（短生命周期）。|
-|Profiling|DynamicProfilerMonitor|torch\_npu|动态Profiler后台监控daemon子进程，按配置自动触发profiling采集。启用动态Profiler功能（配置`PROF_CONFIG_PATH`）时创建。|
-|异步Checkpoint|torch\_npu save\_async|torch\_npu|异步checkpoint保存，调用`torch_npu.utils.serialization.save_async()`时触发，实测未观测到常驻线程。|
-|异步Checkpoint|torch DCP async\_save|torch|分布式checkpoint异步保存，调用`torch.distributed.checkpoint.async_save()`时触发，默认线程模式，线程生命周期极短。需`init_process_group`时同时启用CPU后端（如`backend='cpu:gloo,npu:hccl'`）。|
-|特征值检测|ASD检测线程（\_async\_detect、\_tcp\_comm\_checksum\_state）|torch\_npu|静默故障检测daemon线程：(1)异步检测梯度范数异常；(2)TCP通信分布式checksum状态。启用ASD功能（`NPU_ASD_ENABLE`或`NPU_ASD_CONFIG`）时创建，OS级显示为python3，需通过Python `threading.enumerate()`查看。|
-|多进程|torch.multiprocessing子进程|torch|PyTorch多进程启动，每个子进程是完全独立的Python进程，拥有完整的torch/CANN线程结构。调用`torch.multiprocessing.spawn()`时创建。|
-|ONNX导出|inter-op线程池（python3）|torch|ONNX导出触发inter-op线程池懒初始化，当前版本不使用隔离子进程。调用`torch.onnx.export()`时触发，创建后不回收。|
-|图模式|NPUGraph|torch\_npu/CANN|图模式编译，实测最小NPUGraph capture/replay场景下线程增量为0。capture必须在非默认stream上执行。|
-|多设备并行|data\_parallel worker|torch\_npu|多设备并行推理worker线程，调用`data_parallel_with_stream()`时创建（短生命周期）。|
-|多设备并行|DataParallelComm HCCL通信线程|torch\_npu|C++层多设备broadcast通信时为每个设备创建的临时线程（`DataParallelComm.cpp`），操作完成即join销毁（短生命周期）。|
+| DataLoader | pt\_data\_worker | torch | worker 子进程，数据预加载与预处理。`DataLoader(num_workers>0)` 时创建。 |
+| DataLoader | pt\_data\_pin | torch (torch\_npu 适配) | pin\_memory 线程，锁定数据页到物理内存，加速 CPU→NPU 传输。`DataLoader(pin_memory=True)` 时创建，Python 线程名 `_pin_memory_loop`。 |
+| 多卡训练 | torchrun 子进程 | torch | 每个 NPU 一个独立训练子进程。torchrun 自动设 `OMP_NUM_THREADS=1`，intra-op 线程池缩减。 |
+| 多卡训练 | hccl\_watchdog\_t | torch\_npu | HCCL 通信看门狗，检测通信超时或进程挂起。`init_process_group(backend='hccl')` 时创建。 |
+| 多卡训练 | Hccl\_HeartBeat | torch\_npu | HCCL 心跳监控，独立于 watchdog。首次集合通信时创建，每 rank 1 个。 |
+| 多卡训练 | pt\_tcpstore\_uv | torch | TCPStore 后台通信（libuv），TCP 事件循环和进程间键值同步。分布式 init 时创建。 |
+| 多卡训练 | hccp\_connect | CANN | HCCL 通信连接建立，首次集合通信时创建，连接建立后即刻销毁。 |
+| 多卡训练 | HcclIntra\_0 | CANN | HCCL 节点内通信。首次集合通信时创建。 |
+| 多卡训练 | hccp\_epoll | CANN | HCCL 通信 epoll 事件循环。首次集合通信时创建。 |
+| 多卡训练 | Hccl\_TopoDetect | CANN | HCCL 拓扑检测线程，HCCL 通信超时期间创建，用于检测集群拓扑连接状态。短生命周期。 |
+| 多卡训练 | CaffeTaskThread | torch\_npu | NPUEventManager 线程池，NPU Event 异步销毁和管理。大量 Event 操作或首次集合通信时触发。 |
+| 反向传播 | pt\_autograd\_0~7 | torch | Autograd 反向传播引擎线程池。首次 `loss.backward()` 或 `torch.compile()` 时懒初始化，创建后永久驻留。 |
+| torch.compile | AsyncCompile 子进程 + ThreadPoolExecutor | torch | Inductor 异步编译子进程和编译线程池，并行处理 kernel 编译。首次编译时创建，不回收。Dynamo 监控、Inductor 代码编译/缓存编译均合并在内，不产生独立子进程。 |
+| torch.compile | TuningProcess | torch | Kernel 参数自动调优子进程，编译完成后不回收。 |
+| 算子编译 | AOE\_RTKB | CANN | aclop 路径 TBE 算子编译复用此线程池，不启动独立 TBE 编译子进程。 |
+| inter-op 线程池 | python3 | torch | 算子间并行执行线程池（懒初始化）。ONNX 导出、torch.compile 等首次触发 inter-op 并行时创建，创建后不回收。 |
+| Profiling | NPUProfiler | torch\_npu | Profiler 主控线程，profiling 期间创建，结束后回收。 |
+| Profiling | MSVP\_ProfTask / MSVP\_Dev\_\* / MSVP\_Upld\_\* / MSVP\_ChanPool\_0~7 等 | CANN (msprof) | msprof 数据采集线程组：设备数据采集、上传、通道管理。profiling 期间创建，结束后全部回收。 |
+| Profiling | Profiling 解析子进程 | torch\_npu | profiling 结束后通过 `subprocess.run` 调用 `msprof --export` / `msprof --analyze` 解析数据。 |
+| Profiling | DynamicProfilerMonitor 子进程 | torch\_npu | 动态 Profiler 后台监控，daemon 子进程（主监控 + 辅助）。设置 `DynamicProfilerUtils.CFG_CONFIG_PATH` 后启动。 |
+| 异步 Checkpoint | torch DCP async\_save | torch | 分布式 checkpoint 异步保存，默认线程模式（生命周期极短）。需 `init_process_group` 同时启用 CPU 后端（`backend='cpu:gloo,npu:hccl'`）。 |
+| 静默故障检测 | ASD 检测线程 | torch\_npu | daemon 线程：`_async_detect`（梯度异常检测）、`_tcp_comm_checksum_state`（分布式 checksum）。OS 级显示为 python3，需 Python `threading.enumerate()` 查看。 |
+| 多进程 | torch.multiprocessing 子进程 | torch | PyTorch 多进程，每个子进程为独立 Python 进程，拥有完整 torch/CANN 线程结构。`mp.spawn()` 时创建。 |
+| 图模式 | NPUGraph | torch\_npu / CANN | 图模式 capture/replay。GE 不创建独立命名线程，复用 ACL Runtime 线程。`make_graphed_callables` 会触发 `CaffeTaskThread` 和 `pt_autograd_*`，但非 GE 专属。 |
+| 多设备并行 | data\_parallel worker | torch\_npu | 多设备并行推理 worker 线程（Python 名 `_worker`，OS 级 python3 无区分）。`_parallel_apply` 执行期间存在，执行完毕即 join 销毁。需 `threading.enumerate()` 高频采样捕获。 |
+| 多设备并行 | DataParallelComm HCCL 通信线程 | torch\_npu | C++ 层多设备 broadcast 临时线程，操作完成即 join 销毁。 |
+
