@@ -467,9 +467,9 @@ _flash_attn_fwd(..., score_mod, mask_mod)</div>
           <span class="tag green">template backend</span>
         </div>
         <div class="panel">
-          <h3>可保留但非主线</h3>
-          <p>现有 FAI wrapper 作为 baseline、static fast path 和编译链路验证。</p>
-          <span class="tag blue">baseline</span>
+          <h3>历史 baseline</h3>
+          <p>旧分支里的 FAI wrapper 可作为 static fast path 和编译链路对照；当前分支不保留这条旧主线。</p>
+          <span class="tag blue">old branch</span>
         </div>
         <div class="panel">
           <h3>不建议作为主线</h3>
@@ -501,8 +501,9 @@ _flash_attn_fwd(..., score_mod, mask_mod)</div>
           <div class="phase-id">Phase 1</div>
           <div>
             <h3>新增 CATLASS_INLINE backend</h3>
-            <p>加显式 backend，不影响当前 FAI 和 Triton 路径。</p>
+            <p>在干净分支上加显式 backend；旧 `CATLASS_FAI` wrapper 已移除，Triton 路径保持不变。</p>
             <ul>
+              <li>增加 `CATLASS_INLINE`。</li>
               <li>增加 `CATLASS_FAI_INLINE`。</li>
               <li>AUTO 暂不默认启用。</li>
               <li>unsupported 直接报错。</li>
@@ -631,7 +632,7 @@ _flash_attn_fwd(..., score_mod, mask_mod)</div>
       <div class="milestones">
         <div class="milestone">
           <h3>A. Skeleton</h3>
-          <p>`CATLASS_FAI_INLINE` 可进入新路径，identity/no-mask 可生成、编译、运行。</p>
+          <p>`CATLASS_INLINE` / `CATLASS_FAI_INLINE` 可进入新路径，identity/no-mask 可生成、编译、运行。</p>
         </div>
         <div class="milestone">
           <h3>B. Scalar Inline</h3>

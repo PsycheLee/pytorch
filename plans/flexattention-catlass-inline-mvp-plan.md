@@ -124,7 +124,7 @@ flex_attention.py
 - template 里必须有明确的 `score_mod` 和 `mask_mod` 插入点。
 - captured buffers 必须作为 kernel/template 参数参与 codegen。
 - pattern lowering 可以作为后续 fast path，但不能作为主架构。
-- 如果 `FAInferFp16` 无法提供清晰插入点，应改用新写的 reference attention kernel template，而不是继续包黑盒 wrapper。
+- 当前新分支不保留旧的 `CATLASS_FAI` wrapper 主线；如果 `FAInferFp16` 无法提供清晰插入点，应改用新写的 reference attention kernel template。
 
 ## 5. 和 EVG 的关系
 
@@ -365,7 +365,7 @@ FAInferFp16 example source
 
 ### Phase 1: 新建 CATLASS_INLINE backend 开关
 
-目标：不影响当前 CATLASS FAI MVP 路径，新增显式 inline backend。
+目标：在干净分支上新增显式 inline backend。旧的 `CATLASS_FAI` wrapper 路径已从本分支移除，如需对照可回原分支查看。
 
 工作：
 
@@ -382,9 +382,9 @@ FAInferFp16 example source
 
 验收：
 
-- `BACKEND="CATLASS_FAI_INLINE"` 可以进入新代码路径。
+- `BACKEND="CATLASS_FAI_INLINE"` 或 `BACKEND="CATLASS_INLINE"` 可以进入新代码路径。
 - 未实现时抛出清晰错误。
-- 当前 `CATLASS_FAI` 和 Triton 路径不受影响。
+- Triton 路径不受影响。
 
 ### Phase 2: 保留并传递子图
 
@@ -748,8 +748,8 @@ bf16
 正确：
   template backend + subgraph inline + generated kernel
 
-可以保留但不是主线：
-  pattern match + existing FAI example wrapper
+可作为历史 baseline 对照：
+  原分支里的 pattern match + existing FAI example wrapper
 
 错误主线：
   继续扩 maskType，让 wrapper 喂 dense mask 给黑盒 FAInferFp16
