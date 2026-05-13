@@ -56,6 +56,7 @@
 |torch.fx.Node.stack_trace|否|-|
 |torch.fx.Node.update_arg|是|支持fp32|
 |torch.fx.Node.update_kwarg|是|支持fp32|
+|torch.fx.passes.split_module.split_module|是|-|
 |torch.fx.Tracer|是|-|
 |torch.fx.Tracer.call_module|是|支持fp32|
 |torch.fx.Tracer.create_arg|是|-|
