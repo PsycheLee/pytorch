@@ -32,6 +32,7 @@
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "op_plugin/OpInterface.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/profiler/utils.h"
 #endif
@@ -689,6 +690,28 @@ at::Tensor NPUNativeFunctions::clone(
     c10::optional<c10::MemoryFormat> format)
 {
     c10_npu::NPUGuard guard(src.device());
+
+    // Quantized (QUInt8/QInt8): TransContiguous / generic copy_d2d paths have produced
+    // non-deterministic or partially wrong buffers vs int_repr semantics (see contiguous()
+    // twice differing). Always materialize via Byte stride-copy matching CopyKernel.
+    if (src.is_quantized()) {
+        TORCH_CHECK(
+            !format.has_value() || *format == c10::MemoryFormat::Contiguous ||
+                *format == c10::MemoryFormat::Preserve,
+            "NPU quantized clone only supports Contiguous or Preserve memory_format.",
+            OPS_ERROR(ErrCode::NOT_SUPPORT));
+        at::Tensor dst = at::empty_like(src);
+        const at::Tensor src_repr = src.int_repr();
+        at::Tensor dst_repr = dst.int_repr();
+        op_plugin::npu_stride_copy_out(
+            src_repr,
+            src_repr.sizes(),
+            src_repr.strides(),
+            c10::Scalar(static_cast<int64_t>(src_repr.storage_offset())),
+            dst_repr);
+        return dst;
+    }
+
     OptimizationCases opt_cases{"reshape", "slice"};
     if (TransContiguous::CanOptimize(src, opt_cases)) {
         // clone with any npu formats

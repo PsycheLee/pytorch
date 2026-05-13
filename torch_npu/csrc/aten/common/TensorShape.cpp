@@ -286,6 +286,15 @@ at::Tensor npu_quantized_empty_memory_format_symint(
     return at::new_qtensor(c10::asIntArrayRefUnchecked(size), options, std::move(quantizer));
 }
 
+// contiguous() -> clone(); without this registration, QuantizedPrivateUse1 uses the generic
+// composite clone and never reaches NPUNativeFunctions::clone (int_repr stride_copy) in TensorFactories.cpp.
+at::Tensor npu_quantized_clone(
+    const at::Tensor& self,
+    c10::optional<c10::MemoryFormat> memory_format)
+{
+    return at_npu::native::NPUNativeFunctions::clone(self, memory_format);
+}
+
 at::Tensor npu_quantized_copy_from(const at::Tensor& self, const at::Tensor& dst, bool non_blocking)
 {
     at::Tensor dst_mut = dst;
@@ -339,5 +348,6 @@ TORCH_LIBRARY_IMPL(aten, QuantizedPrivateUse1, m) {
     m.impl("view", TORCH_FN(npu_quantized_view_symint));
     m.impl("as_strided", TORCH_FN(npu_quantized_as_strided_symint));
     m.impl("empty.memory_format", TORCH_FN(npu_quantized_empty_memory_format_symint));
+    m.impl("clone", TORCH_FN(npu_quantized_clone));
     m.impl("_copy_from", TORCH_FN(npu_quantized_copy_from));
 }
