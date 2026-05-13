@@ -694,7 +694,7 @@ int PythonTracer::pyProfileFn(
 
 void PythonTracer::setTracePythonFrames(bool val)
 {
-    tracePythonFrames_ = val;
+    singleton().tracePythonFrames_ = val;
 }
 
 void PythonTracer::call(Command c)
