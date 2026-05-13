@@ -158,6 +158,41 @@ def register_inductor_npu():
     _InductorNpuRegistry.register_inductor_npu()
 
 
+def ensure_shape_handling_config_entries(config_module, ori_dict: Dict[str, object]) -> Dict[str, object]:
+    from torch.utils._config_module import Config, _ConfigEntry
+
+    if "enable_shape_handling" not in ori_dict:
+        ori_dict["enable_shape_handling"] = False
+        config_module._config["enable_shape_handling"] = _ConfigEntry(
+            Config(default=False, value_type=bool)
+        )
+
+    if "shape_handling_configs" not in ori_dict:
+        ori_dict["shape_handling_configs"] = None
+        config_module._config["shape_handling_configs"] = _ConfigEntry(
+            Config(default=None, value_type=list)
+        )
+
+    if "shape_handling_dict" not in ori_dict:
+        ori_dict["shape_handling_dict"] = None
+        config_module._config["shape_handling_dict"] = _ConfigEntry(
+            Config(default=None, value_type=dict)
+        )
+
+    if "enable_adaptive_gears" not in ori_dict:
+        ori_dict["enable_adaptive_gears"] = False
+        config_module._config["enable_adaptive_gears"] = _ConfigEntry(
+            Config(default=False, value_type=bool)
+        )
+
+    if "adaptive_gears_config" not in ori_dict:
+        ori_dict["adaptive_gears_config"] = None
+        config_module._config["adaptive_gears_config"] = _ConfigEntry(
+            Config(default=None, value_type=dict)
+        )
+    return ori_dict
+
+
 def patch_inductor_wrapper():
     from typing import Any, Literal, Optional
 
@@ -170,7 +205,10 @@ def patch_inductor_wrapper():
 
 
     def new_apply_options(self, options: Optional[dict[str, Any]]):
-        if options is not None and options.get("enable_shape_handling", False):
+        if options is not None and (
+            options.get("enable_shape_handling", False)
+            or options.get("enable_adaptive_gears", False)
+        ):
             if not is_inductor_npu_initialized():
                 register_inductor_npu()
             torch_npu._inductor.patch_shape_handling()
@@ -185,25 +223,8 @@ def patch_inductor_wrapper():
                 Config(default="default", value_type=NpuBackendType)
             )
 
-        if "enable_shape_handling" not in ori_dict:
-            ori_dict["enable_shape_handling"] = False
-            self._config["enable_shape_handling"] = _ConfigEntry(
-                Config(default=False, value_type=bool)
-            )
-
-        if "shape_handling_configs" not in ori_dict:
-            ori_dict["shape_handling_configs"] = None
-            self._config["shape_handling_configs"] = _ConfigEntry(
-                Config(default=None, value_type=list)
-            )
-
-        if "shape_handling_dict" not in ori_dict:
-            ori_dict["shape_handling_dict"] = None
-            self._config["shape_handling_dict"] = _ConfigEntry(
-                Config(default=None, value_type=dict)
-            )
-        return ori_dict
-
+        return ensure_shape_handling_config_entries(self, ori_dict)
+    
     def new_init(self, mode, options, dynamic):
         src_init(self, mode, options, dynamic)
         if (

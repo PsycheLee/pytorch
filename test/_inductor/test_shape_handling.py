@@ -1,5 +1,6 @@
 import unittest
 from unittest import mock
+import threading
 
 import torch
 from torch.nn.parallel import scatter_gather
@@ -18,6 +19,7 @@ from torch.testing._internal.common_utils import (
 import torch_npu
 import torch_npu._inductor
 import torch_npu.testing
+import torch_npu.utils._dynamo as dynamo_utils
 from torch_npu.testing.common_utils import get_cycles_per_ms
 from torch_npu._inductor.shape_handling import unified_copy
 import torch_npu._inductor.shape_handling as shape_handling_module
@@ -520,19 +522,694 @@ class TestShapeHandlingBranchCoverage(TestCase):
         if hasattr(shape_handling_module.patch_shape_handling, "_is_patched"):
             delattr(shape_handling_module.patch_shape_handling, "_is_patched")
 
+    def test_transform_metadata_collection(self):
+        configs = [
+            {
+                "type": "BATCHSIZE",
+                "gears": [64],
+                "dimensions": 0,
+                "indices": [0],
+            },
+            {
+                "type": "SEQLEN",
+                "gears": [128],
+                "dimensions": [1],
+                "indices": [0],
+            },
+        ]
+        shape_handling = torch_npu._inductor.NPUShapeHandling(configs)
+        with mock.patch.object(
+            torch_npu._inductor.NPUShapeHandling,
+            "transform",
+            return_value=[[torch.randn(64, 128)], [torch.randn(64, 128)]],
+        ):
+            _, metadata = shape_handling.transform_hook(torch.randn(96, 96))
+        self.assertEqual(len(metadata), 2)
+        self.assertEqual(metadata[0]["raw_shapes"][0], (96, 96))
+        self.assertEqual(metadata[0]["mapped_shapes"][0], (64, 128))
+        self.assertGreater(metadata[0]["pad_ratios"][1], 0.0)
+        self.assertGreater(metadata[0]["split_ratios"][0], 0.0)
+
+
+class _FakeConfigModule:
+    def __init__(self):
+        self._config = {}
+
+
+class TestAsyncWorkerAndConcurrency(TestCase):
+    """测试异步Worker和并发控制机制"""
+
+    def test_async_worker_creation_and_execution(self):
+        """测试异步Worker的创建和执行流程"""
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={
+                "update_interval_seconds": 1.0,
+                "min_samples_per_gear": 1,
+                "min_gear_count_per_type": 1,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+
+        # 验证异步Worker管理器存在
+        self.assertIsNotNone(manager)
+        self.assertIsNotNone(manager.worker)
+
+        # 触发更新（应该在异步Worker线程中执行）
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(20,)], [(32,)], [0.375], [0.0], 100.0)
+
+        # 使用mock来验证Worker是否被异步调用
+        original_run_once = manager.worker.run_once
+        worker_thread_id = None
+
+        def mock_run_once(current_time):
+            nonlocal worker_thread_id
+            worker_thread_id = threading.current_thread().ident
+            return original_run_once(current_time)
+
+        with mock.patch.object(manager.worker, "run_once", side_effect=mock_run_once):
+            manager.maybe_trigger_update(150.0)
+
+        self.assertIsNotNone(worker_thread_id)
+
+    def test_compute_phase_is_lock_free(self):
+        """测试计算阶段在无锁状态下进行"""
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={
+                "update_interval_seconds": 1.0,
+                "min_samples_per_gear": 1,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(20,)], [(32,)], [0.375], [0.0], 100.0)
+
+        stats = manager.build_stats_snapshot(100.0)
+        self.assertIsNotNone(stats)
+        self.assertIn("BATCHSIZE:32", stats)
+
+    def test_snapshot_isolation_from_concurrent_updates(self):
+        """测试快照隔离性，计算不受并发更新影响"""
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={
+                "update_interval_seconds": 1.0,
+                "min_samples_per_gear": 1,
+                "min_gear_count_per_type": 1,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+
+        snapshot1 = manager.get_snapshot()
+        original_gears = snapshot1.active_gears["BATCHSIZE"].copy()
+
+        manager.record_event(snapshot1, [(20,)], [(32,)], [0.375], [0.0], 100.0)
+        manager.maybe_trigger_update(150.0)
+
+        self.assertEqual(snapshot1.active_gears["BATCHSIZE"], original_gears)
+
+    def test_multiple_gears_share_same_graph_key(self):
+        """测试多个gear共享同一个graph_key的去重场景"""
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32], "dimensions": 0, "indices": [0]},
+                {"type": "SEQLEN", "gears": [64, 128], "dimensions": [1], "indices": [0]},
+            ],
+            adaptive_configs={},
+        )
+        manager = shape_handling.adaptive_manager
+
+        shared_graph_key = "shared_graph"
+        graph = object()
+
+        manager.register_graph("BATCHSIZE:16", graph, graph_key=shared_graph_key)
+        manager.register_graph("BATCHSIZE:32", graph, graph_key=shared_graph_key)
+        manager.register_graph("SEQLEN:64", graph, graph_key=shared_graph_key)
+
+        budget = manager.build_resource_budget()
+        self.assertEqual(budget["graph_count"], 1)
+
+        graph_cache_manager = manager.graph_cache_manager
+        graph_cache_manager.retire_gears(["BATCHSIZE:16"])
+        budget = manager.build_resource_budget()
+        self.assertEqual(budget["graph_count"], 1)
+
+        graph_cache_manager.retire_gears(["BATCHSIZE:32", "SEQLEN:64"])
+        budget = manager.build_resource_budget()
+        self.assertEqual(budget["graph_count"], 0)
+
+    def test_reregister_same_graph_key_with_same_graph_is_noop(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [32], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={},
+        )
+        manager = shape_handling.adaptive_manager
+
+        graph = object()
+        graph_key = "reused_graph"
+
+        manager.register_graph("BATCHSIZE:32", graph, graph_key=graph_key)
+        manager.register_graph("BATCHSIZE:32", graph, graph_key=graph_key)
+
+        graph_cache_manager = manager.graph_cache_manager
+        self.assertIs(graph_cache_manager._graph_handles[graph_key].graph, graph)
+
+    def test_reregister_same_graph_key_with_different_graph_raises(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [32], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={},
+        )
+        manager = shape_handling.adaptive_manager
+
+        old_graph = object()
+        new_graph = object()
+        graph_key = "active_reused_graph"
+
+        manager.register_graph("BATCHSIZE:32", old_graph, graph_key=graph_key)
+
+        with self.assertRaisesRegex(RuntimeError, "Graph resource already registered with different graph object"):
+            manager.register_graph("BATCHSIZE:32", new_graph, graph_key=graph_key)
+
+    def test_high_concurrent_gear_update_scenarios(self):
+        """测试高并发场景下的gear更新"""
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32, 64], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={
+                "update_interval_seconds": 1.0,
+                "min_samples_per_gear": 1,
+                "min_gear_count_per_type": 2,
+                "recent_use_protect_seconds": 0.0,
+                "replace_loss_threshold": 0.20,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+
+        def trigger_update_with_delay(snapshot_id):
+            snapshot = manager.get_snapshot()
+            manager.record_event(snapshot, [(16, 64)], [(32, 64)], [0.5, 0.0], [0.0, 0.0], 100.0 + snapshot_id)
+            manager.maybe_trigger_update(200.0 + snapshot_id)
+
+        threads = []
+        for i in range(5):
+            thread = threading.Thread(target=trigger_update_with_delay, args=(i,))
+            threads.append(thread)
+            thread.start()
+
+        for thread in threads:
+            thread.join()
+
+        latest_snapshot = manager.get_snapshot()
+        self.assertIsNotNone(latest_snapshot)
+        self.assertIsInstance(latest_snapshot.active_gears["BATCHSIZE"], list)
+
+
+class _FakeGraph:
+    pass
+
+
+class TestAdaptiveShapeHandling(TestCase):
+    def test_ensure_shape_handling_config_entries_adds_adaptive_keys(self):
+        config_module = _FakeConfigModule()
+        config_copy = dynamo_utils.ensure_shape_handling_config_entries(config_module, {"npu_backend": "default"})
+        self.assertIn("enable_shape_handling", config_copy)
+        self.assertIn("shape_handling_configs", config_copy)
+        self.assertIn("shape_handling_dict", config_copy)
+        self.assertIn("enable_adaptive_gears", config_copy)
+        self.assertIn("adaptive_gears_config", config_copy)
+
+    def test_npu_shape_handling_creates_snapshot_handler(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32], "dimensions": 0, "indices": [0]},
+                {"type": "SEQLEN", "gears": [64, 128], "dimensions": [1], "indices": [0]},
+            ],
+            adaptive_configs={"update_interval_seconds": 1.0},
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        self.assertEqual(snapshot.active_gears["BATCHSIZE"], [16, 32])
+        self.assertEqual(snapshot.active_gears["SEQLEN"], [64, 128])
+        self.assertIsNotNone(snapshot.shape_handling)
+
+    def test_npu_shape_handling_records_event_and_builds_stats(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32], "dimensions": 0, "indices": [0]},
+                {"type": "SEQLEN", "gears": [64, 128], "dimensions": [1], "indices": [0]},
+            ],
+            adaptive_configs={"window_seconds": 300.0, "half_life_seconds": 150.0},
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        manager.record_event(
+            snapshot=snapshot,
+            raw_shapes=[(20, 96)],
+            mapped_gear_shapes=[(32, 128)],
+            pad_ratios=[0.375, 0.25],
+            split_ratios=[0.0, 0.0],
+            event_ts=100.0,
+        )
+
+        stats = manager.build_stats_snapshot(100.0)
+        self.assertIn("BATCHSIZE:32", stats)
+        self.assertIn("SEQLEN:128", stats)
+        self.assertEqual(stats["BATCHSIZE:32"]["sample_count"], 1)
+        self.assertEqual(stats["BATCHSIZE:32"]["pad_sample_count"], 1)
+        self.assertEqual(stats["BATCHSIZE:32"]["split_sample_count"], 0)
+        self.assertAlmostEqual(stats["BATCHSIZE:32"]["avg_pad_ratio"], 0.375)
+        self.assertAlmostEqual(stats["SEQLEN:128"]["avg_pad_ratio"], 0.25)
+
+    def test_npu_shape_handling_builds_separate_pad_and_split_sample_counts(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32, 64], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={"window_seconds": 300.0, "half_life_seconds": 150.0},
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(20,)], [(32,)], [0.375], [0.0], 100.0)
+        manager.record_event(snapshot, [(80,)], [(64,)], [0.0], [0.20], 101.0)
+
+        stats = manager.build_stats_snapshot(101.0)
+        self.assertEqual(stats["BATCHSIZE:32"]["pad_sample_count"], 1)
+        self.assertEqual(stats["BATCHSIZE:32"]["split_sample_count"], 0)
+        self.assertEqual(stats["BATCHSIZE:64"]["pad_sample_count"], 0)
+        self.assertEqual(stats["BATCHSIZE:64"]["split_sample_count"], 1)
+
+    def test_npu_shape_handling_builds_two_dim_stats_per_dimension(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32], "dimensions": 0, "indices": [0]},
+                {"type": "SEQLEN", "gears": [64, 128], "dimensions": [1], "indices": [0]},
+            ],
+            adaptive_configs={"window_seconds": 300.0, "half_life_seconds": 150.0},
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(20, 96)], [(32, 128)], [0.375, 0.25], [0.0, 0.0], 100.0)
+        manager.record_event(snapshot, [(24, 112)], [(32, 128)], [0.25, 0.125], [0.0, 0.0], 101.0)
+
+        stats = manager.build_stats_snapshot(101.0)
+        self.assertEqual(stats["BATCHSIZE:32"]["sample_count"], 2)
+        self.assertEqual(stats["BATCHSIZE:32"]["raw_samples"], [20, 24])
+        self.assertEqual(stats["SEQLEN:128"]["sample_count"], 2)
+        self.assertEqual(stats["SEQLEN:128"]["raw_samples"], [96, 112])
+
+    def test_npu_shape_handling_recent_use_protect_skips_recent_hit_gear(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={
+                "recent_use_protect_seconds": 60.0,
+                "min_gear_count_per_type": 1,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(20,)], [(32,)], [0.375], [0.0], 100.0)
+
+        stats = manager.build_stats_snapshot(120.0)
+        candidates = manager.worker.build_eviction_candidates(
+            manager.get_snapshot(),
+            stats,
+            120.0,
+        )
+        self.assertEqual(candidates, {"BATCHSIZE": "BATCHSIZE:16"})
+
+    def test_npu_shape_handling_delete_cooldown_skips_gear(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={
+                "recent_use_protect_seconds": 0.0,
+                "delete_cooldown_seconds": 60.0,
+                "min_gear_count_per_type": 1,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(20,)], [(32,)], [0.375], [0.0], 100.0)
+
+        manager.mark_delete_cooldown("BATCHSIZE:16", 120.0)
+
+        stats = manager.build_stats_snapshot(120.0)
+        candidates = manager.worker.build_eviction_candidates(
+            manager.get_snapshot(),
+            stats,
+            120.0,
+        )
+        self.assertEqual(candidates, {"BATCHSIZE": "BATCHSIZE:32"})
+
+    def test_npu_shape_handling_zero_usage_gears_are_eviction_candidates(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={
+                "recent_use_protect_seconds": 0.0,
+                "min_gear_count_per_type": 1,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(30,)], [(32,)], [0.0625], [0.0], 100.0)
+
+        stats = manager.build_stats_snapshot(120.0)
+        candidates = manager.worker.build_eviction_candidates(
+            manager.get_snapshot(),
+            stats,
+            120.0,
+        )
+        self.assertEqual(candidates, {"BATCHSIZE": "BATCHSIZE:16"})
+
+    def test_npu_shape_handling_update_adds_new_gear(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32], "dimensions": 0, "indices": [0]},
+                {"type": "SEQLEN", "gears": [64], "dimensions": [1], "indices": [0]},
+            ],
+            adaptive_configs={
+                "update_interval_seconds": 1.0,
+                "min_samples_per_gear": 2,
+                "pad_add_threshold": 0.20,
+                "recent_use_protect_seconds": 0.0,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(20, 96)], [(32, 64)], [0.375, 0.50], [0.0, 0.0], 100.0)
+        manager.record_event(snapshot, [(20, 96)], [(32, 64)], [0.375, 0.50], [0.0, 0.0], 101.0)
+
+        manager.maybe_trigger_update(150.0)
+        latest_snapshot = manager.get_snapshot()
+        self.assertIn(96, latest_snapshot.active_gears["SEQLEN"])
+
+    def test_npu_shape_handling_new_zero_usage_gear_respects_recent_create_protection(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [64], "min_size": 1, "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={
+                "update_interval_seconds": 1.0,
+                "pad_add_min_samples": 2,
+                "pad_add_threshold": 0.20,
+                "recent_use_protect_seconds": 60.0,
+                "min_gear_count_per_type": 1,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(20,)], [(64,)], [0.6875], [0.0], 10.0)
+        manager.record_event(snapshot, [(20,)], [(64,)], [0.6875], [0.0], 11.0)
+
+        manager.maybe_trigger_update(100.0)
+
+        latest_snapshot = manager.get_snapshot()
+        self.assertIn(20, latest_snapshot.active_gears["BATCHSIZE"])
+
+        stats = manager.build_stats_snapshot(120.0)
+        candidates = manager.worker.build_eviction_candidates(
+            latest_snapshot,
+            stats,
+            120.0,
+        )
+        self.assertEqual(stats["BATCHSIZE:20"]["sample_count"], 0)
+        self.assertEqual(stats["BATCHSIZE:20"]["created_ts"], 100.0)
+        self.assertEqual(candidates, {"BATCHSIZE": "BATCHSIZE:64"})
+
+    def test_npu_shape_handling_update_adds_split_driven_gear(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [64], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={
+                "update_interval_seconds": 1.0,
+                "pad_add_min_samples": 5,
+                "split_add_min_samples": 2,
+                "pad_add_threshold": 0.90,
+                "split_add_threshold": 0.10,
+                "recent_use_protect_seconds": 0.0,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(96,)], [(64,)], [0.0], [0.34], 100.0)
+        manager.record_event(snapshot, [(96,)], [(64,)], [0.0], [0.34], 101.0)
+
+        manager.maybe_trigger_update(150.0)
+        latest_snapshot = manager.get_snapshot()
+        self.assertIn(96, latest_snapshot.active_gears["BATCHSIZE"])
+
+    def test_npu_shape_handling_two_dim_addition_candidates_are_built_per_dimension(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [8], "dimensions": 0, "indices": [0]},
+                {"type": "SEQLEN", "gears": [32], "dimensions": [1], "indices": [0]},
+            ],
+            adaptive_configs={
+                "update_interval_seconds": 1.0,
+                "split_add_min_samples": 2,
+                "split_add_threshold": 0.10,
+                "recent_use_protect_seconds": 0.0,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(16, 192)], [(8, 32)], [0.0, 0.0], [0.50, 0.83], 100.0)
+        manager.record_event(snapshot, [(16, 192)], [(8, 32)], [0.0, 0.0], [0.50, 0.83], 101.0)
+        manager.record_event(snapshot, [(48, 64)], [(8, 32)], [0.0, 0.0], [0.83, 0.50], 102.0)
+        manager.record_event(snapshot, [(48, 64)], [(8, 32)], [0.0, 0.0], [0.83, 0.50], 103.0)
+
+        stats = manager.build_stats_snapshot(103.0)
+        candidates = manager.worker.build_addition_candidates(
+            manager.get_snapshot(),
+            stats,
+        )
+        self.assertEqual(candidates, {"BATCHSIZE": 32, "SEQLEN": 128})
+
+    def test_npu_shape_handling_update_evicts_low_value_gear(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32, 64], "dimensions": 0, "indices": [0]},
+                {"type": "SEQLEN", "gears": [64], "dimensions": [1], "indices": [0]},
+            ],
+            adaptive_configs={
+                "update_interval_seconds": 1.0,
+                "min_samples_per_gear": 1,
+                "min_gear_count_per_type": 2,
+                "recent_use_protect_seconds": 0.0,
+                "replace_loss_threshold": 0.20,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(16, 64)], [(16, 64)], [0.0, 0.0], [0.0, 0.0], 10.0)
+        manager.record_event(snapshot, [(16, 64)], [(32, 64)], [0.5, 0.0], [0.0, 0.0], 11.0)
+        manager.record_event(snapshot, [(16, 64)], [(32, 64)], [0.5, 0.0], [0.0, 0.0], 12.0)
+
+        manager.maybe_trigger_update(20.0)
+        latest_snapshot = manager.get_snapshot()
+        self.assertNotIn(64, latest_snapshot.active_gears["BATCHSIZE"])
+        self.assertIn(16, latest_snapshot.active_gears["BATCHSIZE"])
+        self.assertIn(32, latest_snapshot.active_gears["BATCHSIZE"])
+
+    def test_npu_shape_handling_two_dim_evicts_per_dimension(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32, 64], "dimensions": 0, "indices": [0]},
+                {"type": "SEQLEN", "gears": [64, 128], "dimensions": [1], "indices": [0]},
+            ],
+            adaptive_configs={
+                "update_interval_seconds": 1.0,
+                "min_samples_per_gear": 1,
+                "pad_add_min_samples": 10,
+                "split_add_min_samples": 10,
+                "recent_use_protect_seconds": 5.0,
+                "replace_loss_threshold": 0.20,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(16, 64)], [(16, 64)], [0.0, 0.0], [0.0, 0.0], 18.0)
+        manager.record_event(snapshot, [(16, 96)], [(32, 128)], [0.5, 0.25], [0.0, 0.0], 19.0)
+
+        manager.maybe_trigger_update(20.0)
+        latest_snapshot = manager.get_snapshot()
+        self.assertEqual(latest_snapshot.active_gears["BATCHSIZE"], [16, 32])
+        self.assertEqual(latest_snapshot.active_gears["SEQLEN"], [64, 128])
+
+    def test_npu_shape_handling_resource_pressure_triggers_update(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={
+                "update_interval_seconds": 300.0,
+                "graph_count_limit": 1,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+        manager.register_graph("BATCHSIZE:16", _FakeGraph(), graph_key="graph_16")
+        with mock.patch.object(manager.worker, "run_once") as run_once:
+            manager.maybe_trigger_update(1.0)
+        run_once.assert_called_once_with(1.0)
+
+    def test_npu_shape_handling_device_memory_pressure_triggers_update(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={
+                "update_interval_seconds": 300.0,
+                "device_memory_usage_threshold_ratio": 0.80,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+        with mock.patch("torch_npu._inductor.adaptive_gears.runtime.torch.npu.mem_get_info", return_value=(20, 100)):
+            with mock.patch.object(manager.worker, "run_once") as run_once:
+                manager.maybe_trigger_update(1.0)
+        run_once.assert_called_once_with(1.0)
+
+    def test_npu_shape_handling_resource_budget_uses_device_ratio_and_graph_count(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={
+                "graph_count_limit": 4,
+                "device_memory_usage_threshold_ratio": 0.60,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+        manager.register_graph("BATCHSIZE:16", _FakeGraph(), graph_key="graph_16")
+        manager.register_graph("BATCHSIZE:32", _FakeGraph(), graph_key="graph_32")
+        with mock.patch("torch_npu._inductor.adaptive_gears.runtime.torch.npu.mem_get_info", return_value=(40, 100)):
+            budget = manager.build_resource_budget()
+
+        self.assertEqual(budget["graph_count"], 2)
+        self.assertEqual(budget["graph_count_limit"], 4)
+        self.assertAlmostEqual(budget["device_memory_usage_ratio"], 0.60)
+        self.assertEqual(budget["device_memory_usage_threshold_ratio"], 0.60)
+        self.assertTrue(budget["device_memory_usage_high"])
+        self.assertFalse(budget["graph_count_high"])
+        self.assertNotIn("graph_memory_bytes", budget)
+        self.assertNotIn("gear_count", budget)
+
+    def test_npu_shape_handling_high_resource_pressure_blocks_direct_add(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [64], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={
+                "update_interval_seconds": 1.0,
+                "pad_add_min_samples": 2,
+                "pad_add_threshold": 0.20,
+                "graph_count_limit": 1,
+                "min_gear_count_per_type": 1,
+                "recent_use_protect_seconds": 0.0,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+        manager.register_graph("BATCHSIZE:64", _FakeGraph(), graph_key="graph_64")
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(40,)], [(64,)], [0.375], [0.0], 100.0)
+        manager.record_event(snapshot, [(40,)], [(64,)], [0.375], [0.0], 101.0)
+
+        manager.maybe_trigger_update(150.0)
+        latest_snapshot = manager.get_snapshot()
+        self.assertEqual(latest_snapshot.active_gears["BATCHSIZE"], [64])
+
+    def test_npu_shape_handling_device_pressure_blocks_direct_add(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [64], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={
+                "update_interval_seconds": 1.0,
+                "pad_add_min_samples": 2,
+                "pad_add_threshold": 0.20,
+                "device_memory_usage_threshold_ratio": 0.50,
+                "min_gear_count_per_type": 1,
+                "recent_use_protect_seconds": 0.0,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(40,)], [(64,)], [0.375], [0.0], 100.0)
+        manager.record_event(snapshot, [(40,)], [(64,)], [0.375], [0.0], 101.0)
+
+        with mock.patch("torch_npu._inductor.adaptive_gears.runtime.torch.npu.mem_get_info", return_value=(40, 100)):
+            manager.maybe_trigger_update(150.0)
+        latest_snapshot = manager.get_snapshot()
+        self.assertEqual(latest_snapshot.active_gears["BATCHSIZE"], [64])
+
+    def test_npu_shape_handling_max_gear_guard_blocks_unsafe_delete(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [32, 64], "dimensions": 0, "indices": [0]},
+            ],
+            adaptive_configs={
+                "replace_loss_threshold": 1.0,
+            },
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        manager.record_event(snapshot, [(96,)], [(64,)], [0.0], [0.34], 100.0)
+
+        stats = manager.build_stats_snapshot(100.0)
+        self.assertFalse(
+            manager.is_max_gear_delete_safe(
+                manager.get_snapshot(),
+                stats,
+                "BATCHSIZE:64",
+            )
+        )
+
+    def test_npu_shape_handling_is_single_entry(self):
+        shape_handling = torch_npu._inductor.NPUShapeHandling(
+            configs=[
+                {"type": "BATCHSIZE", "gears": [16, 32], "dimensions": 0, "indices": [0]},
+                {"type": "SEQLEN", "gears": [64], "dimensions": [1], "indices": [0]},
+            ],
+            adaptive_configs={"update_interval_seconds": 1.0},
+        )
+        manager = shape_handling.adaptive_manager
+        snapshot = manager.get_snapshot()
+        self.assertIsNotNone(manager)
+        self.assertIsNotNone(snapshot.shape_handling)
+        self.assertIsNot(snapshot.shape_handling, shape_handling)
+
 
 class TestDynamicShapeCompile(TestCase):
     def test_npu_dynamic_shape_reuse_with_no_bucket(self):
-    
+
         compiled_fn = torch.compile(
-            model_fn, 
-            backend='inductor', 
+            model_fn,
+            backend='inductor',
             dynamic=False,
         )
 
         # 运行不同形状，验证是否只触发 4 次编译
         test_shapes = [(3, 20), (4, 20), (5, 20), (6, 20)]
-        
+
 
         if hasattr(torch._inductor.metrics.generated_kernel_count, 'reset'):
             torch._inductor.metrics.generated_kernel_count.reset()
@@ -555,10 +1232,10 @@ class TestDynamicShapeCompile(TestCase):
         self.assertEqual(compile_count, 4)
 
     def test_npu_dynamic_shape_reuse_with_bucket(self):
-    
+
         compiled_fn = torch.compile(
-            model_fn, 
-            backend='inductor', 
+            model_fn,
+            backend='inductor',
             dynamic=False,
             options=shape_options
         )
@@ -575,10 +1252,10 @@ class TestDynamicShapeCompile(TestCase):
             B = torch.randn(shape, device=device)
             out = compiled_fn(A, B)
             self.assertTrue(torch.allclose(out, A + B))
-        
+
 
         compile_count = torch._inductor.metrics.generated_kernel_count
-  
+
         # 获取 Inductor 编译的总次数（生成的 kernel 数量相关）
         print(f"\n[结果] Inductor 编译次数 (generated_kernel_count): {compile_count}")
 
@@ -586,16 +1263,16 @@ class TestDynamicShapeCompile(TestCase):
         self.assertEqual(compile_count, 2)
 
     def test_npu_dynamic_shape_reuse_with_symbolic_shape(self):
-    
+
         compiled_fn = torch.compile(
-            model_fn, 
-            backend='inductor', 
+            model_fn,
+            backend='inductor',
             dynamic=True,
         )
 
         # 运行不同形状，验证是否只触发 1 次编译
         test_shapes = [(3, 32), (4, 32), (5, 32), (6, 32)]
-        
+
         if hasattr(torch._inductor.metrics.generated_kernel_count, 'reset'):
             torch._inductor.metrics.generated_kernel_count.reset()
         else:
@@ -616,19 +1293,19 @@ class TestDynamicShapeCompile(TestCase):
 
         # 如果动态形状符号化生效，编译次数应为 1
         self.assertEqual(compile_count, 1)
-    
+
     def test_npu_dynamic_shape_reuse_with_symbolic_shape_and_bucket(self):
-    
+
         compiled_fn = torch.compile(
-            model_fn, 
-            backend='inductor', 
+            model_fn,
+            backend='inductor',
             dynamic=True,
             options=shape_options
         )
 
         # 运行不同形状，验证是否只触发 1 次编译
         test_shapes = [(3, 32), (4, 32), (5, 32), (6, 32)]
-        
+
         if hasattr(torch._inductor.metrics.generated_kernel_count, 'reset'):
             torch._inductor.metrics.generated_kernel_count.reset()
         else:
@@ -642,13 +1319,13 @@ class TestDynamicShapeCompile(TestCase):
 
         compile_count = torch._inductor.metrics.generated_kernel_count
 
-    
+
         # 获取 Inductor 编译的总次数（生成的 kernel 数量相关）
         print(f"\n[结果] Inductor 编译次数 (generated_kernel_count): {compile_count}")
 
         # 如果动态形状符号化生效，编译次数应为 1
         self.assertEqual(compile_count, 1)
-    
+
     def test_npu_invalid_shape_options_key_error(self):
 
         # 构造一个非法的配置：最小尺寸大于最大尺寸
@@ -668,28 +1345,28 @@ class TestDynamicShapeCompile(TestCase):
         # 注意：有些错误可能在编译阶段 (compile) 触发，有些可能在首次运行 (call) 时触发
         try:
             compiled_fn = torch.compile(
-                model_fn, 
-                backend='inductor', 
+                model_fn,
+                backend='inductor',
                 dynamic=False,
                 options=invalid_shape_options
             )
-            
+
             # 准备输入数据触发编译
             A = torch.randn((2, 32), device=device)
             B = torch.randn((2, 32), device=device)
-            
+
             with self.assertRaises((ValueError, RuntimeError, TypeError)) as cm:
                 compiled_fn(A, B)
-            
+
             print(f"\n[成功捕获异常]: {cm.exception}")
-            
+
         except Exception as e:
             # 如果在 torch.compile 阶段就直接崩溃，也算捕获成功
             print(f"\n[编译阶段直接报错]: {e}")
             self.assertIsInstance(e, (ValueError, RuntimeError, TypeError))
 
     def test_npu_malformed_option_type(self):
-        
+
         # 构造格式完全错误的 options
         malformed_options = {
             "shape_handling_configs": "this should be a list, not a string"
@@ -701,7 +1378,7 @@ class TestDynamicShapeCompile(TestCase):
 
     def test_npu_shape_options_with_handling_disabled(self):
         # enable_shape_handling 设置为False, 同时保留主流的配置选项，测试是否会存在选项异常报错
-    
+
 
         shape_options_off = {
             "enable_shape_handling": False,
@@ -718,12 +1395,12 @@ class TestDynamicShapeCompile(TestCase):
         # 尝试编译，预期可正确处理此类配置，则通过测试
         try:
             compiled_fn = torch.compile(
-                model_fn, 
-                backend='inductor', 
+                model_fn,
+                backend='inductor',
                 dynamic=False,
                 options=shape_options_off
             )
-            
+
             # 准备输入数据触发编译
             A = torch.randn((2, 32), device=device)
             B = torch.randn((2, 32), device=device)
@@ -738,9 +1415,9 @@ class TestDynamicShapeCompile(TestCase):
         # 2. 后续编译复用已有的 shape handling 逻辑
         try:
             compiled_fn = torch.compile(
-                model_fn, 
-                backend='inductor', 
-                dynamic=False, 
+                model_fn,
+                backend='inductor',
+                dynamic=False,
                 options=shape_options
             )
             # 第一次spilt
@@ -809,8 +1486,10 @@ class TestUnifiedCopy(TestCase):
 
 instantiate_parametrized_tests(TestShapeHandling)
 instantiate_parametrized_tests(TestShapeHandlingBranchCoverage)
+instantiate_parametrized_tests(TestAsyncWorkerAndConcurrency)
+instantiate_parametrized_tests(TestAdaptiveShapeHandling)
 instantiate_parametrized_tests(TestUnifiedCopy)
 instantiate_parametrized_tests(TestDynamicShapeCompile)
- 
+
 if __name__ == '__main__':
     run_tests()

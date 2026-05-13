@@ -1,8 +1,9 @@
-__all__ = ["NPUShapeHandling"]
+__all__ = ["NPUShapeHandling", "unified_copy"]
 
 from typing import Any, Callable, Dict, List, Optional, Tuple
 import copy
 import logging
+import time
 import warnings
 from torch.utils._pytree import tree_flatten, tree_unflatten, TreeSpec
 import torch
@@ -47,6 +48,7 @@ class NPUShapeHandling(torch_npu._C._NPUShapeHandling):
     def __init__(
         self,
         configs: List[Dict[str, Any]] = None,
+        adaptive_configs: Optional[Dict[str, Any]] = None,
         transform_pre_fn: Optional[Callable[..., List[torch.Tensor]]] = None,
         transform_post_fn: Optional[Callable[[List[List[torch.Tensor]]], Tuple[List[Tuple], List[Dict]]]] = None,
         recover_pre_fn: Optional[Callable[[List[Any]], List[List[torch.Tensor]]]] = None,
@@ -69,6 +71,8 @@ class NPUShapeHandling(torch_npu._C._NPUShapeHandling):
         self.transform_post_fn = transform_post_fn
         self.recover_pre_fn = recover_pre_fn
         self.recover_post_fn = recover_post_fn
+        self.adaptive_configs = copy.deepcopy(adaptive_configs) if adaptive_configs is not None else None
+        self._adaptive_manager = None
         if configs and len(configs) > 0:
             self._validate_configs(configs)
             self.configs = configs
@@ -85,6 +89,30 @@ class NPUShapeHandling(torch_npu._C._NPUShapeHandling):
                 "max_size": 1024,
                 "policy": "TIMES"
             }]
+        if self.adaptive_configs is not None:
+            self._adaptive_manager = self._create_adaptive_manager(self.configs)
+
+    @property
+    def adaptive_manager(self):
+        return self._adaptive_manager
+
+    def _create_adaptive_manager(self, configs: List[Dict[str, Any]]):
+        from .adaptive_gears import AdaptiveGearRuntime
+
+        return AdaptiveGearRuntime(
+            shape_handling_configs=configs,
+            adaptive_configs=self.adaptive_configs,
+            shape_handling_builder=self._build_adaptive_snapshot_handler,
+        )
+
+    def _build_adaptive_snapshot_handler(self, shape_configs: List[Dict[str, Any]]):
+        return NPUShapeHandling(
+            configs=shape_configs,
+            transform_pre_fn=self.transform_pre_fn,
+            transform_post_fn=self.transform_post_fn,
+            recover_pre_fn=self.recover_pre_fn,
+            recover_post_fn=self.recover_post_fn,
+        )
 
     def _validate_configs(self, configs: List[Dict[str, Any]]) -> None:
         if not configs or len(configs) == 0:
@@ -236,38 +264,35 @@ class NPUShapeHandling(torch_npu._C._NPUShapeHandling):
         self,
         *args: Any,
         **kwargs: Any
-    ) -> Tuple[List[Tuple], List[Dict]]:
-        # 获取 logger
+    ) -> Tuple[List[Tuple], List[Dict], List[Dict[str, Any]]]:
         logger = logging.getLogger(__name__)
-        # 预处理阶段优化：统一使用预定义函数或默认逻辑
         if self.transform_pre_fn:
             inputs = self.transform_pre_fn(*args, **kwargs)
         else:
             inputs, indices, leaves, spec = self._process_inputs(args, kwargs)
-        
-        # 提取转换前的形状 (inputs 通常是 Tensor 列表)
+
         if logger.isEnabledFor(logging.INFO):
             pre_shapes = [self.get_shape_safe(t) for t in inputs]
             logger.info(f"[Transform] Starting. Input tensors: {len(inputs)}, Shapes: {pre_shapes}")
 
-        # 执行核心转换操作
         trans_outputs = self.transform(tensors=inputs)
 
-        # 提取转换后的形状
         if logger.isEnabledFor(logging.INFO):
             post_shapes = [self.get_shape_safe(t) for t in trans_outputs]
             logger.info(f"> Post-transform content: {post_shapes}")
-        
-        # 后处理阶段优化：避免嵌套循环
+
+        from .adaptive_gears import collect_transform_metadata
+        metadata = collect_transform_metadata(inputs, trans_outputs, self.configs)
+
         if self.transform_post_fn:
             outputs = self.transform_post_fn(trans_outputs)
         else:
             outputs = self._recover_inputs(trans_outputs, indices, leaves, spec)
-            
+
         if not outputs:
             logger.error(f"CRITICAL: _recover_inputs returned NULL")
-        
-        return outputs
+
+        return outputs, metadata
 
     def flatten_to_tensors(self, structure: Any) -> Tuple[List[torch.Tensor], List[int], List[Any], TreeSpec]:
         leaves, spec = tree_flatten(structure)
@@ -467,6 +492,11 @@ def patch_dynamo_context():
             
             self.shape_handling = NPUShapeHandling(
                 configs=compiler_config.get("shape_handling_configs"),
+                adaptive_configs=(
+                    compiler_config.get("adaptive_gears_config")
+                    if compiler_config.get("enable_adaptive_gears", False)
+                    else None
+                ),
                 transform_pre_fn=trans_pre_fn,
                 transform_post_fn=trans_post_fn,
                 recover_pre_fn=re_pre_fn,
@@ -477,19 +507,39 @@ def patch_dynamo_context():
         src_fn = src_call(self, fn)
         if isinstance(fn, torch.nn.Module) or inspect.isclass(fn):
             return src_fn
-        
+
         def new_fn(*args, **kwargs):
             if (is_enable_shape_handling(self.callback, compiler_config=self.compiler_config)):
-                new_args, new_kwargs = self.shape_handling.transform_hook(*args, **kwargs)
+                sh = self.shape_handling
+                manager = sh.adaptive_manager
+                snapshot = manager.get_snapshot() if manager else None
+                target_sh = snapshot.shape_handling if snapshot else sh
+
+                new_args, new_kwargs, metadata = target_sh.transform_hook(*args, **kwargs)
                 args_is_split = len(args) != 0 and len(new_args) > 1
                 kwargs_is_split = len(kwargs) != 0 and len(new_kwargs) > 1
-                zipped_params = zip(new_args, new_kwargs)
-                res = [
-                    unified_copy(src_fn(*arg, **kwargs)) if args_is_split or kwargs_is_split
-                    else src_fn(*arg, **kwargs)
-                    for arg, kwargs in zipped_params
-                ]
-                return self.shape_handling.recover_hook(res)
+                res = []
+                for index, (call_args, call_kwargs) in enumerate(zip(new_args, new_kwargs)):
+                    result = (
+                        unified_copy(src_fn(*call_args, **call_kwargs))
+                        if args_is_split or kwargs_is_split
+                        else src_fn(*call_args, **call_kwargs)
+                    )
+                    res.append(result)
+                    if manager and snapshot and index < len(metadata):
+                        meta = metadata[index]
+                        manager.record_event(
+                            snapshot=snapshot,
+                            raw_shapes=meta["raw_shapes"],
+                            mapped_gear_shapes=meta["mapped_shapes"],
+                            pad_ratios=meta["pad_ratios"],
+                            split_ratios=meta["split_ratios"],
+                            event_ts=time.time(),
+                        )
+                output = target_sh.recover_hook(res)
+                if manager:
+                    manager.maybe_trigger_update(time.time())
+                return output
             return src_fn(*args, **kwargs)
         return new_fn
     _TorchDynamoContext.__call__ = new_call
