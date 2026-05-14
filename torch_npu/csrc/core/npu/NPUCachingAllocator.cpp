@@ -23,6 +23,7 @@
 #include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 #include "torch_npu/csrc/core/npu/NPURecovery.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
+#include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 #include "NPUBlockHandle.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
@@ -92,7 +93,6 @@ using stream_set = ska::flat_hash_set<c10_npu::NPUStream>;
 constexpr size_t kMinBlockSize = 512;                 // all sizes are rounded to at least 512 bytes
 constexpr size_t kSmallSize = 1048576;                // largest "small" allocation is 1 MiB
 constexpr size_t kExtraLargeBuffer = 1073741824;      // "extra large" allocations may be packed in 1 GB blocks
-constexpr size_t kMinLargeAlloc = 10485760;           // allocations between 1 and 10 MiB may use kLargeBuffer
 constexpr size_t kRoundLarge = 2097152;               // round up large allocs to 2 MiB
 constexpr size_t kAlignRoundLarge = 16384;            // round up large allocs to 16 KB
 constexpr size_t kSmallPoolVirAddrSize = 2147483648;  // 2 GB
@@ -954,7 +954,7 @@ bool saveDevMemUsageInfo(const int& device)
 //    - taskqueue wait a empty signal from the sub-thread.
 //
 // 2. Sub-thread:
-//    - Python function (tbe op compile) called in CANN may trigger GC that introduces a resource release operation.
+//    - Python function (the op compile) called in CANN may trigger GC that introduces a resource release operation.
 //    - The release operation (`free`) cannot acquire the same lock holded in main thread.
 //    - Unable to send a signal to the main thread.
 class UnlockGuard {
@@ -1006,13 +1006,12 @@ private:
     // record used memory.
     size_t total_allocated_memory = 0;
 
-    // record maximum allowed memory.
-    size_t allowed_memory_maximum = 0;
+    // maximum amount of memory that device is allowed to
+    // allocate. This is set iff memory fraction is less than 1
+    std::optional<size_t> allowed_memory_maximum{std::nullopt};
 
     // all live expandable segments
     std::vector<ExpandableSegment *> expandable_segments_;
-
-    bool set_fraction = false;
 
     bool record_history = false;
 
@@ -1044,6 +1043,7 @@ private:
 public:
     DeviceCachingAllocator() : large_blocks(false), small_blocks(true), alloc_trace(new std::vector<TraceEntry>())
     {
+        setMemoryFraction(CachingAllocatorConfig::per_process_memory_fraction());
         stats.max_split_size = static_cast<int64_t>(CachingAllocatorConfig::max_split_size());
         context_recorder_.store(nullptr);
     }
@@ -1234,7 +1234,9 @@ public:
         if (!block_found) {
             TORCH_NPU_MEMORY_LOGD("No existing block found on device %d, attempting to allocate new block", device);
             // Do garbage collection if the flag is set.
-            if (C10_UNLIKELY(set_fraction && CachingAllocatorConfig::garbage_collection_threshold() > 0.0)) {
+            if (C10_UNLIKELY(
+                    allowed_memory_maximum.has_value() &&
+                    CachingAllocatorConfig::garbage_collection_threshold() > 0.0)) {
                 TORCH_NPU_MEMORY_LOGD("Triggering garbage collection on device %d", device);
                 garbage_collect_cached_blocks(context, lock);
             }
@@ -1269,8 +1271,8 @@ public:
                 NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
 
                 std::string allowed_info;
-                if (set_fraction) {
-                    allowed_info = format_size(allowed_memory_maximum) + " allowed; ";
+                if (allowed_memory_maximum.has_value()) {
+                    allowed_info = format_size(allowed_memory_maximum.value()) + " allowed; ";
                 }
                 stats.num_ooms += 1;
 
@@ -1286,7 +1288,7 @@ public:
                 lock.unlock();
 
                 for (const auto &obs : observers_local) {
-                    obs(device, alloc_size, set_fraction ? allowed_memory_maximum : device_total, device_free);
+                    obs(device, alloc_size, allowed_memory_maximum.value_or(device_total), device_free);
                 }
                 // "total capacity": total global memory on NPU
                 // "allowed": memory is allowed to use, which set by fraction.
@@ -1468,7 +1470,7 @@ public:
 
         block->allocated = false;
 
-        // following logic might modifying underlaying Block, causing the size
+        // following logic might modifying underlying Block, causing the size
         // changed. We store ahead for reporting
         auto orig_block_ptr = block->ptr;
         auto orig_block_size = block->size;
@@ -1587,7 +1589,7 @@ public:
         std::lock_guard<std::recursive_mutex> lock(mutex);
         block->stream_uses.erase(stream);
 
-        // free block, lazy destory block related events
+        // free block, lazy destroy block related events
         for (auto it = npu_events[stream].begin(); it != npu_events[stream].end();) {
             if (block != it->second) {
                 it++;
@@ -1605,25 +1607,33 @@ public:
     /** get memory fraction limiting maximum allocated memory **/
     double getMemoryFraction()
     {
-        if (!set_fraction) {
+        if (!allowed_memory_maximum.has_value()) {
             return 1.0;
         }
 
         size_t device_free = 0;
         size_t device_total = 0;
         NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
-        return static_cast<double>(allowed_memory_maximum) /
+        return static_cast<double>(allowed_memory_maximum.value()) /
             static_cast<double>(device_total);
     }
 
     /* * set memory fraction to limit maximum allocated memory * */
     void setMemoryFraction(double fraction)
     {
-        size_t device_free;
-        size_t device_total;
-        NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
-        allowed_memory_maximum = static_cast<size_t>(fraction * device_total);
-        set_fraction = true;
+        TORCH_CHECK(
+            0 <= fraction && fraction <= 1,
+            "invalid fraction:",
+            fraction,
+            ". Please set within [0, 1].");
+        allowed_memory_maximum = std::nullopt;
+        if (fraction < 1.0) {
+            size_t device_free;
+            size_t device_total;
+            NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+            allowed_memory_maximum = static_cast<size_t>(
+                fraction * static_cast<double>(device_total));
+        }
     }
 
     /* * returns cached blocks to the system allocator * */
@@ -2003,7 +2013,7 @@ public:
         const auto all_blocks = get_all_blocks();
 
         for (const Block * const head_block : all_blocks) {
-            // For expandable segments, we report one segment for each continguous
+            // For expandable segments, we report one segment for each contiguous
             // mapped range of memory
             if (head_block->prev && head_block->prev->mapped) {
                 continue;
@@ -2170,6 +2180,10 @@ public:
             // NOLINTNEXTLINE(clang-analyzer-deadcode.DeadStores)
             bool inserted = graph_pools_freeable.insert({ mempool_id, it->second.get() }).second;
             TORCH_INTERNAL_ASSERT(inserted);
+            if (c10_npu::option::OptionsManager::CheckForceUncached() && captures_underway.empty()) {
+                std::shared_ptr<c10::GatheredContext> context = maybeGatherContext(RecordContext::ALL);
+                release_cached_blocks(true, context, true);
+ 	        }
         }
     }
 
@@ -2240,13 +2254,12 @@ private:
                 return c;
             }
         }
-        auto custom_segment_size = CachingAllocatorConfig::segment_size_mb();
         auto segment_size = pool->is_small ?
-                kSmallBuffer : (custom_segment_size > 0 ? custom_segment_size : kLargeBuffer);
+                kSmallBuffer : get_custom_expandable_segment_size(pool->is_small);
         // 此处申请虚拟内存，segment_size是页大小，实际虚拟内存巨大
-        if (IsMallocPage1GMem(pool->is_small)) {
-            segment_size = kExtraLargeBuffer;
-        }
+         if (IsMallocPage1GMem(pool->is_small)) {
+             segment_size = kExtraLargeBuffer;
+         }
         auto segment = new (std::nothrow) ExpandableSegment(device, stream, segment_size);
         if (!segment) {
             TORCH_NPU_MEMORY_LOGE("Failed to allocate ExpandableSegment.");
@@ -2391,7 +2404,7 @@ private:
             // cannot be freed when requested, but fully free pages
             // of expandable blocks can always be freed.
             // The logic to track this as statistic is pretty involved,
-            // so we simply just exclude expandable segements from
+            // so we simply just exclude expandable segments from
             // inactive_split
             if (!block->expandable_segment_) {
                 update_stat(stats.inactive_split[stat_type], net_change_inactive_split_blocks);
@@ -2488,12 +2501,22 @@ private:
         }
     }
 
+    static size_t get_custom_expandable_segment_size(bool is_small_pool)
+    {
+        auto large_segment_size = CachingAllocatorConfig::large_segment_size();
+        if (large_segment_size != kLargeBuffer) {  // if large_segment_size_mb is set
+            return large_segment_size;
+        }
+        auto custom_segment_size = CachingAllocatorConfig::segment_size_mb();  // if segment_size_mb is set
+        return custom_segment_size > 0 ? custom_segment_size : kLargeBuffer;
+    }
+
     static size_t get_allocation_size(size_t size)
     {
         if (size <= kSmallSize) {
             return kSmallBuffer;
         } else if (size < kMinLargeAlloc) {
-            return kLargeBuffer;
+            return CachingAllocatorConfig::large_segment_size();
         } else {
             return kRoundLarge * ((size + kRoundLarge - 1) / kRoundLarge);
         }
@@ -2504,7 +2527,9 @@ private:
         TORCH_NPU_MEMORY_LOGD("Searching for free block: size=%zu, stream=%p, device=%d", p.size(), p.stream(), p.device());
         BlockPool &pool = *p.pool;
 
-        if (C10_UNLIKELY(set_fraction && CachingAllocatorConfig::garbage_collection_threshold() > 0.0)) {
+        if (C10_UNLIKELY(
+                allowed_memory_maximum.has_value() &&
+                CachingAllocatorConfig::garbage_collection_threshold() > 0.0)) {
             // Track block reuse interval only when garbage collection is enabled.
             for (auto &b : pool.blocks) {
                 ++b->gc_count;
@@ -2584,7 +2609,8 @@ private:
         // therefore should be of less overheads.
 
         size_t gc_threshold =
-            static_cast<size_t>(CachingAllocatorConfig::garbage_collection_threshold() * allowed_memory_maximum);
+            static_cast<size_t>(CachingAllocatorConfig::garbage_collection_threshold() *
+            static_cast<double>(allowed_memory_maximum.value()));
         TORCH_NPU_MEMORY_LOGD("Starting garbage collection: total_allocated=%zu, threshold=%zu", total_allocated_memory, gc_threshold);
         // No need to trigger GC yet
         if (total_allocated_memory <= gc_threshold) {
@@ -2655,7 +2681,8 @@ private:
             stats.num_alloc_retries += 1;
         }
 
-        if (set_fraction && total_allocated_memory + size > allowed_memory_maximum) {
+        if (allowed_memory_maximum.has_value() &&
+            total_allocated_memory + size > allowed_memory_maximum.value()) {
             p.err = ACL_ERROR_RT_MEMORY_ALLOCATION;
             return false;
         } else if (CachingAllocatorConfig::expandable_segments()) {
@@ -3018,7 +3045,7 @@ private:
             npu_events[stream].emplace_back(std::move(event), block);
         }
         if (ret_ctx == ACL_ERROR_NONE) {
-            NPU_CHECK_ERROR(aclrtSetCurrentContext(compiler_ctx)); 
+            NPU_CHECK_ERROR(aclrtSetCurrentContext(compiler_ctx));
             // Setting context will exchange device implicitly, so we need to reset the cached device here to ensure consistency.
             NPU_CHECK_ERROR(c10_npu::SetDevice(pre_device));
         }
@@ -3407,7 +3434,7 @@ public:
 
         if (block->stream != c10_npu::getCurrentNPUStream(block->device).stream(false)) {
             // If the Stream applying for tensor block different from
-            // the stream of submiting event wait task in HCCL synchronize()
+            // the stream of submitting event wait task in HCCL synchronize()
             // method, the recordSteam can not be erased.
             // New tensor creation may use the block before HCCL op is complete.
             return;
@@ -3429,7 +3456,7 @@ public:
 
         if (block->stream != c10_npu::getCurrentNPUStream(block->device).stream(false) || block->hccl_work_ptr != work_ptr) {
             // If the Stream applying for tensor block different from
-            // the stream of submiting event wait task in HCCL synchronize()
+            // the stream of submitting event wait task in HCCL synchronize()
             // method, the recordSteam can not be erased.
             // New tensor creation may use the block before HCCL op is complete.
             return;
@@ -3546,7 +3573,7 @@ public:
             TORCH_NPU_MEMORY_LOGE("%s", retmsg.c_str());
             TORCH_CHECK_WITH(OutOfMemoryError, false, retmsg.c_str());
         }
-        
+
         int device = 0;
         NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
         LazySetDevice(device);
@@ -3554,7 +3581,8 @@ public:
         void (*deleteFunc)(void *) = &local_raw_delete;
 
         if (size != 0) {
-            if (c10_npu::option::OptionsManager::CheckForceUncached()) {
+            if (c10_npu::option::OptionsManager::CheckForceUncached() &&
+                (c10_npu::currentStreamCaptureStatus() == c10_npu::CaptureStatus::None)) {
                 deleteFunc = &uncached_delete;
                 size_t alloc_size = size + AddPadSize();
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&devPtr, alloc_size,
@@ -3584,7 +3612,8 @@ public:
 
         size_t aligned = base_addr_aligned_kb * 1024;
         if (size != 0) {
-            if (c10_npu::option::OptionsManager::CheckForceUncached()) {
+            if (c10_npu::option::OptionsManager::CheckForceUncached() &&
+                (c10_npu::currentStreamCaptureStatus() == c10_npu::CaptureStatus::None)) {
                 deleteFunc = &uncached_delete;
                 size_t alloc_size = size + AddPadSize() + aligned;
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&realPtr, alloc_size,
@@ -3601,11 +3630,11 @@ public:
 
     c10::DeleterFnPtr raw_deleter() const override
     {
-        if (c10_npu::option::OptionsManager::CheckForceUncached()) {
+        if (c10_npu::option::OptionsManager::CheckForceUncached() &&
+            (c10_npu::currentStreamCaptureStatus() == c10_npu::CaptureStatus::None)) {
             return &uncached_delete;
-        } else {
-            return &local_raw_delete;
         }
+        return &local_raw_delete;
     }
 
     void cacheInfo(int dev_id, size_t *cachedAndFree, size_t *largestBlock) override
