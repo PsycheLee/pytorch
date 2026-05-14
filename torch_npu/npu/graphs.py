@@ -14,10 +14,13 @@ __all__ = [
 
 import gc
 import logging
+import os
 import re
+import threading
 import typing
 from copy import deepcopy
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import List, Dict, Any, Optional, Tuple
 
 import torch
@@ -56,6 +59,9 @@ from torch_npu._C import (  # noqa: F401
     _super_kernel_scope_begin,
     _super_kernel_scope_end,
 )
+
+
+log = logging.getLogger("torch_npu.npugraph")
 
 
 def is_current_stream_capturing():
@@ -112,12 +118,67 @@ def _super_kernel_scope_end_impl(scope_name: Optional[str] = None) -> None:
     _super_kernel_scope_end(scope_name)
 
 
+_save_npugraph_tensor_lock = threading.Lock()
+_save_npugraph_tensor_counters = {}
+
+
+def _build_save_npugraph_tensor_path(save_path=None, device_index=None, overwrite=False):
+    if save_path is None:
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        save_path = f"tensor_{timestamp}.pt"
+    if not isinstance(save_path, str):
+        raise TypeError(f"save_path must be str or None, but got {type(save_path).__name__}")
+    if not isinstance(overwrite, bool):
+        raise TypeError(f"overwrite must be bool, but got {type(overwrite).__name__}")
+
+    directory, filename = os.path.split(save_path)
+    stem, suffix = os.path.splitext(filename)
+    if not stem:
+        raise ValueError("save_path must include a file name")
+    if not suffix:
+        suffix = ".pt"
+
+    file_stem = stem
+    if device_index is not None:
+        file_stem = f"{file_stem}_device_{device_index}"
+
+    if overwrite:
+        final_name = f"{file_stem}{suffix}"
+        return os.path.join(directory, final_name) if directory else final_name
+
+    counter_key = os.path.join(directory, f"{file_stem}{suffix}")
+    with _save_npugraph_tensor_lock:
+        file_index = _save_npugraph_tensor_counters.get(counter_key, 0)
+        _save_npugraph_tensor_counters[counter_key] = file_index + 1
+
+    final_name = f"{file_stem}_{file_index}{suffix}"
+    return os.path.join(directory, final_name) if directory else final_name
+
+
 def _print_callback_pending(tensor_name, tensor_arg):
     output = str(tensor_arg)
     if tensor_name is not None:
         output = f"{tensor_name}={output}"
     output = f"{output}, shape={tuple(tensor_arg.shape)}, dtype={tensor_arg.dtype}"
     print(output, flush=True)
+
+
+def _save_callback_pending(tensor_arg, str_arg):
+    torch.save(tensor_arg, str_arg)
+
+
+def _validate_tensor_list(inputs):
+    if not isinstance(inputs, (list, tuple)):
+        raise TypeError(f"input must be Tensor or TensorList, but got {type(inputs).__name__}")
+    if len(inputs) == 0:
+        raise ValueError("input tensor list must not be empty")
+    if not all(isinstance(tensor, torch.Tensor) for tensor in inputs):
+        raise TypeError("all elements in input tensor list must be Tensor")
+    first_device = inputs[0].device
+    for tensor in inputs[1:]:
+        if tensor.device != first_device:
+            raise ValueError("all tensors in input tensor list must be on the same device")
+    return first_device
 
 
 def _print_npugraph_tensor_impl(input, tensor_name=None):
@@ -136,6 +197,33 @@ def _print_npugraph_tensor_impl(input, tensor_name=None):
         _print_callback_pending,
         (tensor_name, cpu_arg),
     )
+
+
+def _save_npugraph_tensor_impl(input, save_path=None, overwrite=False):
+    if not isinstance(input, torch.Tensor):
+        return
+
+    device = input.device
+    if device.type != "npu":
+        torch.save(input, _build_save_npugraph_tensor_path(save_path, overwrite=overwrite))
+        return
+
+    final_path = _build_save_npugraph_tensor_path(save_path, device.index, overwrite)
+    cpu_arg = input.to("cpu", non_blocking=True)
+    current_compute_stream = torch_npu.npu.current_stream()
+    torch_npu.npu._launch_host_func_pending(current_compute_stream, _save_callback_pending, (cpu_arg, final_path))
+
+
+def _save_npugraph_tensor_tensor_list_impl(input, save_path=None, overwrite=False):
+    device = _validate_tensor_list(input)
+    if device.type != "npu":
+        torch.save(list(input), _build_save_npugraph_tensor_path(save_path, overwrite=overwrite))
+        return
+
+    final_path = _build_save_npugraph_tensor_path(save_path, device.index, overwrite)
+    cpu_args = [tensor.to("cpu", non_blocking=True) for tensor in input]
+    current_compute_stream = torch_npu.npu.current_stream()
+    torch_npu.npu._launch_host_func_pending(current_compute_stream, _save_callback_pending, (cpu_args, final_path))
 
 
 _npu_lib = torch.library.Library("npu", "FRAGMENT")
@@ -177,6 +265,27 @@ if not hasattr(torch.ops.npu, "print_npugraph_tensor"):
 
     @torch.library.register_fake("npu::print_npugraph_tensor")
     def _print_npugraph_tensor_meta(input, *, tensor_name=None):
+        pass
+
+
+if not hasattr(torch.ops.npu, "save_npugraph_tensor"):
+    _npu_lib.define("save_npugraph_tensor(Tensor input, *, str? save_path=None, bool overwrite=False) -> ()")
+    _npu_lib.define("save_npugraph_tensor.tensor_list(Tensor[] input, *, str? save_path=None, bool overwrite=False) -> ()")
+
+    _npu_lib.impl("save_npugraph_tensor", _save_npugraph_tensor_impl, "PrivateUse1")
+    _npu_lib.impl("save_npugraph_tensor", lambda input, *, save_path=None, overwrite=False: None, "CPU")
+    _npu_lib.impl("save_npugraph_tensor.tensor_list", _save_npugraph_tensor_tensor_list_impl, "PrivateUse1")
+    _npu_lib.impl("save_npugraph_tensor.tensor_list", lambda input, *, save_path=None, overwrite=False: None, "CPU")
+
+    has_side_effect(torch.ops.npu.save_npugraph_tensor.default)
+    has_side_effect(torch.ops.npu.save_npugraph_tensor.tensor_list)
+
+    @torch.library.register_fake("npu::save_npugraph_tensor")
+    def _save_npugraph_tensor_meta(input, *, save_path=None, overwrite=False):
+        pass
+
+    @torch.library.register_fake("npu::save_npugraph_tensor.tensor_list")
+    def _save_npugraph_tensor_tensor_list_meta(input, *, save_path=None, overwrite=False):
         pass
 
 
@@ -239,6 +348,11 @@ class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
         handler_cls = _NPU_GRAPH_OP_HANDLERS.get(func.__name__)
 
         if handler_cls:
+            # Operator-specific: handler can opt out entirely for certain args
+            if hasattr(handler_cls, 'should_handle'):
+                if not handler_cls.should_handle(func, args, kwargs):
+                    return func(*args, **kwargs)
+
             # 1) Common: obtain stream and event
             stream = torch_npu.npu.current_stream()
             event = torch.npu.ExternalEvent()
@@ -412,6 +526,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
 
     def replay(self):
         r"""Replay the NPU work captured by this graph."""
+        log.debug("[NPUGRAPH][Replay] graph_id=%s", id(self))
         super().replay()
 
     def reset(self):
@@ -427,6 +542,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
         return super().pool()
 
     def update(self, cpu_update_input):
+        log.debug("NPUGraph: updating graph (%s inputs)...", len(cpu_update_input))
         if not self.auto_dispatch_capture:
             raise RuntimeError(
                 "The current graph configuration does not support update,"
@@ -454,11 +570,16 @@ class NPUGraph(torch_npu._C._NPUGraph):
                 constant_codegen (int) - Enables/disables constant code generation.
                 auto_op_parallel (int) - Enables/disables auto op parallel optimization.
                 opt_extend (str) - Extended optimization option string.
+                dcci_before_kernel_start (list[str]) - List of kernel names to insert DCCI before kernel start.
+                dcci_after_kernel_end (list[str]) - List of kernel names to insert DCCI after kernel end.
+                dcci_disable_on_kernel (list[str]) - List of kernel names to disable DCCI.
+                aggressive_opt_strategies (dict) - Aggressive optimization strategies:
+                    event_breaker_bypass (int) - Event wait继续融合（默认死锁检测通过融合）
+                    value_breaker_bypass (int) - Value wait融合策略
+                    task_breaker_bypass (int) - 不支持算子继续融合（默认断开）
 
             debug_options (optional):
                 debug_sync_all (int) - Enables debug synchronization for all operations.
-                debug_dcci_disable_on_kernel (list) - List of kernel names to disable DCCI optimization.
-                debug_dcci_before_kernel_start (list) - List of kernel names to insert DCCI before kernel start.
                 debug_op_exec_trace (int) - Enables/disables op execution trace.
                 debug_cross_core_sync_check (int) - Enables/disables cross core sync check.
                 debug_extend (str) - Extended debug option string.
@@ -493,17 +614,31 @@ class NPUGraph(torch_npu._C._NPUGraph):
                 },
                 'opt_extend': {
                     'value_type': str
+                },
+                'dcci_before_kernel_start': {
+                    'value_type': list,
+                    'element_type': str
+                },
+                'dcci_after_kernel_end': {
+                    'value_type': list,
+                    'element_type': str
+                },
+                'dcci_disable_on_kernel': {
+                    'value_type': list,
+                    'element_type': str
+                },
+                'aggressive_opt_strategies': {
+                    'value_type': dict,
+                    'sub_options': {
+                        'event_breaker_bypass': {'value_type': int},
+                        'value_breaker_bypass': {'value_type': int},
+                        'task_breaker_bypass': {'value_type': int}
+                    }
                 }
             },
             'debug_options': {
                 'debug_sync_all': {
                     'value_type': int
-                },
-                'debug_dcci_disable_on_kernel': {
-                    'value_type': list
-                },
-                'debug_dcci_before_kernel_start': {
-                    'value_type': list
                 },
                 'debug_op_exec_trace': {
                     'value_type': int
@@ -528,6 +663,23 @@ class NPUGraph(torch_npu._C._NPUGraph):
             if not isinstance(value, expected_type):
                 raise RuntimeError(f"{option_name} param['{key}'] must be {expected_type.__name__}, "
                                    f"got {type(value).__name__}", pta_error(ErrCode.PARAM))
+
+            if expected_type == dict and 'sub_options' in valid_options[option_name][key]:
+                for sub_key, sub_value in value.items():
+                    if sub_key not in valid_options[option_name][key]['sub_options']:
+                        raise RuntimeError(f"Invalid sub_key '{sub_key}' in {option_name}['{key}'].",
+                                           pta_error(ErrCode.PARAM))
+                    sub_expected_type = valid_options[option_name][key]['sub_options'][sub_key]['value_type']
+                    if not isinstance(sub_value, sub_expected_type):
+                        raise RuntimeError(f"{option_name}['{key}']['{sub_key}'] must be {sub_expected_type.__name__}, "
+                                           f"got {type(sub_value).__name__}", pta_error(ErrCode.PARAM))
+
+            if expected_type == list and 'element_type' in valid_options[option_name][key]:
+                element_type = valid_options[option_name][key]['element_type']
+                for i, elem in enumerate(value):
+                    if not isinstance(elem, element_type):
+                        raise RuntimeError(f"{option_name}['{key}'][{i}] must be {element_type.__name__}, "
+                                           f"got {type(elem).__name__}", pta_error(ErrCode.PARAM))
 
 
 class graph:
@@ -585,10 +737,14 @@ class graph:
         self.npu_graph.auto_dispatch_capture = auto_dispatch_capture
 
     def __enter__(self):
+        log.debug("[NPUGRAPH][Capture] device=%s, pool=%s, mode=%s, auto_dispatch=%s",
+                  torch.npu.current_device(), self.pool, self.capture_error_mode,
+                  self.npu_graph.auto_dispatch_capture)
         torch.npu.synchronize()
         if force_npugraph_gc:
             gc.collect()
         torch.npu.empty_cache()
+        torch_npu.npu.host_empty_cache()
 
         # Stackoverflow seems comfortable with this pattern
         self.stream_ctx.__enter__()
@@ -599,6 +755,12 @@ class graph:
         )
 
     def __exit__(self, exc_type, exc_value, traceback):
+        if exc_type is not None:
+            log.error("NPUGraph: ERROR — capture failed: %s: %s", exc_type.__name__, exc_value)
+            log.warning("[NPUGRAPH][DFX] common causes: default stream, CPU ops, multi-device tensors, "
+                        "dynamic control flow on tensor values")
+        else:
+            log.debug("NPUGraph: capture completed, graph_id=%s", id(self.npu_graph))
         self.npu_graph.capture_end()
         if self.npu_graph.auto_dispatch_capture:
             self.npu_graph.graph_dispatch_mode.__exit__(exc_type, exc_value, traceback)
@@ -675,7 +837,10 @@ def make_graphed_callables(
         The automatic mixed precision is supported in :func:`~torch.cuda.make_graphed_callables` only with disabled
         caching. The context manager `torch.cuda.amp.autocast()` must have `cache_enabled=False`.
     """
+
     if torch_npu.npu.is_autocast_enabled() and torch.is_autocast_cache_enabled():
+        log.error("NPUGraph: ERROR — autocast caching not supported")
+        log.warning("[NPUGRAPH][DFX] Fix: set cache_enabled=False in torch.autocast()")
         raise RuntimeError(
             "make_graphed_callables does not support the autocast caching. Please set `cache_enabled=False`."
         )
@@ -692,6 +857,8 @@ def make_graphed_callables(
     for c, args in zip(callables, sample_args):
         if isinstance(c, torch.nn.Module):
             if len(c._backward_hooks) > 0 or len(c._forward_hooks) > 0 or len(c._forward_pre_hooks) > 0:
+                log.error("NPUGraph: ERROR — hooks registered on module %s", type(c).__name__)
+                log.warning("[NPUGRAPH][DFX] Fix: remove hooks before make_graphed_callables, re-register after")
                 raise RuntimeError("Modules must not have hooks registered at the time they are passed. However, "
                     + "registering hooks on modules after passing them through make_graphed_callables is allowed.")
             if any(b.requires_grad for b in c.buffers()):
@@ -898,6 +1065,7 @@ def make_graphed_callables(
         else:
             ret.append(graphed)
 
+    log.debug("NPUGraph: graphed callables ready")
     if just_one_callable:
         return ret[0]
 
