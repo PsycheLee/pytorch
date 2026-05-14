@@ -1,4 +1,6 @@
+import importlib
 import inspect
+import logging
 import os
 import sys
 
@@ -22,6 +24,7 @@ from torch_npu.dynamo import _get_global_npu_backend
 
 
 use_jit_script = False
+log = logging.getLogger(__name__)
 
 
 class NPUTorchCtxManagerClassVariable(TorchCtxManagerClassVariable):
@@ -156,16 +159,22 @@ def register_inductor_npu():
 
 
 def patch_inductor_wrapper():
-    from typing import Any, Literal
+    from typing import Any, Literal, Optional
 
     from torch import _TorchCompileInductorWrapper
     from torch.utils._config_module import _ConfigEntry, Config, ConfigModule
 
-
+    src_apply_options = _TorchCompileInductorWrapper.apply_options
     src_init = _TorchCompileInductorWrapper.__init__
     src_get_config_copy = ConfigModule.get_config_copy
 
 
+    def new_apply_options(self, options: Optional[dict[str, Any]]):
+        if options is not None and options.get("enable_shape_handling", False):
+            if not is_inductor_npu_initialized():
+                register_inductor_npu()
+            torch_npu._inductor.patch_shape_handling()
+        src_apply_options(self, options)
 
     def new_get_config_copy(self) -> dict[str, Any]:
         ori_dict = src_get_config_copy(self)
@@ -174,6 +183,24 @@ def patch_inductor_wrapper():
             ori_dict["npu_backend"] = "default"
             self._config["npu_backend"] = _ConfigEntry(
                 Config(default="default", value_type=NpuBackendType)
+            )
+
+        if "enable_shape_handling" not in ori_dict:
+            ori_dict["enable_shape_handling"] = False
+            self._config["enable_shape_handling"] = _ConfigEntry(
+                Config(default=False, value_type=bool)
+            )
+
+        if "shape_handling_configs" not in ori_dict:
+            ori_dict["shape_handling_configs"] = None
+            self._config["shape_handling_configs"] = _ConfigEntry(
+                Config(default=None, value_type=list)
+            )
+
+        if "shape_handling_dict" not in ori_dict:
+            ori_dict["shape_handling_dict"] = None
+            self._config["shape_handling_dict"] = _ConfigEntry(
+                Config(default=None, value_type=dict)
             )
         return ori_dict
 
@@ -185,14 +212,17 @@ def patch_inductor_wrapper():
         ):
             os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "mlir"
             
+
         elif (
             self.config.get("npu_backend") == "dvm"
             or torch._inductor.config.npu_backend == "dvm"
         ):
             os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "dvm"
-
+        
         register_inductor_npu()
-
+            
+        
+    _TorchCompileInductorWrapper.apply_options = new_apply_options
     _TorchCompileInductorWrapper.__init__ = new_init
     ConfigModule.get_config_copy = new_get_config_copy
     torch._inductor.config.get_config_copy()

@@ -348,7 +348,6 @@ def _dvm_generate_fallback_kernel(self, fallback_kernel):
     If it's our custom op, pop meta and emit dvm kernel code.
     """
     args = [*fallback_kernel.codegen_args(), *fallback_kernel.codegen_kwargs()]
-
     if not fallback_kernel.op_overload._name.startswith("dvm::fused_graph_"):
         DvmGraphFusionPatch._orig_generate_fallback_kernel(self, fallback_kernel)
         return

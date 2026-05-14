@@ -11,6 +11,14 @@ __all__ = [
 
 from torch_npu.npu.utils import get_cann_version
 
+from ._dynamo import add_dynamo_methods
+
+from ._graph_tree import _apply_npugraph_tree_methods
+from ._inductor import _max_unpoolnd_patch
+from ._module import _apply_module_patch
+from ._npu_meta_registration import npu_patch_meta
+from ._optim import add_optim_method
+from ._step import add_perf_dump_patch
 from .affinity import (
     _reset_thread_affinity as reset_thread_affinity,
     _set_thread_affinity as set_thread_affinity,

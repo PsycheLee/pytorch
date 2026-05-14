@@ -29,7 +29,7 @@ def include_paths(npu: bool = False) -> List[str]:
 
     Args:
         npu: If 'True', includes NPU-specific include paths.
-    
+
     Returns:
         A list if include path strings.
     """
@@ -88,10 +88,10 @@ def get_cpp_torch_device_options(
     aot_mode: bool = False,
     compile_only: bool = False,
 ) -> Tuple[List[str], List[str], List[str], List[str], List[str], List[str], List[str]]:
-    
+
     npu = "npu" == device_type
 
-    definations: List[str] = []
+    definitions: List[str] = []
     include_dirs: List[str] = []
     cflags: List[str] = []
     ldflags: List[str] = []
@@ -103,15 +103,15 @@ def get_cpp_torch_device_options(
     libraries_dirs = library_paths(npu)
 
     if npu:
-        definations.append("USE_NPU")
+        definitions.append("USE_NPU")
         libraries += ["torch_npu", "runtime", "ascendcl"]
 
-        # Could not add BUILD_LIBTORCH=ON to definations because it cannot
-        # process defination include "=" like -DXXX=xx.
+        # Could not add BUILD_LIBTORCH=ON to definitions because it cannot
+        # process definition include "=" like -DXXX=xx.
         passthough_args += ["-DBUILD_LIBTORCH=ON -Wno-unused-function"]
 
     return (
-        definations,
+        definitions,
         include_dirs,
         cflags,
         ldflags,
@@ -123,49 +123,38 @@ def get_cpp_torch_device_options(
 
 def _get_optimization_cflags(
     cpp_compiler: str, min_optimize: bool = False
-) -> tuple[list[str], list[str]]:
-    from torch._inductor.cpp_builder import _get_ffast_math_flags, _is_gcc, _is_clang, _get_inductor_debug_symbol_cflags
+) -> list[str]:
+    from torch._inductor.cpp_builder import _get_ffast_math_flags, _is_gcc
     from torch._inductor import config
     from torch._inductor.utils import _IS_WINDOWS
+
     cflags: list[str] = []
     ldflags: list[str] = []
-
-    b_debug_build = (
-        config.aot_inductor.debug_compile
-        or os.environ.get("TORCHINDUCTOR_DEBUG_SYMBOL", "0") == "1" 
-    )
-    wrapper_opt_level = config.aot_inductor.compile_wrapper_opt_level
-
-    if b_debug_build:
-        cflags, ldflags = _get_inductor_debug_symbol_cflags()
-        if _IS_WINDOWS:
-            cflags += ["Od", "Ob0", "Oy-"]
-        else: 
-            cflags.append("O0")
+    if _IS_WINDOWS:
+        ldflags = ["DEBUG", "ASSEMBLYDEBUG ", "OPT:REF", "OPT:ICF"]
+        return ["O1" if min_optimize else "O2"], ldflags
     else:
-        if _IS_WINDOWS:
-            cflags = ["O1" if min_optimize else "O2"]
-        else:
-            cflags = [wrapper_opt_level if min_optimize else "O3", "DNDEBUG"]
-            
-    cflags += _get_ffast_math_flags()
+        cflags = (
+            ["O0", "g"]
+            if config.aot_inductor.debug_compile
+            else ["O1" if min_optimize else "O3", "DNDEBUG"]
+        )
+        cflags += _get_ffast_math_flags()
+        cflags.append("fno-finite-math-only")
+        if not config.cpp.enable_unsafe_math_opt_flag:
+            cflags.append("fno-unsafe-math-optimizations")
+        cflags.append(f"ffp-contract={config.cpp.enable_floating_point_contract_flag}")
 
-    if _IS_WINDOWS: 
-        pass
-    else:     
         if sys.platform != "darwin":
-            # on macos, unknown argument: '-fno-tree-loop-vectorize' 
+            # on macos, unknown argument: '-fno-tree-loop-vectorize'
             if _is_gcc(cpp_compiler):
                 cflags.append("fno-tree-loop-vectorize")
-            # -march=native is unrecognized option on M1 
-            if not config.is_fbcode(): 
+            # -march=native is unrecognized option on M1
+            if not config.is_fbcode():
                 if platform.machine() == "ppc64le":
                     cflags.append("mcpu=native")
-
-        if config.aot_inductor.enable_lto and _is_clang(cpp_compiler): 
-            cflags.append("flto=thin")
-
-    return cflags, ldflags
+                             
+        return cflags, ldflags
 
 
 def patch_get_cpp_torch_device_options():
