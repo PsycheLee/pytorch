@@ -30,7 +30,9 @@ if _get_backend() == "mlir":
     from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
     device_id = torch_npu.npu.current_device()
     torch_npu._C._recovery_all_npu_stream(device_id)
-    
+elif _get_backend() == "dvm":
+    from .ascend_npu_ir.ascend_npu_ir.npu import npu_inductor_plugin
+    from .dvm import mlir_fusion
 else:
     import torch
     from torch._dynamo.device_interface import (
