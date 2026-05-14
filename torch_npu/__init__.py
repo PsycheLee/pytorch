@@ -1,13 +1,8 @@
-__all__ = ["erase_stream", "matmul_checksum", "HiFloat8Tensor"]
+__all__ = ["HiFloat8Tensor", "erase_stream", "matmul_checksum"]
 
 import atexit
 import ctypes
 import os
-import sys
-import traceback
-import types
-import warnings
-from functools import wraps
 
 
 # Disable autoloading before running 'import torch' to avoid circular dependencies
@@ -15,51 +10,38 @@ ORG_AUTOLOAD = os.getenv("TORCH_DEVICE_BACKEND_AUTOLOAD", "1")
 os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
 
 import torch
+
+# Import-time env access logging patch. Keep early to capture initialization-time getenv.
+import torch_npu.utils.patch_getenv
+from torch_npu._init.core.module_loader import _load_core_modules
+from torch_npu._init.core.optional_features import _enable_optional_features
+from torch_npu._init.core.runtime_lifecycle import _initialize_runtime_lifecycle
+from torch_npu._init.patches.patch_manager import _apply_patches
+from torch_npu._init.registry.registry_manager import _register_components
+from torch_npu.version import __version__ as __version__
 from torch.distributed.fsdp import sharded_grad_scaler
 from torch.utils.checkpoint import DefaultDeviceType
 
 import torch_npu
 
-acc = torch._C._get_accelerator()
-if acc.type != "cpu":
-    import time
+def _check_device_conflict():
+    acc = torch._C._get_accelerator()
+    if acc.type not in ("cpu", "npu"):
+        import time
 
-    # torch_npu.utils._error_code.ErrCode.NOT_SUPPORT
-    error_code = "ERR00007"
-    error_code_msg = "feature not supported"
-    submodule_name = "PTA"
-    raise RuntimeError(
-        f"Two accelerators cannot be used at the same time "
-        f"in PyTorch: npu and {acc.type}. You can install "
-        f"the cpu version of PyTorch to use your npu device, "
-        f"or use the {acc.type} device with "
-        f"'export TORCH_DEVICE_BACKEND_AUTOLOAD=0'.\n"
-        f"[ERROR] {time.strftime('%Y-%m-%d-%H:%M:%S', time.localtime())} "
-        f"(PID:{os.getpid()}, Device:-1, RankID:-1) "
-        f"{error_code} {submodule_name} {error_code_msg}"
-    )
-
-try:
-    import torch_npu.npu
-except ImportError as e:
-    if "libhccl.so" in str(e):
-        if "ASCEND_OPP_PATH" in os.environ:
-            # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
-            e.msg += (
-                ". Please check that the compiler package is installed. "
-                "Please run 'source set_env.sh' in the CANN installation path."
-            )
-        else:
-            # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
-            e.msg += (
-                ". Please check that the cann package is installed. "
-                "Please run 'source set_env.sh' in the CANN installation path."
-            )
-    elif "libascendcl.so" in str(e):
-        # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
-        e.msg += (
-            ". Please check that the runtime package is installed. "
-            "Please run 'source set_env.sh' in the CANN installation path."
+        # torch_npu.utils._error_code.ErrCode.NOT_SUPPORT
+        error_code = "ERR00007"
+        error_code_msg = "feature not supported"
+        submodule_name = "PTA"
+        raise RuntimeError(
+            f"Two accelerators cannot be used at the same time "
+            f"in PyTorch: npu and {acc.type}. You can install "
+            f"the cpu version of PyTorch to use your npu device, "
+            f"or use the {acc.type} device with "
+            f"'export TORCH_DEVICE_BACKEND_AUTOLOAD=0'.\n"
+            f"[ERROR] {time.strftime('%Y-%m-%d-%H:%M:%S', time.localtime())} "
+            f"(PID:{os.getpid()}, Device:-1, RankID:-1) "
+            f"{error_code} {submodule_name} {error_code_msg}"
         )
     raise
 
@@ -116,39 +98,24 @@ from torch_npu.utils.utils import _is_interactive_command_line
 from torch_npu.version import __version__ as __version__
 
 
-del _op_plugin_docs
+def _initialize():
+    # 1. pre-init checks
+    _check_device_conflict()
 
-_cann_package_check()
+    # 2. core modules, registration side effects and public API export
+    _load_core_modules()
 
+    # 3. backend and framework integration registration
+    _register_components()
 
-def _wrap_torch_error_func(func):
-    @wraps(func)
-    def wrapper(*args, **kwargs):
-        raise RuntimeError(
-            f"torch.{func.__name__} is deprecated and will be removed in future version. "
-            f"Use torch_npu.{func.__name__} instead." + pta_error(ErrCode.NOT_SUPPORT)
-        )
+    # 4. apply patches
+    _apply_patches()
 
-    return wrapper
+    # 5. optional runtime features
+    _enable_optional_features()
 
-
-for name in dir(torch.ops.npu):
-    if name.startswith("__") or name in ["_dir", "name"]:
-        continue
-    globals()[name] = getattr(torch.ops.npu, name)
-    if name in public_npu_functions:
-        __all__.append(name)
-    setattr(torch, name, _wrap_torch_error_func(getattr(torch.ops.npu, name)))
-
-for name in dir(torch_npu._C._cd.DType):
-    if name.startswith("__") or name in ["_dir", "name"]:
-        continue
-    setattr(torch_npu, name, getattr(torch_npu._C._cd.DType, name))
-
-all_monkey_patches = [
-    ["nn.functional", npu_functional],
-    ["nn", npu_modules],
-]
+    # 6. final extension barrier and shutdown hook
+    _initialize_runtime_lifecycle()
 
 
 def _apply_patches(monkey_patches):
@@ -416,6 +383,7 @@ elif _transfer_to_npu_env != "0":
     raise ValueError(
         f"Invalid value for TORCH_TRANSFER_TO_NPU: {_transfer_to_npu_env}. Only '0' or '1' is supported."
     )
+_initialize()
 
 
 # This function is an entrypoint called by PyTorch
