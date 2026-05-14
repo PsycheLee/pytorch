@@ -133,9 +133,18 @@ uint64_t getNumelForHCCL(const at::Tensor& self)
 
 HcclReduceOp getHcclReduceOp(const c10d::ReduceOp reduceOp, at::Tensor& input)
 {
-    if (reduceOp == c10d::ReduceOp::AVG || reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+    if (reduceOp == c10d::ReduceOp::AVG) {
         // HCCL does not support ReduceOp::AVG yet
         // PTA supports it by summing first, then dividing
+        return HCCL_REDUCE_SUM;
+    }
+
+    if (reduceOp == c10d::ReduceOp::PREMUL_SUM) {
+        TORCH_CHECK(
+            input.scalar_type() == at::kHalf || input.scalar_type() == at::kFloat ||
+            input.scalar_type() == at::kBFloat16 || input.scalar_type() == at::kDouble,
+            "PreMulSum Data type must be half, float, bfloat16 or double",
+            DIST_ERROR(ErrCode::TYPE));
         return HCCL_REDUCE_SUM;
     }
 
@@ -2919,6 +2928,20 @@ int64_t ProcessGroupHCCL::getStreamId(bool p2p, int peer)
         return -1;
     }
     return hcclStreams_[key][0].id();
+}
+
+int64_t ProcessGroupHCCL::getCollNpuStreamId(at::Device device)
+{
+    const auto key = getKeyFromDevice({device});
+    if (hcclStreams_.find(key) == hcclStreams_.end() || hcclStreams_[key].empty()) {
+        bool force_high = c10d::getCvarBool(TORCH_HCCL_HIGH_PRIORITY, false);
+        auto streamVal = c10_npu::getStreamFromPool(
+            options_->is_high_priority_stream || force_high, device.index());
+        hcclStreams_.emplace(key, std::vector<c10_npu::NPUStream>{streamVal});
+        return streamVal.id();
+    }
+    auto hcclStream = hcclStreams_[key][0];
+    return hcclStream.id();
 }
 
 int64_t ProcessGroupHCCL::getP2PStreamId(
